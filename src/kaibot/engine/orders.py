@@ -590,10 +590,12 @@ class OrderManager:
             o = self._call(r, r.request())
         except BrokerError as e:
             kind = refusal(e)
-            if kind in ("refused", "final"):
+            if kind == "final" or isinstance(e, order_path.NotAllowed):
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
                 if kind == "final":
                     self.refusals[r.coid] = str(r.reason)
+            elif kind == "refused" and str(e.body or "").startswith("fenced:"):  # R6-ORDER-1: nothing left this
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}")  # process: still lost
             elif kind == "not_taken" and isinstance(e, NotSent):  # #1561: nothing left this process
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_SENT} on the resend")
             elif kind == "not_taken" and e.status == 429:  # the rate limit took nothing: the venue's word that it
@@ -601,7 +603,8 @@ class OrderManager:
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN} on the resend")
             elif kind == "not_taken":  # audit 4, E-4: nor did a 401; it stays in the lost chain (its own id again)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN_AUTH} on the resend")
-            else:  # no answer, 5xx, or "client order id must be unique" without the order read back
+            else:  # no answer, 5xx, "client order id must be unique" without the order read back, or (R6-ORDER-1)
+                # a 403: the first call may be what holds the cash or the shares. Never a new client id beside it
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r
         except Exception as e:
@@ -636,9 +639,10 @@ class OrderManager:
         try:
             o = self._call(r, r.request())
         except BrokerError as e:
-            if refusal(e) in ("refused", "final"):  # audit 4, E-4: the request itself is refused (as it was then)
-                self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-            else:  # no answer, 5xx, a 429 or a 401 (they say nothing of the dead process's own call), or "client
+            if refusal(e) == "final" or isinstance(e, order_path.NotAllowed):  # audit 4, E-4: the request itself is
+                self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")  # refused (as it was then)
+            else:  # no answer, 5xx, a 429, a 401 or a 403 (R6-ORDER-1: the first order may hold the cash or the
+                # shares; the lease's fence: they say nothing of the dead process's own call), or "client
                 # order id must be unique" without the order read back
                 self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
             return r

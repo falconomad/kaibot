@@ -106,6 +106,8 @@ class _Http:
         a timeout is. R5-ENGINE-1: so is a GET answered 200 with a blank body or `null` (an empty list or object is an
         answer), and R5-ENGINE-2: an error whose body is cut (a cut "this order exists" would read as a refusal). A
         repeated order carries the same client order id, so the venue never takes two.
+        R6-ORDER-1: an order (POST) with a try that got no answer may be taken, so a repeat's refusal (a 401, 403 or
+        422 that does not name the client order id) says nothing of it: status 0 (looked up), never "refused".
         #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
         reads 404, which would say "nothing held" for a close that happened."""
         retry = not (method == "DELETE" and "/v2/positions/" in url)
@@ -161,6 +163,8 @@ class _Http:
                                          or e.code == 429 and names_client_order_id(text)):
                     # fuzz 49018996752: a 429 whose body names the client order id is the venue's word that the
                     # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
+                    if method == "POST" and attempt and not only_429 and not names_client_order_id(text):
+                        raise AlpacaError(0, f"a try had no answer, its repeat {e.code}: {text}") from None
                     raise AlpacaError(e.code, text) from None
                 only_429 = text is not None and e.code == 429 and (attempt == 0 or only_429)
                 if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
@@ -288,7 +292,10 @@ class AlpacaPaper(BrokerBase):
             return self._answer(self._t("POST", "/v2/orders", body=order.body()), "POST /v2/orders", dict)
         except AlpacaError as e:
             if names_client_order_id(e.body):  # the duplicate, under any status (fuzz 49018996752; was 422 only)
-                existing = self.order_by_client_id(order.client_order_id)
+                try:
+                    existing = self.order_by_client_id(order.client_order_id)
+                except BrokerError:  # R6-ORDER-1: the lookup's own 401 or 403 is not the order's: `e` stands (unknown)
+                    existing = None
                 if existing:
                     return existing
             raise
