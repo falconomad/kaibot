@@ -13,6 +13,7 @@ import type { Daily, TapeItem } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { mtmCurve } from "./book";
 import { moneySign, signedMoney } from "./fmt";
+import { isLevel } from "./marks";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
 import type { Sold } from "./multiday";
@@ -325,7 +326,7 @@ export function helpedHurt(cs: Contribution[], n = 3) {
 export function comparison(potUsd: number, sameUsd: number | null): string | null {
   if (sameUsd === null) return null;
   const d = potUsd - sameUsd;
-  if (Math.abs(d) < 1) return "Level with the same amount in SPY.";
+  if (isLevel(d)) return "Level with the same amount in SPY.";
   return `$${Math.round(Math.abs(d)).toLocaleString("en-US")} ${d > 0 ? "ahead of" : "behind"} the same amount in SPY.`;
 }
 

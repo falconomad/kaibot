@@ -142,11 +142,13 @@ export function vsSpyText(vs: number, spyAt: SpyAt, amount = true, gap?: number)
   return `${vs >= 0 ? "Ahead of" : "Behind"} the S&P 500${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}${g ? ` · ${g}` : ""}`;
 }
 
+/** The gap is level: under a dollar. One rule for Home and Results (R3-APP-4). */
+export const isLevel = (gap: number) => Math.abs(gap) < 1;
 /** "Ahead of the same amount in SPY by $1,234" (#719): the pot against SPY held at the pot's own invested share each
  *  day. "at last close" under the same rule as vsSpyText, so the two lines never disagree about what is live. */
 export function vsSameText(vs: number, spyAt: SpyAt, amount = true, gap?: number): string {
-  const g = spyGapText(gap);
-  return `${vs >= 0 ? "Ahead of" : "Behind"} the same amount in SPY${spyAt === "close" ? " at last close" : ""}${amount ? ` by ${money(Math.abs(vs))}` : ""}${g ? ` · ${g}` : ""}`;
+  const g = spyGapText(gap), level = isLevel(vs);
+  return `${level ? "Level with" : vs >= 0 ? "Ahead of" : "Behind"} the same amount in SPY${spyAt === "close" ? " at last close" : ""}${amount && !level ? ` by ${money(Math.abs(vs))}` : ""}${g ? ` · ${g}` : ""}`;
 }
 
 /** What the "same amount in SPY" line means, for its title and the Details row. */
