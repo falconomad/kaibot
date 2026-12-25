@@ -38,6 +38,11 @@ function write(next: Draft[]) {
 export const draftOf = (key: string) => drafts().find((d) => d.key === key) ?? null;
 export const keepDraft = (d: Omit<Draft, "at">, now = new Date()) => write([{ ...d, at: now.toISOString() }, ...fresh().filter((x) => x.key !== d.key)]);
 export const dropDraft = (key: string) => { if (fresh().some((d) => d.key === key)) write(drafts().filter((d) => d.key !== key)); };
+/** The rules that finished drafts became: the steps of a saved draft stay in the browser's history (Back). */
+const DONE = "kb.builder.done.v1";
+const became = (): [key: string, id: number][] => { try { const x = JSON.parse(store().getItem(DONE) ?? "[]") as unknown; return Array.isArray(x) ? x : []; } catch { return []; } };
+export const finishDraft = (key: string, id: number) => { try { store().setItem(DONE, JSON.stringify([[key, id], ...became().filter((x) => x[0] !== key)].slice(0, MAX))); } catch { /* nothing is kept on this device */ } };
+export const finishedAs = (key: string): number | null => (draftNow(key) ? null : became().find((x) => x[0] === key)?.[1] ?? null);
 /** The draft as it is on the device now, also after a change in another tab. */
 export const draftNow = (key: string) => fresh().find((d) => d.key === key) ?? null;
 /** Tests: read the device again. @internal */
