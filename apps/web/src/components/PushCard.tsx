@@ -10,7 +10,7 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 import { couldNot } from "../lib/errorwords";
@@ -115,7 +115,7 @@ export function PushCard() {
       const device = row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints), set = settings();
       await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
       remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
-      setMsg({ text: "Saved.", ok: true });
+      setMsg({ text: savedWords(cats), ok: true });
       refresh();
     } catch (e) { setMsg({ text: couldNot("Couldn't save", e), ok: false }); }
     finally { setBusy(false); }
@@ -175,7 +175,7 @@ export function PushCard() {
     </fieldset>
     {cats.includes("order") && <p className="muted" style={{ fontSize: "var(--t-cap)" }} data-note="many-orders">{MANY_ORDERS}</p>}
     <label style={{ display: "flex", gap: "var(--sp-3)", alignItems: "center", minHeight: 44 }}>
-      <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> Quiet hours (safety still comes)
+      <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> {quietLabel(cats)}
     </label>
     {quiet && <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", margin: "var(--sp-1) 0 var(--sp-2)" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>

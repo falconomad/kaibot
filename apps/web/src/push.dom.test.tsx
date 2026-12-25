@@ -144,6 +144,20 @@ describe("the Settings card", () => {
     expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "rule_test", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
   });
 
+  it("safety can be switched off, and no word says that it comes anyway; with every kind off Save says that nothing comes (R2-APP-3)", async () => {
+    existing = made; permission = "granted";
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: ["safety"],
+      quiet_from: null, quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await mount(<PushCard />); await settle();
+    expect(text()).not.toMatch(/always comes/i); expect(text()).toContain("While this is on, what is urgent also comes in quiet hours.");
+    expect(text()).toContain("Quiet hours (urgent safety messages still come)");
+    await doing(() => { [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("Safety:"))!.querySelector("input")!.click(); });
+    expect(text()).not.toContain("still come");
+    await activate(button("Save")); await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ categories: [] }));
+    expect(text()).toContain("Saved. Every kind is off, so nothing comes to this device.");
+    await unmount();
+  });
   it("#1622: the rule-test kind is listed and on; a device whose stored list lacks it shows it off, and saving keeps her choice", async () => {
     const box = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("When the test of a rule you made is done"))!.querySelector("input")!;
     await mount(<PushCard />);

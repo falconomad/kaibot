@@ -9,7 +9,7 @@ export const CATEGORIES = [
   { id: "order", label: "Each order: bought, sold, or not filled and why", hint: "Bought 6 COST at $912.40 · Sold 140 PFE at $28.38 · ▼ −$17.35" },
   { id: "summary", label: "When all orders of a send are done", hint: "Orders done: 2 sold, 3 bought, all filled" },
   { id: "rule_test", label: "When the test of a rule you made is done", hint: "Your rule's test is in: “Calm momentum” did not pass its test" },
-  { id: "safety", label: `Safety: a halt, a last-resort stop, a sale not sent, ${NAME} not running`, hint: "Always comes, also in quiet hours" },
+  { id: "safety", label: `Safety: a halt, a last-resort stop, a sale not sent, ${NAME} not running`, hint: "While this is on, what is urgent also comes in quiet hours. A failed fetch, backup or nightly job waits until they end." },
 ] as const;
 export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";
 export const PUSH_NOTE = "A notification only tells you what happened and opens the right page; nothing is decided from it, and no safety rule depends on one arriving. Amounts and tickers show on the lock screen.";
@@ -17,6 +17,10 @@ export const PUSH_NOTE = "A notification only tells you what happened and opens 
 export const SENT_WORDS = { sent: "delivered to the push service", pending: "waiting", sending: "sending", failed: "failed", gone: "device gone", dry_run: "trial only", expired: "dropped (too late)" } as Record<string, string>;
 export const PUSH_DRY_RUN = "Trial mode: notifications are written down but not sent (a test is still sent).";
 export const QUIET_NOTE = "Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.";
+/** Quiet hours hold every kind but safety, and a kind that is off comes at no hour (kaibot.notify_emit, 0112). */
+export const quietLabel = (cats: readonly string[]) => (cats.includes("safety") ? "Quiet hours (urgent safety messages still come)" : "Quiet hours");
+/** What Save did: with every kind off the device stays on the list and gets nothing. */
+export const savedWords = (cats: readonly string[]) => (cats.length ? "Saved." : "Saved. Every kind is off, so nothing comes to this device.");
 export type Category = (typeof CATEGORIES)[number]["id"];
 export const DEFAULT_CATEGORIES: Category[] = CATEGORIES.map((c) => c.id);
 /** The settings screen says it plainly: a large send means many notifications (up to 54 orders in one day). */
