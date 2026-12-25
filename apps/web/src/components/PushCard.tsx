@@ -10,7 +10,7 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, quietProblem, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 import { couldNot } from "../lib/errorwords";
@@ -80,6 +80,7 @@ export function PushCard() {
   // the database's state first (as lane web2's card): until it is set up no device can get a notification
   if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);
   const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
+  const times = quietProblem(quiet, from, until); // Save and Turn on wait for both times
   const settings = () => ({ categories: cats, quietFrom: quiet ? from : null, quietUntil: quiet ? until : null, tz: deviceZone() });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["notify-status"] });
 
@@ -180,18 +181,18 @@ export function PushCard() {
     {quiet && <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", margin: "var(--sp-1) 0 var(--sp-2)" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
-      <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{QUIET_NOTE}</span>
+      <span className={times ? "loss" : "muted"} role={times ? "alert" : undefined} style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{times ?? QUIET_NOTE}</span>
     </div>}
     {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
       They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
-        <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save</button>
+        <button type="button" className="primary" disabled={busy || !!times} onClick={() => void save()}>Save</button>
         <button type="button" disabled={busy} onClick={() => void test()}>Send test notification</button>
         <button type="button" disabled={busy} onClick={() => void turnOff()}>Turn off on this device</button>
       </div>
     ) : (
-      <button type="button" className="primary" disabled={busy || !cats.length} onClick={() => void turnOn()}>
+      <button type="button" className="primary" disabled={busy || !cats.length || !!times} onClick={() => void turnOn()}>
         {busy ? "Turning on…" : "Turn on for this device"}</button>
     )}
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}

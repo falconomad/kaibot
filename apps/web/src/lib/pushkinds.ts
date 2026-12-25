@@ -19,6 +19,9 @@ export const PUSH_DRY_RUN = "Trial mode: notifications are written down but not 
 export const QUIET_NOTE = "Your time. What comes in quiet hours waits until they end; a reminder that would be late is dropped.";
 /** Quiet hours hold every kind but safety, and a kind that is off comes at no hour (kaibot.notify_emit, 0112). */
 export const quietLabel = (cats: readonly string[]) => (cats.includes("safety") ? "Quiet hours (urgent safety messages still come)" : "Quiet hours");
+/** Why these quiet hours would not be kept as set: a time that is not one, or the same twice (the database has none then). */
+export const quietProblem = (quiet: boolean, from: string, until: string): string | null => (!quiet ? null
+  : ![from, until].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) ? "Write a time as 22:00." : from === until ? "Choose two different times." : null);
 /** What Save did: with every kind off the device stays on the list and gets nothing. */
 export const savedWords = (cats: readonly string[]) => (cats.length ? "Saved." : "Saved. Every kind is off, so nothing comes to this device.");
 export type Category = (typeof CATEGORIES)[number]["id"];

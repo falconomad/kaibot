@@ -144,6 +144,21 @@ describe("the Settings card", () => {
     expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "rule_test", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
   });
 
+  it("quiet hours without a time are not saved: the card asks for it (R2-APP-4)", async () => {
+    existing = made; permission = "granted";
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: DEFAULT_CATEGORIES,
+      quiet_from: "22:00", quiet_until: "07:00", tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await mount(<PushCard />); await settle();
+    const time = async (v: string) => { const el = document.querySelector<HTMLInputElement>('input[type="time"]')!;
+      await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); }); };
+    await time("");
+    expect(text()).toContain("Write a time as 22:00."); expect(button("Save").disabled).toBe(true);
+    await time("07:00");
+    expect(text()).toContain("Choose two different times."); expect(button("Save").disabled).toBe(true);
+    await time("23:30"); await activate(button("Save")); await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ quietFrom: "23:30", quietUntil: "07:00" }));
+    await unmount();
+  });
   it("safety can be switched off, and no word says that it comes anyway; with every kind off Save says that nothing comes (R2-APP-3)", async () => {
     existing = made; permission = "granted";
     rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: ["safety"],
