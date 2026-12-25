@@ -145,12 +145,13 @@ export function Live() {
             halt or a red limit is above it, in the shell's red bar; the pot and today's change stay first (M-5). Its space is
             held, so the chart below does not move. */}
         <div className="home-side">
-        {meters?.limits && run.kind === "paper" && (
+        {/* R4-APP-7: a run that is over is held to no limit: no meter */}
+        {meters?.limits && run.kind === "paper" && !ended && (
           <div className="desk-only meters home-meters" aria-label="Limits">
             <LimitMeters meters={meters} />
           </div>
         )}
-        {!meters && run.kind === "paper" && <span className="desk-only sk meters-wait" aria-hidden="true" />}
+        {!meters && run.kind === "paper" && !ended && <span className="desk-only sk meters-wait" aria-hidden="true" />}
         {run.kind === "paper" && !ended && <Reserve id="news" base={NEWS_BASE_PX}><Suspense fallback={<Holding />}><News viewer="owner" fresh={newsFresh} /></Suspense></Reserve>}
         </div>
       </div>
@@ -185,7 +186,7 @@ export function Live() {
       {/* the rows, the details and the note are in Home's second file (components/HomeLow): they stand under the chart */}
       <InOrder parts={[
       <ErrorBoundary name="What to know"><Suspense fallback={red ? <p className="banner warn" role="alert">{red} <Link to="/safety">Safety</Link></p> : <Holding />}>
-        <Know waiting={!!asOf || (healthCache.isLoading && !red)} {...{ run, overview, risk, meters, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
+        <Know waiting={!!asOf || (healthCache.isLoading && !red)} {...{ run, overview, risk, meters: ended ? undefined : meters, ended, chip, book, events: healthCache.data?.events, newer, onShow: newer && pickRun ? () => pickRun(newer.id) : undefined,
           spyAt, spyPct, spyGap: end?.spyGap, vsSpy, vsSame, samePct, capPct: runRule?.capPct ?? null, endPct: endL?.pct ?? null }} />
       </Suspense></ErrorBoundary>,
       run.kind === "paper" && !ended && (

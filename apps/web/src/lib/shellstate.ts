@@ -182,7 +182,8 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const c = o ? curve(run.amount_usd, o.daily) : [];
   const live = run.kind === "paper" ? livePot(run, o, book) : null;
   const nowPot = live?.pot ?? c.at(-1)?.pot ?? run.amount_usd;
-  const peak = Math.max(run.amount_usd, run.peak_equity ?? 0, ...c.map((p) => p.pot));
+  // R4-APP-7: the pot can be a marked close, the rest is the realised line: a pot over them is itself the peak
+  const peak = Math.max(run.amount_usd, run.peak_equity ?? 0, nowPot, ...c.map((p) => p.pot));
   const dd = ((peak - nowPot) / peak) * 100;
   const dayPct = live ? (live.today ? live.dayPct ?? 0 : 0) : last ? (last.pnl / (nowPot - last.pnl)) * 100 : 0;
   const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);

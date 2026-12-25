@@ -1,12 +1,16 @@
 // @vitest-environment jsdom
 // Audit loop, round 4 (the phones': apps/mobile/src/__tests__/auditloop4.test.tsx; the sign-in: mfagate.dom.test.tsx; the
 // notifications: push.dom.test.tsx, lib/pushcheck.test.ts).
+import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import { parseBook, parseSeries } from "./lib/book";
 import { ruleFrom } from "./lib/rules";
 import { safetyView } from "./lib/safetyview";
+import { shellFacts } from "./lib/shellstate";
 import { UNKNOWN_STOPS } from "./lib/stopfacts";
-import { paperRun } from "./pages/testkit";
+import { Live, loadLow } from "./pages/Home";
+import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { RuleResult } from "./pages/RuleScreen";
 
 vi.mock("./lib/api", async () => import("./pages/testkit-api"));
@@ -30,4 +34,31 @@ it.each([["running", true], ["paused", true], ["scheduled", true], ["stopped", f
   const beat = { process: "engine", ts: new Date().toISOString(), detail: { state: "idle", multi_day: { rules: { trend_momentum: {} } } } };
   const v = safetyView({ h: { now: new Date().toISOString(), heartbeat: [beat], halts: [], events: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } as never, dm: null, run: paperRun({ status: status as never }), stops: UNKNOWN_STOPS, chip: { live: true, asleep: false, text: "Running", sub: "" } });
   expect(v.decision !== null).toBe(has);
+});
+
+// the auditor's run: the best close is 10,005.24, the database's own peak only the 10,000.00 it started with
+const own = (over: object = {}) => paperRun({ id: 7, amount_usd: 10_000, level: "balanced", peak_equity: 10_000, started_on: "2026-11-16", ...over });
+const bookAt = (equity: number) => parseBook({ run_id: 7, session: "2026-12-17", mtm: { ts: "2026-12-17T21:05:00Z", at_close: true, cash: equity, invested: 0, equity, equity_reported: equity, start_equity: 10_000, prev_close_equity: 10_003.03, open_equity: null, dividends_to_date: 0 },
+  positions: [], exposure: { gross: 0, overnight: 0, cap: null, by_rule: [], market_filter: [] }, reconciled: { ok: true, ts: "2026-12-17T21:06:00Z", positions: {}, cash_diff: 0 } }, 7);
+const link = { offline: false, dbDown: false, since: null };
+it.each([[10_003.3, 0], [10_000, 0], [9_500, 5]])("R4-APP-7: without the engine's own line, a pot of %s is %s per cent below its peak: never less than nothing", (pot, below) => {
+  const run = own(), f = shellFacts({ run, o: emptyOverview(run), book: bookAt(pot), link, stored: false, failed: false });
+  expect(f.dd).toBeCloseTo(below, 6); expect(f.limits!.dd.toFixed(1)).toBe(below.toFixed(1));
+});
+const home = async (over: object) => {
+  await loadLow();
+  const run = own(over), o = emptyOverview(run), f = shellFacts({ run, o, book: bookAt(10_003.3), link, stored: false, failed: false }), ctx = ctxFor(run, { overview: o });
+  await mount(<Live />, { ctx: { ...ctx, meters: { dayPct: f.dayPct, dd: f.dd, replay: false, limits: f.limits } },
+    seeds: [{ key: ["book", 7], data: bookAt(10_003.3) }, { key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-10", close_equity: 11_000, marked: true }, { session: "2026-12-17", close_equity: 10_003.3, marked: true }]) }] });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  document.querySelectorAll("details").forEach((d) => { d.open = true; });
+};
+const ENDED = { status: "stopped", ended_on: "2026-12-17", end_reason: "stopped by user" };
+it("R4-APP-7: Home of an ended run has no meter of a limit that no longer applies, and offers nothing for Safety that is not there", async () => {
+  await home({});
+  expect(page()).toContain("0.0% below peak (ends at 21%)"); expect(page()).toContain("Pause buying or sell everything on Safety.");
+  await home(ENDED);
+  expect(page()).toContain("run ended"); expect(page()).toContain("Good enough for real money?");
+  expect(page()).not.toMatch(/below peak \(ends at|Pause buying or sell everything/);
+  expect(document.querySelector(".meters-wait")).toBeNull();
 });

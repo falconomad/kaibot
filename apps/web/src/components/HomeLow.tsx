@@ -28,8 +28,8 @@ const Chevron = () => (
 );
 
 /** "What to know": the facts of the day as rows, then Details. The figures are Home's own (pages/Home.tsx). */
-export function Know({ waiting, run, overview, risk, meters, chip, book, events, newer, onShow, spyAt, spyPct, spyGap, vsSpy, vsSame, samePct, capPct, endPct }: {
-  /** a halt or an event may still add a row */ waiting: boolean; run: Run; overview: Overview; risk: RunCtx["risk"]; meters: RunCtx["meters"]; chip: EngineChip; book: Book | undefined; events: HealthEvent[] | undefined;
+export function Know({ waiting, run, overview, risk, meters, ended, chip, book, events, newer, onShow, spyAt, spyPct, spyGap, vsSpy, vsSame, samePct, capPct, endPct }: {
+  /** a halt or an event may still add a row */ waiting: boolean; run: Run; overview: Overview; risk: RunCtx["risk"]; meters: RunCtx["meters"]; /** a paper run that is over: nothing of it can be paused or sold */ ended: boolean; chip: EngineChip; book: Book | undefined; events: HealthEvent[] | undefined;
   newer: Run | null; onShow?: () => void; spyAt: Parameters<typeof vsSpyText>[1]; spyPct: number; spyGap: Parameters<typeof vsSpyText>[3];
   vsSpy: number; vsSame: number | null; samePct: number | null; capPct: number | null; endPct: number | null }) {
   useHold(waiting);
@@ -73,7 +73,7 @@ export function Know({ waiting, run, overview, risk, meters, chip, book, events,
             {run.kind === "paper" && <p className="muted pot-inside" style={{ fontSize: "var(--t-sm)", margin: 0 }}>The pot is the {money(run.amount_usd).replace(/\.00$/, "")} this run
               started with, and what became of it. It sits inside a larger paper account at the broker, so the broker&apos;s own total is higher.</p>}
             <p className="muted" style={{ fontSize: "var(--t-sm)", margin: 0 }}>Reported P&amp;L is the worse of broker fills and the stricter cost model.
-              {run.kind === "paper" && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
+              {run.kind === "paper" && !ended && <> Pause buying or sell everything on <Link to="/safety">Safety</Link>.</>}</p>
             {/* #1332 d: the rule's limits live on the Rule page; the two places a new reader needs are rows, not links in text */}
             <ul className="rows home-detail-rows">
               <li><Link to={DEST.rule} className="row"><span className="row-mid"><b>Rule and its limits</b><span className="muted">

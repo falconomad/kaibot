@@ -187,7 +187,7 @@ function LastDay({ rows, daily }: { rows: Awaited<ReturnType<typeof api.trades>>
 }
 
 function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunCtx>["meters"] }) {
-  const { run } = useRunCtx(), paper = run.kind === "paper", l = meters?.limits, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => pct(n), t = useTheme(), [open, setOpen] = useState(false);
+  const { run } = useRunCtx(), paper = run.kind === "paper", on = paper && !v.ended, l = on ? meters?.limits : undefined, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => pct(n), t = useTheme(), [open, setOpen] = useState(false);
   const limits = [v.runRule?.capPct != null ? `up to ${v.runRule.capPct}% invested` : null, v.endL ? `ends at ${Number(v.endL.pct.toFixed(1))}% below its peak` : null].filter(Boolean).join(" · ") || `what ${NAME} follows, and what you can change`;
   return (
     <View>
@@ -199,14 +199,14 @@ function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunC
         {v.vsSame !== null && v.samePct !== null && <><KV k={`The same amount in SPY (at the pot's invested share)${c}`}>{sign(v.samePct)}</KV><KV k={vsSameText(v.vsSame, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSame))}</KV></>}
       </View>
       {v.vsSame !== null && <T size="cap" tone="text2">{`The same amount in SPY: ${SAME_AMOUNT_NOTE.split(": ")[0]}.`}</T>}
-      {l && paper && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak (ends at ${Number(l.runDd.toFixed(1))}%)`} frac={l.dd / l.runDd} />}
+      {l && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak (ends at ${Number(l.runDd.toFixed(1))}%)`} frac={l.dd / l.runDd} />}
       <T weight="600" accessibilityRole="header">Good enough for real money?</T>
       <T size="sm">{"No rule trades real money unless it passes its pass mark. The test counts closed trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money stays barred for it. Its paper run is judged by how closely it tracks its replay instead."}</T>
       <Button kind="link" label="Details: Rule › Evidence" onPress={() => router.navigate(DEST.rule)} />
       {paper && <T size="sm" tone="text2">{PRICE_SOURCE}</T>}
       {paper && <T size="sm" tone="text2">{`The pot is the ${money(run.amount_usd).replace(/\.00$/, "")} this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.`}</T>}
-      <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${paper ? " Pause buying or sell everything on Safety." : ""}`}</T>
-      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub="Pause buying, or sell everything and end the run" chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
+      <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${on ? " Pause buying or sell everything on Safety." : ""}`}</T>
+      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub={on ? "Pause buying, or sell everything and end the run" : "Its safety checks"} chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
       </View>}
     </View>
   );

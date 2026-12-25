@@ -1,7 +1,9 @@
 // Audit loop, round 4, on the phones (the web's: apps/web/src/auditloop4.dom.test.tsx).
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
+import { parseBook, parseSeries } from "@kaibot/shared/book";
+import { HomeScreen } from "../home/HomeScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
-import { RUN, overview } from "../testkit/fixtures";
+import { RUN, overview, seriesRaw } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 import { api } from "../webapi";
 
@@ -18,4 +20,13 @@ test.each([["goes on", false], ["is over", true]])("R4-APP-6: Safety, the row of
   expect(await screen.findByTestId("technical")).toBeTruthy();
   expect(screen.queryAllByText("Weekly decision")).toHaveLength(over ? 0 : 1);
   if (over) expect(screen.queryByText(/No decision of this run/)).toBeNull();
+});
+
+test.each([["goes on", false], ["is over", true]])("R4-APP-7: Home's Details when the run %s: the meter and the controls are of a run that goes on", async (_n, over) => {
+  await draw(<HomeScreen />, { frame: frameOf(over), seeds: [{ key: ["book", RUN.id], data: parseBook(null) }, { key: ["equity_series", RUN.id], data: parseSeries(seriesRaw) }] });
+  await fireEvent.press(screen.getByRole("button", { name: /^Details/ }));
+  expect(screen.getByText("Good enough for real money?")).toBeTruthy();
+  expect(screen.queryAllByText(/below peak \(ends at/)).toHaveLength(over ? 0 : 1);
+  expect(screen.queryAllByText(/Pause buying/)).toHaveLength(over ? 0 : 2);
+  expect(screen.queryAllByText("Its safety checks")).toHaveLength(over ? 1 : 0);
 });
