@@ -215,7 +215,7 @@ class DataChecks:  # M12 3.11: the daily path with KAIBOT_DAILY_CHECKS_BLOCK on 
 @pytest.mark.parametrize("setup, code, words", [
     (lambda e: None, None, None),
     (lambda e: setattr(e, "run", None), "no_run", "no running run"),
-    (lambda e: setattr(e, "run", {"status": "paused"}), "paused", "no running run"),
+    (lambda e: setattr(e, "run", {"status": "paused"}), "paused", "the run is paused"),
     (lambda e: setattr(e, "run", {"status": "scheduled"}), "run_not_running", "no running run"),
     (lambda e: e._cmd_waiting.update(c1="flatten and stop pending"), "command_selling", "flatten and stop pending"),
     (lambda e: setattr(e, "account_clean", False), "account_not_clean", "account not clean"),

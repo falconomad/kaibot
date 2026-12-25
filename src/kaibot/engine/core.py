@@ -1017,9 +1017,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
         def run():
             if self.run is None or self.run.get("status") != "running":
-                st = (self.run or {}).get("status")
-                return ("no_run" if self.run is None else "paused" if st == "paused" else "run_not_running",
-                        "no running run")
+                if (self.run or {}).get("status") == "paused":
+                    return "paused", "the run is paused"  # R8-APP-1: the owner reads these words
+                return "no_run" if self.run is None else "run_not_running", "no running run"
             return None
 
         def command():  # M9 1.2: "Flatten and stop" (or a new run) is selling the book
