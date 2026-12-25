@@ -80,11 +80,12 @@ export function sortRows(rows: readonly HoldingRow[], key: SortKey, dir: SortDir
 }
 
 export interface Totals { value: number; weight: number | null; gain: number | null; cash: number | null; cashWeight: number | null }
-/** The total row (the same sum as the header's "invested") and the cash row (the pot less what is invested). */
-export function totals(rows: readonly HoldingRow[], pot: number | null): Totals {
+/** The total row (the sum of the rows shown; of all of them it is the header's "invested") and the cash row: the pot less
+ *  all that is `invested`, also while a filter shows only some of the rows. */
+export function totals(rows: readonly HoldingRow[], pot: number | null, invested?: number): Totals {
   const value = rows.reduce((a, r) => a + r.value, 0);
   const gains = rows.filter((r) => r.gain !== null);
-  const cash = pot !== null ? pot - value : null;
+  const cash = pot !== null ? pot - (invested ?? value) : null;
   return { value, weight: pot ? value / pot : null, gain: gains.length ? gains.reduce((a, r) => a + (r.gain ?? 0), 0) : null,
     cash, cashWeight: pot && cash !== null ? cash / pot : null };
 }
