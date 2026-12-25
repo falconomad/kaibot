@@ -1,5 +1,6 @@
 // The single rule builder's pure parts: every setting has its step, the signals' shares, old rule cards as steps, what an idea
 // in words may set, and the pictures' stories.
+import { NAME } from "../../brand/brand";
 import { describe, expect, it } from "vitest";
 import { capsWith } from "../custom/testkit-custom";
 import { crossErrors, effective, fieldMap, netsOff, refusal, sentence, show } from "../custom/model";
@@ -182,6 +183,10 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
   });
   it("a deleted list is said in words", () => {
     expect(refusal({ code: "22023", message: "universe_list_id is not one of your lists", hint: "universe_list_id" }, CAPS)).toEqual({ text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" });
+  });
+  it("the server's own sentence names the product as this app does (R2-APP-2)", () => {
+    const text = refusal({ code: "22023", message: "Kaibo has no daily prices for ARE: it trades S&P 500 stocks only. Take it off the list.", hint: "universe_list_id" }, CAPS).text;
+    expect(text).toContain(`${NAME} has no daily prices for ARE`); expect(text).not.toContain("Kaibo ");
   });
   it("a save without the server's no may have arrived; a no keeps no programmer's text", () => {
     expect(refusal(new TypeError("Failed to fetch"), CAPS).text).toBe(MAY_HAVE_ARRIVED);
