@@ -37,8 +37,8 @@ vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [] }), rule: async () => null } }));
 const { EditBuilder, NewBuilder, SavedRule } = await import("./index");
 
-let at = "", goBack = () => {};
-function Where() { const l = useLocation(), nav = useNavigate(); at = l.pathname + l.search; goBack = () => { void nav(-1); }; return null; }
+let at = "", goBack = () => {}, goTo = (_to: string) => {};
+function Where() { const l = useLocation(), nav = useNavigate(); at = l.pathname + l.search; goBack = () => { void nav(-1); }; goTo = (to) => { void nav(to); }; return null; }
 const text = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
 const click = async (e?: Element | null) => { await doing(() => { if (!e) throw new Error("no such element"); (e as HTMLElement).click(); }); await settle(10); };
 const button = (r: RegExp) => all("button").find((b) => r.test(b.getAttribute("aria-label") ?? b.textContent ?? ""));
@@ -243,4 +243,16 @@ it("the browser's Back after a new rule is saved opens that rule, never an empty
   }
   await reload("/profiles/custom?d=x&s=stop"); expect(at).toBe("/profiles/custom/1"); expect(drafts()).toEqual([]);
   await reload("/profiles/custom?d=other&s=stop"); expect(q("h1")!.textContent).toBe("Stop loss"); // another draft is not this one
+});
+
+// audit loop 3: every step was an entry of its own, and Back after the save went through all of them (up to 12 presses)
+it("a rule saved after some steps: one Back leaves it, and the page before the builder is there", async () => {
+  await open("/profiles/custom/9"); // the page before
+  await doing(() => { goTo("/profiles/custom?d=x"); }); await settle(10);
+  await doing(() => { const b = button(/^Next/) as HTMLElement; b.click(); b.click(); }); await settle(10); // two clicks in one moment are one step
+  await click(button(/^Next/)); await click(button(/^Back$/)); await click(button(/^Next/)); await click(button(/^Skip to review/));
+  await save();
+  expect(at).toBe("/profiles/custom/1"); expect(text()).toContain("Version 1 saved"); expect(drafts()).toEqual([]);
+  await doing(() => goBack()); await settle(10);
+  expect(at).toBe("/profiles/custom/9");
 });
