@@ -51,9 +51,9 @@ describe("side runs in the switcher", () => {
     expect(page()).not.toContain("coming soon");
   });
 
-  it("live: the group says simulated and not tested once, a reader hears both phrases on each row; first numbers after tonight", async () => {
+  it("live: the group says simulated and not tested once, a reader hears both phrases on each row; the day of the first numbers", async () => {
     await openMenu([{ key: ["profileCaps"], data: caps(true) },
-      { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),
+      { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, created_at: new Date().toISOString(), profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),
         side({ id: 7, status: "stopped" })] }]);
     const rows = all("[data-testid='run-row']");
     expect(rows).toHaveLength(3); // the stopped one is not listed
@@ -62,7 +62,7 @@ describe("side runs in the switcher", () => {
     expect(all(".rm-head").map((h) => h.textContent)).toEqual(["Main run · trades on the Alpaca paper account", "Side runs · simulated each evening, not tested"]);
     expect(rows[0].textContent).toContain("Shown");
     expect(rows.slice(1).some((x) => /Shown/.test(x.textContent ?? ""))).toBe(false);
-    expect(rows[2].textContent).toContain("First numbers after tonight");
+    expect(rows[2].textContent).toMatch(/First numbers after (Mon|Tue|Wed|Thu|Fri) \d+ [A-Z][a-z]{2}/);
     expect(rows[2].textContent).toContain("Safety nets off · 1");
     expect(page()).not.toContain("coming soon");
   });

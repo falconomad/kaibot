@@ -9,6 +9,7 @@ import { soldLine } from "./lib/portfolioview";
 import { type Order, comparison, contributions } from "./lib/results";
 import { useHelpedHurt } from "./lib/useResults";
 import { NotOwner } from "./pages/SignIn";
+import { firstNumbers } from "./profiles/side";
 
 vi.mock("./lib/api", async () => import("./pages/testkit-api"));
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
@@ -61,4 +62,17 @@ it.each([[parseSold([JPM]), "The stocks, with their dividends, add up to ▼ −
   function H() { const h = useHelpedHurt(1, r); return <p>{h.state === "ready" ? h.rest : h.state}</p>; }
   await mount(<H />, {});
   expect(page()).toBe(words);
+});
+
+it.each([
+  ["Thu 17 Dec, during the session: not that evening", "2026-12-17T17:31:00Z", "2026-12-17T18:00:00Z", "First numbers after Fri 18 Dec"],
+  ["before the open: that evening", "2026-12-17T14:29:00Z", "2026-12-17T14:40:00Z", "First numbers after Thu 17 Dec"],
+  ["exactly at the open: the next one", "2026-12-17T14:30:00Z", "2026-12-17T14:40:00Z", "First numbers after Fri 18 Dec"],
+  ["Friday after the open: Monday", "2026-12-18T17:00:00Z", "2026-12-19T17:00:00Z", "First numbers after Mon 21 Dec"],
+  ["Christmas Eve after the open: over the holiday", "2026-12-24T17:00:00Z", "2026-12-25T17:00:00Z", "First numbers after Mon 28 Dec"],
+  ["that day is past and none came", "2026-12-17T17:31:00Z", "2026-12-21T17:00:00Z", "No numbers yet"],
+])("R3-APP-7: %s", (_n, created_at, now, words) => {
+  expect(firstNumbers({ last_session: null, status: "active", created_at }, Date.parse(now))).toBe(words);
+  expect(firstNumbers({ last_session: null, status: "stopped", created_at }, Date.parse(now))).toBe("No numbers: it ended before its first evening");
+  expect(firstNumbers({ last_session: "2026-12-18", status: "active", created_at }, Date.parse(now))).toBeNull();
 });
