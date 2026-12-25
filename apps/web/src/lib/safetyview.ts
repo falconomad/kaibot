@@ -7,7 +7,7 @@ import { caEvent } from "./corpactions";
 import { type DeadmanState, deadmanCheck } from "./deadman";
 import { ageS, haltResolved, haltText } from "./derive";
 import { engineVersion } from "./engine";
-import { type ShadowReview, shadowReviews } from "./engineevents";
+import { type ShadowReview, shadowReviews } from "./shadowreview";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
 import { multiDayFrom } from "./experiment";
@@ -15,7 +15,7 @@ import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
-import { nextAction, obj, rhythmOf } from "./nextaction";
+import { date, nextAction, obj, rhythmOf } from "./nextaction";
 import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
@@ -150,13 +150,15 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
+  // R3-APP-2: what this run decided, never the engine's note of an evening that is no decision day (`last_decision`)
+  const row = rule && obj(obj(md!.raw.rules)?.[rule.rule]), decided = date(obj(row?.standing)?.decided), last = decided ? `after the close of ${day(decided)}` : null;
   const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
-  const rhythm = rule ? rhythmOf(rule.rule, obj(obj(md!.raw.rules)?.[rule.rule])) : null;
+  const rhythm = rule ? rhythmOf(rule.rule, row) : null;
   const decision = rule ? {
     head: decisionHead(rhythm),
-    line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
+    line: next ?? (last ? `Last: ${last}` : "No decision of this run is known yet"),
     text: decisionText(rule.rule, rhythm),
-    rows: [{ k: "Last decision", v: rule.lastDecision ? `after the close of ${day(rule.lastDecision)}` : "none yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
+    rows: [{ k: "Last decision", v: last ?? "none known of this run yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
   } : null;
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);
   const cleared = clearedFrom(h.events); // #483: a halt row stays on record after its halt was cleared

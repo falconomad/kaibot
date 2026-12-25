@@ -7,8 +7,8 @@ import "../profiles.css";
 import "../custom/custom.css";
 import "./builder.css";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useMemo, useRef } from "react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Back } from "../../components/Back";
 import { Skeleton } from "../../components/Skeleton";
 import { ErrorState } from "../../components/States";
@@ -62,7 +62,19 @@ export function useBuilderCaps(): Ready {
 
 function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey: string; saved: ProfileDetail | null }) {
   const nav = useNavigate(), wide = useLayout() !== "phone", nameId = useId(), [sp, setSp] = useSearchParams(), head = useRef<HTMLHeadingElement>(null), first = useRef(true);
-  const x = useBuilder({ caps, draftKey, now, s: sp.get("s"), add: sp.get("add"), wide, move: (to) => setSp(to), done: (r, mine) => nav(savedPath(r.id), { replace: true, state: mine ? { saved: r.version } : null }) });
+  // every step is an entry in the browser's history, counted from the one the builder was opened on (`n`): once saved, the steps
+  // are left behind, so that one Back leaves the saved rule
+  const loc = useLocation(), n = (loc.state as { n?: number } | null)?.n ?? 0, moved = useRef(""), [to, setTo] = useState<{ path: string; state: { saved: number } | null } | null>(null);
+  useEffect(() => { moved.current = ""; }, [loc.key]);
+  const move = (p: Record<string, string>) => { const k = JSON.stringify(p); if (moved.current === k) return; moved.current = k; setSp(p, { state: { n: n + 1 } }); }; // two clicks in one moment are one step
+  const x = useBuilder({ caps, draftKey, now, s: sp.get("s"), add: sp.get("add"), wide, move, done: (r, mine) => { setTo({ path: savedPath(r.id), state: mine ? { saved: r.version } : null }); if (n) nav(-n); } });
+  useLayoutEffect(() => {
+    if (!to) return;
+    const open = () => nav(to.path, { replace: true, state: to.state });
+    if (!n) { open(); return; }
+    const id = setTimeout(open, 1_000); // the browser no longer has that entry (it keeps about fifty)
+    return () => clearTimeout(id);
+  }, [to, n]); // eslint-disable-line react-hooks/exhaustive-deps
   const { b, c, saved, at, all, adding, step, last, seen, stepOf, touched, go, words, off, busy, name: shown } = x;
   useEffect(() => { if (first.current) { first.current = false; return; } window.scrollTo?.(0, 0); head.current?.focus({ preventScroll: true }); }, [at, all, adding]);
 

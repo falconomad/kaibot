@@ -44,6 +44,8 @@ function goOn(caps: Capabilities, key: string, now: ProfileDetail | null): { old
   if (stored(d.settings) && (d.name ?? now.name) === now.name) return { old: null, from: null, done: true };
   return { old: d, from: d.from ?? (d.sent && stored(d.sent.settings) ? null : d.base) };
 }
+/** What a draft holds apart from the step it is at. */
+type Content = Pick<Draft, "settings" | "name" | "list">;
 export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: BuilderIn) {
   // the version this page started from: a newer one read later is only taken over when nothing here is lost by it (W10-2)
   const [saved, setSaved] = useState(now), qc = useQueryClient();
@@ -95,15 +97,32 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     setStepOf(to >= at ? "fwd" : "back"); setSeen((n) => Math.max(n, to + 1)); if (to !== at) setTouched(true);
     put({ s: STEPS[to].id, ...more });
   };
+  // R3-APP-8: another tab may write the same draft. `agreed`: the content this tab last wrote or took over; `own`: something in
+  // it was changed here. What another tab wrote since is taken over while nothing here is lost by it, else said (`older`).
+  const mine: Content = { settings: c.draft, name: typed, list: list1 }, agreed = useRef(mine), own = useRef(old?.sent != null);
+  const alike = (a: Content, x: Content) => (a.name ?? auto) === (x.name ?? auto) && JSON.stringify(a.list ?? null) === JSON.stringify(x.list ?? null) && changed(caps, effective(caps, a.settings), effective(caps, x.settings)).length === 0;
+  const auto = typed === null ? c.title : freeName(autoName(c.eff), list.data ?? []), named = (d: Draft): Content => ({ settings: d.settings, name: d.name ?? saved?.name ?? null, list: d.list ?? null });
+  const written = (d: Draft | null | undefined) => (d && !gone.current && !alike(named(d), agreed.current) && !alike(named(d), mine) ? d : null);
+  const take = (d: Draft) => {
+    agreed.current = named(d); own.current = false; froze.current = false;
+    if (now && d.base === now.version) setSaved(now);
+    c.reset(d.settings); setTyped(agreed.current.name); setList1(agreed.current.list ?? null); setTouched(true);
+    setFrom(d.from ?? (now && d.base !== null && d.base < now.version ? d.base : null));
+  };
   // every change is kept on this device; nothing is written for a rule that was only opened
   keep.current = (answered) => {
     if (gone.current) return;
+    if (!alike(mine, agreed.current)) own.current = true;
+    else if (answered === undefined && !sent.current && written(draftNow(draftKey))) return; // only a step was opened here
+    agreed.current = mine;
     // a save that another tab is waiting for stays with the draft; only its own answer takes it away
     const out = sent.current ?? draftNow(draftKey)?.sent ?? null, wait = out && out.key !== answered ? out : null;
     if (saved && !wait && !list1 && typed === saved.name && changed(caps, c.eff, effective(caps, saved.settings)).length === 0) { dropDraft(draftKey); return; }
     keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed, left, list: list1 });
   };
   useEffect(() => { if (touched) keep.current(); }, [touched, c.draft, typed, step.id, seen, from, list1]); // eslint-disable-line react-hooks/exhaustive-deps
+  const theirs = written(useDrafts().find((d) => d.key === draftKey)), idle = c.state.kind !== "confirm" && c.state.kind !== "saving" && !sent.current;
+  useEffect(() => { if (theirs && !own.current && idle) take(theirs); }, [theirs?.at, idle]); // eslint-disable-line react-hooks/exhaustive-deps
   // a setting the server refused opens on its own step
   useEffect(() => { if (c.state.kind === "refused" && c.state.key && c.state.key !== "name") { const i = stepOfKey(c.state.key); if (i >= 0) go(i); } }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -123,7 +142,8 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   return {
     b, c, saved, /** what the page says above the step */ notes,
     /** the changes were made to an older version than the saved one: said, with the way to drop them */
-    older: from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,
+    older: theirs && (own.current || !idle) ? { text: "This rule was changed in another tab. Changing or saving it here puts what you see in its place.", label: "Use the other tab's changes", drop: () => take(theirs) }
+      : from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,
       drop: () => { sent.current = null; c.forget(); dropDraft(draftKey); had.current = false; c.reset(saved.settings); setList1(null); setTyped(saved.name); setFrom(null); setTouched(false); } } : null,
     busy, at, all, adding, step, last, seen, stepOf, touched, go, words: lines(caps, c.eff, b.lists), off: c.offFields.length, tests: testOn(caps, c.eff),
     title: all ? "All steps" : adding ? "Add a signal" : step.title,

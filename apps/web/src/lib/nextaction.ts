@@ -15,7 +15,6 @@
 //   when cached, else the heartbeat's `next_open`, else NYSE days from lib/nyse.ts (weekdays without the holidays).
 // Orders go out in the 15:50-15:57 ET window of their session (engine/live_daily.py SEND_FROM / SEND_UNTIL). On an
 // early-close day (lib/nyse.ts EARLY_CLOSES) the window is the close minus 10 to minus 3 minutes: 12:50-12:57 ET.
-import { NAME } from "../brand/brand";
 import { needsStop } from "./exits";
 import { blockWords, engineBlock } from "./entryblock";
 import { MAYBE_PAUSED } from "./pausewords";
@@ -90,14 +89,10 @@ export function dataLate(md: unknown, events?: Ev[] | null): Late[] {
 /** "The prices for Tue 24 Nov haven't arrived; kaibo is waiting" */
 /** What is wrong with them, apart from what waits for it. */
 export const pricesWait = (l: Late) => `the prices for ${dayText(l.session)} ${l.held ? "wait for your check" : "haven't arrived"}`;
-/** `day`: the next decision's day when none waits for these prices now (decisionAhead). */
-export const lateText = (l: Late, day: string | null = null) => !l.held ? `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`
-  : `The prices for ${dayText(l.session)} are in${day ? ` and wait for your check; the next decision is ${day}` : `; ${NAME} decides once you have checked them`}`;
-
 // ---------------------------------------------------------------- the next action
 
 export interface NextInput {
-  run: { kind: string; status: string; unsure?: boolean };
+  run: { kind: string; status: string; unsure?: boolean; standard?: boolean };
   /** the engine heartbeat's `detail` */
   detail: unknown;
   /** the engine chip (Shell.engineChip) */
@@ -207,8 +202,8 @@ export function nextAction(x: NextInput): string | null {
     const state = str(st?.state, 20), fill = date(st?.fill_session), told = date(r.next_fill);
     if (!late && (str(r.waiting, 200) || state === "undecided")) return "Next: decision once the daily prices are in";
     // `told`: the engine's own word for the next orders' day; an older engine sends none, and the rule's name decides
-    const nextFill = told ?? (fill ? nextDecisionFill(name, fill, sessions) : null), rhythm = rhythmOf(name, r);
-    if (!state && !(told && !late)) continue;
+    const nextFill = told ?? (fill ? nextDecisionFill(name, fill, sessions) : run.standard ? firstFill(name, et, sessions) : null), rhythm = rhythmOf(name, r);
+    if (!state && !(nextFill && !late)) continue;
     if (state === "due" && fill) {
       const day = open(fill) ? fill : sendDay;
       if (!day) continue;
@@ -297,6 +292,13 @@ export function decisionAhead(multiDay: unknown, now: number, sessions?: string[
   return !first ? null : first === today ? "today" : `on ${dayText(first)}`;
 }
 
+/** R3-APP-3: the first orders of a run on the standard rule that has decided nothing yet (the engine names no day then), as the
+ *  Rule page has them (lib/rule.ts nextWeekly). */
+export function firstFill(rule: string, { day, min }: { day: string; min: number }, sessions: string[]): string | null {
+  const d = rule === "trend_momentum" ? nextDecisionFill(rule, addDays(day, -7), sessions) : null, was = d && wd(sessionBefore(d, sessions));
+  // this week's day is past: its window today is over, or an earlier session of the week was the one
+  return d && was && ((d === day && min >= sendUntilMin(d)) || (was >= 3 && was < wd(d))) ? nextDecisionFill(rule, d, sessions) : d;
+}
 /** The fill session of a rule's next decision after the one that filled on `fill`: trend_momentum decides weekly and
  *  fills on the first session of a week on Wednesday or later (strategies/momentum.py is_weekly_decision);
  *  mom_12_1_band on the first session of a month. Null for another rule, or past the sessions the page knows. */

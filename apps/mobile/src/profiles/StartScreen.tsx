@@ -1,19 +1,21 @@
 // Start a paper run (the web's pages/Onboarding.tsx): the picker, kaibo default's sheet, Guided and Flexible in place,
 // Custom's set-up on its own page. With no profiles on the server yet only kaibo default can start.
-import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { wasRefused } from "@kaibot/shared/errorwords";
 import { PICKER_WORDS } from "@kaibot/shared/profiles/cards";
 import { FILTER_ASK, LEVEL_ORDER, REST, endLine, filterLive, filterText, levelFacts, levelSettings, levelTitle, netsLocked } from "@kaibot/shared/profiles/levels";
 import type { ProfileKind } from "@kaibot/shared/profiles/types";
+import { useFirstRun } from "@kaibot/shared/profiles/useFirstRun";
 import { type ProfileStart, useProfileStart } from "@kaibot/shared/profiles/useStart";
 import { LEVELS } from "@kaibot/shared/model";
 import type { Level } from "@kaibot/shared/types";
 import { Back } from "../ui/Back";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
+import { Card } from "../ui/Card";
 import { CardChip, FactStrip, ListRow } from "../ui/Cards";
 import { LevelGauge } from "../ui/LevelGauge";
 import { Press } from "../ui/Press";
@@ -32,20 +34,25 @@ import { StartFooter } from "./StartFooter";
 
 const SHIELD = "M12 3 L20 6 V12 C20 16.5 16.5 20 12 21 C7.5 20 4 16.5 4 12 V6 Z";
 export function StartScreen() {
-  const router = useRouter(), s = useProfileStart(useWhenShown(() => router.replace("/")));
+  const router = useRouter(), t = useTheme(), home = useWhenShown(() => router.replace("/")), s = useProfileStart(home), started = useFirstRun(s, home);
   const [kind, setKind] = useState<ProfileKind>("default"), [sheet, setSheet] = useState(false), [page, setPage] = useState<"guided" | "flexible" | null>(null);
   const first = s.runs.data !== undefined && s.runs.data.length === 0, unavailable: Partial<Record<ProfileKind, string>> = {};
   if (!s.profilesLive) for (const k of ["guided", "flexible", "custom"] as const) unavailable[k] = PICKER_WORDS.soon;
   // Android's back leaves the level page for the cards, not the whole start; never while a start is being sent
   useBackCloses(page !== null || s.start.isPending, () => setPage(null), s.start.isPending);
-  const next = () => { if (unavailable[kind]) return; if (kind === "default") setSheet(true); else if (kind === "custom") router.push("/profiles/custom"); else setPage(kind); };
-  if (s.runs.isPending || s.caps.isPending) return <Screen anchor="start" header="plain"><Loading what="the profiles" variant="list" /></Screen>;
+  // two taps in one moment open Custom's page once; back on this page it opens again
+  const left = useRef(false);
+  useFocusEffect(useCallback(() => { left.current = false; }, []));
+  const next = () => { if (unavailable[kind]) return; if (kind === "default") setSheet(true); else if (kind === "custom") { if (!left.current) { left.current = true; router.push("/profiles/custom"); } } else setPage(kind); };
+  if (s.runs.isPending || started.unread || (s.caps.isPending && !started.queued)) return <Screen anchor="start" header="plain"><Loading what="the profiles" variant="list" /></Screen>;
+  if (started.queued) return <Screen anchor="start" header="plain" testID="first-run"><Card><View accessibilityLiveRegion="polite" style={{ gap: t.space[2] }}><T size="xl" weight="600" accessibilityRole="header">{started.queued.title}</T><T>{started.queued.sent}</T><T>{started.queued.text}</T><T size="cap" tone="text3">{started.queued.then}</T></View></Card></Screen>;
   if (s.runs.isError || s.caps.isError) return <Screen anchor="start" header="plain">{s.runs.isError ? <ErrorState what="Your runs" error={s.runs.error} retry={() => void s.runs.refetch()} /> : <ErrorState what="The profiles" error={s.caps.error} retry={() => void s.caps.refetch()} />}</Screen>;
   if (page) return <LevelScreen key={page} kind={page} s={s} back={() => { if (!s.start.isPending) setPage(null); }} />;
   return (
     <Screen anchor="start" header="plain" testID="picker" footer={<Button full primary label={kind === "custom" ? "Next: set it up" : "Next"} disabled={!!unavailable[kind]} onPress={next} />}>
       {first ? <T size="xl" weight="600" accessibilityRole="header">{PICKER_WORDS.first}</T> : <Back label="Cancel"><T size="xl" weight="600" accessibilityRole="header">{PICKER_WORDS.more}</T></Back>}
       <T tone="text2">{`${first ? `${PICKER_WORDS.more} ` : ""}${PICKER_WORDS.lead}`}</T>
+      {started.note && <T accessibilityLiveRegion="polite">{started.note}</T>}
       {!s.profilesLive && <T size="cap" tone="text3">{PICKER_WORDS.notLive}</T>}
       <ProfilePicker selected={kind} onSelect={setKind} unavailable={unavailable} label={PICKER_WORDS.more} />
       <DefaultSheet open={sheet} onClose={() => setSheet(false)} s={s} />

@@ -25,7 +25,7 @@ import { experimentsOf } from "../components/Experiment";
 import { HaltTag } from "../components/HaltTag";
 import { findExperiment } from "../lib/experiment";
 import { NAME } from "../brand/brand";
-import { type ShadowReview, shadowLine } from "../lib/engineevents";
+import { type ShadowReview, shadowLine } from "../lib/shadowreview";
 import { refusedPayloadText } from "../lib/healthwords";
 import { Reserve } from "../components/Reserve";
 import { FreshNote } from "../components/Fresh";
