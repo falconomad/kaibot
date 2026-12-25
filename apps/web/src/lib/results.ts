@@ -289,8 +289,8 @@ export interface Contribution { symbol: string; usd: number; pct: number | null;
 
 /** What each stock added in the period, in dollars: its value at the latest close, less its value at the close before
  *  the period (`startBook`; null for the run's start: nothing held), less what was bought, plus what was sold, plus the
- *  dividends booked in the period. Per cent of what was at work in it (start value plus buys). */
-export function contributions(startBook: Pick<Book, "positions"> | null, endBook: Pick<Book, "positions" | "session">, orders: Order[]): Contribution[] {
+ *  dividends booked in the period, also of the holdings `sold` in it. Per cent of what was at work in it (start value plus buys). */
+export function contributions(startBook: Pick<Book, "positions"> | null, endBook: Pick<Book, "positions" | "session">, orders: Order[], sold: Pick<Sold, "symbol" | "closed" | "dividends">[] = []): Contribution[] {
   const rows = new Map<string, { start: number; end: number; buys: number; sells: number; div: number; open: boolean }>();
   const row = (s: string) => {
     const r = rows.get(s) ?? { start: 0, end: 0, buys: 0, sells: 0, div: 0, open: false };
@@ -300,8 +300,9 @@ export function contributions(startBook: Pick<Book, "positions"> | null, endBook
   const startDiv = new Map<string, number>();
   for (const p of startBook?.positions ?? []) { row(p.symbol).start += p.qty * p.mark; startDiv.set(p.symbol, (startDiv.get(p.symbol) ?? 0) + p.dividends); }
   for (const p of endBook.positions) { const r = row(p.symbol); r.end += p.qty * p.mark; r.open = true; r.div += p.dividends; }
-  for (const [s, d] of startDiv) if (rows.get(s)?.open) row(s).div -= d;
   const until = endBook.session;
+  for (const x of sold) if (!until || x.closed <= until) row(x.symbol).div += x.dividends ?? 0;
+  for (const [s, d] of startDiv) row(s).div -= d;
   for (const o of orders) {
     if (until && o.session > until) continue; // filled after the latest booked close: not in the book yet
     const r = row(o.symbol);
