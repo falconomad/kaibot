@@ -1429,7 +1429,10 @@ class LiveDaily:
             # the "not in the view" path, which would sell it; never resized on prices that failed) and the rule
             # decides the rest. It used to hold the whole rule's decision (no sale or buy of any name) for up to 5
             # sessions, so a held stock's real fall of a split's size cost the week's rebalance
-            kept_as_is = {s: data.dropped[s] for s in sorted(set(data.dropped) & set(held))}
+            # R1-QUANT-1: so is a held stock whose split is in dispute (`in_doubt`), which the ranking leaves out. Its
+            # prices are good, so the owner's own exits still judge it (`lots` below)
+            doubt = {s: w for s, w in (data.notes.get("in_doubt") or {}).items() if s in held and s not in data.dropped}
+            kept_as_is = {s: w for s, w in sorted({**data.dropped, **doubt}.items()) if s in held}
             if kept_as_is:
                 self.event("multi_day_held_kept", {"strategy": r.name, "session": str(closed),
                                                    "kept": {s: w[:200] for s, w in kept_as_is.items()}})
@@ -1448,7 +1451,8 @@ class LiveDaily:
             self._failed_check.discard(r.name)
             if data.dropped:
                 left = sorted(s for s in data.dropped if s not in kept_as_is)
-                text = "; ".join([*(["kept " + ", ".join(kept_as_is) + " as held"] if kept_as_is else []),
+                failed = [s for s in kept_as_is if s not in doubt]
+                text = "; ".join([*(["kept " + ", ".join(failed) + " as held"] if failed else []),
                                   *(["decided without " + ", ".join(left)] if left else [])])
                 text += ": daily prices failed the check (" + "; ".join(data.dropped[s] for s in sorted(data.dropped))
                 text += ")"
@@ -1463,7 +1467,7 @@ class LiveDaily:
                 self._say_not_tradable({"at": "decision", "strategy": r.name, "session": str(closed),
                                         "members": uni["members"], "tradable": uni["tradable"]},
                                        uni["not_mapped"], uni["no_bar"], uni["no_sector"])
-            lots = self._lots(r, held)
+            lots = self._lots(r, {**held, **{s: all_held[s] for s in doubt}})
             past = self.account.past(r.name) if getattr(r.strategy, "rebuy_wait", None) is not None else None
             tl = decide_after_close(r.strategy, data, data.index_of(closed), fill, held, lots, past)
             tl = sold_outside(tl, outside)
@@ -1475,7 +1479,8 @@ class LiveDaily:
             # audit 8 r9: a stock outside the evening's prices (a new ticker, the company it merged into) is sold by a
             # decision; on any other evening nothing can judge its stop, and that is said
             unseen = dict.fromkeys(outside, "not in the evening's prices") if tl is None else {}
-            blind = self._not_judged(r, rid, closed, data, lots, {**kept_as_is, **unseen}, odd)
+            blind = self._not_judged(r, rid, closed, data, lots,
+                                     {**{s: w for s, w in kept_as_is.items() if s not in doubt}, **unseen}, odd)
             body = {"run_id": rid, "strategy": r.name, "session": str(closed), "fill_session": str(fill),
                     "decided_at": now.isoformat(), "took_s": seconds_between(now, self.now()),
                     "held": holdings, "target": target_to_json(tl),
