@@ -209,4 +209,14 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
     // no choice of any setting is shown as its code
     for (const f of CAPS.fields.filter((x) => x.options && !/^own_signal|^universe/.test(x.key))) for (const o of f.options!) if (o !== f.default) expect(v({}, { rule: "own_rule", [f.key]: o }), `${f.key} ${o}`).not.toMatch(/[a-z]_[a-z]/);
   });
+  it("\"percent\" is %, and a number that was not used is named (R2-APP-8)", () => {
+    const t = "Calm stocks near their high, sell if one drops 8 percent";
+    expect(exitsFromWords(t)).toEqual({ stop_loss_pct: 8 }); expect(withoutExits(t)).toBe("Calm stocks near their high"); expect(figuresLeft(withoutExits(t))).toEqual([]);
+    expect(exitsFromWords("calm stocks, stop loss of 8 per cent, take profit at 25 pct")).toEqual({ stop_loss_pct: 8, take_profit_pct: 25 });
+    expect(exitsFromWords("sell if one drops 8 percent of the pot")).toEqual({}); expect(figuresLeft("sell if one drops 8 percent of the pot")).toEqual(["8%"]);
+    const left = (x: string) => figuresLeft(withoutExits(x));
+    expect(left("strong trend stocks, sell after 30 days")).toEqual(["30 days"]); expect(left("strong stocks, sell after 90 days")).toEqual(["90 days"]);
+    expect(left("top 10 of the S&P 500 by 12-month trend, price above $20, RSI under 70")).toEqual(["how many stocks (10)", "$20", "70"]);
+    expect(left("the steadiest 90-day rise near the 52-week high while SPY is above its 200-day average")).toEqual([]); expect(left("above its 50-day average")).toEqual(["50-day"]);
+  });
 });
