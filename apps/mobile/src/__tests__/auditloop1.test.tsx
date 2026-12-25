@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
 import { profilesRpc } from "@kaibot/shared/profiles/rpc";
 import { ActivityScreen } from "../activity/ActivityScreen";
+import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { RulesScreen } from "../rules/RulesScreen";
 import { Controls } from "../safety/Controls";
 import { RUN, overview } from "../testkit/fixtures";
@@ -67,4 +68,16 @@ test("R1-PHONE-3: one failed re-read keeps the saved rules on the page", async (
   expect(r.qc.getQueryState(["profiles"])?.status).toBe("error");
   expect(screen.getByText("Steady growers")).toBeTruthy();
   expect(screen.queryByText("Couldn't load your rules")).toBeNull();
+});
+
+test.each([["running", {}, "Running on paper"], ["ended", { status: "ended" }, "Ended"], ["a replay", { kind: "replay", status: "ended" }, "Replay"]])("R1-WEBSITE-2: Rules and the rule's own page name the state of the run: %s", async (_n, over, word) => {
+  jest.spyOn(profilesRpc, "capabilities").mockResolvedValue(null as never); jest.spyOn(profilesRpc, "list").mockResolvedValue([] as never); jest.spyOn(profilesRpc, "runProfile").mockResolvedValue(null as never);
+  const run = { ...RUN, ...over } as typeof RUN, frame = makeFrame(overview(), run);
+  const rules = await draw(<RulesScreen />, { frame });
+  expect(await screen.findByText("Trend momentum")).toBeTruthy();
+  for (const w of ["Running on paper", "Ended", "Replay"]) expect(screen.queryAllByText(w)).toHaveLength(w === word ? 1 : 0);
+  await rules.unmount();
+  await draw(<CurrentRuleScreen />, { frame });
+  expect(await screen.findByText("Trend momentum")).toBeTruthy();
+  for (const w of ["Running on paper", "Ended", "Replay"]) expect(screen.queryAllByText(w)).toHaveLength(w === word ? 1 : 0);
 });

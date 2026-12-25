@@ -3,14 +3,16 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentView, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
+import { engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
+import { bookLine } from "@kaibot/shared/multiday";
 import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
+import { useRunProfile } from "@kaibot/shared/profiles/runs";
 import { useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { discarded } from "@kaibot/shared/rules";
 import { useRulesShape } from "@kaibot/shared/rulesshape";
-import { VIEW_ICON, ruleRow } from "@kaibot/shared/rulesview";
+import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ruleRow } from "@kaibot/shared/rulesview";
 import { useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
@@ -30,12 +32,14 @@ const NO_RULES = "None yet. New rule takes you through it in 12 short steps, eac
 const MORE = "M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z";
 
 export function RulesScreen() {
-  const t = useTheme(), { overview } = useRunCtx(), lib = useRulesLibrary(), { list, sides, q } = useProfileList(), kept = useDrafts();
+  const t = useTheme(), { run, overview } = useRunCtx(), lib = useRulesLibrary(), { list, sides, q } = useProfileList(), kept = useDrafts();
   const exp = findExperiment("trend_momentum", experimentsFrom(engineDetail(overview?.heartbeat)));
   // the unfinished rule whose question is open; it keeps its words while the sheet leaves
   const [drop, setDrop] = useState<Draft | null>(null), [ask, setAsk] = useState(false);
   const { refetch } = q;
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
+  const rp = useRunProfile(run.id, run.kind === "paper"), md = multiDayFrom(engineDetail(overview?.heartbeat));
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && (md?.bookEnded === true || bookLine(md?.raw, run.id)?.ended === true));
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], count = mine.length + fresh.length;
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [count, cards.length, lists.length || 1]);
   return (
@@ -43,8 +47,8 @@ export function RulesScreen() {
       <RulesHead at="rules" />
 
       <ListCard label="Current rule">
-        <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
-          title={<><T size="cap" tone="text2">Running on paper</T>{q.isPending ? <Ghost size="lg" weight="600">{MAIN_RUN}</Ghost> : <T size="lg" weight="600">{live?.name ?? (q.isError && !q.data ? MAIN_RUN : "Trend momentum")}</T>}</>} />
+        <ListRow to={live ? savedPath(live.id) : "/rule"} lead={<CardChip big icon={VIEW_ICON.trend} tone="violet" />} sub={live ? `Version ${live.version}` : now.own ? OWN_RULE.tag : run.kind !== "paper" ? REPLAY_TAG : exp ? experimentView(exp).text : "Paper only"}
+          title={<><T size="cap" tone="text2">{now.word}</T>{q.isPending || (now.name === null && rp.isPending) ? <Ghost size="lg" weight="600">{MAIN_RUN}</Ghost> : <T size="lg" weight="600">{now.name ?? MAIN_RUN}</T>}</>} />
       </ListCard>
       <Button full primary label="New rule" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go(NEW_RULE)} />
 

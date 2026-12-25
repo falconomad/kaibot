@@ -6,16 +6,18 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useRunCtx } from "../components/Shell";
-import { experimentsOf } from "../components/Experiment";
+import { engineDetail, experimentsOf } from "../components/Experiment";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
 import { RulesHead } from "../components/RulesHead";
 import { Sheet } from "../components/Sheet";
-import { experimentView, findExperiment } from "../lib/experiment";
+import { experimentView, findExperiment, multiDayFrom } from "../lib/experiment";
+import { bookLine } from "../lib/multiday";
 import { library } from "../lib/rulesApi";
 import { discarded } from "../lib/rules";
 import { NAME } from "../brand/brand";
 import { type RulesShape, useRulesShape } from "../lib/rulesshape";
-import { VIEW_ICON, ruleRow } from "../lib/rulesview";
+import { OWN_RULE, REPLAY_TAG, VIEW_ICON, currentRule, ruleRow } from "../lib/rulesview";
+import { useRunProfile } from "../profiles/runs";
 import { useProfileList } from "../profiles/useProfileList";
 import { dropDraft, editKey, useDrafts, type Draft } from "../profiles/builder/drafts";
 import { RULES_HOME, asNewRule, goOn, savedPath as own } from "../profiles/builder/paths";
@@ -27,7 +29,7 @@ import "./ruleview.css";
 export const RULES = RULES_HOME;
 export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 export function Rules() {
-  const { overview } = useRunCtx();
+  const { run, overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
   const { list, sides, q } = useProfileList();
   const kept = useDrafts();
@@ -36,6 +38,8 @@ export function Rules() {
   const gone = (useLocation().state as { discarded?: string } | null)?.discarded ?? null;
   const [drop, setDrop] = useState<Draft | null>(null);
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
+  const rp = useRunProfile(run.id, run.kind === "paper"), md = multiDayFrom(engineDetail(overview?.heartbeat));
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && (md?.bookEnded === true || bookLine(md?.raw, run.id)?.ended === true));
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [];
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [mine.length + fresh.length, cards.length, lists.length || 1]);
   return (
@@ -45,7 +49,7 @@ export function Rules() {
 
       <div className="rh-top">
         <ListCard label="Current rule">
-          <ListRow to={live ? own(live.id) : "/rule"} title={<span className="rv-now"><small>Running on paper</small>{q.isPending ? <span className="sk sk-t">{MAIN_RUN}</span> : live?.name ?? (q.isError && !q.data ? MAIN_RUN : "Trend momentum")}</span>} sub={live ? `Version ${live.version}` : exp ? experimentView(exp).text : "Paper only"}
+          <ListRow to={live ? own(live.id) : "/rule"} title={<span className="rv-now"><small>{now.word}</small>{q.isPending || (now.name === null && rp.isPending) ? <span className="sk sk-t">{MAIN_RUN}</span> : now.name ?? MAIN_RUN}</span>} sub={live ? `Version ${live.version}` : now.own ? OWN_RULE.tag : run.kind !== "paper" ? REPLAY_TAG : exp ? experimentView(exp).text : "Paper only"}
             lead={<span className="lc-chip big tn-violet" aria-hidden="true"><svg className="lc-ic" width="27" height="27" viewBox="0 0 24 24"><path d={VIEW_ICON.trend} /></svg></span>} />
         </ListCard>
         <Link to={`${RULES}/new`} className="btn rules-btn primary rv-main"><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>New rule</Link>

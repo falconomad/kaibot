@@ -4,7 +4,9 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { client, mount, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { RuleExperiment } from "./pages/RuleExperiment";
+import { Rule } from "./pages/Rule";
 import { Rules } from "./pages/Rules";
+import { ctxFor, paperRun, replayRun } from "./pages/testkit";
 
 const db = vi.hoisted(() => ({ list: null as unknown, rule: null as unknown, runProfile: null as unknown }));
 const said = async (x: unknown) => { if (x instanceof Error) throw x; return x; };
@@ -36,4 +38,28 @@ it("R1-PHONE-4: a rule that could not be read is not \"not saved here\", and can
   db.rule = null;
   await act(async () => { again()!.click(); }); await settle(20);
   expect(page()).toContain("This rule is not saved here.");
+});
+
+const rp = (name: string | null, kind = "custom") => ({ run_id: 1, profile: name === null ? null : { id: 9, kind, name, archived: false, started_version: 1, current_version: 1, pending: false, current: { settings: {}, effective: {}, nets_off: [], market_filter_off: false } } });
+const card = () => (document.querySelector('[aria-label="Current rule"]')?.textContent ?? "").replace(/\s+/g, " ");
+it.each([
+  ["a run in progress", paperRun(), null, /^Running on paperTrend momentum/],
+  ["a run that ended", paperRun({ status: "ended" }), null, /^EndedTrend momentum/],
+  ["an ended run of an own rule", paperRun({ status: "ended" }), rp("My energy rule"), /^EndedMy energy rule Your own rule/],
+  ["a replay", replayRun(), null, /^ReplayTrend momentum On past data, not paper trading/],
+  ["a run whose rule could not be read", paperRun(), LOST, /^Running on paperYour main run/],
+])("R1-WEBSITE-2: the card of the Rules page, %s", async (_n, run, profile, words) => {
+  db.runProfile = profile;
+  await mount(<Rules />, { ctx: ctxFor(run) }); await settle(30);
+  expect(card()).toMatch(words);
+});
+it("R1-WEBSITE-2: an own rule that another run plays now is running, also while an ended run is on the screen", async () => {
+  db.list = [{ ...steady, active_run_id: 8 }];
+  await mount(<Rules />, { ctx: ctxFor(paperRun({ status: "ended" })) }); await settle(30);
+  expect(card()).toMatch(/^Running on paperSteady growers Version 2/);
+});
+it.each([[paperRun(), "Running on paper"], [paperRun({ status: "stopped" }), "Ended"], [replayRun(), "Replay"]])("R1-WEBSITE-2: the rule's own page says the same (%#)", async (run, word) => {
+  await mount(<Rule />, { ctx: ctxFor(run) }); await settle(30);
+  expect(document.querySelector(".lc-words .lc-sub")?.textContent).toBe(word);
+  expect(page().includes("On paper so far")).toBe(word === "Running on paper");
 });
