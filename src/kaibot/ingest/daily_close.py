@@ -14,6 +14,10 @@ no average). This module turns the Mac's daily bar store into rows of `kaibot.da
 - every night the last ROWS sessions of each symbol are written again on the newest basis, so a split that goes ex
   moves `adjusted_as_of` of all of them at once (kb_price_history reads only the newest basis of a symbol).
 
+The store names many index members TICKER@DATE (`daily_bars`), never the ledger or the chart: those know a stock by its
+ticker. So a held ticker is looked up as the live view does (`sp500_pit.Membership`: the company it denotes on the last
+session, then that company's key) and its rows are written under the ticker (R2-QUANT-5).
+
 Point in time: only sessions up to the store's "fetch complete" marker (`fetch_complete.json`, written after the
 night's full download and its checks); the store's daily bars are the session's own, fetched after 20:15 ET (SIP
 long past its 15 minutes). No new source and no request: the store already holds these bars.
@@ -30,6 +34,7 @@ import numpy as np
 
 from kaibot.ingest import daily_bars as db
 from kaibot.ingest.daily_store import DailyStore
+from kaibot.ingest.sp500_pit import Membership, store_last_bar
 from kaibot.strategies.momentum import SMA_STOCK
 
 TABLE = "daily_close"
@@ -70,32 +75,52 @@ def _r(x: float) -> float | None:
     return None if not np.isfinite(x) else round(float(x), 4)
 
 
-def build(root: Path, symbols: Iterable[str], rows: int = ROWS, through: date | None = None) -> Result:
-    """The rows to upsert for `symbols` (plain tickers; SPY always added), from the store under `root`."""
+def store_keys_of(root: Path, tickers: Iterable[str], through: date, ms: Membership | None = None) -> dict[str, str]:
+    """ticker -> the store key its bars are under on `through`, for the tickers that have one. An index member's (also a
+    former one's) is the key the live view reads; a file with just the ticker's name may be another company's (a
+    ticker that was used before), so it is never taken in its place. Any other ticker (SPY) is its own key."""
+    present = set(db.store_keys(root))
+    ms = ms or Membership.load(store=root, today=through)
+    last_bar, named = store_last_bar(root), ms.named_in(present)
+    out: dict[str, str] = {}
+    for t in tickers:
+        c = ms.company_of(t, through)
+        key = ms.choose_key(c, present, last_bar, through, named) if c in ms.spells else t if t in present else None
+        if key is not None:
+            out[t] = key
+    return out
+
+
+def build(root: Path, symbols: Iterable[str], rows: int = ROWS, through: date | None = None,
+          ms: Membership | None = None) -> Result:
+    """The rows to upsert for `symbols` (plain tickers; SPY always added), from the store under `root`. `ms`: the index
+    membership (default: the committed one, as of `through`)."""
     root = Path(root)
     through = through or complete_through(root)
     if through is None:
         return Result(None, [], [], [], "the daily store has no fetch-complete marker yet (scripts/fetch_daily.sh)")
     want = sorted({s.strip().upper() for s in symbols if s and s.strip()} | {MARKET})
-    keys = [s for s in want if db.bars_path(root, s).exists()]
+    keys = store_keys_of(root, want, through, ms)
     missing = [s for s in want if s not in keys]
     if not keys:
         return Result(through, [], [], missing, "none of the symbols has bars in the store")
     store = DailyStore(root)
-    raw = store.panel(keys, start=through - timedelta(days=LOOKBACK_DAYS), end=through, minute_share=None)
+    raw = store.panel(list(dict.fromkeys(keys.values())), start=through - timedelta(days=LOOKBACK_DAYS), end=through,
+                      minute_share=None)
     adj = raw.adjusted("split", as_of=through, source="auto")
     as_of = str(adj.as_of)
     out: list[dict] = []
     written: list[str] = []
-    for j, key in enumerate(keys):
+    for ticker, key in keys.items():
+        j = raw.col(key)
         c, rc = adj.c[:, j], raw.c[:, j]
         avg = sma(c)
         have = np.flatnonzero(np.isfinite(c) & np.isfinite(rc))[-rows:]
         if not len(have):
-            missing.append(key)
+            missing.append(ticker)
             continue
-        written.append(key)
-        out += [{"symbol": key, "session": str(adj.dates[i]), "close": _r(c[i]), "raw_close": _r(rc[i]),
+        written.append(ticker)
+        out += [{"symbol": ticker, "session": str(adj.dates[i]), "close": _r(c[i]), "raw_close": _r(rc[i]),
                  "sma100": _r(avg[i]), "adjusted_as_of": as_of} for i in have]
     return Result(through, out, written, sorted(missing))
 
