@@ -1,7 +1,7 @@
 // Portfolio as data (split from pages/Positions.tsx and components/Book.tsx for the phone
 // app, decision 29): which rows, in which order, with which words. The web's page and the phone's both draw it.
 import sectors from "../data/symbols.json";
-import type { Trade, Level } from "./api";
+import type { Trade, Level, Run } from "./api";
 import { type Book, type BookPosition, bookChecks } from "./book";
 import { type BuyState, buyStateText } from "./carry";
 import { shortName } from "./companies";
@@ -48,7 +48,9 @@ export const PORTFOLIO = [
 /** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
  *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
 export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
-export const NO_TRADES = "No trades in this run yet. Each closed or open trade appears here with the reason it was made and how it closed.";
+/** An empty Closed list. A replay's list holds its open trades too (`closedDay`). */
+export const noTrades = (r: Pick<Run, "kind" | "status">) => (r.kind === "replay" ? "No trades in this replay."
+  : ["stopped", "ended"].includes(r.status) ? "Nothing was sold in this run." : `Nothing sold yet. A stock shows here once it is sold; what ${NAME} holds is under Open.`);
 export const pagerText = (all: boolean, total: number, page: number) => `${all ? `${total} total · ` : ""}page ${page + 1} of ${Math.max(1, Math.ceil(total / TRADES_PAGE))}`;
 
 /** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */

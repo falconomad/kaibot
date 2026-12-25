@@ -7,10 +7,10 @@ import { sheetOf } from "./lib/activityview";
 import { runAsked } from "./lib/derive";
 import { parsePlan } from "./lib/multiday";
 import { lastPlan } from "./lib/plantoday";
-import { nextClose } from "./lib/portfolioview";
+import { nextClose, noTrades } from "./lib/portfolioview";
 import { runSentence } from "./lib/settingsview";
 import { weekTicks } from "./lib/weekticks";
-import { emptyOverview, paperRun } from "./pages/testkit";
+import { emptyOverview, paperRun, replayRun } from "./pages/testkit";
 import { Settings } from "./pages/Settings";
 import { RunSwitch } from "./profiles/RunSwitch";
 import { SideRunPage } from "./profiles/SideRunPage";
@@ -152,4 +152,10 @@ describe("R8-APP-5: a run that changed its level", () => {
     await mount(<Shell />, { path: "/settings", route: "/settings", seeds: [{ key: ["runs"], data: [own] }, { key: ["overview", 7], data: { ...emptyOverview(own), segments: UP } }, { key: ["runProfile", 7], data: { run_id: 7, profile: null } }] }); await settle();
     expect(q(".kb-runsw-name")!.textContent).toBe("Paper · Hunter"); expect(page()).not.toContain("Paper · Balanced");
   });
+});
+
+// ---------------------------------------------------------------- R8-APP-6
+it("R8-APP-6: an empty Closed list says nothing was sold, not that nothing was traded", () => {
+  expect(noTrades(run)).toBe("Nothing sold yet. A stock shows here once it is sold; what kaibo holds is under Open.");
+  expect(noTrades({ kind: "paper", status: "ended" })).toBe("Nothing was sold in this run."); expect(noTrades(replayRun())).toBe("No trades in this replay.");
 });

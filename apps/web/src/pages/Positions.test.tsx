@@ -85,7 +85,7 @@ describe("Positions page states", () => {
     // one stop needed (NVDA's, in place), ABBV sold by its rule's list: all is well, so Portfolio says nothing about it
     expect(html).not.toMatch(/book-strip|Safety stops/);
     expect(t).toContain("At the close of Thu 19 Nov");
-    expect(t).toMatch(/AAPL Buy 5 shares .*planned/);
+    expect(t).toMatch(/AAPL Buy 5 shares .*not filled/);
     expect(t).toContain("MPC 4 shares not filled · expired at the close not filled");
     expect(glitches(html)).toEqual([]);
   });
@@ -137,7 +137,7 @@ describe("Positions page states", () => {
     const r = replayRun();
     expect(hasStatus(render(<Positions />, { ctx: ctxFor(r) }))).toBe(true);
     const empty = text(render(<Positions />, { ctx: ctxFor(r), seeds: [{ key: ["trades", r.id, 0], data: { total: 0, rows: [] } }] }));
-    expect(empty).toContain("No trades in this run yet.");
+    expect(empty).toContain("No trades in this replay.");
     const err = render(<Positions />, { ctx: ctxFor(r), seeds: [{ key: ["trades", r.id, 0], error: boom() }] });
     expect(hasAlert(err)).toBe(true);
     expect(text(err)).toContain("Trades couldn't load.");

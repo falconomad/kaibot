@@ -2,6 +2,7 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import type { SideRun } from "@kaibot/shared/profiles/types";
 import { NextClose } from "../portfolio/Blocks";
+import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { RunMenu } from "../profiles/RunMenu";
 import { SideRunScreen } from "../profiles/SideRunScreen";
 import { RunProvider, pageOfRun, useFrame } from "../run";
@@ -81,7 +82,7 @@ test("R8-APP-3: a buy a pause held back says so once its close is over; never 'p
   expect(screen.getByText("not sent: buying was paused")).toBeTruthy(); expect(screen.queryByText("planned")).toBeNull();
 });
 
-// ---------------------------------------------------------------- R8-APP-5
+// ---------------------------------------------------------------- R8-APP-5, -6
 test("R8-APP-5: a run that moved to another level carries that level's name, and Settings says where it started", async () => {
   const own = { ...RUN, id: 7, level: "balanced", label: "Paper · Balanced · $10,000", amount_usd: 10_000, started_on: "2026-11-16", status: "running" } as typeof RUN;
   const o = { ...overview(), segments: [{ level: "balanced", from_session: "2026-11-16" }, { level: "aggressive", from_session: "2026-11-30" }] } as never;
@@ -91,4 +92,9 @@ test("R8-APP-5: a run that moved to another level carries that level's name, and
   __route.params = { s: "runs" };
   await draw(<SettingsScreen />, { frame: makeFrame(o, own), seeds: known(null) });
   expect(screen.getByText(/^This run started on Mon 16 Nov with \$10,000\.00 at Balanced and moved to Hunter on Mon 30 Nov\. /)).toBeTruthy();
+});
+test("R8-APP-6: Closed before the first sale says nothing was sold yet", async () => {
+  __route.params = { show: "closed" };
+  await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: [{ key: ["trades", RUN.id, 0], data: { total: 0, rows: [] } }, { key: ["md-sold", RUN.id, 50], data: [] }] });
+  expect(screen.getByText("Nothing sold yet. A stock shows here once it is sold; what kaibo holds is under Open.")).toBeTruthy();
 });
