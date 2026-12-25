@@ -105,8 +105,11 @@ yet; a position is only held over a close when the engine was off at 15:55.
   the last durable entry left it.
 - The first start of a new journal copies the active run from Supabase (run, segments, trades, daily results,
   halts, the random baseline, the last 200 live signals with their gate runs and orders, and, E26-2 (#1534), the
-  run's `ledger_day` and `ledger_position` rows with the old engine's last book line). If Supabase cannot be
-  read then, the engine exits with **code 4** and trades nothing: it would not know its own open positions.
+  run's `ledger_day` rows and its `ledger_position` rows from the last closed session on, with the old
+  engine's last book line). Supabase answers at most 1,000 rows a request, so each of these reads goes page by page
+  in a fixed order to the end (`store.read_all`, R2-ENGINE-1). If Supabase cannot be read then, or a read cannot be
+  shown to be complete, the engine exits with **code 4** and trades nothing: it would not know its own open
+  positions. Start it again.
 - **The multi-day book at a takeover** (E26-2, `engine/takeover.py`). The book lives in the journal; a new journal
   rebuilds it at its start from what Supabase holds, as of the run's **last closed session**: the closes
   (`ledger_day`), the cash, every sleeve at its shares, average cost and close mark (`ledger_position` of that

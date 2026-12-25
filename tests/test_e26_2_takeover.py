@@ -192,3 +192,89 @@ def test_E26_2_the_bootstrap_copies_the_ledger_rows_and_the_old_book_line(tmp_pa
 
 def test_E26_2_plan_without_a_close_imports_nothing():
     assert takeover.plan({"id": 1, "amount_usd": 5000}, [], []) is None
+
+
+# ---------------------------------------------------------------- R2-ENGINE-1: the answer limit
+
+
+def _capped(limit=1000, swallow=False):
+    from test_journal import Remote
+
+    class Capped(Remote):
+        """Supabase: at most `limit` rows an answer, silently. `swallow`: it does not know `offset`."""
+
+        def select(self, table, params):
+            if swallow:
+                params = {k: v for k, v in params.items() if k != "offset"}
+            return super().select(table, params)[:limit]
+
+    return Capped()
+
+
+def _long_run(remote, n_days=60, names=20):
+    import datetime as dt
+
+    run = remote.insert("run", {"amount_usd": 10_000, "status": "running", "level": "balanced",
+                                "started_on": "2026-08-03"})
+    rid, d, days = run["id"], dt.date(2026, 8, 3), []
+    while len(days) < n_days:
+        if d.weekday() < 5:
+            days.append(str(d))
+        d += dt.timedelta(days=1)
+    for s in days:
+        remote.insert("ledger_day", {"run_id": rid, "session": s, "start_equity": 10_000, "close_equity": 10_000,
+                                     "close_equity_venue": 10_000, "cash": 1_000, "invested": 9_000,
+                                     "realized_venue": 0, "pnl_venue": 0, "pnl_shadow": 0, "dividends": 0})
+        for i in range(names):
+            remote.insert("ledger_position", {"run_id": rid, "session": s, "strategy": MD, "symbol": f"S{i}",
+                                              "qty": 4, "avg_cost": 112.5, "mark": 112.5, "priced": True,
+                                              "opened_session": days[0], "dividends": 0, "stop_state": "none"})
+    return run, days
+
+
+class _Broker:
+    def positions(self):
+        return {f"S{i}": {"qty": "4"} for i in range(20)}
+
+
+@pytest.mark.parametrize("limit", [1000, 7])
+def test_R2_ENGINE_1_a_long_runs_takeover_keeps_every_holding(tmp_path, limit):
+    """60 sessions of 20 holdings are 1,200 rows: one request got none of the last session's. Also when the limit is
+    lower than the page asked for (every read of the bootstrap then takes several pages)."""
+    remote = _capped(limit)
+    run, days = _long_run(remote)
+    for i in range(9):
+        remote.insert("halt", {"run_id": run["id"], "kind": "x", "reason": str(i)})
+    st = JournalStore(Journal(tmp_path / "j.sqlite"), remote, live=True)
+    st.bootstrap()
+    imp = takeover.plan(run, st.select("ledger_day", {}), st.select("ledger_position", {}), ())
+    assert imp.session == days[-1] and len(imp.run["closes"]) == 60
+    assert len(imp.positions) == 20 and imp.summary()["cash"] == pytest.approx(1_000)
+    assert len(st.select("halt", {})) == 9
+    out = takeover.preview(remote, _Broker())
+    assert out["matches_broker"] and len(out["sleeves"]) == 20
+
+
+def test_R2_ENGINE_1_a_read_not_shown_complete_refuses_the_takeover(tmp_path):
+    from kaibot.engine.journal import BootstrapError
+    from kaibot.engine.store import StoreError
+
+    remote = _capped(1000, swallow=True)
+    _long_run(remote, 3)
+    st = JournalStore(Journal(tmp_path / "j.sqlite"), remote, live=True)
+    with pytest.raises(BootstrapError, match="not read completely"):
+        st.bootstrap()
+    assert not list(st.journal.entries(kinds=("import", "bootstrap")))
+    with pytest.raises(StoreError, match="not read completely"):
+        takeover.preview(remote, _Broker())
+
+
+def test_R2_ENGINE_1_the_plain_stores_run_result_reads_every_day(monkeypatch):
+    from kaibot.engine.store import Store
+
+    remote = _capped()
+    for i in range(1200):
+        remote.tables.setdefault("daily_result", []).append({"run_id": 1, "session": f"d{i:04}", "pnl_reported": 1.0})
+    s = Store("http://x", "k")
+    monkeypatch.setattr(s, "select", remote.select)
+    assert s.run_realized(1) == 1200.0

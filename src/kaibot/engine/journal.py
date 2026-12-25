@@ -65,6 +65,7 @@ from pathlib import Path
 from typing import Any
 
 from kaibot.engine import event_names
+from kaibot.engine.store import read_all
 
 log = logging.getLogger("kaibot.journal")
 
@@ -74,6 +75,9 @@ LOCAL_TABLES = frozenset({"run", "segment", "signal", "gate_run", "order", "fill
                           "ledger_position"})
 ID_TABLES = frozenset({"run", "signal", "order", "trade"})  # other rows point at these: replicated with our id
 JSEQ_TABLES = frozenset({"segment", "gate_run", "fill", "halt", "event", "gate_report"})  # deduplicated on jseq
+# R2-ENGINE-1: the run's rows a new journal copies, and the columns that name one row of a run (the read's order)
+RUN_TABLES = {"segment": ("id",), "trade": ("id",), "daily_result": ("session",), "halt": ("id",),
+              "gate_random": ("session", "strategy")}
 DEFAULT_TS = {"halt": "ts", "gate_report": "ts", "gate_random": "created_at"}  # set when written, not replicated
 LIVE_ID_BASE = 1_000_000_000  # every engine-assigned id is above this (the database's own sequences stay below)
 # Journal identity (B1 of the #117 review): every journal file has a uuid and an epoch drawn from it. Its ids and its
@@ -1092,6 +1096,8 @@ class JournalStore:
         """First start of a journal on a machine: copy the active run's rows from Supabase, so the engine reads the
         same state it would have read there. Done once per journal. An empty journal with Supabase unreachable
         refuses to start (fail closed): the engine would not know its own open positions."""
+        from kaibot.engine import takeover
+
         if self.remote is None or self.journal.count(("bootstrap",)):
             return {"imported": 0}
         try:
@@ -1102,26 +1108,28 @@ class JournalStore:
                 rid = run["id"]
                 q = {"run_id": f"eq.{rid}"}
                 rows["run"] = [run]
-                for t in ("segment", "trade", "daily_result", "halt", "gate_random"):
-                    rows[t] = self.remote.select(t, dict(q))
+                # R2-ENGINE-1: a run-wide read can pass Supabase's 1,000 rows an answer: paged, complete or refused
+                for t, key in RUN_TABLES.items():
+                    rows[t] = read_all(self.remote, t, q, key)
                 # E26-2 (audit 6, #1534): the multi-day book's closes and sleeves, which the engine imports into the
                 # ledger at its start (Bookkeeping._import_book, engine/takeover.py); with the old engine's last
                 # book line (its journalled peak), read before this engine writes a heartbeat of its own
-                rows.update(self._ledger_rows(q))
+                rows.update(takeover.read_book(self.remote, rid))
                 hb = self.remote.select("heartbeat", {"process": f"eq.{process}"})
-                rows["event"] = self.remote.select("event", {**q, "type": "eq.engine_start"})
+                rows["event"] = read_all(self.remote, "event", {**q, "type": "eq.engine_start"}, ("id",))
                 rows["signal"] = self.remote.select("signal", {**q, "mode": "eq.live", "order": "id.desc",
                                                                "limit": "200"})
                 ids = ",".join(str(r["id"]) for r in rows["signal"])
                 if ids:
                     for t in ("gate_run", "order"):
-                        rows[t] = self.remote.select(t, {"signal_id": f"in.({ids})"})
+                        rows[t] = read_all(self.remote, t, {"signal_id": f"in.({ids})"}, ("id",))
             # #206 (QA-Ops second key on #207): a multi-day rule's retirement holds across runs, so a new journal
             # copies every retirement and re-enabling, whichever run wrote it (live_daily.LiveDaily.retirement reads
             # them from the halt table); else a new journal with a later run would bring a retired rule back.
             have = {r.get("id") for r in rows.get("halt", [])}
             rows["halt"] = rows.get("halt", []) + [
-                r for r in self.remote.select("halt", {"kind": "in.(multi_day_retired,multi_day_reenabled)"})
+                r for r in read_all(self.remote, "halt", {"kind": "in.(multi_day_retired,multi_day_reenabled)"},
+                                    ("id",))
                 if r.get("id") not in have]
             tip = engine_chain_tip(self.remote)  # E36-8 (#1592): the engine's own newest row (writer null)
             seen = self._seen_now(self.observe(process))  # the journals before this one: known, not newer
@@ -1147,19 +1155,6 @@ class JournalStore:
         # event, not from the last imported `engine_start`; else snapshot() refuses until the first new event
         self._prev_hash = prev or self._prev_hash
         return {"imported": n, "run_id": run and run["id"]}
-
-    def _ledger_rows(self, q: dict) -> dict[str, list[dict]]:
-        """E26-2: the run's `ledger_day` rows and its `ledger_position` rows (every session: the import takes the
-        last closed one). None before migration 0018 (the tables do not exist: nothing to import)."""
-        out: dict[str, list[dict]] = {}
-        for t in ("ledger_day", "ledger_position"):
-            try:
-                out[t] = self.remote.select(t, dict(q))
-            except Exception as e:
-                if not _schema_missing(e):
-                    raise
-                out[t] = []
-        return out
 
 
 def takeover_book_line(heartbeat_rows, journal_id) -> dict | None:
@@ -1202,7 +1197,7 @@ def live_store(journal: Journal, remote, **kw) -> JournalStore:
 
 def select_rows(rows: list[dict], params: dict) -> list[dict]:
     """The PostgREST filters the engine uses: eq, neq, lt, lte, gt, gte, is.null, in.(...); order by any columns
-    (asc / desc); limit. `select` is ignored (whole rows come back)."""
+    (asc / desc); offset; limit. `select` is ignored (whole rows come back)."""
     out = list(rows)
     conds = [(k, v) for k, v in params.items() if k not in ("order", "limit", "select", "offset", "and")]
     for part in str(params.get("and") or "").strip("()").split(","):  # and=(col.op.val,...)
@@ -1229,6 +1224,8 @@ def select_rows(rows: list[dict], params: dict) -> list[dict]:
         col, _, how = part.partition(".")
         out.sort(key=lambda r: (r.get(col) is None, r.get(col) if r.get(col) is not None else 0),
                  reverse=how.startswith("desc"))
+    if "offset" in params:
+        out = out[int(params["offset"]):]
     if "limit" in params:
         out = out[: int(params["limit"])]
     return out

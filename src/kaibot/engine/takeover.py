@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
+from kaibot.engine.store import read_all
+
 _NY = ZoneInfo("America/New_York")
 QTY_TOL = 1e-6
 
@@ -179,15 +181,35 @@ def book_line_of(heartbeat_rows: Iterable[Mapping], journal_id: str | None = Non
     return None
 
 
+def read_book(remote, rid) -> dict[str, list[dict]]:
+    """The rows of run `rid` the import reads, for a new journal and the preview: every `ledger_day`, and the
+    `ledger_position` rows from the last closed session on (one row per holding and session: the whole run's soon
+    pass one answer's limit). Each read is complete or raises (`store.read_all`, R2-ENGINE-1). No ledger rows before
+    migration 0018 (the tables do not exist)."""
+    from kaibot.engine.journal import _schema_missing
+
+    q = {"run_id": f"eq.{rid}"}
+    try:
+        days = read_all(remote, "ledger_day", q, ("session",))
+        since = {"session": f"gte.{days[-1]['session']}"} if days else {}
+        pos = read_all(remote, "ledger_position", {**q, **since}, ("session", "strategy", "symbol"))
+    except Exception as e:
+        if not _schema_missing(e):
+            raise
+        days, pos = [], []
+    return {"ledger_day": days, "ledger_position": pos}
+
+
 def preview(remote, broker) -> dict:
     """What a fresh journal would import now, and whether it matches the broker: read-only (`--check`'s `takeover`
     line, and `python -m kaibot.engine.takeover`). Reads Supabase and the broker; writes nothing."""
     run = remote.active_run()
     if not run:
         return {"active_run": None, "import": "nothing to import"}
-    q = {"run_id": f"eq.{run['id']}"}
-    imp = plan(run, remote.select("ledger_day", dict(q)), remote.select("ledger_position", dict(q)),
-               remote.select("halt", dict(q)), book_line_of(remote.select("heartbeat", {"process": "eq.engine"})))
+    got = read_book(remote, run["id"])
+    imp = plan(run, got["ledger_day"], got["ledger_position"],
+               read_all(remote, "halt", {"run_id": f"eq.{run['id']}"}, ("id",)),
+               book_line_of(remote.select("heartbeat", {"process": "eq.engine"})))
     if imp is None:
         return {"active_run": run["id"], "import": "no closed session in Supabase: the run is attached as before"}
     diff = differences(imp, broker.positions())
