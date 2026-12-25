@@ -8,7 +8,7 @@ import type { Settings } from "../custom/contract";
 import { asSaved, type ListRef } from "../custom/universe";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
 import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName, withRule } from "./model";
-import { jumpNote, resizeNote, trendExitWords } from "./words";
+import { jumpNote, resizeNote, trendExitWords, versionWords } from "./words";
 import { builderCaps } from "./testkit-builder";
 import { potRows, stopStory } from "./pictures";
 import { MAY_HAVE_ARRIVED } from "../../lib/errorwords";
@@ -191,5 +191,22 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
   it("a save without the server's no may have arrived; a no keeps no programmer's text", () => {
     expect(refusal(new TypeError("Failed to fetch"), CAPS).text).toBe(MAY_HAVE_ARRIVED);
     expect(refusal({ code: "57014", message: "canceling statement due to statement timeout" }, CAPS).text).toBe("The profile could not be saved: the database took too long to answer. Try again in a moment.");
+  });
+  it("an earlier version says what it changed, by name (R2-APP-6)", () => {
+    const v = (was: Settings, is: Settings, ls: ListRef[] = []) => versionWords(CAPS, is, was, ls), five = ["AAPL", "MSFT", "NVDA", "JPM", "XOM"], list = (id: number, universe_symbols: string[]) => ({ universe: "list", universe_list_id: id, universe_symbols });
+    expect(v(list(1, five), list(1, [...five.slice(0, 4), "CVX"]))).toBe("Stocks: added CVX, took out XOM");
+    expect(v(list(1, five), list(7, ["GE", "CAT", "HD", "V", "KO"]))).toBe("Stocks: another list");
+    expect(v(list(1, five), list(7, ["GE"]), [{ id: 7, name: "Big ones", size: 1 }])).toBe("Stocks: a list of 5 stocks to Big ones");
+    expect(v({ universe: "picked", universe_symbols: five }, { universe: "picked", universe_symbols: ["GE"] })).toBe("Stocks: added GE, took out AAPL, MSFT, NVDA and 2 more");
+    expect(v({ universe: "sectors", universe_sectors: ["XLE"] }, { universe: "sectors", universe_sectors: ["XLK"] })).toBe("Sectors: added Technology, took out Energy");
+    expect(v({}, { universe: "sectors", universe_sectors: ["XLK", "XLE"] })).toBe("Stocks: the S&P 500 to Technology, Energy");
+    expect(v({ universe_exclude: ["XOM"] }, { universe_exclude: ["CVX"] })).toBe("Never buy: added CVX, took out XOM");
+    expect(v({}, { rule: "own_rule", own_signal: "calm" })).toBe("Ranks by: Steady 90-day rise to Calmest");
+    expect(v({ rule: "own_rule", own_signal: "calm", own_weight: 100 }, { rule: "own_rule", own_signal: "calm", own_signal_2: "busy", own_weight: 60, own_weight_2: 40 })).toBe("Ranks by: Calmest to Calmest 60%, busier than usual 40%");
+    expect(v({}, { rule: "mom_12_1_band" })).toBe("Ranks by: Steady 90-day rise to Strongest 12-month trend, The rule Trend momentum to 12-1 momentum band");
+    expect(v({}, { rule: "own_rule", check_average: "200" })).toBe("The rule Trend momentum to Your own signals, Above its own average price none to 200 days");
+    expect(v({ stop_loss_pct: 10 }, { stop_loss_pct: 8, take_profit_pct: 25, max_names: 20 })).toMatch(/ and 1 more$/);
+    // no choice of any setting is shown as its code
+    for (const f of CAPS.fields.filter((x) => x.options && !/^own_signal|^universe/.test(x.key))) for (const o of f.options!) if (o !== f.default) expect(v({}, { rule: "own_rule", [f.key]: o }), `${f.key} ${o}`).not.toMatch(/[a-z]_[a-z]/);
   });
 });

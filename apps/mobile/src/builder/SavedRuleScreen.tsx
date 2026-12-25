@@ -59,7 +59,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       <Card title="Earlier versions">
         {earlier.length ? <Lined pad={t.space[2]}>{earlier.map((v, i) => (
           <View key={v.version} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3] }}><Mark d={ICONS.doc} />
-            <View accessible style={{ flex: 1 }}><Words title={`Version ${v.version}${v.version === p.version ? ", now" : ""}`} sub={`${dateWord(v.created_at)}, ${clock(v.created_at)} · ${versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null)}`} /></View>
+            <View accessible style={{ flex: 1 }}><Words title={`Version ${v.version}${v.version === p.version ? ", now" : ""}`} sub={`${dateWord(v.created_at)}, ${clock(v.created_at)} · ${versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null, all ?? [])}`} /></View>
             {v.version !== p.version && <Button small text="md" label="Go back" accessibilityLabel={`Go back to version ${v.version}`} onPress={() => (draft ? setAsk(v) : open(v.settings, "review", false))} />}</View>))}</Lined>
           : <T tone="text2">{`Version ${p.version} is the only one.`}</T>}
       </Card>

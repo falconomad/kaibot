@@ -69,7 +69,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const versions = (
     <Card title="Earlier versions">
       {earlier.length ? <ul className="bld-versions">{earlier.map((v, i) => (
-        <li key={v.version}><Mark d={ICONS.doc} /><span className="bld-words"><b className="num">Version {v.version}{v.version === p.version ? ", now" : ""}</b><span className="muted">{dateWord(v.created_at)}, {clock(v.created_at)} · {versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null)}</span></span>
+        <li key={v.version}><Mark d={ICONS.doc} /><span className="bld-words"><b className="num">Version {v.version}{v.version === p.version ? ", now" : ""}</b><span className="muted">{dateWord(v.created_at)}, {clock(v.created_at)} · {versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null, all ?? [])}</span></span>
           {v.version !== p.version && <button type="button" aria-label={`Go back to version ${v.version}`} onClick={() => (draft ? setAsk(v) : open(v.settings, "review", false))}>Go back</button>}</li>))}</ul>
         : <p className="muted">Version {p.version} is the only one.</p>}
     </Card>);
