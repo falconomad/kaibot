@@ -31,6 +31,15 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
   const reload = () => { for (const queryKey of [PK.run(run.id), ["overview"], ["runs"]]) void qc.invalidateQueries({ queryKey }); };
   // the engine looks at the run again when it takes the command: its no takes the place of the receipt
   const { no } = useOutcome(sent && sent.key && sent.doneAt === null ? { key: sent.key, at: sent.at } : null, run.id);
+  /** The save queued no level change (R1-DATABASE-2). Its key when an earlier try of the same press did, null when the run
+   *  is at the level or a change to it waits; otherwise a no: the profile has the level, the run does not. */
+  const waiting = async (level: Level, idem: string): Promise<string | null> => {
+    const key = `profile:${idem}`, before = await api.commandResult(key).catch(() => null);
+    if (before && before.state !== "unknown") return key;
+    const o = await api.overview(run.id).catch(() => overview), at = levelPlan(run, o.segments);
+    if ((at.next?.level ?? at.current) === level || o.pending_commands.some((p) => p.kind === "set_level" && p.payload?.level === level)) return null;
+    throw refusal("this level is saved in the rule, but the run is not at it. Choose another level first, then this one again");
+  };
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
@@ -46,6 +55,8 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
           idem: keys.key("set_level", { level, profile: p.id }), baseVersion: p.current_version })
           .catch((e: unknown) => { throw profileRefusal(e); });
         if (!r) throw refusal("the profiles are not in the database yet");
+        // nothing was queued by this save: only say "sent" when it is on its way all the same, or the run is at the level
+        if (r.level_change_queued === false && !r.level_command) return waiting(level, keys.key("set_level", { level, profile: p.id })).catch((e: unknown) => { keys.done("set_level", { level, profile: p.id }); throw e; });
         return r.level_command ?? null;
       }
       const intent = { level, run: run.id }, key = keys.key("set_level", intent);

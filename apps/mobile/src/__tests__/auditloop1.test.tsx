@@ -3,6 +3,7 @@ import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { onlineManager } from "@tanstack/react-query";
 import type { Capabilities } from "@kaibot/shared/profiles/custom/contract";
 import { profilesRpc } from "@kaibot/shared/profiles/rpc";
+import { useLevelChange } from "@kaibot/shared/useLevelChange";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { SettingRow } from "../custom/rows";
@@ -17,7 +18,7 @@ import { api } from "../webapi";
 const { __route } = jest.requireMock("expo-router");
 jest.mock("../webapi", () => {
   const never = jest.fn(() => new Promise(() => {}));
-  return { api: { command: jest.fn(), book: jest.fn(async () => ({ session: "2026-12-10", positions: [{ symbol: "AAPL" }], invested: 100 })), bookClosed: jest.fn(async () => []), multidayPlan: jest.fn(async () => []), tape: jest.fn(async () => []),
+  return { api: { command: jest.fn(), commandResult: jest.fn(async () => ({ state: "unknown" })), overview: jest.fn(async () => { throw new Error("down"); }), book: jest.fn(async () => ({ session: "2026-12-10", positions: [{ symbol: "AAPL" }], invested: 100 })), bookClosed: jest.fn(async () => []), multidayPlan: jest.fn(async () => []), tape: jest.fn(async () => []),
     health: never, deadmanState: never, runs: never, llmBudget: never, summarySpend: never }, optionalRpc: jest.fn(async () => null) };
 });
 const OPEN = Date.parse("2026-12-10T15:30:00Z");
@@ -97,6 +98,18 @@ test("R1-WEBSITE-5: a run whose profile could not be read is not called kaibo de
   expect(screen.getAllByText("running").length).toBeGreaterThan(0);
   expect(screen.queryByText(/^kaibo default/)).toBeNull();
   __route.params = {};
+});
+
+test("R1-DATABASE-2: a level that is saved but was not queued is not called sent", async () => {
+  jest.spyOn(profilesRpc, "runProfile").mockResolvedValue({ run_id: RUN.id, profile: { id: 8, kind: "guided", name: "Guided", archived: false, started_version: 1, current_version: 2, pending: false, current: { settings: { level: "balanced" }, effective: {}, nets_off: [], market_filter_off: false } } } as never);
+  jest.spyOn(profilesRpc, "list").mockResolvedValue([{ id: 8, kind: "guided", active_run_id: RUN.id }] as never);
+  jest.spyOn(profilesRpc, "save").mockResolvedValue({ id: 8, saved: false, level_change_queued: false } as never);
+  let x!: ReturnType<typeof useLevelChange>;
+  const Use = () => { x = useLevelChange({ run: RUN, overview: overview(), offline: false, onSent: () => {} }); return null; };
+  await draw(<Use />, { frame: makeFrame() });
+  await act(async () => { x.cmd.mutate("aggressive"); });
+  await waitFor(() => expect(x.failed).toMatch(/^Not sent: this level is saved in the rule, but the run is not at it\./));
+  expect(x.receipt).toBeNull();
 });
 
 test.each([["weekly", /^Buys in 3 steps over 3 weeks/], ["monthly", /^On a decision day in the first 2 weeks after a weak market it buys only part\. Later it buys everything at once\.$/]])("R1-QUANT-4: Come back slowly, for a rule that decides %s", async (schedule, words) => {
