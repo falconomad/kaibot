@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { IDEA, ideaError, ideaToStart, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
+import { IDEA, cardOn, ideaError, ideaToStart, onList, ownList, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
 import { ICONS, fromCard } from "@kaibot/shared/profiles/builder/model";
 import type { Settings } from "@kaibot/shared/profiles/custom/contract";
 import { IDEA_MAX } from "@kaibot/shared/ruleDraft";
@@ -33,7 +33,7 @@ export function NewRuleScreen() {
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false), ready = !!caps.data;
   useEffect(() => { if (card && ready && !used.current) { used.current = true; start(fromCard(card.fields), card.name); } }, [card, ready]); // eslint-disable-line react-hooks/exhaustive-deps
-  const filled = useWhenShown((r: Start) => start(r.settings, r.name, r.left));
+  const filled = useWhenShown((r: Start) => start(onList(r.settings, from?.id), r.name, r.left));
   const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") filled(r); } });
   if (caps.wait) return <Screen back={RULES_BACK} title="New rule">{caps.wait}</Screen>;
   const idea = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null, chevron = (down = false) => <View style={down ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d={ICONS.go} size={18} color={t.c.text3} /></View>;
@@ -47,12 +47,12 @@ export function NewRuleScreen() {
         <Cap>{IDEA.note}</Cap>
       </Card>
       <Part name={from ? `Start with your list ${from.name}` : "Or start from"}><View style={{ gap: t.space[2] }}>
-        <PickCard role="button" icon={ICONS.plus} title="An empty rule" sub="Go through the 12 steps yourself" end={chevron()} onPress={() => start(from ? { universe: "list", universe_list_id: from.id } : {}, null)} />
-        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The standard rule, yours to change" end={chevron()} onPress={() => start({}, "My trend momentum")} />
+        <PickCard role="button" icon={ICONS.plus} title="An empty rule" sub="Go through the 12 steps yourself" end={chevron()} onPress={() => start(onList({}, from?.id), null)} />
+        <PickCard role="button" icon={ICONS.trend} title="Trend momentum" sub="The standard rule, yours to change" end={chevron()} onPress={() => start(onList({}, from?.id), "My trend momentum")} />
         {old.length > 0 && <PickCard role="button" icon={ICONS.doc} title="One of my old rule cards" sub={`${old.length} saved`} end={chevron(open === "card")} onPress={() => setOpen(open === "card" ? null : "card")} />}
-        {open === "card" && <View style={inside}>{old.map((r) => <PickCard key={r.id} role="button" icon={ICONS.doc} title={r.name} sub={`${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}`} end={chevron()} onPress={() => start(fromCard(r.fields), r.name)} />)}</View>}
+        {open === "card" && <View style={inside}>{old.map((r) => <PickCard key={r.id} role="button" icon={ICONS.doc} title={r.name} sub={`${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}${from && ownList(r.fields) ? ", its own list" : ""}`} end={chevron()} onPress={() => start(cardOn(r.fields, from?.id), r.name)} />)}</View>}
         <PickCard role="button" icon={ICONS.calm} title="A ready example" sub="Calm stocks, strong year, steady rise and more" end={chevron(open === "example")} onPress={() => setOpen(open === "example" ? null : "example")} />
-        {open === "example" && <View style={inside}>{TEMPLATES.slice(1).map((x) => <PickCard key={x.id} role="button" icon={ICONS.trend} title={x.title} sub={exampleRow(x).sub} end={chevron()} onPress={() => start(fromCard(x.fields), x.title)} />)}</View>}
+        {open === "example" && <View style={inside}>{TEMPLATES.slice(1).map((x) => <PickCard key={x.id} role="button" icon={ICONS.trend} title={x.title} sub={exampleRow(x).sub} end={chevron()} onPress={() => start(cardOn(x.fields, from?.id), x.title)} />)}</View>}
       </View></Part>
       <Cap>{IDEA.start}</Cap>
     </Screen>

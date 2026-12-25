@@ -8,7 +8,7 @@ import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
 import { lazyPage } from "../components/lazyPage";
-import { through } from "../lib/door";
+import { through, useCardTitle } from "../lib/door";
 import { useOnline } from "../components/Shell";
 import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
 import { codeError, plainError } from "../lib/errorwords";
@@ -26,6 +26,7 @@ export function SignIn() {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  const title = useCardTitle(state === "sent");
   // A sign-in link that came back here without signing in (lib/signinlink.ts): said once, then taken off the address bar.
   const [problem] = useState(() => typeof location === "undefined" ? null : linkProblem(location));
   useEffect(() => {
@@ -58,13 +59,13 @@ export function SignIn() {
           <>
             {app ? (
               <>
-                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter the code from your email</h1>
+                <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter the code from your email</h1>
                 <p className="muted" style={{ margin: 0 }}>{APP_SENT(email)}</p>
                 <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{APP_NOTE}</p>
               </>
             ) : (
               <>
-                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
+                <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
                 <p className="muted" style={{ margin: 0 }}>We sent a sign-in link and code to {email}. They work once and expire in an hour.</p>
                 <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{TAB_NOTE}</p>
               </>
@@ -74,7 +75,7 @@ export function SignIn() {
           </>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
+            <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
             {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
             <p style={{ margin: 0 }}>{ABOUT}</p>
             <p className="muted" style={{ margin: 0 }}>{app ? APP_LEAD

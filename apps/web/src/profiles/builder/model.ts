@@ -220,7 +220,9 @@ export function fromCard(f: RuleFields): Settings {
 export function exitsFromWords(text: string): Settings {
   return Object.assign({}, ...clauses(text).map((x) => exitsOf(x).set)) as Settings;
 }
-const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
+/** "8 percent" and "8 per cent" are 8%. */
+const signs = (text: string) => text.replace(/(\d)\s*(?:per\s?cents?|pct)\b/gi, "$1%");
+const clauses = (text: string) => signs(text).split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
 /** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
 const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|buy|volume|volatility|score|earnings|sales|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
 /** `rest`: the clause without the words that were read. */
@@ -246,14 +248,18 @@ function around(text: string, from: number, to: number): string {
 }
 /** The idea without the owner's own stops and gains: the drafter knows no such field and would refuse the whole sentence. */
 export const withoutExits = (text: string): string => clauses(text).map((x) => exitsOf(x).rest).filter((x) => /[a-z0-9]/i.test(x)).join(", ").replace(/[\s,.;]+$/, "").trim();
-/** The owner's figures that an idea does not set: how many stocks, and a share that was not read as a stop or a gain. A size is
- *  never taken from a sentence, so the page says which figure is still to be set by hand. `card`: the drafter's
+/** The periods that name a signal or the market filter: the drafter reads those. */
+const PERIOD = /^(?:(?:90|100|200)[\s-]*days?|(?:12|6)[\s-]*months?|52[\s-]*weeks?)$/i;
+/** The owner's figures that an idea does not set: how many stocks, and every other number that was not read as a stop or a gain.
+ *  A size is never taken from a sentence, so the page says which figure is still to be set by hand. `card`: the drafter's
  *  count, for a number written as a word. */
 export function figuresLeft(rest: string, card?: number): string[] {
-  const said = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/i.test(rest);
-  const count = /\b(?:top|best|hold|holds|keep|own|buy|up to|at most)\s+(?:only\s+)?(?:the\s+)?(?:top\s+|best\s+)?(\d{1,3})\b(?!\s*%|[.,]\d|[- ]*(?:day|week|month|year|percent))/i.exec(rest)?.[1]
-    ?? /\b(\d{1,3})\s+(?:[a-z-]+\s+){0,3}?(?:stocks|names|companies|shares|holdings|positions)\b/i.exec(rest)?.[1] ?? (said ? card : undefined);
-  return [...(count !== undefined ? [`how many stocks (${count})`] : []), ...(rest.match(/\d+(?:[.,]\d+)?\s*%/g) ?? []).map((x) => x.replace(/\s/g, ""))];
+  const said = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/i.test(rest), text = signs(rest).replace(/\bs\s*&?\s*p\s*500\b/gi, "");
+  const hit = /\b(?:top|best|hold|holds|keep|own|buy|up to|at most)\s+(?:only\s+)?(?:the\s+)?(?:top\s+|best\s+)?(\d{1,3})\b(?!\s*%|[.,]\d|[- ]*(?:day|week|month|year))/i.exec(text)
+    ?? /\b(\d{1,3})\s+(?:[a-z-]+\s+){0,3}?(?:stocks|names|companies|shares|holdings|positions)\b/i.exec(text);
+  const count = hit?.[1] ?? (said ? card : undefined), others = hit ? text.replace(hit[0], hit[0].replace(hit[1], "")) : text;
+  const left = [...others.matchAll(/(\b(?:after|every|within|at least|at most|(?:hold|keep)\w*(?:\s+\w+)?\s+for)\s+)?((?:\$\s?)?\b\d+(?:[.,]\d+)*(?:\s*%|[\s-]*(?:trading\s+)?(?:day|week|month|year)s?\b)?)/gi)].filter((m) => m[1] || !PERIOD.test(m[2])).map((m) => m[2].replace(/\s*%/, "%"));
+  return [...new Set([...(count !== undefined ? [`how many stocks (${count})`] : []), ...left])];
 }
 /** Only what this server's engine reads: a start never carries a setting that a save would drop in silence. */
 export function readable(caps: Capabilities, s: Settings): Settings {

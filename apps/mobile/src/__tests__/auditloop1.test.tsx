@@ -88,6 +88,14 @@ test.each([["running", {}, "Running on paper"], ["ended", { status: "ended" }, "
   for (const w of ["Running on paper", "Ended", "Replay"]) expect(screen.queryAllByText(w)).toHaveLength(w === word ? 1 : 0);
 });
 
+test("a rule at its own end line has ended, and its record is not \"so far\", while the run goes on", async () => {
+  jest.spyOn(profilesRpc, "runProfile").mockResolvedValue(null as never);
+  const o = { ...overview(), heartbeat: [{ process: "engine", ts: new Date().toISOString(), detail: { multi_day: { book: "ended", rules: {}, book_line: { run_id: RUN.id, equity: 7300, peak: 10_000, drawdown_pct: 27, end_pct: 27, ended: true } } } }] } as unknown as ReturnType<typeof overview>;
+  await draw(<CurrentRuleScreen />, { frame: makeFrame(o) });
+  expect(await screen.findByText("Ended")).toBeTruthy();
+  expect(screen.getByText("On paper")).toBeTruthy(); expect(screen.queryByText("On paper so far")).toBeNull();
+});
+
 test("R1-WEBSITE-5: a run whose profile could not be read is not called kaibo default: header, menu, Settings", async () => {
   jest.spyOn(profilesRpc, "runProfile").mockRejectedValue(new Error("statement timeout")); jest.spyOn(profilesRpc, "capabilities").mockResolvedValue(null as never);
   jest.spyOn(profilesRpc, "list").mockResolvedValue([] as never); __route.params = { s: "runs" };

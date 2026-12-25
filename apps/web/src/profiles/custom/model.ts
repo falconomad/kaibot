@@ -207,10 +207,10 @@ export function universeWords(eff: Settings): string {
 /** A refusal in words (contract "Error codes"), and the setting it names when there is one. */
 export function refusal(e: unknown, caps: Capabilities | null): { text: string; key: string | null } {
   const x = (e ?? {}) as { code?: string; message?: string; hint?: string };
-  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null;
+  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null, why = x.message?.replace(/\bKaibo\b/g, NAME); // the server's own sentence
   switch (x.code) {
     case "22023": if (x.hint === "universe_list_id" && /not one of your lists/.test(x.message ?? "")) return { text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" };
-      return { text: f ? `${label(f)}: ${x.message ?? "refused"}` : `Refused: ${x.message ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
+      return { text: f ? `${label(f)}: ${why ?? "refused"}` : `Refused: ${why ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
     case "KB428": return { text: "Saving with a safety net off needs the typed turn off.", key: null };
     case "KB409": return { text: `Someone saved version ${x.hint ?? "a newer version"} in between. Reload to see it; nothing was saved.`, key: null };
     case "23505": return { text: "Another profile already has this name.", key: "name" };

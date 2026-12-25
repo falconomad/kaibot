@@ -69,7 +69,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const versions = (
     <Card title="Earlier versions">
       {earlier.length ? <ul className="bld-versions">{earlier.map((v, i) => (
-        <li key={v.version}><Mark d={ICONS.doc} /><span className="bld-words"><b className="num">Version {v.version}{v.version === p.version ? ", now" : ""}</b><span className="muted">{dateWord(v.created_at)}, {clock(v.created_at)} · {versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null)}</span></span>
+        <li key={v.version}><Mark d={ICONS.doc} /><span className="bld-words"><b className="num">Version {v.version}{v.version === p.version ? ", now" : ""}</b><span className="muted">{dateWord(v.created_at)}, {clock(v.created_at)} · {versionWords(caps, v.settings, earlier[i + 1]?.settings ?? null, all ?? [])}</span></span>
           {v.version !== p.version && <button type="button" aria-label={`Go back to version ${v.version}`} onClick={() => (draft ? setAsk(v) : open(v.settings, "review", false))}>Go back</button>}</li>))}</ul>
         : <p className="muted">Version {p.version} is the only one.</p>}
     </Card>);
@@ -88,8 +88,8 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <button type="button" onClick={() => open(p.settings, "stocks", true)}>Copy</button>
       </div>
       <div className="bld-cols">
-        <div><PastTest caps={caps} id={p.id} version={p.version} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
-        <div><Would eff={eff} lists={lists} wide={wide} title="Could hold" />{versions}{remove}</div>
+        <div><PastTest caps={caps} id={p.id} version={p.version} eff={eff} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
+        <div><Would eff={eff} lists={lists} wide={wide} hold />{versions}{remove}</div>
       </div>
       <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} /></Sheet>
       <Sheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)}>

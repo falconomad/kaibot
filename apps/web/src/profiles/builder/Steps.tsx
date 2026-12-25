@@ -6,7 +6,7 @@ import { SOON } from "../custom/controls";
 import { Icon, ICON } from "../custom/icons";
 import { Slider } from "../custom/inputs";
 import { PastTestSwitch } from "../custom/PastTest";
-import { TEST_KEY, hasTest, testOn } from "../custom/usePastTest";
+import { TEST_KEY, hasTest, sectorNote, testOn } from "../custom/usePastTest";
 import { label, risk } from "../custom/model";
 import { ICONS, MAX_SIGNALS, SIGNALS, isBand, lines, ownRuleLive, picked, reshared, signalOf, toggled, withPicked, type Picked } from "./model";
 import { Card, Choice, Mark, Rows, Segment, Switched, Tick, field, isLive, type B } from "./Parts";
@@ -186,12 +186,12 @@ export function NetsOffCard({ b }: { b: B }) {
 }
 
 export function TestStep({ b }: { b: B }) {
-  const on = testOn(b.caps, b.c.eff);
+  const on = testOn(b.caps, b.c.eff), sectors = on ? sectorNote(b.c.eff) : null;
   return (
     <>
       <Card title="What you get back" sub="Made-up lines. The test shows the growth a year beside the S&P 500 fund."><CurvePic /></Card>
       <div className="bld-cols">
-        <div><Card>{hasTest(b.caps) && <PastTestSwitch on={on} busy={b.busy} onChange={(v) => b.c.set(TEST_KEY, v)} />}{on && <Rows b={b} keys={["test_years", "test_pot"]} />}</Card>
+        <div><Card>{hasTest(b.caps) && <PastTestSwitch on={on} busy={b.busy} onChange={(v) => b.c.set(TEST_KEY, v)} />}{on && <Rows b={b} keys={["test_years", "test_pot"]} />}{sectors && <p className="muted">{sectors}</p>}</Card>
           {on && <Card><Rows b={b} keys={["test_nearby"]} /></Card>}</div>
         <div>{on && <Card title="Trading costs in the test"><Choice b={b} k="test_costs" icons={{ low: ICONS.minus, normal: ICONS.size, high: ICONS.plus }} /></Card>}</div>
       </div>
