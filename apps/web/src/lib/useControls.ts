@@ -5,7 +5,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api, type Health, type Overview, type Run } from "./api";
-import { heldBook } from "./book";
 import { type Kind } from "./commandstate";
 import { useOutcome } from "./commandresult";
 import { offlineNow } from "./keptsession";
@@ -21,7 +20,7 @@ import { runRefused } from "./runname";
 import { isBefore, refusedWords } from "./runrefusal";
 import { noteRefused, noteRunGone } from "./rungone";
 import { serverNow } from "./serverclock";
-import { holding, tradedSince } from "./startover";
+import { askHeld } from "./startrun";
 import { tradingState } from "./tradingstate";
 import { NOT_SENT, refusedBy, said } from "./writes";
 
@@ -62,7 +61,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
   const c = useCommands(run, read ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), { view } = c, sale = view.sale;
   // the book's count and value for the confirmation (the shell's kb_book query, cached)
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper" && confirm, retry: false });
-  const held = book.data ? holding(heldBook(book.data, overview.ledger)) : null;
+  const { held, since, fresh } = askHeld(book.data, overview.ledger, new Date(serverNow()));
   // a read of the list that is under way is waited for, never started over: asked for every 5 s, a slow one would otherwise
   // never get to fail, and Safety would never learn that the list can't be read (lib/rungone.ts)
   const askRuns = useCallback(() => { void qc.invalidateQueries({ queryKey: ["runs"] }, { cancelRefetch: false }); }, [qc]);
@@ -148,7 +147,7 @@ export function useControls(run: Run, read: Overview | undefined, dbDown = false
     setConfirm: (open: boolean) => { if (open && cmd.isError) cmd.reset(); if (open && final && went) heard(went.key); setConfirm(open); },
     /** "Loading what the run holds…": never a reason to hold the button back (#1971) */
     holdsLoading: (held?.stocks ?? null) === null && !unread,
-    words: () => flattenWords({ name: runName(run), stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && tradedSince(book.data?.session, new Date(serverNow())),
+    words: () => flattenWords({ name: runName(run), stocks: held?.stocks ?? null, value: held?.invested ?? null, unread, since: !!held && since, fresh,
       started: run.started_on, newRun: overview.pending_commands.some((p) => p.kind === "new_run"), now: new Date(serverNow()), beat: overview.heartbeat.find((h) => h.process === "engine"),
       state: tradingState(run, overview, qc.getQueryData<Health>(["health"])?.events, serverNow(), !offlineNow(), blind() ? NaN : null) }),
     sellEverything: () => send("flatten_and_stop"),

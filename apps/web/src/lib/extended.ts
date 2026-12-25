@@ -79,7 +79,7 @@ export function extendedView(book: Book | null | undefined, ans: ExtAnswer | nul
   const HIDDEN = { state: "hidden" } as const;
   if (extNow(now) === null) return HIDDEN;
   const base = book?.session ? book.equityReported ?? book.equity : null;
-  if (!book?.session || base === null || !book.positions.length) return HIDDEN;
+  if (!book?.session || base === null || !book.positions.length || book.now) return HIDDEN; // R5-APP-1: traded since that close
   // the line's place was kept for the answer: it does not close again when there is none (owner, 24 Dec 2026: nothing jumps)
   if (!ans || ans.window === null || now - ans.at > EXT_STALE_MS) return { state: "none", delayed: false, off: true };
   const after = closeAt(book.session);

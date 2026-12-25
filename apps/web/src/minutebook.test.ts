@@ -63,11 +63,11 @@ describe("the minute row's multi-day block", () => {
     expect(p.engine).toBeNull();
   });
 
-  it("falls back to the close marks: orders settling, other shares, another stock, a row from yesterday, no block", () => {
+  it("falls back to the close marks: orders settling, a row from yesterday, no block", () => {
     const at = (l: unknown) => potLive(run, ov(l), BOOK, undefined, null, new Date(NOW)).engine;
     expect(at(ledger(md({ settling: ["XOM"] })))).toBeNull(); // 15:50-15:57 ET: fills landing
-    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "XOM", qty: 21, mark: 158.9 }])))).toBeNull();
-    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "PFE", qty: 20, mark: 28 }])))).toBeNull();
+    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "XOM", qty: 21, mark: 158.9 }])))).toMatchObject({ pot: EQ, by: { ABBV: { qty: 5, price: 282 }, XOM: { qty: 21, price: 158.9 } } }); // R5-APP-1: bought since, and the row prices what it lists
+    expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }, { rule: "trend_momentum", symbol: "PFE", qty: 20, mark: 28 }])))?.by).toEqual({ ABBV: { qty: 5, price: 282, prevClose: 285.92 } }); // XOM sold, PFE bought: PFE is named, it has no row yet
     // R5-APP-1: XOM was sold since the close. The book as held now is ABBV alone, and the row prices exactly that
     expect(at(ledger(md({}, [{ rule: "trend_momentum", symbol: "ABBV", qty: 5, mark: 282 }])))?.by).toEqual({ ABBV: { qty: 5, price: 282, prevClose: 285.92 } });
     expect(at(ledger(md(), {}, "2026-11-18T20:59:00Z"))).toBeNull();

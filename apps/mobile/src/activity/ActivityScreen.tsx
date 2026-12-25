@@ -95,7 +95,7 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
 /** "20 open · $75,676.90 invested", as on the other two segments. */
 function PortfolioCount() {
   const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
-  return <T tone="text2">{v.countKnown ? `${v.count}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
+  return <T tone="text2">{v.countKnown ? `${v.count}${v.held ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
 }
 /** One row of its day's card: the day's heading stands above the first, the card closes under the last. */
 const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {

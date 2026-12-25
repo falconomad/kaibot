@@ -18,7 +18,7 @@ import { DEST } from "@kaibot/shared/navmap";
 import { PRICE_SOURCE, lagFreshness } from "@kaibot/shared/ownernotes";
 import { STALE } from "@kaibot/shared/poll";
 import { asOfLine } from "@kaibot/shared/snapshot";
-import { noHoldings } from "@kaibot/shared/startover";
+import { noHoldings, soldSince } from "@kaibot/shared/startover";
 import { startState, startWords } from "@kaibot/shared/startstate";
 import { homeFacts, newRunFact } from "@kaibot/shared/statusrows";
 import { useBook } from "@kaibot/shared/useBook";
@@ -118,7 +118,7 @@ function Live({ online }: { online: boolean }) {
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
           {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></Card></ErrorBoundary>
 
-      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended && !runOver(overview, run.id))} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended && !runOver(overview, run.id))} more={v.book?.now?.bought.length ?? 0} note={soldSince(v.book)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
       <SectionHead>What to know</SectionHead>
       <ListCard label="What to know">
@@ -130,7 +130,7 @@ function Live({ online }: { online: boolean }) {
       quiet && <ErrorBoundary key="since" name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>,
       start && <Banner key="start" warn={start.warn} lead={start.lead}>{start.text}</Banner>,
       paper && <ErrorBoundary key="notices" name="MarketNotices"><MarketNotices /></ErrorBoundary>,
-      paper && !v.ended && <ErrorBoundary key="earnings" name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary>,
+      paper && !v.ended && <ErrorBoundary key="earnings" name="UpcomingEarnings"><UpcomingEarnings held={v.book && [...v.book.positions, ...v.book.now?.bought ?? []].map((p) => p.symbol)} /></ErrorBoundary>,
       v.note && <ErrorBoundary key="note" name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>,
       ]} />
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
@@ -147,14 +147,15 @@ export function ExtendedPot({ v, waiting = false }: { v: ExtView; waiting?: bool
   if (hidden || wait) return <View testID="ext-wait"><Ghost size="sm">{EXT_GHOST[0]}</Ghost><Ghost size="cap">{EXT_GHOST[1]}</Ghost></View>;
   return <View testID="ext-pot">{extLines(v).map((x, i) => <Kept key={i} size={i ? "cap" : "sm"} room={EXT_GHOST[i]}>{x}</Kept>)}</View>;
 }
-function TopHoldings({ waiting, loading, rows, max, none, fresh, from }: { /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
+function TopHoldings({ waiting, loading, rows, max, none, more, note, fresh, from }: { /** R5-APP-1: how many stocks were bought since the last close, which have no row yet, and what was traded since then */ more: number; note: string | null; /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
   const t = useTheme(), moved = movers(rows);
   return (
     <View style={{ gap: t.space[3] }}>
-      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
+      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length + more}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length + more}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
       {rows.length > 0 && (moved || waiting) && <T size="sm" tone="text2">{moved ? "Today's biggest moves" : " "}</T>}
-      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r, i) => <HoldRow key={i} r={r} from={from} waiting={waiting && !!r.book} />)}</ListCard> : loading ? <ListLoading rows={3} label={none?.line ?? "Loading the holdings"} /> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
+      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r, i) => <HoldRow key={i} r={r} from={from} waiting={waiting && !!r.book} />)}</ListCard> : null}
+      {rows.length ? note && <T size="sm" tone="text2">{note}</T> : loading ? <ListLoading rows={3} label={none?.line ?? "Loading the holdings"} /> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
     </View>
   );
 }

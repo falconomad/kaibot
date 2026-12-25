@@ -81,7 +81,9 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   ].sort((x, y) => y.rank - x.rank);
   // for Tick: a change of source (live prices, the engine's row, close marks) replaces a figure without the tint of a move
   const from = live?.live ? "live" : live?.engine ? "engine" : "close";
-  const invested = open.reduce((a, o) => a + o.value, 0);
+  // R5-APP-1: what was bought since the close has no row of its own yet, but it is held: it counts, and so does its value
+  const bought = b?.now?.bought ?? [], held = open.length + bought.length, listed = open.reduce((a, o) => a + o.value, 0);
+  const more = bought.length ? b!.invested! + open.reduce((a, o) => a + (o.kind === "day" ? o.value : 0), 0) - listed : 0, invested = listed + more;
   const pot = live?.pot ?? null;
   // #1324: the rule's name and tag per row only when more than one rule holds stocks
   const multiRule = new Set(open.map((o) => (o.kind === "book" ? o.p.rule : "day"))).size > 1;
@@ -90,16 +92,18 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const closedRows = (closed.data?.rows ?? []).filter((t) => run.kind === "replay" || t.exit_ts);
   const showClosed = tab === "closed" || run.kind === "replay";
   // #1971: "0 open" only of a booked close, and as of it; before the run's first close the count is not known
-  const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || open.length > 0;
+  const countKnown = run.kind !== "paper" || (!!b && holding(b) !== null) || held > 0;
   const none = noHoldings(b, book.isError, !["ended", "stopped"].includes(run.status) && !runOver(overview, run.id));
 
   const orders: NextOrder[] = withCarry.map((o) => ({ ...o, unfilled: matchU(o.rule, o.symbol, o.fillsAt) }));
   const fresh = paper && ["running", "paused"].includes(run.status) ? holdingsFreshness(live, b?.session, mk.watching, mk.pricesAt) : null;
   // a Custom run sets its own limits: until the profile is read no limit is named
   const rp = useRunProfile(run.id, paper).data, caps = paper && rp === undefined ? null : bookCaps(run.level, rp?.profile);
-  const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session ? limitsLine(b, caps) : null;
+  const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session && !bought.length ? limitsLine(b, caps) : null;
   const markNow = (symbol: string) => markOf(live?.live ?? live?.engine, symbol);
   return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, live, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count: countWords(open.length, paper && !b?.sold),
-    /** R5-APP-1: what was sold since the last close, where the list in its place does not say it */ soldNote: showClosed || open.length ? soldSince(b) : null, none, fresh, markNow, sectorLimit, limits };
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count: countWords(held, paper && !b?.now), held,
+    /** the stocks bought since the close, for the ring (in cents they add up to the row's own sum), and for the table: their value and its gain */
+    bought: bought.map((p) => ({ symbol: p.symbol, value: more * p.qty * p.mark / bought.reduce((a, q) => a + q.qty * q.mark, 0), sector: null })), more: more ? { value: more, gain: bought.reduce((a, p) => a + p.qty * (p.mark - p.avgCost), 0) } : null,
+    /** R5-APP-1: what was traded since the last close, where the list in its place does not say it */ soldNote: showClosed || open.length ? soldSince(b, undefined, showClosed) : null, none, fresh, markNow, sectorLimit, limits };
 }

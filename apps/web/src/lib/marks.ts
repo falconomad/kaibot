@@ -163,7 +163,7 @@ export const SAME_AMOUNT_NOTE = "SPY held at the pot's own invested share each d
 export function liveBook(book: Book | null | undefined, marks: Marks | null | undefined, o: Pick<Overview, "today"> | undefined,
   now = Date.now()): LiveBook | null {
   const close = book?.session ? book.equityReported ?? book.equity : null;
-  if (!book?.session || close === null || !marks || !book.positions.length) return null;
+  if (!book?.session || close === null || !marks || !book.positions.length || book.now) return null; // R5-APP-1: traded since
   // stale; today's close already booked; or a trade today moved cash the close does not know (the same shares at the
   // end of a round trip would hide it)
   if (!(now - marks.at <= STALE_MS) || book.session >= etDay(now) || Number(o?.today?.trades ?? 0) > 0) return null;
@@ -215,9 +215,11 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
   const l = o?.ledger;
   if (!book?.session || !book.positions.length || !l) return null;
   const at = Date.parse(l.ts), today = etDay(now);
-  if (!Number.isFinite(at) || etDay(at) !== today || book.session >= today) return null;
+  // R5-APP-1: a book that heldBook made of this very row (`now`) is priced by it too, whatever else the row lists
+  const old = etDay(at) !== today;
+  if (!Number.isFinite(at) || (!book.now && (old || book.session >= today))) return null;
   const m = parseMinuteBook(l.multi_day);
-  if (!m || m.settling.length || m.positions.length !== book.positions.length) return null;
+  if (!m || (!book.now && (m.settling.length || m.positions.length !== book.positions.length))) return null;
   const row = new Map(m.positions.map((p) => [`${p.rule}|${p.symbol}`, p]));
   if (row.size !== m.positions.length) return null;
   const by: Record<string, Mark> = {};
@@ -226,7 +228,7 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
     if (!x || !(Math.abs(x.qty - p.qty) < 1e-6)) return null;
     const q = (by[p.symbol]?.qty ?? 0) + p.qty;
     if (by[p.symbol] && by[p.symbol].price !== x.mark) return null; // one stock, one price
-    by[p.symbol] = { qty: q, price: x.mark, prevClose: p.mark > 0 ? p.mark : null };
+    by[p.symbol] = { qty: q, price: x.mark, prevClose: p.mark > 0 && !old ? p.mark : null, ...(old ? { quietAt: at } : {}) };
   }
   return { at, by, pot: Math.min(l.equity_venue, l.equity_shadow) };
 }
@@ -235,25 +237,24 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
  *  already loaded. It follows the pot's own source (`p`: potLive's answer), so the two never disagree:
  *  - the book priced live or at the engine's minute marks (the account holds exactly the book): the holdings at those
  *    prices over that pot;
- *  - the engine's minute row with other holdings than the book's (a fill since the close): the row's own
- *    `multi_day.invested` plus its day positions over the row's equity, unless an order is still settling;
+ *  - the engine's minute row with other holdings than the book's (a fill since the close: heldBook's `now`): the row's own
+ *    `multi_day.invested` plus its day positions over the row's equity;
  *  - a booked close: kb_book's invested over its equity.
  *  `at: "close"` with a pot that is not that close (none of the above could be read): the caller says "at the last
  *  close". Null when nothing says. */
 export function investedShare(book: Book | null | undefined, p: { pot: number; live: PricedBook | null; engine: PricedBook | null; fresh: Fresh | null } | null | undefined,
   o?: Pick<Overview, "ledger">): { share: number; at: "now" | "close" } | null {
   const share = (invested: number, pot: number) => (fin(invested) && invested >= 0 && pot > 0 ? Math.min(1, invested / pot) : null);
-  const priced = p?.live ?? p?.engine;
+  const priced = book?.now ? null : p?.live ?? p?.engine;
   if (book && priced) {
     const x = share(book.positions.reduce((a, q) => a + q.qty * (priced.by[q.symbol]?.price ?? NaN), 0), priced.pot);
     if (x !== null) return { share: x, at: "now" };
   }
   const l = o?.ledger;
   if (p?.fresh?.kind === "engine" && l) {
-    const raw = l.multi_day as { invested?: unknown } | null | undefined;
     const m = parseMinuteBook(l.multi_day);
     const day = Object.values(l.positions ?? {}).reduce((a, q) => a + q.qty * (q.last ?? q.fill ?? 0), 0);
-    const x = m && !m.settling.length && fin(raw?.invested) ? share(raw.invested + day, p.pot) : null;
+    const x = m && (book?.now || !m.settling.length) ? share(m.invested + day, p.pot) : null;
     if (x !== null) return { share: x, at: "now" };
   }
   const closeEq = book?.session ? book.equityReported ?? book.equity : null; // the close the pot shows (potNow)

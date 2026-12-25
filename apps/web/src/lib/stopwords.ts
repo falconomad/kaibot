@@ -19,7 +19,7 @@ export function stopSection(f: StopFacts): { h: string; p: string[] } {
   if (f.unbooked || f.n === 0) {
     const rule = f.ruleExit === "target_list" ? ` The rule running now keeps no stop order at the broker: it sells a stock by its list, ${atDecision(f)}.`
       : f.ruleExit === "broker_stop" ? " The rule running now keeps a stop order at the broker for each stock it buys." : ` ${where}`;
-    return { h: "6. A stop order at the broker depends on the rule", p: [`${f.unbooked ? "This run's first close is not booked yet, so this page does not say which stocks it holds." : `${NAME} ${f.sold ? "holds no stocks now" : "held no stocks at the last close"}.`}${rule}`,
+    return { h: "6. A stop order at the broker depends on the rule", p: [`${f.unbooked ? "This run's first close is not booked yet, so this page does not say which stocks it holds." : `${NAME} ${f.now ? "holds no stocks now" : "held no stocks at the last close"}.`}${rule}`,
       ...(f.ruleExit === "target_list" ? [endLine(f)] : [])] };
   }
   if (allByDesign(f))

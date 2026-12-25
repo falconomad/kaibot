@@ -3,8 +3,7 @@
 import { useState } from "react";
 import { NAME } from "../brand/brand";
 import { money, timeBoth } from "../lib/fmt";
-import { serverNow } from "../lib/serverclock";
-import { startLabel, stocksWord, tradedSince } from "../lib/startover";
+import { startLabel, stocksWord } from "../lib/startrun";
 import type { ProfileStart, RunRole } from "./useStart";
 import { wasRefused } from "../lib/errorwords";
 import { said } from "../lib/writes";
@@ -33,12 +32,12 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
   const unsure = role === "main" && !s.current && !s.runsKnown;
   const pot = s.amount !== null && inRange(s.amount) ? ` · ${potText(s.amount)}` : "", off = `${pot}${filterOff ? " · filter off" : ""}`;
   const held = s.held;
-  const since = !!held && tradedSince(s.book.data?.session, new Date(serverNow()));
+  const since = !!held && s.since;
   const what = held && held.stocks && since
     ? `This sells everything your current run holds as soon as the market is open, and ends that run for good. At the last close it held ${stocksWord(held.stocks)} (about ${money(held.invested)}).`
     : held && held.stocks
     ? `This sells all ${stocksWord(held.stocks)} of your current run (about ${money(held.invested)}) as soon as the market is open, and ends that run for good.`
-    : held ? "This ends your current run for good. At the last close it held no stocks. Anything bought since is sold too."
+    : held ? `This ends your current run for good. ${s.fresh ? "It holds no stocks now." : "At the last close it held no stocks. Anything bought since is sold too."}`
     : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
     : "Loading what your current run holds…";
   const e = s.start.error;

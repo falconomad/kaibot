@@ -22,7 +22,7 @@ import { homeView, pctPrecise } from "../lib/homeview";
 import { RunBadges } from "../profiles/RunBadges";
 import { useBook } from "../components/useBook";
 import { heldBook } from "../lib/book";
-import { noHoldings } from "../lib/startover";
+import { noHoldings, soldSince } from "../lib/startover";
 import { useMarks } from "../components/Marks";
 import { ExtendedPot, useExtended } from "../components/Extended";
 import { SAME_AMOUNT_NOTE, vsSameText, vsSpyText } from "../lib/marks";
@@ -176,7 +176,7 @@ export function Live() {
       </section>
       </ErrorBoundary>
 
-      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended && !runOver(overview, run.id))} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
+      {run.kind === "paper" && <ErrorBoundary name="Holdings"><TopHoldings none={noHoldings(book, bookQ.isError, !ended && !runOver(overview, run.id))} more={book?.now?.bought.length} note={soldSince(book)} fresh={rowsFresh} from={live?.live ? "live" : live?.engine ? "engine" : "close"} rows={rows} max={book?.positions.length ? null : lv?.maxPositions ?? null} waiting={soon} loading={!book && !bookQ.isError} /></ErrorBoundary>}
       </div>
       {/* S7-15 (#1652, audit 7): on the first phone screen the pot, its change and the chart; the notices come after the
           chart and the day's movers, where a late card (S7-17: the earnings card, layout shift 0.13) moves nothing in view.
@@ -195,7 +195,7 @@ export function Live() {
         <ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
       ),
       <Suspense fallback={<Holding />}><Starting run={run} overview={overview} /></Suspense>,
-      run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? book.positions.map((p) => p.symbol) : undefined} /></Suspense>,
+      run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? [...book.positions, ...book.now?.bought ?? []].map((p) => p.symbol) : undefined} /></Suspense>,
       note && <Suspense fallback={<Holding />}><Note note={note} /></Suspense>,
       ]} />
       </div>

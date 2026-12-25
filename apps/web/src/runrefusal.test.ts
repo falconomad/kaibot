@@ -7,7 +7,7 @@ import { type Facts, NOTHING, answered, ask, look, over, refused } from "./lib/c
 import { intentKeys } from "./lib/intentkey";
 import { forRun } from "./lib/runname";
 import { refusedWords, whyRefused } from "./lib/runrefusal";
-import { replacesOf } from "./lib/startover";
+import { replacesOf } from "./lib/startrun";
 import { commandFailed } from "./lib/useControls";
 import { profileErrorWords } from "./profiles/errors";
 import { paperRun } from "./pages/testkit";

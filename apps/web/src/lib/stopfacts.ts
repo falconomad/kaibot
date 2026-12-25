@@ -10,6 +10,7 @@
 // With no book read (loading, an error, a replay) the facts are unknown and the sentences say nothing about stops.
 import { NAME } from "../brand/brand";
 import { type Book, bookChecks } from "./book";
+import { exitOf } from "./exits";
 import { type Rhythm, obj, rhythmOf } from "./nextaction";
 
 export interface StopFacts {
@@ -17,8 +18,8 @@ export interface StopFacts {
   known: boolean;
   /** the book was read, but this run's first close is not booked yet: its empty list is not "nothing held" */
   unbooked?: boolean;
-  /** stocks held at the last booked close, without those sold since (lib/book.heldBook) */
-  n: number; /** some were sold since */ sold?: boolean;
+  /** stocks held at the last booked close, and since, without those sold (lib/book.heldBook) */
+  n: number; /** some were traded since */ now?: boolean;
   /** symbols whose stop order rests at the broker / is being placed again / should be there and is not */
   resting: string[]; rearming: string[]; missing: string[];
   /** symbols with no stop order by design: their rule sells by its list */
@@ -52,11 +53,16 @@ export function stopFacts(book: Book | null | undefined, kinds: Record<string, s
   // kb_book has no session until the run's first close (lib/startover holding): what it holds is not known, never "nothing"
   if (book.session === null)
     return { ...UNKNOWN_STOPS, unbooked: true, ...own(rules), ruleExit: same(exits), endPct: end };
+  // R5-APP-1: a stock bought since the close counts where its rule keeps no stop order; for any other, and while orders are
+  // under way with nothing held, the page does not know
+  const more = book.now?.bought ?? [];
+  if (more.some((p) => exitOf(p, kinds) !== "target_list") || (book.now?.open && !book.positions.length && !more.length)) return UNKNOWN_STOPS;
+  if (more.length) book = { ...book, positions: [...book.positions, ...more] };
   const c = bookChecks(book, kinds);
   const off = new Set([...c.missing, ...c.rearming, ...c.byDesign]);
   const resting = book.positions.filter((p) => !off.has(p.symbol)).map((p) => p.symbol);
   const listRules = c.n ? book.positions.filter((p) => c.byDesign.includes(p.symbol)).map((p) => p.rule) : rules;
-  return { known: true, ...(book.sold ? { sold: true } : {}), n: c.n, resting, rearming: c.rearming, missing: c.missing, byDesign: c.byDesign,
+  return { known: true, ...(book.now ? { now: true } : {}), n: c.n, resting, rearming: c.rearming, missing: c.missing, byDesign: c.byDesign,
     ...own(listRules), ruleExit: same(exits),
     endPct: end };
 }
@@ -76,7 +82,7 @@ export const allByDesign = (f: StopFacts) => f.known && f.n > 0 && f.byDesign.le
 export function holdingsLine(f: StopFacts, who?: string): string {
   if (!f.known) return "";
   const It = who ?? "It", it = who ?? "it";
-  if (f.n === 0) return f.sold ? `${It} holds no stocks now.` : `${It} held no stocks at the last close.`;
+  if (f.n === 0) return f.now ? `${It} holds no stocks now.` : `${It} held no stocks at the last close.`;
   const one = f.n === 1;
   // "keeps no stop order": what the book's stop state says (none by design). It is not "no order exists": while the
   // engine is silent the fail-safes may have put an emergency stop there (FAILSAFE_TEXT), which the book does not show.

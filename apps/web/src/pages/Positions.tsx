@@ -59,7 +59,7 @@ export function Positions() {
   const [order, setOrder] = useState<PhoneSort>("value");
   const [only, setOnly] = useState<string | null>(null);
   const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
-    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
+    invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, held, bought, more, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
   const openRef = useRef(open);
   openRef.current = open;
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);
@@ -79,13 +79,13 @@ export function Positions() {
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
   // owner, 22 Dec 2026: the pot as a ring. Only of a pot and a book that were read: all cash is a ring too, day one is none
   const ring = !showClosed && countKnown && pot !== null && pot > 0
-    ? <PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={sectorLimit} note={limits} only={only} onOnly={setOnly} /> : null;
+    ? <PotRing stocks={[...open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) })), ...bought]} cash={Math.max(0, pot - invested)} pot={pot} limit={sectorLimit} note={limits} only={only} onOnly={setOnly} /> : null;
   const list = open.length ? (
             <>
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
             {only === "cash" && pot !== null && <p className="muted num">{cashLine(pot - invested)}</p>}
-            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} invested={invested} multiRule={multiRule} onOpen={openSheet} />}
+            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} invested={invested} more={only === null ? more : null} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
             {layout !== "wide" && <div className="phone-only pos-list"><div className="lc-head"><h2 id="stocks-h">Stocks</h2>
               {open.length > 1 && <label className="pos-sort"><span className="sr-only">Sort by</span>
@@ -108,7 +108,7 @@ export function Positions() {
       <section aria-labelledby="pos-h" className="pos-head">
         <h1 id="pos-h" className="page-title">Portfolio</h1>
         {/* #359: no count while the book loads or failed (a "0 open" there reads as data); a space keeps the line's height */}
-        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{count}{open.length ? <> · <Tick value={invested} from={from} className="tk-in">{money(invested)}</Tick> invested</> : ""}
+        <p className="muted num" style={{ margin: 0 }}>{countKnown ? <>{count}{held ? <> · <Tick value={invested} from={from} className="tk-in">{money(invested)}</Tick> invested</> : ""}
           </> : "\u00a0"}</p>
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={showClosed ? "closed" : "open"} />
@@ -184,10 +184,11 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
  *  aria-sort), a total row equal to the header's invested amount, and a cash row. A row opens the
  *  same sheet as a phone row. */
-function HoldingsTable({ rows, pot, invested, multiRule, onOpen }: { rows: HoldingRow[]; pot: number | null; /** of all holdings, whatever the filter shows */ invested: number; multiRule: boolean; onOpen: (key: string) => void }) {
+function HoldingsTable({ rows, pot, invested, more, multiRule, onOpen }: { /** what was bought since the last close: it has no row yet (R5-APP-1) */ more: { value: number; gain: number } | null; rows: HoldingRow[]; pot: number | null; /** of all holdings, whatever the filter shows */ invested: number; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
   const list = sortRows(rows, sort.key, sort.dir);
-  const t = totals(rows, pot, invested);
+  const t0 = totals(rows, pot, invested), value = t0.value + (more?.value ?? 0);
+  const t = more ? { ...t0, value, weight: pot ? value / pot : null, gain: (t0.gain ?? 0) + more.gain } : t0;
   const press = (key: SortKey) => setSort((s) => ({ key, dir: s.key === key ? (s.dir === "descending" ? "ascending" : "descending") : key === "stock" ? "ascending" : "descending" }));
   return (
     <div className="pos-table-wrap">
@@ -212,6 +213,8 @@ function HoldingsTable({ rows, pot, invested, multiRule, onOpen }: { rows: Holdi
           ))}
         </tbody>
         <tfoot>
+          {more && <tr><th scope="row">Bought since the last close</th><td className="r num">{weightText(pot ? more.value / pot : null)}</td><td className="r num">{money(more.value)}</td>
+            <td className="r num"><b className={tone(more.gain)}>{signedMoney(more.gain)}</b></td><td /><td /><td /></tr>}
           <tr><th scope="row">Total</th><td className="r num">{weightText(t.weight)}</td><td className="r num"><b>{money(t.value)}</b></td>
             <td className="r num">{t.gain === null ? "—" : <b className={tone(t.gain)}>{signedMoney(t.gain)}</b>}</td><td /><td /><td /></tr>
           {t.cash !== null && <tr><th scope="row">Cash</th><td className="r num">{weightText(t.cashWeight)}</td><td className="r num">{money(t.cash)}</td><td /><td /><td /><td /></tr>}

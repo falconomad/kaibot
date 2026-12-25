@@ -61,9 +61,9 @@ function Portfolio() {
     <>
       <View style={{ gap: t.space[2] }}>
         <T size="xl" accessibilityRole="header">Portfolio</T>
-        {v.countKnown ? <View testID="count" accessible accessibilityLabel={`${v.count}${open.length ? ` · ${money(invested)} invested` : ""}`} style={{ flexDirection: "row", flexWrap: "wrap" }}>
-          <T tone="text2">{`${v.count}${open.length ? " · " : ""}`}</T>
-          {open.length > 0 && <><Tick soft value={invested} from={from}><T tone="text2">{money(invested)}</T></Tick><T tone="text2">{" invested"}</T></>}</View> : <T>{"\u00a0"}</T>}
+        {v.countKnown ? <View testID="count" accessible accessibilityLabel={`${v.count}${v.held ? ` · ${money(invested)} invested` : ""}`} style={{ flexDirection: "row", flexWrap: "wrap" }}>
+          <T tone="text2">{`${v.count}${v.held ? " · " : ""}`}</T>
+          {v.held > 0 && <><Tick soft value={invested} from={from}><T tone="text2">{money(invested)}</T></Tick><T tone="text2">{" invested"}</T></>}</View> : <T>{"\u00a0"}</T>}
         {/* the tabs stand in the same place on all three pages; what can come and go is under them */}
         <PortfolioSeg at={v.showClosed ? "closed" : "open"} />
         <RunBadges run={run} />
@@ -72,7 +72,7 @@ function Portfolio() {
         {held && !v.showClosed && <ExtendedPot v={v.ext} />}
         {v.line && <T tone={v.line.ended ? "down" : "text2"}>{lineText(v.line)}</T>}
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
-        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) }))} cash={Math.max(0, pot - invested)} pot={pot} limit={v.sectorLimit} note={v.limits} only={only} onOnly={setOnly} /></ErrorBoundary>}
+        {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={[...open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) })), ...v.bought]} cash={Math.max(0, pot - invested)} pot={pot} limit={v.sectorLimit} note={v.limits} only={only} onOnly={setOnly} /></ErrorBoundary>}
       </View>
       {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
         <>
