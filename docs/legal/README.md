@@ -4,7 +4,7 @@ What an invited person sees and agrees to before the account exists (owner, 23 D
 checked clause by clause by a second one against German and EU law. No lawyer has read them**, and no text or screen may
 suggest otherwise. The owner decided on 23 Dec 2026 to go without one, for invited people who watch paper money.
 **Ask again before strangers, paying users or real money.** Nothing is asked of anyone until the texts are published.
-The database part and the script below arrive with migration 0122, in a later pull request.
+The database part and the script below arrive with migration 0123, in a later pull request.
 
 | File | What it is | How it is used |
 | --- | --- | --- |
@@ -39,7 +39,7 @@ The database part and the script below arrive with migration 0122, in a later pu
 answer, without an IP address, that nobody but the owner can read, and the only proof of what was agreed. Authorities
 want a case-by-case balance, so a shorter period is easier to defend. An account that was never confirmed keeps nothing.
 
-## Publishing (migration 0122)
+## Publishing (migration 0123)
 
 `scripts/agreement_publish.py` prints one SQL statement per text; the owner runs it with the database's own role.
 Order: statements, privacy, terms. **Publishing the terms switches the requirement on** for the next sign-up, and asks

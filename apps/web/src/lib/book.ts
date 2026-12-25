@@ -14,6 +14,7 @@ import type { Daily, LedgerPos, Overview, Run } from "./api";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
 import { dateWord } from "./fmt";
+import { addDays, tradingDayFrom } from "./nyse";
 
 export interface BookPosition {
   rule: string; symbol: string; qty: number; avgCost: number;
@@ -121,8 +122,9 @@ export function heldBook<T extends Book | null | undefined>(b: T, l: Overview["l
     if (!x) { sold.push(p.symbol); return []; }
     if (Math.abs(x.qty - p.qty) < 1e-6) return p;
     const avgCost = x.avgCost ?? p.avgCost;
-    // a split leaves what the holding cost as it was: nothing was traded, and the close's mark is in the old shares
-    if (Math.abs(x.qty * avgCost - p.qty * p.avgCost) < p.qty * p.avgCost / 200) return { ...p, qty: x.qty, avgCost, mark: p.mark * p.qty / x.qty };
+    // a split leaves what the holding cost as it was: nothing was traded, and the close's mark is in the old shares. A sale of
+    // 1 of 400 leaves nearly as much, but not another cost for each share
+    if (Math.abs(x.qty * avgCost - p.qty * p.avgCost) < p.qty * p.avgCost / 200 && Math.abs(avgCost / p.avgCost - 1) > 0.001) return { ...p, qty: x.qty, avgCost, mark: p.mark * p.qty / x.qty };
     resized.push(p.symbol);
     return { ...p, qty: x.qty, avgCost };
   });
@@ -141,6 +143,18 @@ export function parseSeries(raw: unknown): SeriesPoint[] {
     const e = gross !== null ? gross : inv !== null && eq > 0 ? inv / eq : null;
     return [{ session, closeEquity: eq, marked: o.marked === true, ...(e !== null && e >= 0 ? { exposure: e } : {}) }];
   });
+}
+
+/** R7-APP-4: a price so far from the close before it that it is most likely in the shares after a split (2 for 1 and more, 3 for
+ *  2, or the other way round), which the book has not taken in yet: shares times that price is no value. */
+export const splitLike = (price: number, close: number) => { const r = price / close; return r < 0.55 || r > 1.8 || Math.abs(r * 1.5 - 1) < 0.05; };
+
+/** R7-APP-1: the pot by day up to the book's close. The two are read one after the other; a book of a later session adds its own
+ *  close, so that the line, the pot and "today" are of one moment. */
+export function upToClose(series: SeriesPoint[], b: Book | null | undefined): SeriesPoint[] {
+  const close = b?.equityReported ?? b?.equity ?? null;
+  if (!b?.session || close === null || b.session <= (series.at(-1)?.session ?? "")) return series;
+  return [...series, { session: b.session, closeEquity: close, marked: true, ...(b.gross !== null ? { exposure: b.gross } : {}) }];
 }
 
 /** The pot line marked to market (close_equity) next to SPY from the same start (daily_result spy_ret).
@@ -301,7 +315,10 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
     return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: isNow ? "today" : `on ${sessionDay(day)}`, today: isNow, positions, source: "book",
       from: { kind: "engine", ts: l!.ts } };
   }
-  const prior = (series ?? []).filter((p) => p.session < book.session!).at(-1)?.closeEquity ?? book.prevClose ?? run.amount_usd;
+  // R7-APP-1: a series read more than one close before the book lacks the close before it: then the book's own
+  const known = (series ?? []).filter((p) => p.session < book.session!).at(-1);
+  const old = !!known && !series!.some((p) => p.session === book.session) && tradingDayFrom(addDays(known.session, 1)) < book.session;
+  const prior = (old ? book.prevClose : null) ?? known?.closeEquity ?? book.prevClose ?? run.amount_usd;
   const d = close - prior;
   const isToday = book.session >= today;
   return { pot: close, dayPnl: d, dayPct: prior ? (d / prior) * 100 : 0, dayLabel: isToday ? "today" : `on ${sessionDay(book.session)}`,

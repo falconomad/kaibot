@@ -2,7 +2,7 @@
 // comparison with SPY, the chart's line and ranges, the holdings, what comes next and how fresh each figure is. The web's
 // pages/Home.tsx and the phone app's Home draw this, so a figure can never differ between them.
 import type { Health, Overview, Run } from "./api";
-import { type Book, type SeriesPoint, heldBook, mtmCurve } from "./book";
+import { type Book, type SeriesPoint, heldBook, mtmCurve, upToClose } from "./book";
 import { RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "./chartwords";
 import { etToday } from "./derive";
 import { runEnd } from "./endline";
@@ -26,7 +26,8 @@ export interface HomeInput { run: Run; runs: Run[]; overview: Overview; book: Bo
   watching: boolean; pricesAt: number | null }
 
 export function homeView(x: HomeInput) {
-  const { run, runs, overview, series, marks, events, calendar, link, stored } = x, book = heldBook(x.book, overview.ledger);
+  const { run, runs, overview, marks, events, calendar, link, stored } = x, book = heldBook(x.book, overview.ledger);
+  const series = x.series && upToClose(x.series, x.book); // R7-APP-1
   const daily = overview.daily;
   const marked = (series ?? []).filter((p) => p.marked);
   const closes = marked.length ? mtmCurve(run.amount_usd, series!, daily) : curve(run.amount_usd, daily);
@@ -37,7 +38,7 @@ export function homeView(x: HomeInput) {
   // (lib/marks.homeLine). While the pot is live it is today's point, and its S&P 500 value moves with SPY now (the
   // last close's SPY value x SPY now / SPY's previous close, from the same /api/marks answer, at most 30 s old). With no
   // fresh SPY price it holds the last close, as before, and the text says "at last close": never a silent mix.
-  const liveNow = run.kind === "paper" ? potLive(run, overview, book, series, marks) : null;
+  const liveNow = run.kind === "paper" ? potLive(run, overview, book, x.series, marks) : null;
   const { curve: c, end, spyAt } = homeLine(closes, liveNow, marks?.spy, etToday(), run.amount_usd);
   // Stakeholder, 19 Nov 2026: with few sessions every range drew the same line; only ranges that show less than All
   const ranges = rangesFor(c.length);
