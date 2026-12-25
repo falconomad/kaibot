@@ -305,6 +305,12 @@ the results stay on the local `runner/<id>` branch and in `data/runner/out/`, an
 | not there, but a token was used before (`runner_token_in_use` exists) | nothing: no push, no post; **never** the owner's login again | `runner.log` and `--status` ("MISSING after it was in use") |
 | there but bad (a link, a dangling link, another owner, readable by others, a classic or gh-login token) | nothing: refused, **never** a fall-back to the owner's login | `runner.log` ("the runner token is refused") and `--status` ("REFUSED") |
 
+**A token that is there but does not work is an alarm (R3-OPS-5).** The runner's check gets the fail ping "runner cannot
+send its results: ..." and stays red until the token works: a bad file at once, a token GitHub does not take (expired,
+taken back) after one hour. Jobs run on. Their comments are kept in `data/runner/out/` (listed in
+`data/runner/unsent.json`) and are sent by the first tick after the token works again. A results branch is not: it stays
+on the Mac as `runner/<id>`, and the comment says "not pushed".
+
 So the owner's login stops being used the moment a valid token is installed, and a mistake in the file can only
 stop the pushes, never widen them. To go back to the owner's login deliberately (not recommended), delete both the
 token file and `data/runner/runner_token_in_use`.
@@ -320,7 +326,8 @@ or a second "machine" GitHub account would limit it further; not done here.
 
 1. **Make the token.** github.com > Settings > Developer settings > Personal access tokens > **Fine-grained tokens**
    > Generate new token:
-   - Token name `kaibot-research-runner`; Expiration 90 days (put a reminder in your calendar to renew it);
+   - Token name `kaibot-research-runner`; Expiration 90 days (put a reminder in your calendar to renew it; the
+     runner's check goes red when it has expired);
    - Resource owner `falconomad`; Repository access **Only select repositories** > `falconomad/kaibot`;
    - Repository permissions: **Contents: Read and write** (push `runner/<id>`), **Pull requests: Read and write**
      (open the PR), **Issues: Read and write** (post the result comment). Metadata: Read is added by GitHub.

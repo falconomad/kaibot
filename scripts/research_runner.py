@@ -164,6 +164,10 @@ FINE_GRAINED_RE = re.compile(r"github_pat_[A-Za-z0-9_]{20,250}")
 # later goes missing. A token file that exists but is not valid (a link, wrong owner or mode, a classic or gh-login
 # token) is refused and never falls back.
 TOKEN_SEEN = "runner_token_in_use"
+TOKEN_REFUSED = "token_refused.json"   # R3-OPS-5, in data/runner: since when nothing can be sent, and why
+TOKEN_ALARM = timedelta(hours=1)       # GitHub may be away for some minutes: a token it refuses stays refused
+UNSENT = "unsent.json"                 # R3-OPS-5, in data/runner: comments kept in out/ because the token failed
+UNSENT_TRIES = 3
 ENGINE_SERVICE_PLIST = "~/Library/LaunchAgents/com.kaibot.engine.plist"
 # Folders of the engine's data/ a link in the runner's data/ may never point into (the engine's state, the old runner's)
 ENGINE_DATA_PRIVATE = ("live", "runner")
@@ -756,7 +760,7 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
                       ("_unchecked", "ran nothing"), ("_held", "held for more than a day"),
-                      ("_failing", "alarm, a job keeps failing"),
+                      ("_token", "cannot send its results"), ("_failing", "alarm, a job keeps failing"),
                       ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
@@ -1673,6 +1677,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         python = python or str(root / ".venv" / "bin" / "python")
         sha = head_sha(root, run)
         done = load_done(state)
+        send_kept(cfg, state, done, run)
         for jid in recover_interrupted(cfg, state, done, jobs, run):
             did[jid] = INTERRUPTED
         blocked_seen = _load_json(state / BLOCKED)
@@ -1773,6 +1778,35 @@ def add_tracking_alarm(res: dict, root: Path = ROOT, state: Path = STATE, today=
         with contextlib.suppress(OSError):
             log(state, f"WARNING: the tracking alarm could not be read ({type(e).__name__})")
     return res
+
+
+def add_token_alarm(res: dict, state: Path = STATE, run=subprocess.run) -> dict:
+    """R3-OPS-5: after a tick that ran, a runner token that is there but does not work joins its result, so `report`
+    pings /fail until it does: a bad file at once, one GitHub does not take after TOKEN_ALARM."""
+    if "_refused" in res or "_locked" in res:
+        return res
+    f = state / TOKEN_REFUSED
+    mode, env, why = gh_credentials(state)
+    if mode == "owner" or (mode == "token" and gh_ready(run, env)):
+        f.unlink(missing_ok=True)
+        return res
+    since = str(_load_json(f).get("since") or wall_now().isoformat(timespec="seconds"))
+    what = (f"the runner's token cannot be used ({why})" if mode == "refused" else
+            f"{'GitHub does not take the token' if shutil.which('gh') else 'the gh command is missing'} since {since}")
+    _save_json(f, {"since": since, "now": mode == "refused"})
+    if token_red(state):
+        res["_token"] = f"{what}; results stay on this Mac: see scripts/runner_token.sh --check"
+        log(state, f"ALARM: {res['_token']}")
+    return res
+
+
+def token_red(state: Path) -> bool:
+    """The alarm of `add_token_alarm` is on."""
+    e = _load_json(state / TOKEN_REFUSED)
+    try:
+        return bool(e) and (bool(e.get("now")) or wall_now() - datetime.fromisoformat(e["since"]) >= TOKEN_ALARM)
+    except (KeyError, TypeError, ValueError):
+        return True
 
 
 # ---------------------------------------------------------------- a job that keeps failing (#1966)
@@ -1926,7 +1960,35 @@ def _save_json(path: Path, d: dict) -> None:
 def _deliver(cfg, state, jid, issue, body, run) -> bool:
     (state / "out" / f"{jid}.md").write_text(body)
     ok_issue = isinstance(issue, int) and not isinstance(issue, bool) and 0 < issue < 10**7
-    return ok_issue and post(cfg.repo, issue, body, state, run)
+    if not ok_issue:
+        return False
+    sent = post(cfg.repo, issue, body, state, run)
+    mode, env, _ = gh_credentials(state)
+    if not sent and mode != "owner" and not gh_ready(run, env):  # R3-OPS-5: the token's fault: sent once it works
+        _save_json(state / UNSENT, {**_load_json(state / UNSENT), jid: {"issue": issue, "tries": 0}})
+    return sent
+
+
+def send_kept(cfg, state: Path, done: dict, run=subprocess.run) -> None:
+    """R3-OPS-5: post the comments that waited for a working token, each once (at most UNSENT_TRIES tries)."""
+    kept = _load_json(state / UNSENT)
+    if not kept or not gh_ready(run, gh_env(state)):
+        return
+    for jid, e in list(kept.items()):
+        try:
+            body = (state / "out" / f"{jid}.md").read_text()
+        except OSError:
+            body = ""
+        sent = bool(body) and post(cfg.repo, e["issue"], body, state, run)
+        e["tries"] += 1
+        if sent or not body or e["tries"] >= UNSENT_TRIES:
+            del kept[jid]
+        _save_json(state / UNSENT, kept)
+        log(state, f"{jid}: kept comment " + (f"sent on #{e['issue']}" if sent else
+                                              f"not sent (try {e['tries']} of {UNSENT_TRIES}); see out/{jid}.md"))
+        if sent and isinstance(done.get(jid), dict):
+            done[jid]["posted"] = True
+            save_done(state, done)
 
 
 def main(argv_: list[str] | None = None) -> int:
@@ -1961,8 +2023,8 @@ def main(argv_: list[str] | None = None) -> int:
         return 1 if bad else 0
     url = ping_url(STATE)
     pinger = Pinger(url) if url else _NoPing()
-    with keepalive(pinger, red=lambda: bool(failing(STATE))):
-        res = add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull)))
+    with keepalive(pinger, red=lambda: bool(failing(STATE)) or token_red(STATE)):
+        res = add_token_alarm(add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull))))
     if why := report(pinger, res, disk_free(str(ROOT))):
         with contextlib.suppress(OSError):
             log(STATE, f"alarm: {why}")
