@@ -64,6 +64,10 @@ EXPECTED_RUN = "expected_run"
 # (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
 RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
 NO_RUN = "none"
+# R1-DATABASE-1: a level change saved while a new run of its profile waits is for that run: it carries that command's
+# `idempotency_key`. It ends with a new run that was not made, and never changes the run that goes on instead.
+AFTER_NEW_RUN = "after_new_run"
+NOT_STARTED = "it was for a new run that was not started: nothing was done"
 # soak of 24 Dec 2026 (seed 16091833): an error on the way (a disk that fails for one write) never closes "Flatten and
 # stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
 # other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
@@ -110,6 +114,7 @@ class Commands:
         held = False  # audit 6, E26-1: an older flatten command still waits in this pass
         unproved: list[dict] = []  # look too old, but the broker's clock could not confirm it in this pass
         self._venue_now = None  # the broker's clock, read once in this pass (`_too_old`)
+        self._new_run_last = None  # was the last new run closed in this pass made? (`_new_run_missing`)
         for c in self.store.pending_commands():
             self._journal_intact()
             seen.add(str(c.get("id")))
@@ -134,6 +139,9 @@ class Commands:
             if wrong is not None:
                 self._reject_command(c, wrong[1], wrong[0])
                 continue
+            if kind == "set_level" and self._new_run_missing(pl):
+                self._reject_command(c, NOT_STARTED)
+                continue
             old = self._too_old(c, kind)
             if old:
                 self._reject_command(c, "it waited more than 24 hours for the engine: nothing was done, send it again "
@@ -145,9 +153,14 @@ class Commands:
                 continue
             if unproved and kind in ("pause", "flatten_and_stop"):
                 # these never wait for a doubt about an older command, and it must not undo them later
-                for o in [u for u in unproved if u["kind"] in ("resume", "new_run")]:
-                    self._reject_command(o, f"it waited more than 24 hours by this machine's clock, and a later "
-                                            f"{kind.replace('_', ' ')} came: nothing was done", TOO_OLD)
+                for o in list(unproved):
+                    if o["kind"] in ("resume", "new_run"):
+                        self._reject_command(o, f"it waited more than 24 hours by this machine's clock, and a later "
+                                                f"{kind.replace('_', ' ')} came: nothing was done", TOO_OLD)
+                    elif o["kind"] == "set_level" and self._new_run_missing(o.get("payload") or {}):
+                        self._reject_command(o, NOT_STARTED)
+                    else:
+                        continue
                     unproved.remove(o)
             elif unproved and kind != ACCEPT_COMMAND:  # the owner's order is kept
                 continue
@@ -162,12 +175,20 @@ class Commands:
                 if kind == "new_run":
                     self._cmd_wait(str(c.get("id")), kind, "new run pending: an earlier flatten waits")
                 continue
+            if kind == "set_level" and AFTER_NEW_RUN in pl:
+                missing = self._new_run_missing(pl, read=True)
+                if missing is None:  # neither: asked again on the next pass
+                    continue
+                if missing:
+                    self._reject_command(c, NOT_STARTED)
+                    continue
             try:
                 if kind == "new_run":
                     # close the old run's positions first (multi-day sleeves too, S80); the command waits until
                     # flat, by the checks of "Flatten and stop" (audit 6, E26-1), and behind an older flatten
                     # command that still waits (else that command, applied later, would stop the new run)
                     if self._done_before_restart(c, kind):  # E26-6: the run was made, the mark was not (asked
+                        self._new_run_closed(c, True)
                         continue  # first: the new run's own book is never sold for its own command)
                     if not self._flat_for_command(c, kind):
                         held = True
@@ -222,6 +243,8 @@ class Commands:
                     self.store.mark_applied(c["id"])
                 applied = True
                 self._cmd_done(str(c["id"]))
+                if kind == "new_run":
+                    self._new_run_closed(c, True)
                 self.store.event(f"command_{kind}", pl, self._rid())
             except Exception as e:  # a bad command must never stop the engine (a damaged journal does)
                 self._journal_intact(cause=e)
@@ -231,6 +254,8 @@ class Commands:
                     self._cmd_again(str(c.get("id")), kind, e)
                     continue
                 self._cmd_done(str(c.get("id")))
+                if kind == "new_run":  # made all the same, when only its mark or its event failed
+                    self._new_run_closed(c, self._rid() is not None and self._rid() != rid)
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
                 self._command_failed(c, e)
         self.sell_waiting_flattens(seen)
@@ -786,6 +811,40 @@ class Commands:
             return None
         return bool(rows) and rows[0].get("status") in ("ended", "stopped")
 
+    def _new_run_closed(self, c: Mapping, made: bool) -> None:
+        """R1-DATABASE-1: a `new_run` command was closed now, with its run made or not. Kept for the process by the
+        command's key: the row in Supabase may not say so yet."""
+        self._new_run_last = made
+        self.__dict__.setdefault("_new_runs_made", {})[str(c.get("idempotency_key"))] = made
+
+    def _new_run_missing(self, pl: Mapping, read: bool = False) -> bool | None:
+        """R1-DATABASE-1: was this level change for a new run that was not made (refused, failed, or unknown)?
+
+        With AFTER_NEW_RUN: that command, as closed by this process, else (`read`) by its row. None: not known yet
+        (the row cannot be read, or does not show the end this engine gave it before a restart): it stays pending.
+        Without it (a database before that key) and with no EXPECTED_RUN: the last new run closed in this pass
+        decides, as kb_profile_save names no run exactly when the change is for a waiting new run."""
+        if AFTER_NEW_RUN not in pl:
+            return EXPECTED_RUN not in pl and self._new_run_last is False
+        key = pl[AFTER_NEW_RUN]
+        made = self.__dict__.get("_new_runs_made", {}).get(str(key))
+        if made is not None or not read:
+            return made is False
+        if not isinstance(key, str) or not key:
+            return True
+        try:
+            rows = self.store.select("command", {"idempotency_key": f"eq.{key}", "kind": "eq.new_run"})
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.warning("command set_level stays pending: its new run could not be read (%s)", str(e)[:160])
+            return None
+        if not rows:
+            return True
+        if rows[0].get("applied_at") is None:
+            return None
+        end = rows[0].get("payload")
+        return not isinstance(end, Mapping) or "refused" in end or "error" in end
+
     def _refusals_unsaved(self) -> dict[str, tuple[str, str]]:
         """id -> (why, code) of the refused commands whose mark could not be written. Such a row is still pending; what
         refused it may look different on the next pass, and by then a later command (a pause) was carried out: a refused
@@ -801,6 +860,8 @@ class Commands:
         name for the page (`kb_command_result`); a block a waiting command had put on buys ends with it."""
         kind, pl = c.get("kind"), c.get("payload")
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
+        if kind == "new_run":
+            self._new_run_closed(c, False)
         try:
             run = {} if code == "other" else {"current_run": self._rid()}
             try:
