@@ -42,6 +42,7 @@ not the last one of main's files that production's history names is a difference
 applied yet is not expected in it). When origin/main cannot be read, the installed release's own files are used, and
 the output says so. What production has and they do not know (a row with no file, a row for a migration their record
 calls pending) cannot be judged then: exit 3 when that is all there is. Every other difference is still exit 1.
+Exit 3 too when the function bodies should count and could not be compared: a half check is never exit 0.
 
 Gaps (#1253, audit 4 O-4) are printed too, after the differences: a file from 0022 on with no history row while a
 later number has one. `kb_schema_level()` (0069) stops below the first gap, so the release gate waits for it. A gap
@@ -401,20 +402,21 @@ def report(a: argparse.Namespace, history: list[tuple[str, str]], folder: Path, 
           f"{GAP_FLOOR:04d}; highest row {max(placed_numbers(history), default=0):04d})")
     print(f"migration record: {len(diffs)} differences ({len(files)} files, {len(history)} history rows, "
           f"last file {files[-1] if files else 'none'})")
-    bodies = 0
+    bodies: int | None = 0
     if a.service:
         # the bodies are judged only against files that hold everything production ran
         strict = a.against_main and all(n in files for n in ahead)
         applied = {n for _, name in history if (n := number_of(name))} if a.against_main else None
         bodies = body_report(a.service, folder, applied, strict)
-    return 1 if diffs or bodies else 3 if ahead else 0
+    return 1 if diffs or bodies else 3 if ahead or bodies is None else 0
 
 
-def body_report(service: str, folder: Path = MIGRATIONS, applied: set[str] | None = None, strict: bool = False) -> int:
+def body_report(service: str, folder: Path = MIGRATIONS, applied: set[str] | None = None,
+                strict: bool = False) -> int | None:
     """#1520: the live function bodies against the files (scripts/migration_body_check.py), printed after the record.
     `applied`: only the files of these numbers count (a file not applied yet is not expected in the database).
     Returns the number of differences when `strict`, else 0: then it is a report only (the record's own gate is the
-    entry's body-check line). A check that could not run is said, never counted."""
+    entry's body-check line). A check that could not run is said: None when `strict` (nobody knows), else 0."""
     import importlib.util
 
     label = "body check" if strict else "body check (report only)"
@@ -427,7 +429,7 @@ def body_report(service: str, folder: Path = MIGRATIONS, applied: set[str] | Non
         diffs, n = bc.check(bc.rows_from_psql([f"service={service}"]), folder, applied)
     except Exception as e:  # noqa: BLE001 - a report: any failure is printed, never raised
         print(f"{label}: could not run: {str(e)[:300]}")
-        return 0
+        return None if strict else 0
     for d in diffs:
         print(f"{label}: {d}")
     print(f"{label}: {len(diffs)} differences ({n} functions compared)")

@@ -286,7 +286,8 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
   |---|---|---|
   | Set up, `0 differences` | `daily job finished` | `/log` ("kaibot daily job finished") |
   | **Not set up** (no `KAIBOT_MIGRATIONS_PGSERVICE`) | `daily job: WARNING migration record check not set up ...`, then `daily job finished; WARNING: migration record check not set up ...`; psql is not run | `/log` with the warning: a note in the check's log, **no alarm** |
-  | Set up, main **cannot be read**, and production has migrations the installed release does not know as applied (the check exits 3, `not judged: ...`) | `daily job finished; WARNING: the database is ahead of the installed release and GitHub's main could not be read ...` | `/log` with the warning, **no alarm**: only main's record can say whether that is right |
+  | Set up, main **cannot be read**, and production has migrations the installed release does not know as applied (the check exits 3, `not judged: ...`) | `daily job finished; WARNING: the migration record could not be checked in full ...` | `/log` with the warning, **no alarm**: only main's record can say whether that is right |
+  | Set up, no difference in the record, but the live **function bodies could not be compared** (the check exits 3, `body check: could not run: ...`) | the same warning, never `finished` alone | `/log` with the warning, **no alarm**: nothing is known to be wrong, and the next Saturday reads them again |
   | Set up, a **difference** (the check exits 1) | `daily job FAILED: migration_record` | `/fail` ("kaibot daily job failed: migration_record"): the alarm |
   | Set up, the history **cannot be read** (psql cannot connect, a wrong `~/.pgpass`, a timeout; the check exits 2 with `FAILED to read the history`) | `daily job FAILED: migration_record` | `/fail`, the same alarm |
 
@@ -335,7 +336,8 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
   script's `ALIASES`); every row names a file; numbered rows are in number order; this page's applied/pending
   agrees with the history; from 0090 on, every applied entry names a clean body check. With `--service` it then
   prints the body check (#1520) after its own lines. With `--against-main` (Saturday) a live function that is not the
-  one of the applied files is a difference too, so it is the alarm; a file that is not applied yet is not counted.
+  one of the applied files is a difference too, so it is the alarm; a file that is not applied yet is not counted;
+  bodies that could not be read are the warning.
   It is a report only (`body check (report only): ...`, read in `logs/migration_record.log`) without that option, and
   while main cannot be read and production has a migration with no file here.
 

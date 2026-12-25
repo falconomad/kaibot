@@ -12,6 +12,7 @@ from __future__ import annotations
 import datetime as dt
 import http.server
 import importlib.util
+import json
 import os
 import shutil
 import stat
@@ -201,6 +202,8 @@ def test_once_set_up_a_connection_failure_is_a_fail_ping(tmp_path, pings):
 
 def test_a_clean_set_up_check_pings_log_without_a_warning(tmp_path, pings):
     repo, env = _repo(tmp_path, ROWS)
+    shutil.copy2(ROOT / "scripts" / "migration_body_check.py", repo / "scripts")
+    _live_bodies(tmp_path, repo / "migrations", ROWS, {})
     url, got = pings
     r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url, "KAIBOT_MIGRATIONS_PGSERVICE": "kaibot-prod"})
     assert r.returncode == 0 and "WARNING" not in r.stdout, r.stdout + r.stderr
@@ -228,6 +231,31 @@ BODY = "create or replace function kaibot.r4_probe() returns integer language sq
 def _git(at: Path, *args: str) -> str:
     return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args], cwd=at,
                           capture_output=True, text=True, check=True).stdout
+
+
+def _live_bodies(tmp_path: Path, migrations: Path, rows: list[tuple[str, str]], more: dict[str, str]) -> None:
+    """The stand-in psql answers the body check's query with the functions of the applied files, and `more` bodies."""
+    spec = importlib.util.spec_from_file_location("migration_body_check", ROOT / "scripts/migration_body_check.py")
+    bc = importlib.util.module_from_spec(spec)
+    sys.modules["migration_body_check"] = bc
+    spec.loader.exec_module(bc)
+    folder = tmp_path / "applied"
+    applied = {n[:4] for _, n in rows}
+    folder.mkdir()
+    for f in migrations.iterdir():
+        if f.name[:4] in applied:
+            shutil.copy2(f, folder)
+    fns = {k: d.fingerprint for k, d in bc.expected(folder).items()}
+    fns.update({k: bc.fingerprint(body) for k, body in more.items()})
+    out = []
+    for k, fp in fns.items():
+        name, args = k[:-1].split("(", 1)
+        schema, name = name.split(".", 1)
+        out.append({"schema": schema, "name": name, "args": args, "fingerprint": fp})
+    (tmp_path / "live.json").write_text(json.dumps(out))
+    psql = tmp_path / "bin" / "psql"
+    psql.write_text(psql.read_text().replace("case \"$*\" in ", "case \"$*\" in *json_agg*) cat '"
+                                             f"{tmp_path}/live.json'; exit 0 ;; ", 1))
 
 
 def _behind(tmp_path: Path, rows: list[tuple[str, str]], live: int | None = None) -> tuple[Path, dict[str, str]]:
@@ -261,29 +289,7 @@ def _behind(tmp_path: Path, rows: list[tuple[str, str]], live: int | None = None
     _git(origin, "commit", "-qm", "main")
     _git(repo, "remote", "add", "origin", str(origin))
     if live is not None:
-        import json
-
-        spec = importlib.util.spec_from_file_location("migration_body_check", ROOT / "scripts/migration_body_check.py")
-        bc = importlib.util.module_from_spec(spec)
-        sys.modules["migration_body_check"] = bc
-        spec.loader.exec_module(bc)
-        folder = tmp_path / "applied"
-        applied = {n[:4] for _, n in rows}
-        folder.mkdir()
-        for f in (origin / "migrations").iterdir():
-            if f.name[:4] in applied:
-                shutil.copy2(f, folder)
-        fns = {k: d.fingerprint for k, d in bc.expected(folder).items()}
-        fns["kaibot.r4_probe()"] = bc.fingerprint(f" select {live} ")
-        out = []
-        for k, fp in fns.items():
-            name, args = k[:-1].split("(", 1)
-            schema, name = name.split(".", 1)
-            out.append({"schema": schema, "name": name, "args": args, "fingerprint": fp})
-        (tmp_path / "live.json").write_text(json.dumps(out))
-        psql = tmp_path / "bin" / "psql"
-        psql.write_text(psql.read_text().replace("case \"$*\" in ", "case \"$*\" in *json_agg*) cat '"
-                                                 f"{tmp_path}/live.json'; exit 0 ;; ", 1))
+        _live_bodies(tmp_path, origin / "migrations", rows, {"kaibot.r4_probe()": f" select {live} "})
     return repo, env
 
 
@@ -308,6 +314,25 @@ def test_r4_ops_2_a_function_that_is_not_the_applied_files_is_red(tmp_path, live
     log = (repo / "logs" / "migration_record.log").read_text()
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout, r.stdout + log
     assert "differs: kaibot.r4_probe()" in log and "body check: 1 differences" in log
+
+
+@pytest.mark.parametrize("main_read", [True, False])
+def test_r4_ops_2_function_bodies_that_could_not_be_read_are_a_warning(tmp_path, pings, main_read):
+    """The history answers and the query for the bodies fails: half a check, so never plain green."""
+    repo, env = _behind(tmp_path, ROWS if main_read else [r for r in ROWS if r[1][:4] not in NEWEST], live=2)
+    if not main_read:
+        _git(repo, "remote", "set-url", "origin", str(tmp_path / "gone"))
+    psql = tmp_path / "bin" / "psql"
+    broken = psql.read_text().replace(f"cat '{tmp_path}/live.json'; exit 0", "echo boom >&2; exit 2")
+    assert broken != psql.read_text()
+    psql.write_text(broken)
+    url, got = pings
+    r = _daily(repo, {**env, "HEALTHCHECKS_PING_URL": url})
+    log = (repo / "logs" / "migration_record.log").read_text()
+    assert "migration record: 0 differences" in log and "body check: could not run: psql exited 2: boom" in log, log
+    assert r.returncode == 0 and "FAILED" not in r.stdout, r.stdout + r.stderr + log
+    assert "WARNING: the migration record could not be checked in full" in r.stdout, r.stdout
+    assert [p for p, _ in got] == ["/uuid/log"] and "WARNING" in got[0][1], got
 
 
 def test_r4_ops_2_a_row_that_main_does_not_know_is_still_red(tmp_path):

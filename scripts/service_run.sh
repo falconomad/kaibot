@@ -598,7 +598,8 @@ run_engine() {
 # (docs/ops/migrations_pending.md). Audit loop R4-OPS-2: the comparison is with origin/main's files and record (a git
 # fetch, no checkout): a migration is applied before the release that carries it, so the installed release's own record
 # is old by design. Returns 4 when main could not be read and all there is to say is that production has migrations
-# this release does not know yet: a WARNING, because only main can say whether that is right.
+# this release does not know yet, or when the live function bodies could not be read: a WARNING, nothing is known to be
+# wrong and the check is not complete.
 migration_record() {
   local svc rc py=.venv/bin/python; [ -x "$py" ] || py=python3
   svc="$(setting KAIBOT_MIGRATIONS_PGSERVICE '')"
@@ -610,7 +611,7 @@ migration_record() {
   rc=0
   { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/migration_record_check.py --service "$svc" --against-main </dev/null; } \
     >>logs/migration_record.log 2>&1 || rc=$?
-  [ "$rc" != 3 ] || return 4  # only what main alone can judge, and main could not be read
+  [ "$rc" != 3 ] || return 4  # no difference found, but a part could not be judged
   [ "$rc" = 0 ] || return 1  # a difference (1) or no history read (2): set up, so a real failure, never the warning
 }
 
@@ -749,7 +750,7 @@ run_daily() {
     case "$rc" in
       0) ;;
       3) warned+=("migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)") ;;
-      4) warned+=("the database is ahead of the installed release and GitHub's main could not be read: not judged (logs/migration_record.log)") ;;
+      4) warned+=("the migration record could not be checked in full: GitHub's main or the database's functions could not be read (logs/migration_record.log)") ;;
       *) failed+=(migration_record) ;;
     esac
   fi
