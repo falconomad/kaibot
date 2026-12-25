@@ -5,6 +5,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { parseBook, parseSeries } from "./lib/book";
+import { vsSameText, vsSpyText } from "./lib/marks";
 import { ruleFrom } from "./lib/rules";
 import { safetyView } from "./lib/safetyview";
 import { shellFacts } from "./lib/shellstate";
@@ -61,4 +62,15 @@ it("R4-APP-7: Home of an ended run has no meter of a limit that no longer applie
   expect(page()).toContain("run ended"); expect(page()).toContain("Good enough for real money?");
   expect(page()).not.toMatch(/below peak \(ends at|Pause buying or sell everything/);
   expect(document.querySelector(".meters-wait")).toBeNull();
+});
+
+it.each([[0], [0.4], [-0.99], [1], [-1], [25]])("R4-APP-8: both lines of Home call the same gap level (%s)", (d) => {
+  const like = (at: "close" | "none", amount?: boolean) => vsSameText(d, at, amount).replace("the same amount in SPY", "the S&P 500");
+  expect([vsSpyText(d, "none"), vsSpyText(d, "close"), vsSpyText(d, "close", false)]).toEqual([like("none"), like("close"), like("close", false)]);
+});
+it("R4-APP-8: a new run before its first close is not ahead of the S&P 500 by nothing", async () => {
+  const run = own(); await loadLow();
+  await mount(<Live />, { ctx: ctxFor(run), seeds: [{ key: ["book", 7], data: null }, { key: ["equity_series", 7], data: [] }] });
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+  expect(page()).toContain("Level with the S&P 500"); expect(page()).not.toMatch(/(Ahead of|Behind) the S&P 500/);
 });
