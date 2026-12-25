@@ -90,7 +90,7 @@ def load_fixture(directory: Path = FIXTURE):
 
 
 def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str, screen=None,
-               tickers: list[str] | None = None, today: date | None = None):
+               tickers: list[str] | None = None, today: date | None = None, short_view: bool = False):
     """The daily store (#124) under `data/daily`: `mode` "pit" (the S&P 500 as it was, #123), "today" (the stocks
     of `universe_file`) or "list" (#1015: exactly `tickers`, a hand-picked custom list, each read under its store key;
     research only, labelled `history_requests.BIAS_LABEL`). The same preparation as scripts/momentum_core.py
@@ -100,7 +100,11 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     the view will read and its stocks before anything is read; it may raise, and the stocks it returns may not be
     bought (`Market.from_panel(exclude=...)`, as a disputed key's never-bought window). With `screen` the bundle also
     says which stocks a split dispute alone keeps out of its last session (`notes["in_doubt"]`: key -> why): the live
-    path keeps a held one as it is instead of selling it as out of the ranking (audit loop, R1-QUANT-1)."""
+    path keeps a held one as it is instead of selling it as out of the ranking (audit loop, R1-QUANT-1).
+
+    `short_view` (R2-QUANT-2; the live evening's views, never a research run): a split dispute that is older than
+    `start` is located on the store's whole history up to `end`, so that it blocks a stock for the same sessions as in
+    a run on the whole history, not for good (`Market.from_panel(longer=...)`)."""
     import yaml
 
     from kaibot.ingest.daily_store import DailyStore, read_once
@@ -148,11 +152,13 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
         exclude = list(screen(symbols, names)) if screen is not None else []
         panel = store.panel(symbols, start, end)
         actions = store.actions()
+        rep = store.adjustment_report()
+        bad = rep[rep.get("split_basis_days", pd.Series(dtype=float)).fillna(0) > 0]["key"].astype(str).tolist() \
+            if len(rep) else []
+        old = [k for k in bad if k in set(names) - set(exclude)] if short_view else []
+        longer = store.panel([*old, spy], None, end, minute_share=None) if old else None
     if mode == "pit":
         member = ms.mask(panel.dates, panel.symbols)
-    rep = store.adjustment_report()
-    bad = rep[rep.get("split_basis_days", pd.Series(dtype=float)).fillna(0) > 0]["key"].astype(str).tolist() \
-        if len(rep) else []
     # Amendment 4's 40% sector cap: a stock's sector is the one the universe file lists it under; a stock it does
     # not list (point-in-time: a former member, whose store key is not a universe ticker) is its own sector
     sectors = mc.universe_sectors(cfg)
@@ -160,7 +166,7 @@ def load_store(data: Path, universe_file: Path, mode: str, start: str, end: str,
     # signals and credited at their ex-date in research; the records are the store's table, as of this view
     spins = mc.spin_off_records(actions)
     m = mc.Market.from_panel(panel, names, spy, member=member, terminal_returns=tr, disputed=bad, sectors=sectors,
-                             exclude=exclude, spin_offs=spins)
+                             exclude=exclude, spin_offs=spins, longer=longer)
     if screen is not None:
         m.notes["in_doubt"] = _in_doubt(m, set(bad) & set(names) - set(exclude), member, panel.dates)
     m.notes["sectors"] = {"from_universe_file": sum(s in sectors for s in names),

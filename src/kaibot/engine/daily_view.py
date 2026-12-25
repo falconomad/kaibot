@@ -135,7 +135,8 @@ class StoreLoader:
     Otherwise a stock with a bad bar is dropped from the evening's view (never bought; `data.dropped`, key ->
     reason), and a rule that holds a dropped stock keeps it as it is and decides the rest (#1523). A stock whose split
     is in dispute on the view's last session is not in the ranking either; its prices are good, so it is named apart
-    (`data.notes["in_doubt"]`, symbol -> reason; audit loop, R1-QUANT-1). Live, a held company
+    (`data.notes["in_doubt"]`, symbol -> reason; audit loop, R1-QUANT-1). A dispute older than the view keeps no
+    stock out: it is located on the store's whole history, as in the ten-year test (R2-QUANT-2). Live, a held company
     whose bars stop is the venue's business (Alpaca books a delisting), so the research runner's terminal closes
     are dropped. docs/ops/daily_bars.md says what to do when the gate trips.
 
@@ -259,7 +260,7 @@ class StoreLoader:
 
         try:  # D4-7: the membership in force at the view's last session, never the clock's date
             m, _ = dr.load_store(self.root, self.universe_file, self.mode, str(start), str(k), screen=screen,
-                                 today=k)
+                                 today=k, short_view=True)
         except (SystemExit, ValueError, FileNotFoundError) as e:
             raise DataNotReady(f"daily store unreadable: {e}") from None
         data = DailyData.from_market(m)

@@ -508,6 +508,16 @@ def spin_off_factors(panel, records: Sequence[Mapping], disputed: Sequence[str] 
     return factor, credit, notes
 
 
+def _disputed_rows(panel, keep: np.ndarray, key: str) -> tuple[bool, np.ndarray]:
+    """(whether the panel has Alpaca's split factor of `key`, the rows of `panel[keep]` on which it differs from the
+    corporate-actions table's by more than SPLIT_TOL). Both are counted from the panel's last session."""
+    j = panel.col(key)
+    ref, tab = (np.asarray(a, dtype=float)[keep, j] for a in (panel.ref_split, panel.pf_split))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        off = np.flatnonzero(np.isfinite(panel.c[keep, j]) & (np.abs(ref / tab - 1.0) > SPLIT_TOL))
+    return bool(np.isfinite(ref).any()), off
+
+
 DISPUTE_WINDOW = 5  # sessions around a split the store's table and Alpaca's bars disagree about: no entries
 SPLIT_TOL = 0.01  # the share basis of the two sources differs beyond 1% (the store's check uses the same)
 EXPOSURE_TOLERANCE_PTS = 2.0  # a random run's average exposure may differ from the rule's by this much
@@ -616,7 +626,7 @@ class Market:
                    terminal_returns: Mapping[str, float] | None = None, exclude: Sequence[str] = (),
                    disputed: Sequence[str] = (), default_terminal: float = -0.30,
                    sectors: Mapping[str, str] | None = None,
-                   spin_offs: Sequence[Mapping] | None = None) -> Market:
+                   spin_offs: Sequence[Mapping] | None = None, longer=None) -> Market:
         """From a RAW `kaibot.ingest.daily_store.DailyPanel` (any duck-typed equal). The session calendar is
         SPY's. `member` is (panel sessions x panel symbols) bool, `exclude` keys that may never be bought,
         `terminal_returns` key -> return booked when a held company's bars stop more than `TERMINAL_SLACK`
@@ -627,7 +637,13 @@ class Market:
         share basis are located from Alpaca's own volume factor (`ref_split` against the table's `pf_split`); no
         entry from `DISPUTE_WINDOW` sessions before the first of them to `DISPUTE_WINDOW` after the last, and a
         position still held is sold at the market at the close before the first (`exits`). A disputed key
-        without Alpaca's factor cannot be located and is never bought."""
+        without Alpaca's factor cannot be located and is never bought.
+
+        `longer` (R2-QUANT-2; the live views only, None in research): the raw panel of the disputed keys and SPY over
+        the store's whole history up to this panel's last session. A disputed key without a differing session in this
+        panel is then judged by the ones before it, as a run on the whole history is: their window ends before or
+        early in this panel, and the stock may be bought after it. The share basis is counted from the last session, so
+        this panel's prices agree with each other. Found nowhere, also not in `longer`: never bought, as above."""
         # `spin_offs` (#266): the store's spin-off records (`spin_off_records`); each is value kept in the signals
         # and its value credited as cash at the ex-date in research (`spin_off_factors`). None: none adjusted.
         if getattr(panel, "kind", "raw") != "raw":
@@ -668,11 +684,18 @@ class Market:
             if key not in raw._col:
                 continue
             j = raw.col(key)
-            ref, tab = np.asarray(panel.ref_split, dtype=float)[keep, j], np.asarray(panel.pf_split, dtype=float)[
-                keep, j]
-            with np.errstate(invalid="ignore", divide="ignore"):
-                off = np.flatnonzero(np.isfinite(raw.c[:, j]) & (np.abs(ref / tab - 1.0) > SPLIT_TOL))
-            if not np.isfinite(ref).any() or not len(off):
+            located, off = _disputed_rows(panel, keep, key)
+            if located and not len(off) and longer is not None and key in longer._col:
+                known = np.isfinite(longer.c[:, longer.col(spy)])
+                _, old = _disputed_rows(longer, known, key)
+                if len(old):
+                    days = longer.dates[known]
+                    first, last = (days[x] for x in (max(int(old[0]) - DISPUTE_WINDOW, 0),
+                                                     min(int(old[-1]) + DISPUTE_WINDOW, len(days) - 1)))
+                    allowed[(raw.dates >= first) & (raw.dates <= last), j] = False
+                    windows[key] = f"no entries {first} to {last}; the disputed sessions are before this view"
+                    continue
+            if not located or not len(off):
                 allowed[:, j] = False
                 windows[key] = "never bought (no Alpaca factor to locate the disputed sessions)"
                 continue
