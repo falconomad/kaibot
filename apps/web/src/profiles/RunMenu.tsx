@@ -14,7 +14,7 @@ import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { RunBadge } from "./Badge";
 import { KIND_COLOUR } from "./colour";
-import { kindChip, runFacts, useRunProfile } from "./runs";
+import { chipLine, kindChip, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
 import { SIDE_HEAD, pctWords, sideLive, sideWords, useSideRuns } from "./side";
@@ -62,7 +62,7 @@ const picture = (kind: ProfileKind) => <span className={`rm-ill ${KIND_COLOUR[ki
 function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay | null; pick: () => void }) {
   const f = runFacts(r, useRunProfile(r.id).data);
   return <ListRow testID="run-row" selected={on} lead={picture(f.kind)} title={r.label ?? `Run ${r.id}`} onAct={pick}
-    sub={<>{f.chip}{LIVE.has(r.status) ? "" : ` · ${r.status}`}<span className="sr-only">. Main run.</span>
+    sub={<>{chipLine(f.chip, LIVE.has(r.status) ? null : r.status)}<span className="sr-only">. Main run.</span>
       {(f.netsOff.length > 0 || f.filterOff) && <span className="rm-badges">{f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}{f.filterOff && <RunBadge kind="filter" />}</span>}</>}
     end={<span className="rm-end">{on && change && <span className={`rm-pill num ${tone(change.usd)}`}>{signedMoney(change.usd)} {change.label}</span>}
       {on && <span className="rm-shown"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 L10 17 L19 7" /></svg>Shown</span>}</span>} />;

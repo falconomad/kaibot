@@ -52,7 +52,11 @@ export const WORDS: Record<string, Words> = {
 };
 
 export const label = (f: ProfileField) => WORDS[f.key]?.label ?? f.label;
-export const sentence = (f: ProfileField) => WORDS[f.key]?.sentence ?? f.help;
+/** "Come back slowly" counts market days, and a rule buys only on its decision days: only a weekly rule meets all 3 steps. */
+const SLOW_BACK_RARE = "On a decision day in the first 2 weeks after a weak market it buys only part. Later it buys everything at once.";
+/** `eff`: the settings in force, for the setting whose words depend on another one. */
+export const sentence = (f: ProfileField, eff?: Settings) =>
+  f.key === "market_come_back" && typeof eff?.schedule === "string" && eff.schedule !== "weekly" ? SLOW_BACK_RARE : WORDS[f.key]?.sentence ?? f.help;
 export const risk = (f: ProfileField) => WORDS[f.key]?.risk ?? f.warning ?? "";
 export const optionLabel = (f: ProfileField, o: string) => WORDS[f.key]?.options?.[o]?.label ?? o;
 

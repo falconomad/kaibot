@@ -4,6 +4,7 @@ import { act, screen } from "@testing-library/react-native";
 import { StyleSheet } from "react-native";
 import { draw } from "../testkit/render";
 import { PotChart } from "../ui/PotChart";
+import { PriceChart } from "../ui/PriceChart";
 
 let mockPut: (i: number | null) => void = () => {};
 jest.mock("../ui/useScrub", () => {
@@ -25,4 +26,14 @@ test("the legend keeps its words under a finger; the day lies over it and goes w
   }
   await act(async () => mockPut(null));
   expect(screen.queryByTestId("chart-read")).toBeNull();
+});
+
+test("R1-PHONE-5: bought before the first close shown has no point; the last close has its date, never \"now\"", async () => {
+  const pts = Array.from({ length: 90 }, (_, i) => ({ session: new Date(Date.UTC(2026, 6, 16) + i * 86_400_000).toISOString().slice(0, 10), close: 150 + i, avg: null }));
+  const chart = (session: string) => draw(<PriceChart pts={pts} mark={{ session, label: "Bought", price: 40 }} />);
+  const old = await chart("2026-04-02");
+  expect(screen.getByRole("image").props.accessibilityLabel).toBe("Price $239.00 at the last close");
+  expect(screen.getByText("$239.00 at the close on 13 Oct")).toBeTruthy();
+  await old.unmount(); await chart("2026-07-16");
+  expect(screen.getByRole("image").props.accessibilityLabel).toBe("Price $239.00 at the last close; bought 16 Jul at $40.00");
 });

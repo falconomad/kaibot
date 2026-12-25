@@ -5,6 +5,7 @@ import { View } from "react-native";
 import type { SeriesPoint } from "@kaibot/shared/book";
 import { type Statement, monthWord, parseStatement } from "@kaibot/shared/statement";
 import type { Run } from "@kaibot/shared/types";
+import { runOver } from "@kaibot/shared/useResults";
 import { DOWNLOAD_WORDS, type CsvFile, monthSoFar, statementFiles, statementMonths, statementView, useStatement } from "@kaibot/shared/useStatement";
 import { TONE_ICON } from "@kaibot/shared/toneicons";
 import { shareCsv } from "../share";
@@ -37,7 +38,7 @@ export function DownloadCard({ run, series }: { run: Run; series: SeriesPoint[] 
   const show = (k: "statement" | "files") => () => { setLast(k); setOpen(k); };
   return (
     <View style={{ gap: t.space[3] }}>
-      <SectionHead count={s ? monthSoFar(s) : undefined}>{DOWNLOAD_WORDS.title}</SectionHead>
+      <SectionHead count={s ? monthSoFar(s, runOver(run)) : undefined}>{DOWNLOAD_WORDS.title}</SectionHead>
       <ListCard>
         <ListRow icon={TONE_ICON.doc} tone="blue" title={DOWNLOAD_WORDS.open} sub={DOWNLOAD_WORDS.openSub} onPress={show("statement")} />
         <ListRow icon={TONE_ICON.download} tone="cyan" title={DOWNLOAD_WORDS.files} sub={DOWNLOAD_WORDS.filesSub} onPress={show("files")} />
@@ -50,7 +51,7 @@ export function DownloadCard({ run, series }: { run: Run; series: SeriesPoint[] 
   );
 }
 function Block({ run, series }: { run: Run; series: SeriesPoint[] | undefined }) {
-  const t = useTheme(), [month, setMonth] = useState<string | null>(null), q = useStatement(run, month), s = parseStatement(q.data), v = s && statementView(s);
+  const t = useTheme(), [month, setMonth] = useState<string | null>(null), q = useStatement(run, month), s = parseStatement(q.data), v = s && statementView(s, runOver(run));
   return (
     <>
       {q.isError && <ErrorState compact what="The statement" error={q.error} retry={() => void q.refetch()} />}

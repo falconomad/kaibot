@@ -49,7 +49,7 @@ export function useSideRun(id: number, whenPromoted: () => void) {
   });
 
   const data = res.data ?? null;
-  return { res, data, words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
+  return { res, data, none: replaces === "none", words: data ? sideWords({ label: data.label || data.run.label }) : "", asking, typed, setTyped, ok: typed.trim().toLowerCase() === PROMOTE_WORDS, stop, promote,
     ask: () => { promote.reset(); setTyped(""); setAsking(true); }, keep: () => { if (!promote.isPending) setAsking(false); }, // sent: it cannot be kept any more, and its answer is shown here
     /** stopping asks first: it cannot be undone (Product, 22 Dec 2026) */
     asksStop: stopping, askStop: () => { stop.reset(); setStopping(true); }, keepRunning: () => { if (!stop.isPending) setStopping(false); },
@@ -76,6 +76,8 @@ export const SIDE_WORDS = {
   make: "Make it the main run…", stop: "Stop this side run…", stopping: "Stopping…",
   stopTitle: "Stop this side run?", stopAsk: "It plays no more evenings, and this cannot be undone.", stopKeep: "Keep it running", stopGo: "Stop the side run",
   title: "Make this side run the main run?",
-  ask: (r: SideRun) => ["This replaces your main run.", ` It sells everything the main run holds as soon as the market is open, ends it for good, and starts ${r.profile.name} on the Alpaca paper account with ${money(r.amount_usd)}. The side run stops.`] as const,
-  type: "Type replace main run to confirm", wrong: "Type the three words replace main run", keep: "Keep my main run", go: "Replace the main run", sending: "Sending…",
+  /** `none`: no main run is in progress, so none is sold or ended */
+  ask: (r: SideRun, none: boolean) => none ? [`This starts ${r.profile.name} as your main run.`, ` It trades on the Alpaca paper account with ${money(r.amount_usd)}. The side run stops.`] as const
+    : ["This replaces your main run.", ` It sells everything the main run holds as soon as the market is open, ends it for good, and starts ${r.profile.name} on the Alpaca paper account with ${money(r.amount_usd)}. The side run stops.`] as const,
+  type: "Type replace main run to confirm", wrong: "Type the three words replace main run", keep: (none: boolean) => (none ? "Keep it a side run" : "Keep my main run"), go: (none: boolean) => (none ? "Make it the main run" : "Replace the main run"), sending: "Sending…",
 } as const;

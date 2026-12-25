@@ -120,7 +120,7 @@ describe("S7-4: labels at their own size on a phone", () => {
     const pts = S.map((session, i) => ({ session, close: 170 + i, avg: i > 2 ? 168 + i / 2 : null }));
     act(() => root.render(<PriceChart pts={pts} mark={{ session: "2026-12-02", label: "Bought", price: 172 }} />));
     expect(el.querySelector("svg")!.getAttribute("viewBox")).toBe("0 0 350 180");
-    expect(legend()).toContain("$179.00 now");
+    expect(legend()).toContain("$179.00 at the close on 11 Dec");
     expect(legend()).toContain("100-day avg $172.50");
     expect(svgText()).not.toContain("now");
     expect(svgText()).toContain("Bought 2 Dec");

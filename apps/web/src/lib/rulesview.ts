@@ -93,6 +93,19 @@ export function figures(r: StoredRule): FigureView[] {
 
 // ---------------------------------------------------------------- the current rule
 
+const IN_PROGRESS = ["scheduled", "running", "paused"];
+/** What a run does with its rule now, over the rule's name. `bookEnded`: the run goes on, but the rule reached its own end line. */
+export const runWord = (run: { kind: string; status: string }, bookEnded = false): "Running on paper" | "Ended" | "Replay" =>
+  run.kind !== "paper" ? "Replay" : bookEnded || !IN_PROGRESS.includes(run.status) ? "Ended" : "Running on paper";
+type Followed = { profile: { kind: string; name: string } | null } | null | undefined;
+/** The card "Current rule" of the Rules page: the owner's own rule that a run plays now (`live`), else the rule of the run on the
+ *  screen, as the page the card opens says it. `followed`: that run's profile, as read. `name` null: not known. */
+export function currentRule(run: { id: number; kind: string; status: string }, live: { name: string; active_run_id: number | null } | undefined, followed: Followed, bookEnded: boolean) {
+  const paper = run.kind === "paper", p = paper ? followed?.profile : null, own = live ?? (p?.kind === "custom" ? p : null);
+  return { word: live && live.active_run_id !== run.id ? "Running on paper" : runWord(run, bookEnded), own: !!own, name: own ? own.name : paper && followed === undefined ? null : "Trend momentum" };
+}
+/** Under the name of a replay's rule, in place of what is said of the paper experiment. */
+export const REPLAY_TAG = "On past data, not paper trading";
 /** What the page of the running rule says of it. */
 export interface RuleFacts { name: string; holds: string; decides: string; rows: (Omit<ViewRow, "icon"> & { /** a drawn path */ icon: string })[] }
 /** Trend momentum in five rows: the facts of its pre-registration (docs/prereg/trend_momentum.md). `orderClock`: when orders go out,

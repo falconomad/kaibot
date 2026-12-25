@@ -75,7 +75,7 @@ export function SettingRow({ f, ctx }: { f: ProfileField; ctx: RowCtx }) {
       <div className="cp-row-head">
         {f.is_net && !unused && <NetChip on={!off} small />}
         <span className="cp-row-name"><b id={labelId}>{label(f)}</b>
-          <span className="muted cp-sent">{live ? sentence(f) : <>{sentence(f)} <span className="cp-soon">{unused ? `${unused}.` : SOON}</span></>}</span></span>
+          <span className="muted cp-sent">{live ? sentence(f, ctx.eff) : <>{sentence(f, ctx.eff)} <span className="cp-soon">{unused ? `${unused}.` : SOON}</span></>}</span></span>
         {head}
       </div>
       {control}

@@ -115,6 +115,18 @@ describe("the side-run page", () => {
     expect(rec.promote.mock.calls[0][3]).toBe(main.id);
   });
 
+  it("no main run is in progress: it says what starts, and nothing of a main run that is sold (R1-WEBSITE-3)", async () => {
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: results() }, { key: ["runs"], data: [paperRun({ status: "ended" })] }] }); await settle();
+    await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === "Make it the main run…")!.click(); }); await settle(50);
+    const said = q('[role="dialog"]')!.textContent!;
+    expect(said).toContain("This starts Hunter try as your main run. It trades on the Alpaca paper account with $5,000.00. The side run stops.");
+    expect(said).not.toMatch(/sells|replaces|Keep my main run|Replace the main run/);
+    const input = q<HTMLInputElement>("#side-promote")!;
+    await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "replace main run"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === "Make it the main run")!.click(); }); await settle();
+    expect(rec.promote.mock.calls[0].slice(2)).toEqual(["replace main run", "none"]);
+  });
+
   it("while it is being sent it can't be kept or closed, and a refusal is shown (round 10)", async () => {
     let refuse = (_e: unknown) => {};
     rec.promote.mockImplementationOnce(() => new Promise<never>((_ok, no) => { refuse = no; }));
