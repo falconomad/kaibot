@@ -165,6 +165,12 @@ said nothing) and every line written before this change (no `cause=`) are refuse
 tag's lines to allow it. The roll-back is unchanged. An older installed copy reads only the first word of each line,
 so it keeps refusing every listed tag until the job updates itself.
 
+**A pin that could not be made for a reason outside the release** (audit loop R1-OPERATIONS-3): the Mac slept into
+09:30-16:00 New York, the pin file could not be written, or `release.sh` took too long. Nothing was changed, the tag
+gets no `refused` line and the next run tries again; one fail ping after three such runs in a row. A file changed by
+hand in the engine's folder (`Local changes in ...`) counts as `cause=outside`. Tests:
+`tests/unit/test_auto_release_pin_r1_ops.py`.
+
 **Pre-check: the running engine's lease.** No promotion starts unless the running engine's own lease is confirmed
 now: the last lease line of `engine.log` (or, when the daily job has emptied it, of its rotated copies
 `engine.log.N.gz`, newest first) must be `engine lease confirmed and journal verified`, `engine lease taken (host`

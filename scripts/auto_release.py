@@ -61,6 +61,7 @@ or a step failed; 2 a setup error (the checkout).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import math
@@ -165,7 +166,9 @@ def run(args: list[str], cwd: Path, timeout: float = 120, env: dict | None = Non
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                               env={**os.environ, **(env or {})})
     except subprocess.TimeoutExpired as e:
-        return subprocess.CompletedProcess(args, 124, e.stdout or "", f"timed out after {timeout:.0f} s")
+        got = e.stdout or ""  # bytes here, also with text=True
+        got = got.decode(errors="replace") if isinstance(got, bytes) else got
+        return subprocess.CompletedProcess(args, 124, got, f"timed out after {timeout:.0f} s")
     except OSError as e:
         return subprocess.CompletedProcess(args, 127, "", str(e))
 
@@ -707,8 +710,9 @@ def health_evidence(text: str, tag: str, commit: str) -> dict[str, bool]:
 # QA-Ops (audit v1 safety, finding 3): why a start failed. "outside": nothing says the new code is at fault, and
 # the same start may well pass when the outside cause is gone: Supabase unreachable (a degraded start says it is
 # reducing only, or the engine exits with code 3, EXIT_LEASE, when the lease cannot be checked or another engine
-# holds it), a restart that did not finish in time (service.sh's `Still running after`), or a pip or Docker failure
-# before the engine ran. "code": anything else (a traceback, another exit code, a crash loop, a refused journal,
+# holds it), a restart that did not finish in time (service.sh's `Still running after`), a file changed by hand in the
+# engine's folder (`Local changes in`), or a pip or Docker failure before the engine ran. "code": anything else (a
+# traceback, another exit code, a crash loop, a refused journal,
 # a start that said nothing at all): refused for good, as before.
 DEGRADED_LINES = re.compile(r"Starting REDUCING ONLY|The engine lease could not be checked|still reducing only")
 INSTALL_FAIL = re.compile(r"^ERROR: |Could not fetch URL|Could not install packages|subprocess-exited-with-error|"
@@ -719,7 +723,7 @@ INSTALL_FAIL = re.compile(r"^ERROR: |Could not fetch URL|Could not install packa
 def failure_cause(why: str, text: str, tag: str, commit: str) -> str:
     """"outside" or "code" for a failed start of `tag`: `why` as wait_healthy/switch_to said it, `text` engine.log
     since the restart."""
-    if "Still running after" in why:
+    if "Still running after" in why or "Local changes in " in why:  # a changed file in the engine's folder
         return "outside"
     exited = re.search(r"engine exited with code (\d+)", why)
     ran = health_evidence(text, tag, commit)["engine up"] or "Traceback" in text
@@ -965,6 +969,17 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
 
 
 # ---------------------------------------------------------------------------------------------- the job
+PIN_TIMEOUT_S = 180
+PIN_NOT_ASKED = 3  # release.sh's exit code for "GitHub could not be read": nothing changed, no verdict on the tag
+# release.sh's refusals that say nothing about the tag (R1-OPERATIONS-3): the Mac slept into the session, a full disk
+PIN_NOT_THE_TAG = re.compile(r"^.*(?:it is 09:30-16:00 in New York|the pin could not be written).*$", re.M)
+NOT_ASKED_ALARM = 3  # runs in a row that could not ask, before the one alarm
+
+
+class CannotAsk(Exception):
+    """A pin that was not made for a reason outside the release: try again at the next run."""
+
+
 @dataclass
 class Job:
     repo: Path
@@ -1172,9 +1187,17 @@ class Job:
             time.sleep(self.poll_s)
 
     def switch_to(self, tag: str, commit: str) -> tuple[bool, str, bool]:
-        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start."""
-        p = run(["bash", "scripts/release.sh", tag], self.repo, 180)
-        if p.returncode != 0:
+        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start. `CannotAsk`: not pinned, and
+        that says nothing about `tag` (GitHub could not be read, release.sh took too long, or PIN_NOT_THE_TAG)."""
+        before = pinned(self.repo)
+        p = run(["bash", "scripts/release.sh", tag], self.repo, PIN_TIMEOUT_S)
+        made = pinned(self.repo) == tag and (before != tag or p.returncode == 124)
+        if p.returncode in (PIN_NOT_ASKED, 124) and not made:  # 124: it may have pinned just in time
+            raise CannotAsk(last_line(p.stderr if p.returncode == 124 else p.stdout) or "GitHub could not be read")
+        outside = PIN_NOT_THE_TAG.search(p.stdout + p.stderr)
+        if p.returncode != 0 and outside and not made:
+            raise CannotAsk(outside.group(0).strip()[:200])
+        if p.returncode != 0 and not made:  # pinned all the same: go on, it must be watched
             return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
         self.action(f"pinned {tag} ({commit[:7]})")
         log = self.log_dir / "engine.log"
@@ -1186,10 +1209,36 @@ class Job:
             return False, f"service.sh restart failed: {last_line(r.stdout + r.stderr)}", True
         return (*self.wait_healthy(tag, commit, offset), True)
 
+    def not_asked(self, tag: str, why: str) -> None:
+        """Count the runs in a row that could not pin `tag` for a reason outside it; one alarm at NOT_ASKED_ALARM."""
+        f = self.repo / STATE / "not_asked"
+        try:
+            last, _, k = (f.read_text(encoding="utf-8") if f.exists() else "").strip().rpartition(" ")
+            n = int(k) + 1 if last == tag else 1
+        except (OSError, ValueError):  # damaged: counted anew
+            n = 1
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"{tag} {n}\n", encoding="utf-8")
+        except OSError as e:  # no count, so no third run to wait for
+            self.alarm(f"{tag} could not be pinned ({why}), and the runs cannot be counted ({e}): nothing was changed")
+            return
+        if n == NOT_ASKED_ALARM:
+            self.alarm(f"{tag} could not be pinned in {n} runs in a row ({why}): nothing was changed, the job keeps "
+                       "trying; look at release_history.log")
+
     def promote(self, choice: Verdict, previous: str) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
         self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
-        ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        try:
+            ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again
+            self.action(f"{choice.tag} was not pinned: {e}; nothing was changed, the engine stays on {previous}; "
+                        "the next run tries again")
+            self.not_asked(choice.tag, str(e))
+            return 0
+        with contextlib.suppress(OSError):  # only a counter: never in the way of the roll-back below
+            (self.repo / STATE / "not_asked").unlink(missing_ok=True)
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")
@@ -1206,11 +1255,14 @@ class Job:
                 f"{MAX_TRIES})" if tries < MAX_TRIES else f"refused for good after {tries} tries")
                 if cause == "outside" else "refused for good")
         if not restarted:  # the pin was refused: nothing changed, the engine runs on
-            self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
-            self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
+            self.action(f"{choice.tag} FAILED: {why}; {then}; nothing was changed, the engine stays on {previous}")
+            self.alarm(f"{choice.tag} was not pinned ({why}; {then}); the engine stays on {previous}")
             return 1
         self.action(f"{choice.tag} FAILED: {why}; {then}; rolling back to {previous}")
-        back, bwhy, _ = self.switch_to(previous, prev_commit)
+        try:
+            back, bwhy, _ = self.switch_to(previous, prev_commit)
+        except CannotAsk as e:
+            back, bwhy = False, f"{previous} was not pinned: {e}"
         self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
         self.alarm(f"{choice.tag} did not start healthy ({why}; {then}); rolled back to {previous}: "
                    + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))

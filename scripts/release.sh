@@ -366,7 +366,10 @@ else
   echo "Note: 'main' is not a release: every start follows main (only while KAIBOT_FOLLOW_MAIN=1; with 0 it refuses)."
 fi
 mkdir -p data/live
-echo "$REL" > "$PIN_FILE"
+# written beside the pin and then moved: a full disk leaves the old pin instead of an empty one (auto_release.py reads
+# these words, PIN_NOT_THE_TAG: they say nothing about the tag)
+{ echo "$REL" > "$PIN_FILE.tmp"; } 2>/dev/null && mv -f "$PIN_FILE.tmp" "$PIN_FILE" 2>/dev/null || {
+  rm -f "$PIN_FILE.tmp" || true; echo "Refused: the pin could not be written (is the disk full?). Still pinned: $(pin)"; exit 1; }
 SHA="$([ "$REL" = main ] && echo main || git rev-parse --short "$REL^{commit}")"
 if [ "$REL" = main ]; then rm -f "$PROMOTED" "$OLD_PROMOTED"
 else write_promoted "$REL"; fi
