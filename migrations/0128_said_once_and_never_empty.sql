@@ -1,9 +1,9 @@
--- 0128 (frontend, 26 Dec 2026; audit loop, R17-APP-2 and R17-APP-4): said once, and never empty.
+-- 0128 (frontend, 26 Dec 2026; audit loop, R17-APP-2, R17-APP-4 and R17-QA-3): said once, and never empty.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0127 (refused without it). Before or after the website, the apps and the engine: it needs nothing that the engine does not write today.
 --
--- What changes. The notifier, and one name in `kb_health`'s list; every signature and right stays. No table, index or row changes.
+-- What changes. The notifier, and four names in `kb_health`'s list; every signature and right stays. No table, index or row changes.
 -- 1) A run whose rule is retired (decisions 15 and 17: only the line in the Mac's `.env` brings it back) gets one notification
 --    (category safety) at its first `multi_day_no_decision` with `reenable`. The engine writes that event each morning; the
 --    trigger on `kaibot.event` now queues it. No other cause of "no decision" is queued.
@@ -12,12 +12,16 @@
 --    and cash at most 35 minutes earlier. What the owner accepted is not said again while it goes on
 --    (the engine lets an accept end once the difference has healed: a new one of the same amount is said). Anything else at the close is said, with
 --    the stocks, the shares and the cash (it had an empty body), and only that.
---    `public.kb_health` lists one more event, `reconcile_expired` (the engine from 28 Dec 2026 on: an accept has ended), so that the
---    pages know it too: 0112's body with that one name.
+--    `public.kb_health` lists `reconcile_expired` too (the engine from 28 Dec 2026 on: an accept has ended): 0112's body with four more
+--    names, see 5.
 -- 3) No safety notification has an empty body: an event that carries no words of its own points to Safety.
 -- 4) A value of an event that cannot be read (a text where a number belongs, a list, a day that does not exist) no longer costs its
 --    notification: `notify_tick` marks an event as done when its handling fails, so nothing was said. What cannot be read is never
 --    taken as explained or accepted.
+-- 5) (R17-QA-3) Two critical events of the engine reached neither the pages nor the phone: `stop_not_judged` (the stop loss or take
+--    profit of a stock could not be judged two evenings in a row) and `run_ended_unchecked` (a run ended before a merger or a spin-off
+--    could be checked). Each is one notification (category safety) that names the stocks and what the owner can do, and `kb_health` lists
+--    both. It lists `dividend_unpaid` too (information: no notification).
 --
 -- On a database with rows of today: nothing old is said, and what was said under 0127's keys counts as said. Only events written after applying are queued; a run that is on a
 -- retired rule already is told at its next morning.
@@ -27,8 +31,8 @@
 -- Check after applying (read-only):
 --   select count(*) from pg_proc where prosrc like '%0128%' and proname in ('notify_handle', 'notify_safety_text');  -- 2
 --   select has_function_privilege('authenticated', 'kaibot.notify_close_left(bigint)', 'execute');  -- false
---   select prosrc like '%''reconcile_expired''%' from pg_proc where oid = 'public.kb_health()'::regprocedure;  -- true
---   select pg_get_triggerdef(oid) like '%multi_day_no_decision%' from pg_trigger where tgname = 'event_notify_outbox';  -- true
+--   select prosrc like '%''run_ended_unchecked'', ''stop_not_judged'', ''dividend_unpaid''%''reconcile_expired''%' from pg_proc where oid = 'public.kb_health()'::regprocedure;  -- true
+--   select pg_get_triggerdef(oid) like '%stop_not_judged%multi_day_no_decision%' from pg_trigger where tgname = 'event_notify_outbox';  -- true
 
 begin;
 
@@ -106,6 +110,13 @@ create or replace function kaibot.notify_safety_text(p_type text, p jsonb, out t
 language plpgsql immutable set search_path = '' as $$
 declare
   step text := p->>'step';
+  -- 0128 (R17-QA-3): the stocks of a stop that could not be judged, or what a run that ended still has in its books (shares and stock)
+  names text := case
+    when p_type = 'stop_not_judged' and jsonb_typeof(p->'stocks') = 'object' then
+      (select kaibot.notify_names(array_agg(k order by k), 5) from jsonb_object_keys(p->'stocks') k where k ~ '\w')
+    when p_type = 'run_ended_unchecked' and jsonb_typeof(p->'ledger_shares') = 'object' then
+      (select kaibot.notify_names(array_agg(concat_ws(' ', trim_scale(kaibot.notify_num(k.value))::text, k.key) order by k.key), 5)
+         from jsonb_each(p->'ledger_shares') k where k.key ~ '\w') end;
 begin
   title := case p_type
     when 'halt' then 'Halted: kaibo stopped new buys'
@@ -123,6 +134,8 @@ begin
     when 'engine_degraded_start' then 'kaibo started without its database: selling only'
     when 'multi_day_book_ended' then 'The rule reached its stop line: the experiment ended'
     when 'daily_bars_off_session' then 'Daily prices may include trades outside the session'
+    when 'stop_not_judged' then coalesce(names || ': ', '') || 'the stop loss or take profit could not be checked'  -- 0128 (R17-QA-3)
+    when 'run_ended_unchecked' then 'The run ended before a merger or spin-off could be checked'
     when 'multi_day_error' then case step
       when 'sale_unsent' then coalesce(p->>'count', '') || ' due sale' || case when p->>'count' = '1' then '' else 's' end
                               || ' not sent in the window'
@@ -144,6 +157,11 @@ begin
       when jsonb_array_length(p->'closed') = 0 then
         'The watchdog sold nothing. The holdings stay as they are until kaibo is back.'
       else (select string_agg(s, ', ') from jsonb_array_elements_text(p->'closed') s) end else '' end
+    -- 0128 (R17-QA-3): which stocks, what was not done, what the owner can do (Safety has the rest: apps/web/src/lib/alarmfacts.ts)
+    when 'stop_not_judged' then 'The prices could not be used two evenings in a row. Look at ' || coalesce(names, 'the stocks of this run')
+      || ' yourself. kaibo sold nothing on a guess and tries again every evening.'
+    when 'run_ended_unchecked' then concat_ws(' ', 'Nothing was booked on a guess.', 'Still in its books: ' || names || '.',
+      'Compare the shares and the cash in the Alpaca paper account with this run, and sell there what is left of it.')
     when 'multi_day_sale_refused' then
       coalesce((select string_agg(s->>1, ', ') from jsonb_array_elements(case when jsonb_typeof(p->'sales') = 'array'
                 then p->'sales' else '[]'::jsonb end) s), '') || '. ' || coalesce(p->>'action', '')
@@ -551,6 +569,18 @@ begin
                                'safety-' || e.id, e.id, t + interval '1 day', t);
     return 'safety';
 
+  elsif e.type in ('stop_not_judged', 'run_ended_unchecked') then
+    -- 0128 (R17-QA-3): the engine writes each once: a stop on the second evening in a row, for as long as it lasts, and the end of a
+    -- run once. A crash just after the event writes the same one again, so the key is what it says, not its row
+    select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    perform kaibot.notify_emit(e.type || ':' || case
+        when e.run_id is not null and e.type = 'run_ended_unchecked' then e.run_id::text
+        when e.run_id is not null and jsonb_typeof(p->'stocks') = 'object' and p->'stocks' <> '{}' and p->>'session' is not null
+          then rule || ':' || md5(p->>'session' || (select string_agg(k, ',' order by k) from jsonb_object_keys(p->'stocks') k))
+        else 'event-' || e.id end, 'safety', title, body, kaibot.notify_run_url('/safety', e.run_id), 'safety-' || e.id, e.id,
+      t + interval '1 day', t);
+    return 'safety';
+
   else  -- the critical events: one safety notification each
     select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
     if e.type = 'reconcile_blocked' and (select o.title from kaibot.notify_one_stock(p) o) is not null then  -- 0127: a refused "accept" there
@@ -562,7 +592,7 @@ begin
   end if;
 end $$;
 
--- 0112's body: one more event, an accepted difference that ended (lib/accountread.ts acceptedAt)
+-- 0112's body: four more events (R17-QA-3), among them an accepted difference that ended (lib/accountread.ts acceptedAt)
 create or replace function public.kb_health() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -596,7 +626,8 @@ begin
           'multi_day_decision_lost', 'multi_day_no_daily_bar', 'calendar_local', 'watchdog_close_booked',
           'multi_day_not_tradable', 'multi_day_not_a_ticker', 'account_restricted', 'daily_bars_off_session',
           'buy_skipped_halted', 'sale_held_halted', 'halt_feed_unknown', 'halt_feed_ok', 'preopen_shadow_failing',
-          'mac_alarms_off', 'daily_job_failed', 'reconcile_expired')
+          'mac_alarms_off', 'daily_job_failed', 'run_ended_unchecked', 'stop_not_judged', 'dividend_unpaid',
+          'reconcile_expired')
         order by ts desc limit 80) e), '[]'::jsonb),
     'deadman', jsonb_build_object(
       'armed', (select count(*) = 2 from vault.secrets
@@ -614,12 +645,12 @@ end $$;
 revoke all on function public.kb_health() from public, anon;
 grant execute on function public.kb_health() to authenticated;
 
--- 0112's list, and a retired rule
+-- 0112's list, the two critical events that no list had (R17-QA-3), and a retired rule
 create or replace trigger event_notify_outbox after insert on kaibot.event for each row
   when (new.type in ('multi_day_decision', 'multi_day_orders', 'multi_day_fill', 'multi_day_unfilled', 'halt',
                      'multi_day_error', 'multi_day_sale_refused', 'watchdog_flatten', 'ledger_mismatch',
                      'reconcile_blocked', 'account_not_clean', 'account_restricted', 'engine_degraded_start',
-                     'multi_day_book_ended', 'daily_bars_off_session',
+                     'multi_day_book_ended', 'daily_bars_off_session', 'stop_not_judged', 'run_ended_unchecked',
                      -- 0112: a held store, a lost decision, a failed fetch, and the Mac's own two
                      'multi_day_data_late', 'daily_fetch_failed', 'multi_day_decision_lost', 'mac_alarms_off',
                      'daily_job_failed')

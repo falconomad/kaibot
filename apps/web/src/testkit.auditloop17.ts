@@ -1,6 +1,7 @@
 // Audit loop, round 17: rows the engine itself wrote (testkit.auditloop17.rows.json: the book engine on the simulated venue, once with
 // the engine of main and once with the one being fixed; made by the scripts in the audit loop's round17), with what kb_health and kb_book
 // answer over them. Read by both apps' tests (auditloop17).
+import ALARM_ROWS from "./testkit.auditloop17.alarms.json";
 import ROWS from "./testkit.auditloop17.rows.json";
 import type { Engine, Raw } from "./testkit.auditloop16";
 
@@ -73,3 +74,15 @@ export const HEALS: [string, boolean, object | undefined, boolean][] = [
 export const ENDED_WORDS = "A difference you accepted is gone or has changed: what you accepted no longer counts";
 /** The lines of the books, from the engine's own events of the last days. */
 export const bookLines = (lines: { tone: string; text: string }[]) => lines.map((l) => `${l.tone} ${l.text}`);
+
+/** R17-QA-3: the events of Monday's engine as its own tests make them write them (tests/unit/test_exits_after_corporate_actions.py,
+ *  tests/dst/test_a8_r6_flatten_waits_for_the_record.py and test_r8_dividends_never_paid.py on PR 2175's branch); the run's number,
+ *  the times and the stock's name (P24 there, KO here) are set by hand. */
+export type AlarmEv = { ts: string; run_id: number | null; type: string; payload: Record<string, unknown> };
+export const alarmRows = (name: keyof typeof ALARM_ROWS) => JSON.parse(JSON.stringify(ALARM_ROWS[name]).replaceAll('"P24"', '"KO"')) as AlarmEv[];
+/** `r` with those events in its log, on its own run (or `run`), written an hour before the page is read. */
+export const withAlarm = (r: Raw17, name: keyof typeof ALARM_ROWS, run: number = r.run): Raw17 => ({ ...r, events: [
+  ...alarmRows(name).map((e) => ({ ...e, run_id: run, ts: new Date(Date.parse(r.now) - 3_600_000).toISOString() })), ...r.events] as Raw17["events"] });
+export const UNJUDGED = "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it";
+export const UNCHECKED = "The run ended before a merger or spin-off could be checked: its books may differ from the broker";
+export const UNPAID = "The paper account did not pay a dividend (it never does): nothing to do";

@@ -32,7 +32,7 @@ def test_every_name_the_code_emits_is_registered():
 
 # Sent by an engine that is not in this branch yet: the pages and the database know it first (0128: the engine that
 # installs on 28 Dec 2026, PR 2175). Empty again once that engine is in main.
-NEXT_ENGINE = {"reconcile_expired"}
+NEXT_ENGINE = {"dividend_unpaid", "reconcile_expired"}
 
 
 def test_every_registered_name_is_still_emitted():

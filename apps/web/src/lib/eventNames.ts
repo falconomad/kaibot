@@ -85,6 +85,9 @@ export const EVENT_LABELS: Record<string, string> = {
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
   mac_alarms_off: "Alarms of the Mac are off: a failure there may reach nobody",
   daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
+  run_ended_unchecked: "The run ended before a merger or spin-off could be checked: its books may differ from the broker",
+  stop_not_judged: "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it",
+  dividend_unpaid: "The paper account did not pay a dividend (it never does): nothing to do",
   reconcile_expired: "A difference you accepted is gone or has changed: what you accepted no longer counts",
 };
 
@@ -182,6 +185,9 @@ export const HEALTH_EVENTS: readonly string[] = [
   "preopen_shadow_failing",
   "mac_alarms_off",
   "daily_job_failed",
+  "run_ended_unchecked",
+  "stop_not_judged",
+  "dividend_unpaid",
   "reconcile_expired",
 ];
 
@@ -283,9 +289,10 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   preopen_shadow_failing: "warn",
   mac_alarms_off: "warn",
   daily_job_failed: "warn",
-  reconcile_expired: "info",
   run_ended_unchecked: "critical",
   stop_not_judged: "critical",
+  dividend_unpaid: "info",
+  reconcile_expired: "info",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",

@@ -248,13 +248,13 @@ def test_kb_health_gives_the_pages_the_end_of_an_accept():
     assert psql("select has_function_privilege('anon', 'public.kb_health()', 'execute'), has_function_privilege('authenticated', 'public.kb_health()', 'execute')").splitlines()[-1] == "f|t"
 
 
-def test_kb_health_is_0112s_with_one_more_event():
+def test_kb_health_is_0112s_with_four_more_events():
     def body(f: Path) -> str:
         s = f.read_text()
         end = "grant execute on function public.kb_health() to authenticated;"
         return s[s.index("create or replace function public.kb_health()"):s.index(end) + len(end)]
     old = body(ROOT / "migrations/0112_owner_alarms_push.sql")
-    assert body(FILE) == old.replace("'daily_job_failed')", "'daily_job_failed', 'reconcile_expired')") != old
+    assert body(FILE) == old.replace("'daily_job_failed')", "'daily_job_failed', 'run_ended_unchecked', 'stop_not_judged', 'dividend_unpaid',\n          'reconcile_expired')") != old
 
 
 # ---------------------------------------------------------------- a value that cannot be read
@@ -363,3 +363,60 @@ def test_the_file_applies_again_on_todays_database_and_says_nothing_old():
     again = re.sub(r"(?m)^(begin|commit);$", "", FILE.read_text())
     quiet = "alter table kaibot.event disable trigger event_notify_outbox;", "alter table kaibot.event enable trigger event_notify_outbox;"
     assert said("safety", quiet[0], sql(e["ts"], e["type"], e["payload"]), quiet[1], again, after(e["ts"])) == []
+
+
+# ---------------------------------------------------------------- R17-QA-3: two critical events that reached nobody
+
+# written by Monday's engine in its own tests (apps/web/src/testkit.auditloop17.ts names them); the run's number and the times by hand
+ALARMS = json.loads((ROOT / "apps/web/src/testkit.auditloop17.alarms.json").read_text())
+GUESS = "The prices could not be used two evenings in a row. Look at {} yourself. kaibo sold nothing on a guess and tries again every evening."
+LEFT = "Compare the shares and the cash in the Alpaca paper account with this run, and sell there what is left of it."
+UNCHECKED = "The run ended before a merger or spin-off could be checked"
+
+
+@needs_pg
+@pytest.mark.parametrize("case", ["stop_split", "stop_unseen"])
+def test_a_stop_that_could_not_be_judged_is_said_once(case):
+    evs = ALARMS[case]
+    [alarm] = [e for e in evs if e["type"] == "stop_not_judged"]
+    want = [("P24: the stop loss or take profit could not be checked", GUESS.format("P24"))]
+    assert said("safety", *each(evs)) == want
+    assert said("safety", *each([*evs, alarm])) == want  # by hand: a crash before the decision was journalled writes it again
+    # by hand: it healed and is back a week later, and another stock the evening after the first
+    later = {**alarm, "ts": "2023-03-20T21:10:07+00:00", "payload": {**alarm["payload"], "session": "2023-03-20"}}
+    other = {**alarm, "payload": {**alarm["payload"], "stocks": {"V": "no closing price", "KO": "no closing price"}}}
+    got = said("safety", *each([alarm, other, later]))
+    assert [t for t, _ in got] == [want[0][0], "KO, V: the stop loss or take profit could not be checked", want[0][0]] and got[1][1] == GUESS.format("KO, V")
+    [m] = [m for m in told(*each([alarm])) if m["category"] == "safety"]
+    assert re.fullmatch(r"/safety\?run=\d+", m["url"])
+
+
+@needs_pg
+@pytest.mark.parametrize(("case", "left"), [("unread", "Still in its books: 23 B. "), ("booking_failed", "Still in its books: 23 B. "), ("spin", "")])
+def test_a_run_that_ended_unchecked_is_said_once_and_opens_on_its_run(case, left):
+    evs = ALARMS[case]
+    want = (UNCHECKED, f"Nothing was booked on a guess. {left}{LEFT}")
+    assert [e["type"] for e in evs] == ["command_waiting", "run_ended_unchecked"]
+    assert said("safety", *each(evs)) == said("safety", *each([*evs, evs[1]])) == [want]
+    # the next run's end is its own
+    two = [m for m in told(NEW_RUN, *each([evs[1], {**evs[1], "run_id": 8}], {8: ":r2"})) if m["category"] == "safety"]
+    assert [(m["title"], m["body"]) for m in two] == [want] * 2 and len({m["url"] for m in two}) == 2 and all(m["url"].startswith("/safety?run=") for m in two)
+
+
+@needs_pg
+def test_an_unpaid_dividend_is_no_notification_and_the_pages_get_all_three():
+    assert told(*each(ALARMS["dividend"])) == []
+    evs = [ALARMS["stop_split"][1], ALARMS["unread"][1], ALARMS["dividend"][0]]
+    out = psql("begin;\n" + SEED + "\n".join(sql(e["ts"], e["type"], e["payload"]) for e in evs)
+               + "\nselect jsonb_agg(e->>'type') from jsonb_array_elements(public.kb_health()->'events') e;\nrollback;", OWNER)
+    assert {e["type"] for e in evs} <= set(json.loads(out.splitlines()[-1]))
+
+
+@needs_pg
+def test_a_payload_of_the_two_that_cannot_be_read_speaks_too():
+    evs = [e for c in ("stop_split", "unread") for e in ALARMS[c] if e["type"] in ("stop_not_judged", "run_ended_unchecked")]
+    cases = [(e, path, v) for e in evs for path in paths(e["payload"]) for v in (*BAD, None, {"": 1}, {"KO": None})]
+    for (e, path, v), (got, errors) in zip(cases, failed(*(each([{**e, "payload": put(e["payload"], path, v)}]) for e, path, v in cases)), strict=True):
+        assert not errors and len(got) == 1 and "guess" in got[0][1] and "  " not in got[0][1], (e["type"], path, v, got, errors)
+    many = {**evs[0], "payload": {**evs[0]["payload"], "stocks": {f"S{i}": "x" for i in range(9)}}}
+    assert said("safety", *each([many]))[0][0] == "S0, S1, S2, S3, S4, …: the stop loss or take profit could not be checked"

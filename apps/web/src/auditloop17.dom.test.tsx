@@ -23,7 +23,8 @@ import { StartFooter } from "./profiles/StartFooter";
 import type { ProfileStart } from "./profiles/useStart";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { BOOKS, CLOSES, ENDED_WORDS, ENGINES, HEALS, PAUSED, RETIRED, SPLIT, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "./testkit.auditloop17";
+import { alarmFacts } from "./lib/alarmfacts";
+import { UNCHECKED, UNJUDGED, UNPAID, alarmRows, withAlarm, BOOKS, CLOSES, ENDED_WORDS, ENGINES, HEALS, PAUSED, RETIRED, SPLIT, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "./testkit.auditloop17";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -230,4 +231,47 @@ it("R17-APP-4: a value that cannot be read explains nothing (the push has the sa
   }
   expect(counts("reconcile_expired", {})).toBe(false); expect(counts("reconcile_expired", { offsets: "x" })).toBe(false); expect(counts("reconcile_expired", { offsets: other })).toBe(true);
   expect(counts("reconcile_blocked", {})).toBe(true); expect(counts("session_start", { diffs: over[8] })).toBe(true);
+});
+
+const seeds = (x: ReturnType<typeof facts>) => [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] as never;
+const logOf = (type: string) => [...document.querySelectorAll(`[aria-label='Operations log'] td[title='code: ${type}']`)].map((e) => (e.textContent ?? "").trim());
+it.each([["stop_split", "Wed 1 Mar 2023"], ["stop_unseen", "Thu 2 Mar 2023"]] as const)("R17-QA-3: a stop that could not be judged two evenings in a row needs the owner (%s)", async (name, on) => {
+  const r = withAlarm(raw17("split-fixed", "fix"), name), x = facts(r);
+  expect(digest(Date.parse(r.now) - 7_200_000, r.events, [], r.run, [], r.beat.detail).lines.map((l) => [l.tone, l.text, l.to])).toContainEqual(["red", `${UNJUDGED} (KO)`, "/safety"]);
+  await mount(<Safety />, { ctx: x.ctx, seeds: seeds(x) }); await settle();
+  expect(page()).toMatch(/^\s*Safety\s*Heads up\s*A stop loss or take profit could not be checked\./);  // not "All good"
+  expect(page()).toContain(`A stop loss or take profit could not be checked KO · evening of ${on} · needs you`);
+  expect(logOf("stop_not_judged")).toEqual([`${UNJUDGED} (KO)`]);
+  await press(/^\s*A stop loss or take profit could not be checked/);
+  for (const t of ["kaibo sold nothing on a guess. It tries again every evening.", "look at the price of KO yourself", "Sell everything: it sells all stocks and ends the run", `KO, ${on}, Trend momentum: `]) expect(page()).toContain(t);
+});
+it("R17-QA-3: the row goes with the stock and the run, and a payload that cannot be read still speaks", () => {
+  const r = withAlarm(raw17("split-fixed", "fix"), "stop_split"), x = facts(r), of = (o: object) => alarmFacts({ events: r.events as never, run: x.run, stops: x.f.stops, ...o } as never).map((f) => f.text);
+  expect(of({})).toEqual(["KO · evening of Wed 1 Mar 2023"]);
+  expect(of({ stops: { ...x.f.stops, byDesign: x.f.stops.byDesign.filter((s: string) => s !== "KO") } })).toEqual([]);  // sold
+  expect(of({ stops: { ...x.f.stops, known: false, byDesign: [] } })).toHaveLength(1);                                    // the book was not read
+  expect(of({ run: { ...x.run, status: "stopped" } })).toEqual([]); expect(of({ run: { ...x.run, id: 99 } })).toEqual([]);
+  for (const payload of [{}, { stocks: "x" }, { stocks: ["KO"] }, { stocks: {} }, null]) {
+    const e = { type: "stop_not_judged", ts: r.now, run_id: r.run, payload };
+    expect(of({ events: [e] })[0]).toMatch(/^A stock · evening of /); expect(eventText(e as never)).toBe(UNJUDGED);
+  }
+  for (const payload of [{}, { ledger_shares: "x", why: 5 }, { ledger_shares: { KO: "x" } }, null]) expect(of({ events: [{ type: "run_ended_unchecked", ts: r.now, run_id: r.run, payload }] })).toHaveLength(1);
+});
+it.each([["unread", "Still in its books: 23 B."], ["booking_failed", "Still in its books: 23 B."], ["spin", ""]] as const)("R17-QA-3: a run that ended unchecked is said on its own run (%s)", async (name, left) => {
+  const r = withAlarm(raw17("split-fixed", "fix"), name), x = facts(r), ended = { ...x.run, status: "stopped" as const }, line = "A run ended before a merger or spin-off could be checked";
+  const said = (run: number) => digest(Date.parse(r.now) - 7_200_000, r.events, [], run, [], r.beat.detail).lines.map((l) => `${l.tone} ${l.text}`);
+  expect(said(r.run)).toContain(`red ${UNCHECKED}`); expect(said(99)).not.toContain(`red ${UNCHECKED}`);
+  await mount(<Safety />, { ctx: { ...x.ctx, run: ended }, seeds: seeds(x) }); await settle();
+  expect(page()).toMatch(new RegExp(`^\\s*Safety\\s*Run ended[\\s\\S]*${line}\\s*This run, .* · needs you`)); expect(logOf("run_ended_unchecked")).toEqual([UNCHECKED]);
+  await press(new RegExp(`^\\s*${line}`));
+  expect(page()).toContain("compare the shares and the cash in the Alpaca paper account with this run, and sell there what is left of it."); if (left) expect(page()).toContain(left); else expect(page()).not.toContain("Still in its books");
+  await unmount();
+  // a new run is in progress: Safety is about that one, and says it only while the other pages show the run that ended (its notification does)
+  const next = { ...x.run, id: 99 };
+  await mount(<Safety />, { ctx: { ...x.ctx, run: next, viewed: ended }, seeds: seeds(x) }); await settle(); expect(page()).toMatch(new RegExp(`${line}\\s*The run the other pages show`)); await unmount();
+  await mount(<Safety />, { ctx: { ...x.ctx, run: next }, seeds: seeds(x) }); await settle(); expect(page().split("Operations log")[0]).not.toContain(line);
+});
+it("R17-QA-3: a dividend the paper account never pays is a calm line of the log", () => {
+  const evs = alarmRows("dividend"); expect(evs).toHaveLength(2);
+  expect(evs.map((e) => eventText(e as never))).toEqual([UNPAID, UNPAID]); expect(digest(0, evs, [], 7).lines).toEqual([]);
 });

@@ -6,7 +6,7 @@ import { shellFacts } from "@kaibot/shared/shellstate";
 import { digest } from "@kaibot/shared/sincelast";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { BOOKS, CLOSES, ENDED_WORDS, HEALS, PAUSED, RETIRED, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
+import { UNCHECKED, UNJUDGED, withAlarm, BOOKS, CLOSES, ENDED_WORDS, HEALS, PAUSED, RETIRED, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import type { ProfileStart } from "@kaibot/shared/profiles/useStart";
 import { eventText } from "@kaibot/shared/safetyview";
@@ -88,4 +88,19 @@ test.each(both(HEALS))("R17-APP-4: accepted on 15 Dec, there again at the close 
   await fireEvent.press(screen.getByTestId("technical")); const all = screen.queryByText(/^Show all/); if (all) await fireEvent.press(all);
   expect(screen.queryAllByText(ENDED_WORDS).length).toBe(ended ? 1 : 0);
   expect(screen.queryAllByText("Books differ from the broker").length > 0).toBe(alarm || late);  // late: at the close of the 15th nobody had accepted it
+});
+
+test.each(["stop_split", "stop_unseen"] as const)("R17-QA-3: a stop that could not be judged two evenings in a row needs the owner (%s)", async (name) => {
+  const r = withAlarm(raw17("split-fixed", "fix"), name), x = facts(r);
+  expect(bookLines(digest(Date.parse(r.now) - 7_200_000, r.events as never, [], r.run, [], r.beat.detail).lines)).toContain(`red ${UNJUDGED} (KO)`);
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
+  expect(said()).toMatch(/Heads up\s+A stop loss or take profit could not be checked\./); expect(said()).toMatch(/KO · evening of \w+ \d Mar 2023 · needs you/);
+  await fireEvent.press(screen.getByText("A stop loss or take profit could not be checked")); expect(said()).toContain("look at the price of KO yourself");
+});
+test("R17-QA-3: a run that ended unchecked is said on its own run", async () => {
+  const r = withAlarm(raw17("split-fixed", "fix"), "unread"), x = facts(r), line = "A run ended before a merger or spin-off could be checked", ended = { ...x.run, status: "stopped" as const }, next = { ...x.run, id: 99 };
+  expect(eventText(x.h.events.find((e) => e.type === "run_ended_unchecked") as never)).toBe(UNCHECKED);
+  const show = async (ctx: object) => { await draw(<SafetyScreen />, { frame: { ...x.frame, ctx: { ...x.frame.ctx, ...ctx } }, seeds: [{ key: ["health"], data: x.h }] }); return said(); };
+  expect(await show({ run: next })).not.toContain(line); expect(await show({ run: next, viewed: ended })).toContain("The run the other pages show, ");
+  expect(await show({ run: ended })).toContain(line); await fireEvent.press(screen.getByText(line)); expect(said()).toContain("Still in its books: 23 B.");
 });

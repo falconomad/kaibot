@@ -55,8 +55,8 @@ def test_0029_is_superseded_only_by_0031_0033_0036_0039_0055_0084_0088_0112_and_
     """0031 (the news poller's events), 0033 (the engine's health events), 0036 (the dynamically named ones), 0039
     (M9's replica, clock and calendar events), 0055 (#693: unregistered_event and the rest of PENDING) and 0084
     (#1201's halt events and the rest of PENDING) and 0088 (#1525's halt feed, A6-4's shadow pre-open alarm)
-    and 0112 (the Mac's two events, #2090) and 0128 (an accept that ended) re-create kb_health; each one's own test
-    checks it against the one before. Only statements count: a migration
+    and 0112 (the Mac's two events, #2090) and 0128 (an accept that ended, and R17-QA-3's three) re-create kb_health;
+    each one's own test checks it against the one before. Only statements count: a migration
     that names kb_health in a comment (0056, which moves the tape's sales off kb_health's events) does not touch it."""
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M29.name and "kb_health" in _sql(p))

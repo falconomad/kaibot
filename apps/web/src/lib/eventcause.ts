@@ -2,11 +2,14 @@
 // carry. Their words by what the event itself says, as the push says them (0126 kaibot.notify_safety_text), for "Since you last
 // looked" (lib/sincelast.ts) and Safety's log (lib/safetyview.ts eventText). Pure and small: it loads with either.
 import { acceptedAt, booksOneStock, cashBand, closeUnread, oneStockWords } from "./accountread";
+import { EVENT_LABELS } from "./eventNames";
 import { ruleName } from "./explain";
 type P = Record<string, unknown> | null | undefined;
 const kinds = (p: P) => (Array.isArray(p?.diffs) ? p.diffs.map((d) => (d && typeof d === "object" ? (d as { kind?: unknown }).kind : null)) : []);
 
 type Ev = { type: string; ts: string; run_id?: number | null; payload?: P };
+/** The stocks a `stop_not_judged` names, in the order of the alphabet as the push has them (0128 notify_safety_text). */
+export const unjudged = (p: P): string[] => (p?.stocks && typeof p.stocks === "object" && !Array.isArray(p.stocks) ? Object.keys(p.stocks).filter((s) => /\w/.test(s)).sort() : []);
 /** R17-APP-4: what came before an event: the log it stands in, and the engine's last check-in (a split is written to the log once, and
  *  the log keeps its newest 80 lines). */
 export type Before = { events?: readonly Ev[] | null; detail?: unknown };
@@ -58,6 +61,11 @@ export function causeText(e: Ev, before: Before = {}): { text: string; found: bo
       : p?.step === "pass_cap" ? "Some buys were held back: the send reached its cap"
       : p?.step === "presend_quotes" ? "Some prices could not be read before the send" : null;
     return text ? { text, found: true } : null;
+  }
+  // R17-QA-3: which stocks (engine/live_daily.py _not_judged); the registry's own words
+  if (type === "stop_not_judged") {
+    const s = unjudged(p);
+    return s.length ? { text: `${EVENT_LABELS[type]} (${s.slice(0, 5).join(", ")}${s.length > 5 ? ` and ${s.length - 5} more` : ""})`, found: true } : null;
   }
   // R17-APP-2: said each morning of a run on a retired rule (engine/live_daily.py say_retired); every other "no decision" keeps its label
   if (type === "multi_day_no_decision" && typeof p?.reenable === "string")
