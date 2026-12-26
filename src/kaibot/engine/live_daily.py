@@ -687,6 +687,7 @@ class LiveDaily:
         self._beat_at: float | None = None
         self._recheck_open = False  # audit 8, T8-2: the last check before a send failed or differed: made again
         self._unsent_said: date | None = None  # E-11 (#1195): the session whose unsent sales were last checked
+        self._held_why: dict[tuple[str, str], dict[str, str]] = {}  # (rule, session) -> stock -> `_note_held_why`
         self._withheld: dict[tuple, str] | None = None  # (rule, session, symbol, side) -> why, journalled (md_withheld)
 
     # ---------------------------------------------------------------- state
@@ -2135,6 +2136,7 @@ class LiveDaily:
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
                      "reason": x.reason} for x in res.sent]
             skipped = [[k[1], why[:160]] for k, why in res.skipped]
+            self._note_held_why(r.name, session, skipped, {x.symbol for x in res.sent})
             # complete unless something may still go out today: an order nobody has confirmed yet, a stop still
             # holding the shares, a cancel under way, or a target the loop skipped (entries blocked, an unresolved
             # reconciliation difference): the next tick runs the loop again on the same journalled targets
@@ -2309,6 +2311,29 @@ class LiveDaily:
             log.error("%s: %s, session %s: %d orders withheld (%s)", step, rule, session, len(hit), hit[0][2])
             self.event("multi_day_error", body)
 
+    def _note_held_why(self, rule: str, session: date, skipped: list[list], sent: set[str]) -> None:
+        """R17-ENGINE-1: why the send itself last held an order of the session back (the order policy refused it, or a
+        fill or a cancel was waited for), for `_unsent_sales`. An order that went out ends the reason."""
+        key = (rule, str(session))
+        before = self._held_why.get(key) or {}
+        self._held_why = {k: v for k, v in self._held_why.items() if k[1] == key[1]}  # today's only
+        self._held_why[key] = {**{s: w for s, w in before.items() if s not in sent}, **{str(s): w for s, w in skipped}}
+
+    def _held_back(self, rule: str, session: date) -> dict[str, str]:
+        """Stock -> why the send held its order back, from this process, else (a restart since) from the send's
+        latest `multi_day_orders` event of the session. A report only: unreadable is no reason known."""
+        try:
+            mine = self._held_why.get((rule, str(session)))
+            if mine is not None:
+                return mine
+            rows = self.store.select("event", {"type": "eq.multi_day_orders", "order": "id.asc"}) or []
+            last = [b for e in rows if (b := e.get("payload") or {}).get("strategy") == rule
+                    and b.get("session") == str(session)]
+            return {str(s): str(w) for s, w in (last[-1].get("skipped") or [])} if last else {}
+        except Exception:
+            log.debug("why the send held sales of %s back is not known", session, exc_info=True)
+            return {}
+
     def _unsent_sales(self, session: date) -> None:
         """E-11 (fourth audit, #1195): after the send window of `session`, a due SALE that never went out (no sale
         order of the session for the stock, or the last try was turned away before the venue made an order,
@@ -2323,7 +2348,7 @@ class LiveDaily:
                 or self._window_left(now) > 0:
             return  # (before the earliest window end, not even the session's close is read: no extra calendar call)
         self._unsent_said = session
-        out, answers = [], []
+        out, answers, held_back = [], [], []
         for r in self.active():
             try:
                 if self._send_entry(r.name, session, "md_sent") is not None:
@@ -2358,17 +2383,24 @@ class LiveDaily:
                         if s not in sold and math.floor(held[s] - q + 1e-9) > made.get(s, 0.0) + 1e-6]
                 out += mine
                 answers += [[r.name, s, str(tries[s][-1].reason or "")[:160]] for _, s, *_ in mine if s in tries]
+                if left := [s for _, s, *_ in mine if s not in tries]:  # R17-ENGINE-1: the send's own words
+                    why_not = self._held_back(r.name, session)
+                    held_back += [[r.name, s, why_not[s][:160]] for s in left if why_not.get(s)]
             except Exception:
                 log.exception("E-11: the unsent sales of %s on %s could not be checked", r.name, session)
         if not out:
             return
         log.error("E-11: due sales not sent in the window of %s: %s", session, out)
-        why = ["the engine was down or slow, or the window ended under the send"] if len(out) > len(answers) else []
+        why = ["the engine was down or slow, or the window ended under the send"] \
+            if len(out) > len(answers) + len(held_back) else []
+        if held_back:
+            why.append("kaibo made no order itself: " + ", ".join(sorted({w for *_, w in held_back})[:3]))
         if answers:
             why.append("the last try was turned away before the broker made an order, see `answers`")
         self.event("multi_day_error", {
             "step": "sale_unsent", "session": str(session), "sales": out[:NOT_TRADABLE_SHOWN], "count": len(out),
             **({"answers": answers[:NOT_TRADABLE_SHOWN]} if answers else {}),
+            **({"held_back": held_back[:NOT_TRADABLE_SHOWN]} if held_back else {}),
             "error": f"{len(out)} due sale(s) did not go out in the send window",
             "action": f"these sales were due and did not go out in the window ({'; or '.join(why)}): they are sent "
                       "at the next session's window. Check the engine's heartbeat and the send's events of today"})

@@ -487,6 +487,9 @@ class Scenario:
     # drawn per seed until Alpaca answers owner step B5, and whether the corporate actions draw reverse splits too
     split_orders: str = SPLIT_ORDERS_DEFAULT
     reverse_splits: bool = False
+    # R17-ENGINE-1: a drawn split takes a ratio a float cannot hold (faulty.INEXACT_SPLIT_RATIOS), from hash keys of its
+    # own. Never set by `from_seed`: every recorded seed runs as it did (a test sets it with `replace`)
+    inexact_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
     # audit 4, S-1: the run's level (its rule's exposure cap: 60% at balanced, 100% at aggressive, so the pot binds)
@@ -1314,6 +1317,13 @@ class FusedJournal(Journal):
         return seq
 
 
+def same_shares(mine: dict, theirs: dict) -> bool:
+    """The same stocks at the same counts. R17-ENGINE-1: a count of the stand-in venue or of this checker's own fold can
+    stand a float's rounding beside the whole number the ledger books (2.0000000000000004 after 1 for 10); 1e-9 of a
+    share is no difference. The LEDGER's own count is held to it exactly (`Checker.ledger_side`)."""
+    return mine.keys() == theirs.keys() and all(abs(q - theirs[s]) <= 1e-9 for s, q in mine.items())
+
+
 def share_defects(mine: dict, theirs: dict) -> set:
     """Audit 3 T-17 (#868): one defect per symbol whose ledger count is not the venue's (zero counts as absent)."""
     names = set(mine) | set(theirs)
@@ -1431,6 +1441,7 @@ class World:
         self.faulty.on_slow = self._slow
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
+        self.broker.inexact_splits = scenario.inexact_splits  # R17-ENGINE-1
         self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
         # audit 4, T-7 (#1215): cash dividends (none unless drawn or forced), paid on the week's own sessions
         self.faulty.dividend_p = scenario.dividend_p
@@ -2997,7 +3008,7 @@ class Checker:
         for s in getattr(w.faulty, "split_pending", {}) or {}:  # #868 follow-up: the venue's count waits for support
             mine.pop(s, None)
             theirs.pop(s, None)
-        if mine != theirs:
+        if not same_shares(mine, theirs):
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
                   f"{theirs}", share_defects(mine, theirs))
         elif abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
@@ -3555,7 +3566,10 @@ class Checker:
                   f"{book.amount + self.fills_cash:.4f}")
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         want = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
-        if mine != want:
+        for k, sl in book.sleeves.items():  # R17-ENGINE-1: the order policy refuses such a count ("whole shares only")
+            if sl.qty != round(sl.qty) and abs(sl.qty - round(sl.qty)) <= 1e-9:
+                w.bad(f"the ledger holds {sl.qty!r} shares of {k}: a float beside a whole number")
+        if not same_shares(mine, want):
             w.bad(f"the ledger's shares {mine} are not the fold of its journalled fills {want}")
         if book.cash < -0.005:
             w.bad(f"the ledger's cash is negative: {book.cash:.2f}")
@@ -3678,7 +3692,7 @@ class Checker:
         book = eng.ledger.book(self.rid)
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items()}
-        if mine != theirs:
+        if not same_shares(mine, theirs):
             w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}", share_defects(mine, theirs))
         if abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
             w.bad(f"at quiescence the ledger's cash moved {book.cash - book.amount:.4f}, the venue's "

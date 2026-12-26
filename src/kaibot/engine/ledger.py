@@ -70,6 +70,17 @@ VALUE_KINDS = ("fill", "split", "spinoff", "symbol_change", "stock_merger", "spl
 # They ride in the order's id and its `fill` entry, so the fold knows what a holding was already sold in part for
 PART_SALES = {"half_stop": ("stop", 1 / 2), "half_profit": ("profit", 1 / 2), "third_profit": ("profit", 1 / 3)}
 
+COUNT_EPS = 1e-9  # a share count this near a whole number is that number: what a float's arithmetic leaves, no fraction
+
+
+def whole_count(qty: float) -> float:
+    """R17-ENGINE-1: `qty` as the whole number it stands beside (25 shares x 1.1, less the half share sold, is
+    27.000000000000004: the order policy refuses it as a fraction), else `qty` itself: a real fraction stays."""
+    if not math.isfinite(qty):
+        return qty
+    n = float(round(qty))
+    return n if qty != n and abs(qty - n) <= COUNT_EPS else qty
+
 
 @dataclass
 class Sleeve:
@@ -299,15 +310,27 @@ class Ledger:
         book = getattr(self, f"_{kind}")
         if kind not in VALUE_KINDS:
             book(b, body)
+            if kind == "position":
+                self._whole_counts(b, {str(body["symbol"])})
             return
         # R11-ENGINE-1: what this entry changed, with every sleeve it touches at its last close mark
         symbols = {str(body[k]) for k in ("symbol", "new_symbol") if body.get(k) is not None}
         open0, day0 = b.open_result(symbols), dict(b.day_by)
         book(b, body)
+        self._whole_counts(b, symbols)
         open1 = b.open_result(symbols)
         for k in {*open0, *open1, *(x for x, v in b.day_by.items() if v != day0.get(x))}:
             b.day_mark_by[k] = b.day_mark_by.get(k, 0.0) + (b.day_by.get(k, 0.0) - day0.get(k, 0.0)) \
                 + (open1.get(k, 0.0) - open0.get(k, 0.0))
+
+    @staticmethod
+    def _whole_counts(b: Book, symbols: set[str]) -> None:
+        """R17-ENGINE-1: after every entry that does arithmetic on a share count (a trade, a split, a spin-off, a
+        merger, a rename, an import), so no branch can forget it, and an old journal is repaired as it is folded. The
+        count only: cash and cost are what the entry made them."""
+        for (_, sym), s in b.sleeves.items():
+            if sym in symbols:
+                s.qty = whole_count(s.qty)
 
     def _position(self, b: Book, e: dict) -> None:
         s = self._sleeve(b, e["strategy"], e["symbol"], e.get("session"))
