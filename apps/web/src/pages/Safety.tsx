@@ -24,7 +24,7 @@ import { poll } from "../lib/poll";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { experimentsOf } from "../components/Experiment";
 import { HaltTag } from "../components/HaltTag";
-import { findExperiment } from "../lib/experiment";
+import { engineDetail, findExperiment } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { type ShadowReview, shadowLine } from "../lib/shadowreview";
 import { refusedPayloadText } from "../lib/healthwords";
@@ -264,7 +264,7 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
-                <td title={`code: ${e.type}`}>{eventText(e, EV)}
+                <td title={`code: ${e.type}`}>{eventText(e, EV, { events: h.events, detail: engineDetail(h.heartbeat) })}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
                 <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {eventDetail(e.payload)}</td>

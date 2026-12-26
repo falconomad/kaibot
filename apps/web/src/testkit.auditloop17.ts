@@ -36,3 +36,14 @@ export const RETIRED: [string, string, string][] = [
   ["the run whose book fell to its end line", "retired-old", "the book reached its end · no new buys in this run"],
 ];
 export const reenableOf = (r: Raw17) => (r.beat.detail as { multi_day: { rules: Record<string, { reenable: string }> } }).multi_day.rules.trend_momentum.reenable;
+
+/** R17-APP-4: [what, rows, "Since you last looked" says this of the books, and never that] */
+export const SPLIT = "KO: a split is not applied in the paper account · no buys of KO, other buys go on";
+export const CLOSES: [string, string, string, RegExp][] = [
+  ["a split the paper account has not applied, three evenings on", "split-night", `warn ${SPLIT} (4 times)`, /Books differ from the broker/],
+  ["the morning after", "split-morning", `warn ${SPLIT} (4 times)`, /Books differ from the broker/],
+  ["a difference the owner accepted is there again at the close", "fee-night", "warn Books differ from the broker by what you accepted", /^red Books differ from the broker$/],
+  ["accepted, and at the close more is missing", "fee-and-more", "red Books differ from the broker", /accepted/],
+];
+/** The lines of the books, from the engine's own events of the last days. */
+export const bookLines = (lines: { tone: string; text: string }[]) => lines.map((l) => `${l.tone} ${l.text}`);

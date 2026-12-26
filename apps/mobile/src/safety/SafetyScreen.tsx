@@ -241,7 +241,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
       <Card><Head>Operations log</Head>
         {h.events.length ? (all ? h.events : h.events.slice(0, 12)).map((e, i) => (
           <View key={i} style={{ gap: 2, paddingVertical: t.space[1] }}>
-            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e)}</T>
+            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat) })}</T>
             {refusedPayloadText(e.type, e.payload) ? <Button kind="link" label="Check the records" onPress={openBooks} /> : null}
             {eventDetail(e.payload) ? <T size="cap" tone="text2" numberOfLines={2}>{eventDetail(e.payload)}</T> : null}
           </View>)) : <T tone="text2">Nothing logged yet.</T>}

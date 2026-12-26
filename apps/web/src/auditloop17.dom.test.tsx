@@ -13,6 +13,8 @@ import { shellFacts } from "./lib/shellstate";
 import { multiDayFrom } from "./lib/experiment";
 import { retiredRun } from "./lib/retired";
 import { serverNow } from "./lib/serverclock";
+import { causeText } from "./lib/eventcause";
+import { eventText } from "./lib/safetyview";
 import { tradingState } from "./lib/tradingstate";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
@@ -21,7 +23,7 @@ import { StartFooter } from "./profiles/StartFooter";
 import type { ProfileStart } from "./profiles/useStart";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { BOOKS, PAUSED, RETIRED, type Raw17, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
+import { BOOKS, CLOSES, ENGINES, PAUSED, RETIRED, SPLIT, type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -135,4 +137,33 @@ it.each(both(RETIRED))("R17-APP-2: %s: the Rule page does not call it running an
 it("R17-APP-2: every other reason of \"no decision\" keeps its own words", () => {
   for (const note of ["no decision today: daily store not refreshed", "no decision today: the daily prices are held", "no decision yet", "no decision today: none was taken after the last close"])
     expect(digest(0, [{ type: "multi_day_no_decision", ts: "2026-12-30T14:31:07Z", run_id: 3, payload: { strategy: "trend_momentum", session: "2026-12-30", note } }], [], 3).lines.map((l) => l.text)).toEqual(["Multi-day rule: no decision today"]);
+});
+
+it.each(both(CLOSES))("R17-APP-4: %s (%s, %s, %s, %s)", async (_what, name, line, never, engine) => {
+  const r = raw17(name, engine), x = facts(r), since = Date.parse(name.startsWith("split") ? "2026-12-07T05:00:00Z" : "2026-12-16T17:00:00Z");
+  const said = bookLines(digest(since, r.events as never, [], r.run, [], r.beat.detail).lines);
+  expect(said).toContain(line); expect(said.filter((s) => never.test(s))).toEqual([]);
+  await mount(<Safety />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle();
+  const log = [...document.querySelectorAll("[aria-label='Operations log'] td[title='code: ledger_mismatch']")].map((e) => (e.textContent ?? "").trim());
+  expect(log.length).toBeGreaterThan(0); expect(new Set(log)).toEqual(new Set([line.replace(/^\w+ | \(\d+ times\)$/g, "")]));
+});
+it.each(ENGINES)("R17-APP-4: the close of a split is known from the check-in alone, and only while nothing else differs (%s)", (engine) => {
+  const r = raw17("split-morning", engine), e = r.events.find((x) => x.type === "ledger_mismatch")!, p = e.payload as Record<string, unknown>, blocked = r.events.filter((x) => x.type === "reconcile_blocked");
+  const say = (payload: Record<string, unknown>, before: Parameters<typeof causeText>[1]) => causeText({ ...e, payload } as never, before)?.text ?? null;
+  expect(say(p, { detail: r.beat.detail })).toBe(SPLIT);  // the log keeps 80 lines: the morning of the split has left it
+  expect(say(p, { events: blocked as never })).toBe(SPLIT); expect(say(p, {})).toBeNull();
+  // made by hand from the engine's row: another stock, other shares, cash beside it, not sold in an emergency stop
+  for (const more of [{ positions: { ...(p.positions as object), V: { ledger: 1, broker: 0 } } }, { positions: { KO: { ledger: 9, broker: 5 } } }, { cash_diff: -900 }, { during: "flatten (stop)" }])
+    expect(say({ ...p, ...more }, { events: blocked as never, detail: r.beat.detail })).toBeNull();
+  expect(say(p, { events: blocked.map((b) => ({ ...b, run_id: 999 })) as never })).toBeNull();  // another run's split
+  // what kinds hold one stock's buys (engine/reconcile.py SYMBOL_ONLY), and what does not (made by hand)
+  const block = (...diffs: object[]) => causeText({ type: "reconcile_blocked", ts: e.ts, payload: { ok: false, diffs } });
+  expect(block({ kind: "unbooked", symbol: "KO", aged: true })?.text).toBe("KO: a fill was never reported, book it or accept it · no buys of KO, other buys go on");
+  expect(block({ kind: "foreign_fill", symbol: "KO" })?.text).toBe("books and broker differ in KO only · no buys of KO, other buys go on");
+  expect(block({ kind: "foreign_fill", symbol: "KO" }, { kind: "cash", symbol: null })).toBeNull();
+});
+it.each(ENGINES)("R17-APP-4: the morning's check of the pot says its own reason (%s)", (engine) => {
+  const e = raw17("split-morning", engine).events.filter((x) => x.type === "multi_day_book_unchecked").sort((a, b) => a.ts.localeCompare(b.ts));
+  expect(e.map((x) => eventText(x as never))).toEqual(["KO: a split or another company event today (the last close price is used)", ...Array(3).fill("KO: shares differ from the broker (the last close price is used)")]);
+  expect(eventText({ ...e[0], payload: { ...(e[0].payload as object), why: "no fresh price for KO" } } as never)).toBe("Today's prices for some holdings can't be read (the last close is used)");
 });

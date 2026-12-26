@@ -3,9 +3,10 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { homeFacts } from "@kaibot/shared/statusrows";
 import { shellFacts } from "@kaibot/shared/shellstate";
+import { digest } from "@kaibot/shared/sincelast";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { BOOKS, PAUSED, RETIRED, type Raw17, both, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
+import { BOOKS, CLOSES, PAUSED, RETIRED, type Raw17, bookLines, both, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import type { ProfileStart } from "@kaibot/shared/profiles/useStart";
 import { eventText } from "@kaibot/shared/safetyview";
@@ -67,4 +68,12 @@ test.each(both([["before any run", "retired-old"], ["over a new run", "retired-n
   await draw(<StartFooter s={s(raw17(name, engine).beat)} intent={{ kind: "default", settings: {} }} />);
   expect(said()).toContain("Trend momentum is retired: this run will buy nothing until you switch it back on at the Mac. Safety has the line to add.");
   await draw(<StartFooter s={s(raw17("split-fixed", engine).beat)} intent={{ kind: "default", settings: {} }} />); expect(said()).not.toMatch(/retired/);
+});
+test.each(both(CLOSES))("R17-APP-4: %s (%s, %s, %s, %s)", async (_what, name, line, never, engine) => {
+  const r = raw17(name, engine), x = facts(r), since = Date.parse(name.startsWith("split") ? "2026-12-07T05:00:00Z" : "2026-12-16T17:00:00Z");
+  const lines = bookLines(digest(since, r.events as never, [], r.run, [], r.beat.detail).lines);
+  expect(lines).toContain(line); expect(lines.filter((s) => never.test(s))).toEqual([]);
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
+  await fireEvent.press(screen.getByTestId("technical")); const all = screen.queryByText(/^Show all/); if (all) await fireEvent.press(all);
+  expect(screen.getAllByText(line.replace(/^\w+ | \(\d+ times\)$/g, "")).length).toBeGreaterThan(0);
 });

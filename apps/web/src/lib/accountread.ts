@@ -48,6 +48,13 @@ export const bookOneStock = (rec: { ok: boolean; cashDiff: number | null; diffs:
   return !!one && !!rec && !rec.ok && !rec.cashDiff && rec.diffs.length > 0 && rec.diffs.every((d) => one.stocks.includes(d.symbol));
 };
 
+/** What the owner accepted (`command_accept_reconcile`), the newest of each difference: broker minus books, by "kind stock". */
+export function tookDiffs(events: readonly Ev[]): Map<string, number> {
+  const took = new Map<string, number>();
+  for (const e of events.filter((x) => x.type === "command_accept_reconcile").sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)))
+    for (const d of (Array.isArray(e.payload?.shown) ? e.payload.shown : []).map(obj)) if (typeof d?.offset === "number") took.set(`${d.kind} ${d.symbol ?? ""}`, d.offset);
+  return took;
+}
 type Rec = { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[] };
 /** R17-APP-1: that comparison is of the last close, and the engine compares again at every start, at every session start and while they
  *  differ. It no longer stands when the engine's own newer comparison agrees, or when it holds nothing but what the owner accepted:
@@ -57,9 +64,7 @@ export function booksCleared(rec: Rec | null | undefined, beat: { ts: string; de
   const r = obj(obj(beat?.detail)?.reconcile), age = now - Date.parse(beat?.ts ?? "");
   if (!rec || rec.ok || r?.ok !== true || !(age <= 90_000 && age >= -30_000)) return false;
   if (Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
-  const took = new Map<string, number>();  // the newest acceptance of each difference: broker minus books
-  for (const e of [...(events ?? [])].filter((x) => x.type === "command_accept_reconcile" && (runId === undefined || x.run_id === runId) && Date.parse(x.ts) < Date.parse(rec.ts ?? "")).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts)))
-    for (const d of (Array.isArray(e.payload?.shown) ? e.payload.shown : []).map(obj)) if (typeof d?.offset === "number") took.set(`${d.kind} ${d.symbol ?? ""}`, d.offset);
+  const took = tookDiffs((events ?? []).filter((x) => (runId === undefined || x.run_id === runId) && Date.parse(x.ts) < Date.parse(rec.ts ?? "")));
   return took.size > 0 && (rec.diffs.length > 0 || !!rec.cashDiff) && rec.diffs.length < 50 && Math.abs((rec.cashDiff ?? 0) - (took.get("cash ") ?? 0)) <= 1
     && rec.diffs.every((d) => d.broker !== null && d.ledger !== null && Math.abs(d.broker - d.ledger - (took.get(`quantity ${d.symbol}`) ?? 0)) < 1e-6);
 }

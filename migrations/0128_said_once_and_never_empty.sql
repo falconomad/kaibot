@@ -1,4 +1,4 @@
--- 0128 (frontend, 26 Dec 2026; audit loop, R17-APP-2): said once, and never empty.
+-- 0128 (frontend, 26 Dec 2026; audit loop, R17-APP-2 and R17-APP-4): said once, and never empty.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0127 (refused without it). Before or after the website, the apps and the engine: it reads only what the engine writes today.
@@ -7,14 +7,20 @@
 -- 1) A run whose rule is retired (decisions 15 and 17: only the line in the Mac's `.env` brings it back) gets one notification
 --    (category safety) at its first `multi_day_no_decision` with `reenable`. The engine writes that event each morning; the
 --    trigger on `kaibot.event` now queues it. No other cause of "no decision" is queued.
+-- 2) `ledger_mismatch` (the comparison at the close, which names shares and cash and no cause) says nothing when
+--    `reconcile_blocked` said the same difference and it goes on: a split the paper account has not applied, or the same shares
+--    and cash at most 35 minutes earlier. What the owner accepted is not said again. Anything else at the close is said, with
+--    the stocks, the shares and the cash (it had an empty body), and only that.
+-- 3) No safety notification has an empty body: an event that carries no words of its own points to Safety.
 --
--- On a database with rows of today: nothing old is said. Only events written after applying are queued; a run that is on a
+-- On a database with rows of today: nothing old is said, and what was said under 0127's keys counts as said. Only events written after applying are queued; a run that is on a
 -- retired rule already is told at its next morning.
 -- Any time; it takes a short lock on `kaibot.event` for the trigger (an engine's insert waits for it, or it gives up after
 -- 5 seconds with nothing changed). Changes no order, size, price or stop. Creates no trial.
 --
 -- Check after applying (read-only):
---   select count(*) from pg_proc where prosrc like '%0128%' and proname = 'notify_handle';  -- 1
+--   select count(*) from pg_proc where prosrc like '%0128%' and proname in ('notify_handle', 'notify_safety_text');  -- 2
+--   select has_function_privilege('authenticated', 'kaibot.notify_close_left(bigint)', 'execute');  -- false
 --   select pg_get_triggerdef(oid) like '%multi_day_no_decision%' from pg_trigger where tgname = 'event_notify_outbox';  -- true
 
 begin;
@@ -41,7 +47,139 @@ $kb_need$;
 
 set local lock_timeout = '5s';  -- as every file: behind a long reader it fails instead, nothing changed
 
--- 0127's body: a retired rule, once a run
+-- 0126's body: the shares and the cash of the close; never an empty body
+create or replace function kaibot.notify_safety_text(p_type text, p jsonb, out title text, out body text)
+language plpgsql immutable set search_path = '' as $$
+declare
+  step text := p->>'step';
+begin
+  title := case p_type
+    when 'halt' then 'Halted: kaibo stopped new buys'
+    when 'multi_day_sale_refused' then 'The broker refused a sale all through the send window'
+    when 'watchdog_flatten' then case  -- 0112: it is written at every silent close, also when nothing was sold
+      when jsonb_typeof(p->'failed') = 'object' and p->'failed' <> '{}'::jsonb then 'The watchdog could not finish at the close'
+      when jsonb_typeof(p->'closed') is distinct from 'array' then 'The watchdog acted at the close'
+      when jsonb_array_length(p->'closed') = 0 then 'kaibo was silent at the close'
+      else 'The watchdog sold day-trade shares' end
+    when 'ledger_mismatch' then 'Books differ from the broker'
+    when 'reconcile_blocked' then case when kaibot.notify_unread(p) then 'The broker could not be read: new buys wait'  -- 0126
+      else 'Books differ from the broker: new buys stopped' end
+    when 'account_not_clean' then 'Paper account not clean'
+    when 'account_restricted' then 'The paper account is restricted at the broker'
+    when 'engine_degraded_start' then 'kaibo started without its database: selling only'
+    when 'multi_day_book_ended' then 'The rule reached its stop line: the experiment ended'
+    when 'daily_bars_off_session' then 'Daily prices may include trades outside the session'
+    when 'multi_day_error' then case step
+      when 'sale_unsent' then coalesce(p->>'count', '') || ' due sale' || case when p->>'count' = '1' then '' else 's' end
+                              || ' not sent in the window'
+      when 'send_window_over' then 'The send window ended before every order went out'
+      when 'pass_cap' then 'Some buys were held back: the send reached its cap'
+      when 'presend_quotes' then 'Some prices could not be read before the send'
+      else 'A step of the daily rule failed: no orders sent' end
+    else replace(p_type, '_', ' ') end;
+  body := case p_type
+    when 'reconcile_blocked' then case when kaibot.notify_unread(p)  -- 0126: nothing wrong was found
+      then 'kaibo could not compare its books with the broker. It tries again every 15 minutes while it runs. Sales still go out.'
+      else coalesce(p->>'action', p->>'reason', p->>'error', p->>'why', '') end
+    when 'halt' then coalesce(p->>'reason', p->>'kind', '')
+    when 'watchdog_flatten' then case
+      when jsonb_typeof(p->'failed') = 'object' and p->'failed' <> '{}'::jsonb then concat_ws(' ',
+        case when p->'failed' ? 'positions' then 'The holdings could not be read.' end,
+        'Not sold: ' || (select string_agg(k, ', ' order by k) from jsonb_object_keys(p->'failed') k where k <> 'positions') || '.')
+      when jsonb_typeof(p->'closed') = 'array' then case
+      when jsonb_array_length(p->'closed') = 0 then
+        'The watchdog sold nothing. The holdings stay as they are until kaibo is back.'
+      else (select string_agg(s, ', ') from jsonb_array_elements_text(p->'closed') s) end else '' end
+    when 'multi_day_sale_refused' then
+      coalesce((select string_agg(s->>1, ', ') from jsonb_array_elements(case when jsonb_typeof(p->'sales') = 'array'
+                then p->'sales' else '[]'::jsonb end) s), '') || '. ' || coalesce(p->>'action', '')
+    when 'multi_day_error' then case step
+      when 'sale_unsent' then coalesce((select string_agg(s->>1, ', ') from jsonb_array_elements(
+                case when jsonb_typeof(p->'sales') = 'array' then p->'sales' else '[]'::jsonb end) s) || '. ', '')
+                || 'They are sent at the next session''s window.'
+      else coalesce(p->>'error', '') || coalesce('. ' || (p->>'action'), '') end
+    else coalesce(p->>'action', p->>'reason', p->>'error', p->>'why', '') end;
+  if p_type = 'ledger_mismatch' and btrim(body) = '' then  -- 0128 (R17-APP-4): the comparison at the close: which stocks, and how much cash
+    select concat_ws('; ', string_agg(y.s || ': ' || y.l || ' in the books, ' || y.b || ' at the broker', '; ' order by y.s) filter (where y.o <= 3),
+                     case when count(*) > 3 then (count(*) - 3) || ' more' end,
+                     case when jsonb_typeof(p->'cash_diff') = 'number' and abs((p->>'cash_diff')::numeric) > coalesce((p->>'tolerance')::numeric, 0)
+                       then 'cash differs by $' || to_char(abs((p->>'cash_diff')::numeric), 'FM999,999,990.00') end)
+      into body
+      from (select k.key as s, case when jsonb_typeof(k.value->'ledger') = 'number' then trim_scale((k.value->>'ledger')::numeric)::text else '?' end as l, case when jsonb_typeof(k.value->'broker') = 'number' then trim_scale((k.value->>'broker')::numeric)::text else '?' end as b, row_number() over (order by k.key) as o
+              from jsonb_each(case when jsonb_typeof(p->'positions') = 'object' then p->'positions' else '{}'::jsonb end) k) y;
+    body := 'At the close: ' || nullif(body, '') || '. kaibo compares again at the next start of a session.';
+  end if;
+  body := regexp_replace(body, '<[^>]*>', ' ', 'g');  -- a broker's HTML error page says nothing on a lock screen
+  if btrim(coalesce(body, ''), ' .') = '' then  -- 0128: never an empty notification
+    body := 'Safety has what is known of it.';
+  end if;
+end $$;
+
+-- 0128 (R17-APP-4): what a `ledger_mismatch` of the close holds that nobody has explained. Explained: what the owner accepted
+-- (`command_accept_reconcile`, the newest of each difference), and what the run's newest `reconcile_blocked` found: a split that the
+-- paper account has not applied (the engine writes it once; its test is engine/reconcile.py split_not_applied), or the same shares and
+-- cash at most 35 minutes before (it writes those every 15 minutes while they last, 0127). `left_`: the event with the rest only;
+-- null when nothing is left. `by_`: that `reconcile_blocked`, when it explains some of it
+create or replace function kaibot.notify_close_left(p_event bigint, out left_ jsonb, out by_ bigint)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  e kaibot.event;
+  prev kaibot.event;
+  k record;
+  took numeric;
+  x jsonb;
+  gap numeric;
+  pos jsonb := '{}';
+  known int := 0;
+  recent boolean;
+  cash boolean := true;   -- the cash of the event is not explained (or within the tolerance)
+  more boolean := false;  -- a cash difference is left
+begin
+  select * into e from kaibot.event ev where ev.id = p_event;
+  select * into prev from kaibot.event b
+   where b.run_id is not distinct from e.run_id and b.type = 'reconcile_blocked' and b.id < e.id and b.ts <= e.ts
+     and b.payload->>'when' is distinct from 'accept_refused' and not kaibot.notify_unread(b.payload)
+   order by b.ts desc, b.id desc limit 1;
+  recent := coalesce(prev.ts > e.ts - interval '35 minutes', false);
+  for k in select j.key, j.value from jsonb_each(case when jsonb_typeof(e.payload->'positions') = 'object' then e.payload->'positions' else '{}'::jsonb end) j
+           union all select '', jsonb_build_object('ledger', 0, 'broker', e.payload->'cash_diff')
+            where jsonb_typeof(e.payload->'cash_diff') = 'number' and abs((e.payload->>'cash_diff')::numeric) > coalesce((e.payload->>'tolerance')::numeric, 0) loop
+    gap := case when jsonb_typeof(k.value->'broker') = 'number' and jsonb_typeof(k.value->'ledger') = 'number'
+             then (k.value->>'broker')::numeric - (k.value->>'ledger')::numeric end;
+    select (d->>'offset')::numeric into took
+      from kaibot.event c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'shown') = 'array' then c.payload->'shown' else '[]'::jsonb end) d
+     where c.run_id is not distinct from e.run_id and c.type = 'command_accept_reconcile' and c.id < e.id and jsonb_typeof(d->'offset') = 'number'
+       and d->>'kind' = case when k.key = '' then 'cash' else 'quantity' end and coalesce(d->>'symbol', '') = k.key
+     order by c.id desc limit 1;
+    select d into x
+      from jsonb_array_elements(case when jsonb_typeof(prev.payload->'diffs') = 'array' then prev.payload->'diffs' else '[]'::jsonb end) d
+     where case d->>'kind'
+             when 'split_not_applied_at_venue' then d->>'symbol' = k.key and (k.value->>'broker')::numeric > 0
+               and (abs((k.value->>'broker')::numeric * (d->>'ratio')::numeric - (k.value->>'ledger')::numeric) <= 0.000001
+                    or floor((k.value->>'broker')::numeric * (d->>'ratio')::numeric + 0.000000001) = (k.value->>'ledger')::numeric)
+             when 'quantity' then recent and d->>'symbol' = k.key and abs((d->>'broker')::numeric - (d->>'ledger')::numeric - gap) <= 0.000001
+             when 'cash' then recent and k.key = '' and abs((d->>'broker_change')::numeric - (d->>'ledger_change')::numeric - gap) <= 1
+             else false end
+     limit 1;
+    if coalesce(abs(gap - took) <= case when k.key = '' then 1 else 0.000001 end, false) then  -- accepted
+      known := known + 1;
+      cash := cash and k.key <> '';
+    elsif x is not null then
+      known := known + 1;
+      by_ := prev.id;
+      cash := cash and k.key <> '';
+    elsif k.key <> '' then
+      pos := pos || jsonb_build_object(k.key, k.value);
+    else
+      more := true;
+    end if;
+  end loop;
+  left_ := case when known = 0 then e.payload when pos = '{}' and not more then null
+                else case when cash then e.payload else e.payload - 'cash_diff' end || jsonb_build_object('positions', pos) end;
+end $$;
+revoke all on function kaibot.notify_close_left(bigint) from public, anon, authenticated, service_role;
+
+-- 0127's body: a retired rule, once a run; the close says only what is new
 create or replace function kaibot.notify_handle(p_event bigint, p_now timestamptz default null) returns text
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -65,6 +203,7 @@ declare
   more text[];  -- 0127: what the rule's own lines sell that day
   prev record;  -- 0127: the comparison before this one
   full_ int;    -- 0127: the sales that free a place
+  prev_id bigint;  -- 0128: the comparison that explains the close
 begin
   select ev.id, ev.ts, ev.type, ev.payload, ev.run_id into e from kaibot.event ev where ev.id = p_event;
   if not found then
@@ -244,6 +383,31 @@ begin
     end if;
     perform kaibot.notify_emit('books:' || sd || ':' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id,
                                t + interval '1 day', t);
+    return 'safety';
+
+  elsif e.type = 'ledger_mismatch' and p->>'during' is null then
+    -- 0128 (R17-APP-4): only what is new at the close (`during`: a sale of an emergency stop, said as before)
+    select o.left_, o.by_ into x, prev_id from kaibot.notify_close_left(e.id) o;
+    if x is null and prev_id is null then
+      return 'accepted';
+    elsif x is null then
+      select b.payload into p from kaibot.event b where b.id = prev_id;
+      sd := kaibot.notify_books_cause(p);
+      if exists (select 1 from kaibot.notify_message m join kaibot.event b on b.id = m.source_event_id
+                  where m.category = 'safety' and b.run_id is not distinct from e.run_id
+                    and (m.key like 'books:' || sd || ':%'
+                         or (b.type = 'reconcile_blocked' and b.payload->>'when' is distinct from 'accept_refused' and kaibot.notify_books_cause(b.payload) = sd))) then
+        return 'said';
+      end if;
+      select o.title, o.body into title, body from kaibot.notify_one_stock(p) o;
+      if title is null then
+        select s.title, s.body into title, body from kaibot.notify_safety_text('reconcile_blocked', p) s;
+      end if;
+      perform kaibot.notify_emit('books:' || sd || ':' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id, t + interval '1 day', t);
+    else
+      select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, x) s;
+      perform kaibot.notify_emit('safety:' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id, t + interval '1 day', t);
+    end if;
     return 'safety';
 
   elsif e.type = 'multi_day_no_decision' then

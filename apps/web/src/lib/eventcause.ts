@@ -1,15 +1,56 @@
 // R16-APP-2: three events have one label for their type (engine/event_names.py) that names the wrong cause for some of what they
 // carry. Their words by what the event itself says, as the push says them (0126 kaibot.notify_safety_text), for "Since you last
 // looked" (lib/sincelast.ts) and Safety's log (lib/safetyview.ts eventText). Pure and small: it loads with either.
+import { booksOneStock, oneStockWords, tookDiffs } from "./accountread";
 import { ruleName } from "./explain";
 type P = Record<string, unknown> | null | undefined;
 const kinds = (p: P) => (Array.isArray(p?.diffs) ? p.diffs.map((d) => (d && typeof d === "object" ? (d as { kind?: unknown }).kind : null)) : []);
 
+type Ev = { type: string; ts: string; run_id?: number | null; payload?: P };
+/** R17-APP-4: what came before an event: the log it stands in, and the engine's last check-in (a split is written to the log once, and
+ *  the log keeps its newest 80 lines). */
+export type Before = { events?: readonly Ev[] | null; detail?: unknown };
+const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
+const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
+
+/** R17-APP-4: the comparison at the close names shares and cash and no cause. Null: a difference nobody has explained. */
+function closeCause(e: Ev, before: Before): { text: string; found: boolean } | null {
+  const past = (before.events ?? []).filter((x) => (x.run_id ?? null) === (e.run_id ?? null) && Date.parse(x.ts) < Date.parse(e.ts)), p = e.payload;
+  const took = tookDiffs(past), pos = Object.entries((p?.positions ?? {}) as Record<string, { ledger?: unknown; broker?: unknown } | null>);
+  const last = past.filter((x) => x.type === "reconcile_blocked" && x.payload?.when !== "accept_refused" && kinds(x.payload).some((k) => k !== "unavailable"))
+    .reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
+  const now = (before.detail as { reconcile?: P } | null | undefined)?.reconcile;
+  const splits = [last?.payload, now].flatMap((x) => (Array.isArray(x?.diffs) ? x.diffs : []) as Record<string, unknown>[]).filter((d) => d?.kind === "split_not_applied_at_venue");
+  if (p?.during || (!pos.length && !p?.cash_diff)) return null;
+  if (num(p?.cash_diff) && Math.abs(p.cash_diff) > (num(p.tolerance) ? p.tolerance : 0) && Math.abs(p.cash_diff - (took.get("cash ") ?? 0)) > 1) return null;
+  const split: string[] = [];
+  for (const [s, x] of pos) {
+    const l = x?.ledger, b = x?.broker;
+    if (!num(l) || !num(b)) return null;
+    // the engine's own test (engine/reconcile.py split_not_applied): the broker's shares times the ratio, or that in whole shares
+    if (splits.some((d) => d.symbol === s && num(d.ratio) && b > 0 && (same(b * d.ratio, l) || same(Math.floor(b * d.ratio + 1e-9), l)))) split.push(s);
+    else if (!same(b - l, took.get(`quantity ${s}`) ?? 0)) return null;
+  }
+  return { text: split.length ? oneStockWords({ stocks: split, split: true }) : "Books differ from the broker by what you accepted", found: false };
+}
+
 /** Null: the type's own label is right. `found: false`: nothing wrong was found, so the line is no alarm. */
-export function causeText(type: string, p: P): { text: string; found: boolean } | null {
+export function causeText(e: Ev, before: Before = {}): { text: string; found: boolean } | null {
+  const { type, payload: p } = e;
   // the broker could not be read for the comparison: no difference was seen (engine/reconcile.py kind "unavailable")
   if (type === "reconcile_blocked" && kinds(p).length > 0 && kinds(p).every((k) => k === "unavailable") && !p?.more)
     return { text: "The broker could not be read: new buys wait", found: false };
+  // R17-APP-4: only buys of those stocks wait (the state line's words): not "new buys stopped"
+  const one = type === "reconcile_blocked" ? booksOneStock({ reconcile: { ...p, ok: false } }) : null;
+  if (one) return { text: oneStockWords(one), found: false };
+  if (type === "ledger_mismatch") return closeCause(e, before);
+  // the morning's check of the pot (engine/book_risk.py _book_doubt): prices are one of its reasons
+  if (type === "multi_day_book_unchecked" && typeof p?.why === "string") {
+    const names = Array.isArray(p.symbols) ? p.symbols.filter((x) => typeof x === "string").join(", ") : "", why = p.why;
+    const text = !names ? null : why.startsWith("a corporate action today") ? `${names}: a split or another company event today`
+      : why.startsWith("shares differ") ? `${names}: shares differ from the broker` : null;
+    return text ? { text: `${text} (the last close price is used)`, found: true } : null;
+  }
   if (type === "multi_day_error") {
     const n = Number(p?.count);
     const text = p?.step === "send_window_over" ? "The send window ended before every order went out"
