@@ -13,6 +13,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from fractions import Fraction
 
 import numpy as np
 
@@ -43,23 +44,33 @@ def _trade_day(body: Mapping) -> str:
 NOT_BOOKED_KINDS = ("stock_and_cash_merger", "unit_split")  # #1593 E46-9: read from Alpaca's record, said, not booked
 
 
-VENUE_ROUNDING = 1e-4  # R17-QA-2: how far a rounded ratio may be off when the venue's own count shows the share
+ROUNDED_OF_MAX = 200  # R17-QA-2: the largest "for" a rounded ratio is read as (1 for 150 as 0.006667)
 
 
 def rounded_split_count(total: float, before: float, ratio: float, venue: float | None) -> int | None:
     """R17-QA-2: Alpaca can round a split's ratio (1.142857 for 8 for 7, 1.666666, 0.33333): 14 shares give 15.999998.
-    The whole count that only this rounding keeps `total` (`before` shares times `ratio`) off, else None (a real
-    fraction, or nothing to tell by). `venue`: its count after the split, which must be that number (it has the share
-    the ratio lacks by a hair). None: it shows nothing of the split (the old count, #1179, or no position); then the
-    ratio's own last decimal must explain it, from five decimals on: fewer may be the true ratio (1.05, 1.0125)."""
+    The whole count that only this rounding keeps `total` off (`before` shares times `ratio`, and what was traded
+    since), else None: a real fraction, or nothing to tell by. Two things must hold: `ratio` is a small p for q, cut or
+    rounded at its own last decimal, and with p/q the count is that whole number. A ratio that is what it says (1.05,
+    1.0125, 1.00625: its decimals reduce to a small fraction) never counts as rounded, whatever the venue holds.
+    `venue`: its count after the split, which must be that number (it has the share the ratio lacks by a hair). None:
+    it shows nothing of the split (the old count, #1179, or no position); then from five decimals on only: four may be
+    the true ratio."""
     n = round(total)
-    off = n - total
-    if n < 1 or abs(off) <= 1e-9:
+    if n < 1 or abs(n - total) <= 1e-9:
         return None
-    if venue is not None:
-        return n if abs(venue - n) <= 1e-9 and 0 < off <= before * VENUE_ROUNDING else None
+    if venue is not None and (abs(venue - n) > 1e-9 or n < total):
+        return None
     decimals = len(f"{ratio:.9f}".rstrip("0").partition(".")[2])
-    return n if 5 <= decimals <= 8 and abs(off) <= min(before * 10.0 ** -decimals, 0.02) else None
+    if not (5 if venue is None else 4) <= decimals <= 8:
+        return None
+    unit = 10 ** decimals
+    sent = round(ratio * unit)
+    if math.gcd(sent, unit) > 8:  # rounded digits share at most an 8 with the unit (0.888888); 1.0175 is 407/400
+        return None
+    true = Fraction(sent, unit).limit_denominator(min(math.isqrt(unit // 2), ROUNDED_OF_MAX))  # at most one is so near
+    exact = before * float(true) + (total - before * ratio)  # with the shares traded since the ex-date
+    return n if abs(true * unit - sent) <= 1 and abs(exact - n) <= 1e-9 else None
 
 
 class CorporateActions:
@@ -1380,8 +1391,19 @@ class CorporateActions:
         venue = (bpos.get(a.symbol) or {}).get("qty")
         now, after = sum(s.qty for s in holders), sum(b.split_exact(s, on, 0.0) for s in holders)
         blind = venue is None or abs(float(venue)) <= 1e-9 or abs(float(venue) - now) <= 1e-6
-        n = rounded_split_count(total, now - after, r, None if blind else float(venue))
-        if n is not None:  # R17-QA-2: the ratio that gives the true count; the journal keeps it, under the same key
+        cil = 0.0
+        for row in rows:
+            if row.get("symbol") == a.symbol and row.get("activity_type") in (*SPLIT_ROW_TYPES, "CIL"):
+                try:
+                    cil += max(float(row.get("net_amount") or 0.0), 0.0)
+                except (TypeError, ValueError):
+                    continue
+        n = None
+        # R17-QA-2: not when Alpaca paid for the fraction (it was a real one), nor when a sleeve sold more than the
+        # split left it (`total` counts it as none, the sum over all of them as less than none)
+        if not cil > 0 and abs(total - ((now - after) * r + after)) <= 1e-9:
+            n = rounded_split_count(total, now - after, r, None if blind else float(venue))
+        if n is not None:  # the ratio that gives the true count; the journal keeps it, under the same key
             r = (n - after) / (now - after)
             a = replace(a, ratio=r)
             exact = [max(b.split_exact(s, on, r), 0.0) for s in holders]
@@ -1391,13 +1413,6 @@ class CorporateActions:
         frac = total - math.floor(total + 1e-9)
         kept = venue is not None and abs(float(venue) - round(float(venue))) > 1e-9
         px = None
-        cil = 0.0
-        for row in rows:
-            if row.get("symbol") == a.symbol and row.get("activity_type") in (*SPLIT_ROW_TYPES, "CIL"):
-                try:
-                    cil += max(float(row.get("net_amount") or 0.0), 0.0)
-                except (TypeError, ValueError):
-                    continue
         if not cil > 0 and frac > 1e-9 and (venue is None or abs(float(venue)) <= 1e-9):
             # triage 4 (seed 2797267813): the venue no longer holds the stock (a fail-safe sold it before this
             # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The

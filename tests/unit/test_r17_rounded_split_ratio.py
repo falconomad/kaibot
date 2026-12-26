@@ -107,3 +107,67 @@ def test_every_small_ratio_cut_or_rounded_gives_the_count_of_the_true_one():
                         assert blind in (None, true), (p, q, r, held)
                         if true.denominator == 1 and abs(total - true) > 1e-9 and len(str(r).partition(".")[2]) >= 5:
                             assert blind == true, (p, q, r, held)
+
+
+# ---------------------------------------------------------------- the third review (26 Dec)
+def after(sold, sleeve="s0"):
+    """`sold` shares of a sleeve sold on the ex-date, at the count of before the split."""
+    return (("fill", {"run_id": 1, "strategy": sleeve, "symbol": "B", "side": "sell", "qty": sold, "px": 30.0,
+                      "fees": 0.0, "session": "2026-12-14"}),)
+
+
+@pytest.mark.parametrize("ratio, held, sold, venue, whole", [
+    (0.33333, (30, 60), 15, 20, 19.0),  # 15 of 10 left: the sleeve is at none, not at 5 below
+    (0.333333, (14, 69), 13, 70, 22.999977),  # the venue has not split: the fraction stays, as #1593 E46-6 has it
+])
+def test_a_sleeve_that_sold_more_than_the_split_left_it_keeps_the_announced_ratio(ratio, held, sold, venue, whole):
+    """The total leaves such a sleeve out, so a ratio worked out from it with the sold shares in it was a wrong one
+    (0.3889 for 1 for 3): 23 shares with 20 at the venue, and $83 for nothing."""
+    b, got, cash = booked(ratio, venue, *held, extra=after(sold))
+    assert got.ratio == ratio
+    assert b.qty_by_symbol()["B"] == pytest.approx(whole, abs=1e-9)
+    assert b.cash == pytest.approx(cash + 30.0 * sold + 385 * (held[1] * ratio - whole), abs=0.01)
+
+
+def test_cash_in_lieu_on_alpacas_row_is_a_real_fraction():
+    """Alpaca paid for the fraction: the ratio is what it says, whatever the count is near to."""
+    b, got, cash = booked(R87, 15, 14, cil=384.0)
+    assert got.ratio == R87 and b.qty_by_symbol() == {"B": 15.0} and b.cash == pytest.approx(cash + 384.0, abs=0.01)
+    b, got, _ = booked(R87, 16, 14, cil=384.0)
+    assert got.ratio == R87
+
+
+#: Ratios that are what they say: percent stock dividends (also of a quarter and an eighth of one) and plain splits.
+EXACT = sorted({1 + n / 800 for n in range(1, 161)} | {1 + n / 100 for n in range(1, 101)}
+               | {p / q for q in (1, 2, 4, 5, 8, 10, 16, 20, 25, 32, 40, 50, 64) for p in range(1, 2 * q + 1)} - {1.0})
+
+
+def test_an_exact_ratio_is_never_taken_for_a_rounded_one():
+    """Any count up to 2,000 shares, the venue at the whole count above, below or blind: no rounding is found."""
+    for r in EXACT:
+        for held in (*range(1, 200), *range(200, 2001, 7), 1999):
+            total = held * r
+            for venue in (None, float(math.floor(total)), float(math.ceil(total)), float(round(total))):
+                assert rounded_split_count(total, held, r, venue) is None, (r, held, venue)
+
+
+def test_an_exact_ratio_books_as_it_did_before_there_was_a_rounding(monkeypatch):
+    """The journal's entry is the same to the last bit with the rounding switched off, in every branch."""
+    import random
+
+    import kaibot.engine.corporate as corporate
+    rnd = random.Random(1717)
+    cases = []
+    for _ in range(1500):
+        r, held = rnd.choice(EXACT), [rnd.randint(1, 1000) for _ in range(rnd.randint(1, 3))]
+        true, sold = sum(held) * r, rnd.choice((0, 0, rnd.randint(0, held[0] - 1)))
+        whole = math.floor(true) - sold
+        venue = rnd.choice((None, 0, sum(held) - sold, true - sold, max(whole, 0), max(whole + 1, 0)))
+        cases.append((r, venue, held, rnd.choice((None, None, 12.5)), after(sold) if sold else ()))
+
+    def every():
+        return [repr(booked(r, venue, *held, cil=cil, extra=extra)[1].entry(1)) for r, venue, held, cil, extra in cases]
+
+    now = every()
+    monkeypatch.setattr(corporate, "rounded_split_count", lambda *a: None)
+    assert every() == now
