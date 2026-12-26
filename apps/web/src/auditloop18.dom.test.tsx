@@ -15,7 +15,7 @@ import SinceLastLook from "./components/SinceLastLook";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
 import { Rule } from "./pages/Rule";
-import { closeState, reconLine, reconcileFrom } from "./lib/reconcile";
+import { acceptable, closeState, reconLine, reconcileFrom, shownOf } from "./lib/reconcile";
 import { causeText } from "./lib/eventcause";
 import { holdingFacts, soldLine } from "./lib/portfolioview";
 import { weekSentence } from "./lib/results";
@@ -145,6 +145,11 @@ it("R18-APP-3: cash counts only above what the engine lets pass, also where the 
   for (const cash of [0, 0.4, -5]) { expect(s(cash, 5).diffs.map((d) => [d.kind, d.offset])).toEqual([["quantity", -1]]); expect(reconLine(s(cash, 5))).toContain("1 difference at the last close"); }
   for (const cash of [5.01, -5.01]) expect(s(cash, 5).diffs.map((d) => [d.kind, d.offset])).toEqual([["quantity", -1], ["cash", cash]]);
   expect(s(0.4).diffs).toHaveLength(1); expect(s(1.01).diffs).toHaveLength(2);
+});
+it("R18-APP-3: a difference of a close is never offered to accept: the engine takes only what it found itself", () => {
+  const s = closeState(reconcileFrom({ reconcile: { ok: true, ts: "2026-12-17T14:31:07Z" } }), { stands: true, rec: { ok: false, ts: "2026-12-17T21:00:07Z", cashDiff: 0, diffs: [{ symbol: "KO", ledger: 5, broker: 4 }] } })!;
+  expect(shownOf(s)).toEqual([{ kind: "quantity", symbol: "KO", offset: -1 }]);  // its numbers are complete
+  expect(acceptable(s)).toBe(false); expect(acceptable({ ...s, close: undefined })).toBe(true);
 });
 it("R18 remarks: a day, a stock and a wait are named as what they are", () => {
   const order = (symbol: string, side = "buy") => ({ symbol, side, pnl: null, stop: false }) as never;
