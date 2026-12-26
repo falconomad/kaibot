@@ -13,8 +13,10 @@
 --    name it says "Nothing to sell or buy on <day>" and that sizes may still be adjusted, no longer "No orders on <day>"
 --    (the words the push sender has put in their place since round 6; the row itself says them now).
 --    The reminder says "no buys" instead of "no orders go out" when stocks are held.
--- 3) `reconcile_blocked` (the engine writes it every 15 minutes while its cause lasts): one notification for a cause in 24
---    hours, not one each time. A refused "accept" is said each time, as before.
+-- 3) `reconcile_blocked` (the engine writes it every 15 minutes while its cause lasts): one notification while the same
+--    difference goes on (the same stocks, kinds and amounts, each comparison at most 35 minutes after the one before), and
+--    once more after 24 hours of it. Another amount, another stock, a difference that is back after a gap or after an
+--    "accept" are said. A refused "accept" is said each time, as before.
 -- 4) The daily stop and kaibo's own pause after three of them get a notification (category safety), once each, from their
 --    row in `halt`. No engine change.
 -- 5) "No planned orders went out" instead of "No orders went out" when an emergency stop sold that day.
@@ -22,8 +24,8 @@
 -- On a database with rows of today. Nothing that was said is said again, and nothing waits that would now be lost: a
 -- message is keyed by its fact, and the keys of plans, reminders, orders and summaries are the same as before. New in the
 -- first minute after applying: a daily stop or a pause after three stops whose row is at most two hours old (never one of
--- an earlier day), once. For a `reconcile_blocked` whose cause was said in the last 24 hours (under the old key too)
--- nothing more is said until 24 hours have passed. Of the last three days nothing is sent: their plans, reminders and
+-- an earlier day), once. For a `reconcile_blocked` that goes on unchanged and was said in the last 24 hours (under the
+-- old key too) nothing more is said until 24 hours have passed. Of the last three days nothing is sent: their plans, reminders and
 -- summaries have their keys, and their halt rows are older than two hours. A reminder that is still to come today is
 -- written from the row made when the decision came in (its names and numbers), with the new words.
 -- Any time, also while the engine runs (it calls none of this). Changes no order, size, price or stop. Creates no trial.
@@ -98,14 +100,24 @@ begin
 end $$;
 revoke all on function kaibot.notify_places(bigint, timestamptz) from public, anon, authenticated, service_role;
 
--- what a `reconcile_blocked` is about: the broker could not be read, or which stocks differ in which way (R16-APP-3). A read
--- that failed beside a difference does not make another cause of it
+-- what a `reconcile_blocked` is about: the broker could not be read, or which stocks differ in which way and by how much
+-- (R16-APP-3). The amount is what the engine itself takes for "the same difference" (engine/reconcile.py `Difference.offset`:
+-- broker minus books), so a sale or a fill on both sides is no new difference, and one more share or dollar is. A read that
+-- failed beside a difference does not make another cause of it
 create or replace function kaibot.notify_books_cause(p jsonb) returns text
 language sql immutable set search_path = '' as $$
-  select case when kaibot.notify_unread(p) then 'unread' else 'differ-' || md5(coalesce((
-      select string_agg(coalesce(x->>'kind', '') || ' ' || coalesce(x->>'symbol', ''), ',' order by x->>'kind', x->>'symbol')
-        from jsonb_array_elements(case when jsonb_typeof(p->'diffs') = 'array' then p->'diffs' else '[]'::jsonb end) x
-       where x->>'kind' is distinct from 'unavailable'), '')) end
+  select case when kaibot.notify_unread(p) then 'unread' else 'differ-' || md5(coalesce(p->>'more', '0') || ';' || coalesce((
+      select string_agg(y.k, ',' order by y.k)
+        from (select coalesce(x->>'kind', '') || ' ' || coalesce(x->>'symbol', '') || ' ' || case
+                 when x->>'kind' = 'quantity' and jsonb_typeof(x->'broker') = 'number' and jsonb_typeof(x->'ledger') = 'number'
+                   then round((x->>'broker')::numeric - (x->>'ledger')::numeric, 6)::text
+                 when x->>'kind' = 'cash' and jsonb_typeof(x->'broker_change') = 'number' and jsonb_typeof(x->'ledger_change') = 'number'
+                   then round((x->>'broker_change')::numeric - (x->>'ledger_change')::numeric, 2)::text
+                 when x->>'kind' = 'foreign_fill' then coalesce(x->>'activity', '')
+                 when x->>'kind' = 'unbooked' then concat_ws('/', x->>'coid', x->>'venue', x->>'booked', x->>'aged')
+                 else (x - 'action' - 'error' - 'tolerance')::text end as k
+                from jsonb_array_elements(case when jsonb_typeof(p->'diffs') = 'array' then p->'diffs' else '[]'::jsonb end) x
+               where x->>'kind' is distinct from 'unavailable') y), '')) end
 $$;
 revoke all on function kaibot.notify_books_cause(jsonb) from public, anon, authenticated, service_role;
 
@@ -132,6 +144,7 @@ declare
   title text;
   body text;
   more text[];  -- 0127: what the rule's own lines sell that day
+  prev record;  -- 0127: the comparison before this one
   full_ int;    -- 0127: the sales that free a place
 begin
   select ev.id, ev.ts, ev.type, ev.payload, ev.run_id into e from kaibot.event ev where ev.id = p_event;
@@ -282,15 +295,28 @@ begin
     return kaibot.notify_owner_alarm(e.id, e.type, p, t, tz);
 
   elsif e.type = 'reconcile_blocked' and p->>'when' is distinct from 'accept_refused' then
-    -- 0127 (R16-APP-3): the engine writes it again every 15 minutes while the cause lasts. One notification for a cause in 24
-    -- hours; what was said before 0127 (key safety:<event>) counts, so nothing is said again after applying it
+    -- 0127 (R16-APP-3): the engine writes it again every 15 minutes while the cause lasts. Nothing more is said only while the
+    -- same difference goes on unbroken: the comparison before this one (of this run, at most 35 minutes ago; one whose read
+    -- failed is passed over, and a failed read looks back at the failed read before it) found the same stocks, kinds and
+    -- amounts, the owner accepted nothing in between, and it was said in the last 24 hours (under 0124's key safety:<event>
+    -- too, so nothing repeats after applying). Another amount, a difference that is back after a gap or after an "accept",
+    -- and what is left after an "accept" are said
     sd := kaibot.notify_books_cause(p);
-    if exists (select 1 from kaibot.notify_message m
-                where m.category = 'safety' and m.created_at > t - interval '24 hours' and m.created_at <= t
-                  and (m.key like 'books:' || sd || ':%'
-                       or exists (select 1 from kaibot.event b where b.id = m.source_event_id and m.key = 'safety:' || b.id
-                                     and b.type = 'reconcile_blocked' and b.payload->>'when' is distinct from 'accept_refused'
-                                     and kaibot.notify_books_cause(b.payload) = sd))) then
+    select b.id, b.payload into prev from kaibot.event b
+     where b.run_id is not distinct from e.run_id and b.type = 'reconcile_blocked'
+       and b.payload->>'when' is distinct from 'accept_refused' and b.id < e.id and b.ts <= e.ts
+       and b.ts > e.ts - interval '35 minutes' and kaibot.notify_unread(b.payload) = (sd = 'unread')
+     order by b.ts desc, b.id desc limit 1;
+    if prev.id is not null and p->>'when' is distinct from 'accepted' and kaibot.notify_books_cause(prev.payload) = sd
+       and (prev.payload->>'when' = 'accepted'  -- written by the accept itself, just before its `command_accept_reconcile`
+            or not exists (select 1 from kaibot.event c where c.run_id is not distinct from e.run_id
+                              and c.type = 'command_accept_reconcile' and c.id > prev.id and c.id < e.id))
+       and exists (select 1 from kaibot.notify_message m
+                    where m.category = 'safety' and m.created_at > t - interval '24 hours' and m.created_at <= t
+                      and (m.key like 'books:' || sd || ':%'
+                           or exists (select 1 from kaibot.event b where b.id = m.source_event_id and m.key = 'safety:' || b.id
+                                         and b.type = 'reconcile_blocked' and b.payload->>'when' is distinct from 'accept_refused'
+                                         and kaibot.notify_books_cause(b.payload) = sd))) then
       return 'said';
     end if;
     select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 from test_audit_loop_15_0126_sql import plan, said
-from test_notifications_run_0124_sql import AFTER, DAY, REMIND, beat, decided, ev, fill, tick, told
+from test_notifications_run_0124_sql import AFTER, DAY, NEW_RUN, REMIND, beat, decided, ev, fill, tick, told
 from test_push_notifications_sql import OWNER, SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -91,10 +91,93 @@ def test_a_broker_that_cannot_be_read_is_said_once_not_every_15_minutes(engine):
     blocked = events("since-unall", engine, "reconcile_blocked")
     assert len(blocked) >= 12 and {e["payload"]["when"] for e in blocked} == {"session_start", "recheck"}  # three hours of it
     assert said("safety", *each(blocked)) == [UNREAD]
-    # still unread a day later: once more. (The last row again, with a later time: the run ended after three hours)
-    last = blocked[-1]
-    again = [sql(f"2026-12-17 {h}:01:07+00", "reconcile_blocked", last["payload"]) + after(f"2026-12-17 {h}:01:07+00") for h in (10, 14, 15, 16)]
-    assert said("safety", *each(blocked), *again) == [UNREAD, UNREAD]  # 14:31 on the 16th, then 15:01 on the 17th
+    # the night of the finding: unread from Wed 09:31 to Thu 11:16 New York, every 15 minutes (the engine's last row again,
+    # with later times: the recorded run ended after three hours). 89 pushes before; now the first, and one after 24 hours
+    last, n = blocked[-1], len(blocked)
+    night = [sql(ts, "reconcile_blocked", last["payload"]) + after(ts) for ts in quarter_hours("2026-12-16 17:46:07", 91)]
+    assert n + len(night) >= 100
+    assert said("safety", *each(blocked), *night) == [UNREAD, UNREAD]  # 14:31 on the 16th, then 14:31 on the 17th
+    # read again for an hour, then unread again: that is news
+    back = [sql(ts, "reconcile_blocked", last["payload"]) + after(ts) for ts in ("2026-12-16 18:46:07+00", "2026-12-16 19:01:07+00")]
+    assert said("safety", *each(blocked), *back) == [UNREAD, UNREAD]
+
+
+def quarter_hours(start: str, n: int) -> list[str]:
+    from datetime import datetime, timedelta
+    t0 = datetime.fromisoformat(start)
+    return [f"{t0 + timedelta(minutes=15 * i)}+00" for i in range(n)]
+
+
+def book(ts: str, *diffs: dict, when: str = "recheck") -> str:
+    """Made by hand in the engine's form (`Reconciliation.summary`, core.py `_startup_reconcile`), each with the notifier's minute."""
+    return sql(ts, "reconcile_blocked", {"when": when, "ok": False, "diffs": list(diffs), "accepted": [],
+                                         "action": "entries blocked until the book matches the broker or the owner accepts the difference"}) + after(ts)
+
+
+def cash(gap: float) -> dict:
+    return {"kind": "cash", "symbol": None, "ledger_change": -1000.0, "broker_change": round(-1000.0 + gap, 2), "receivable": 0.0, "tolerance": 12.5}
+
+
+def qty(sym: str, ledger: float, broker: float) -> dict:
+    return {"kind": "quantity", "symbol": sym, "ledger": ledger, "broker": broker}
+
+
+NO_READ = {"kind": "unavailable", "symbol": None, "error": "TimeoutError: The read operation timed out"}
+SPLIT = {"kind": "split_not_applied_at_venue", "symbol": "NEE", "ledger": 4.5, "broker": 3.0, "ratio": 1.5, "action": "ask Alpaca support"}
+D = "2026-12-17"
+
+
+@needs_pg
+def test_a_new_difference_of_the_same_kind_in_the_same_stock_is_said():
+    """The second person's proofs: a later cash difference, and other shares of the same stock, were silent for 24 hours."""
+    # cash: 50 dollars less at 15:01 (seen at each recheck until 15:31, then healed), 900 less at 19:01
+    assert said("safety", book(f"{D} 15:01:07+00", cash(-50)), book(f"{D} 15:16:07+00", cash(-50)), book(f"{D} 15:31:07+00", cash(-50)),
+                book(f"{D} 19:01:07+00", cash(-900)), book(f"{D} 19:16:07+00", cash(-900))) == [DIFFER, DIFFER]
+    # the amount changes from one recheck to the next, with no gap
+    assert said("safety", book(f"{D} 15:01:07+00", cash(-50)), book(f"{D} 15:16:07+00", cash(-900)), book(f"{D} 15:31:07+00", cash(-900))) == [DIFFER, DIFFER]
+    # AMZN: 2 in the books and 5 at the broker, then 2 and 0
+    assert said("safety", book(f"{D} 15:01:07+00", qty("AMZN", 2, 5)), book(f"{D} 15:16:07+00", qty("AMZN", 2, 5)),
+                book(f"{D} 15:31:07+00", qty("AMZN", 2, 0)), book(f"{D} 15:46:07+00", qty("AMZN", 2, 0))) == [DIFFER, DIFFER]
+    # and back to the first amount: said again
+    assert len(said("safety", book(f"{D} 15:01:07+00", qty("AMZN", 2, 5)), book(f"{D} 15:16:07+00", qty("AMZN", 2, 0)), book(f"{D} 15:31:07+00", qty("AMZN", 2, 5)))) == 3
+
+
+@needs_pg
+def test_the_same_difference_is_said_again_after_a_gap_and_after_an_accept():
+    same = qty("AMZN", 2, 5)
+    # healed (the engine writes nothing while the books match) and back two hours later with the same numbers
+    assert said("safety", book(f"{D} 15:01:07+00", same), book(f"{D} 15:16:07+00", same), book(f"{D} 17:16:07+00", same), book(f"{D} 17:31:07+00", same)) == [DIFFER, DIFFER]
+    # the next morning's session start finds it again (the engine does not recheck a real difference after the close)
+    assert said("safety", book(f"{D} 20:46:07+00", same), book("2026-12-18 14:31:07+00", same, when="session_start"), book("2026-12-18 14:46:07+00", same)) == [DIFFER, DIFFER]
+    # the owner accepted (the engine's `command_accept_reconcile`), and it is there again at the next recheck
+    accept = sql(f"{D} 15:20:00+00", "command_accept_reconcile", {"reason": "a fee"})
+    assert said("safety", book(f"{D} 15:01:07+00", same), book(f"{D} 15:16:07+00", same), accept, book(f"{D} 15:31:07+00", same), book(f"{D} 15:46:07+00", same)) == [DIFFER, DIFFER]
+    # what an accept left open is said when the engine writes it (`when: accepted`), once
+    left = book(f"{D} 15:20:00+00", same, when="accepted")
+    assert said("safety", book(f"{D} 15:01:07+00", same, cash(-50)), left, accept, book(f"{D} 15:31:07+00", same), book(f"{D} 15:46:07+00", same)) == [DIFFER, DIFFER]
+    assert said("safety", book(f"{D} 15:01:07+00", same), left, accept, book(f"{D} 15:31:07+00", same)) == [DIFFER, DIFFER]
+    # a refused accept is said each time and does not make the recheck after it speak
+    refused = sql(f"{D} 15:20:00+00", "reconcile_blocked", {"when": "accept_refused", "ok": False, "diffs": [same], "accepted": [], "refused": "changed", "action": "entries stay blocked: look at the difference again"}) + after(f"{D} 15:20:00+00")
+    assert len(said("safety", book(f"{D} 15:01:07+00", same), refused, book(f"{D} 15:31:07+00", same), book(f"{D} 15:46:07+00", same))) == 2
+
+
+@needs_pg
+def test_what_went_on_unchanged_stays_quiet_and_what_is_new_beside_it_speaks():
+    same = qty("AMZN", 2, 5)
+    # three hours of one difference: the pot's own size and both cash sides move with a sale, the gap does not
+    hours = [book(ts, same, {**cash(-50), "ledger_change": -1000.0 + i, "broker_change": -1050.0 + i, "tolerance": 12.5 + i / 100}) for i, ts in enumerate(quarter_hours(f"{D} 15:01:07", 12))]
+    assert said("safety", *hours) == [DIFFER]
+    # 26 hours without a break (made by hand: the engine rechecks a real difference in market hours only): once more after 24
+    assert said("safety", *(book(ts, same) for ts in quarter_hours(f"{D} 15:01:07", 104))) == [DIFFER, DIFFER]
+    # a read that failed once between two rechecks is not a gap; the first failed read is said (R15-APP-1's words)
+    assert said("safety", book(f"{D} 15:01:07+00", same), book(f"{D} 15:16:07+00", NO_READ), book(f"{D} 15:31:07+00", same)) == [DIFFER, UNREAD]
+    # an unread broker that turns out to be a real difference; a second stock; a split joined by a share difference
+    assert said("safety", book(f"{D} 15:01:07+00", NO_READ), book(f"{D} 15:16:07+00", NO_READ), book(f"{D} 15:31:07+00", same), book(f"{D} 15:46:07+00", same)) == [UNREAD, DIFFER]
+    assert len(said("safety", book(f"{D} 15:01:07+00", same), book(f"{D} 15:16:07+00", same, qty("KO", 1, 0)), book(f"{D} 15:31:07+00", same, qty("KO", 1, 0)))) == 2
+    assert len(said("safety", book(f"{D} 15:01:07+00", SPLIT), book(f"{D} 15:16:07+00", SPLIT, same), book(f"{D} 15:31:07+00", SPLIT, same))) == 2
+    # another run's difference is its own
+    other = book(f"{D} 15:16:07+00", same).replace(":r1,", ":r2,")
+    assert len(said("safety", NEW_RUN, book(f"{D} 15:01:07+00", same), other)) == 2
 
 
 @needs_pg
