@@ -210,7 +210,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
 const Head = ({ children }: { children: string }) => <T weight="600" accessibilityRole="header">{children}</T>;
 /** What is behind "Technical details": asked for only once it is opened. */
 function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safetyView>; openBooks: () => void }) {
-  const t = useTheme(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
+  const t = useTheme(), { close } = useRunCtx(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
   const behind = useQuery({ queryKey: ["release-behind", ref], queryFn: () => releaseBehind(ref!), enabled: !!ref, staleTime: KEEP_MS, gcTime: KEEP_MS, retry: false });
   const llm = useQuery({ queryKey: ["llm_budget"], queryFn: api.llmBudget, ...poll(30_000) }), spend = useQuery({ queryKey: ["summary_spend"], queryFn: api.summarySpend, retry: false, ...poll(60_000) });
   const b = llm.data ? budgetView(llm.data, spend.data) : null, procs = h.heartbeat.filter((x) => x.process in PROC);
@@ -241,7 +241,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
       <Card><Head>Operations log</Head>
         {h.events.length ? (all ? h.events : h.events.slice(0, 12)).map((e, i) => (
           <View key={i} style={{ gap: 2, paddingVertical: t.space[1] }}>
-            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat) })}</T>
+            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat), told: close?.rec.told })}</T>
             {refusedPayloadText(e.type, e.payload) ? <Button kind="link" label="Check the records" onPress={openBooks} /> : null}
             {eventDetail(e.payload) ? <T size="cap" tone="text2" numberOfLines={2}>{eventDetail(e.payload)}</T> : null}
           </View>)) : <T tone="text2">Nothing logged yet.</T>}

@@ -235,7 +235,7 @@ export function Health() {
 
 /** Version, processes, AI cost, halts and the log: asked for and drawn only once it is opened. */
 function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typeof safetyView>; openBooks: (ev: { preventDefault(): void }) => void }) {
-  const procs = h.heartbeat.filter((b) => b.process in PROC);
+  const { close } = useRunCtx(), procs = h.heartbeat.filter((b) => b.process in PROC);
   return (
     <article className="lc-tech" aria-label="Technical details">
         <VersionCard h={h} />
@@ -264,7 +264,7 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
-                <td title={`code: ${e.type}`}>{eventText(e, EV, { events: h.events, detail: engineDetail(h.heartbeat) })}
+                <td title={`code: ${e.type}`}>{eventText(e, EV, { events: h.events, detail: engineDetail(h.heartbeat), told: close?.rec.told })}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
                 <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {eventDetail(e.payload)}</td>

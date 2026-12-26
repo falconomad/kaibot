@@ -11,6 +11,7 @@
 // either: it comes from the paper account (api/marks.ts, lib/marks.ts), and only while the account holds exactly this
 // book. Every field is untrusted jsonb and read through the parsers below.
 import type { Daily, LedgerPos, Overview, Run } from "./api";
+import { type Told, parseTold } from "./accountread";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
 import { dateWord } from "./fmt";
@@ -42,7 +43,7 @@ export interface Book {
   /** R5-APP-1 (heldBook): what changed after this close, from the engine's row of `ts`. `open`: orders were under way then;
    *  `close`: the pot at the booked close, which the day's change is against */
   now?: { ts: string; open: boolean; close: number | null; sold: string[]; bought: BookPosition[]; resized: string[] };
-  reconciled: { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[] } | null;
+  reconciled: { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[]; /** what is left of the newest difference of a close (lib/accountread.ts) */ told?: Told | null } | null;
 }
 /** `exposure` (#719): the share of the pot invested at that close, kb_equity_series `gross` (invested / the venue's
  *  equity, as the ledger writes it), else invested / close_equity; absent when neither is sent. */
@@ -87,7 +88,7 @@ export function parseBook(raw: unknown, runId = 0): Book {
     }),
     positions,
     reconciled: rec && typeof rec.ok === "boolean"
-      ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker) } : null,
+      ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker), ...(rec.difference ? { told: parseTold(rec.difference) } : {}) } : null,
   };
 }
 

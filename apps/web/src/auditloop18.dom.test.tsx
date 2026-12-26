@@ -1,0 +1,79 @@
+// @vitest-environment jsdom
+// Audit loop, round 18 (the phones': apps/mobile/src/__tests__/auditloop18.test.tsx).
+import { act } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import type { Overview } from "./lib/api";
+import { parseTold } from "./lib/accountread";
+import { parseBook } from "./lib/book";
+import { digest } from "./lib/sincelast";
+import { homeFacts } from "./lib/statusrows";
+import { shellFacts } from "./lib/shellstate";
+import { serverNow } from "./lib/serverclock";
+import { tradingState } from "./lib/tradingstate";
+import SinceLastLook from "./components/SinceLastLook";
+import { Health as Safety } from "./pages/Safety";
+import { Positions } from "./pages/Positions";
+import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
+import { healthOf } from "./testkit.auditloop16";
+import { type Raw17, bookLines, both, runOf } from "./testkit.auditloop17";
+import { LONG, OPEN, TOOK, raw18, without } from "./testkit.auditloop18";
+
+vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
+afterEach(async () => { await unmount(); vi.useRealTimers(); });
+const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
+const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const link = { offline: false, dbDown: false, since: null };
+
+/** What the frame and the pages build from one moment of the engine's own rows. */
+function facts(r: Raw17) {
+  at(r.now);
+  const run = paperRun(runOf(r)), h = healthOf(r) as never as { events: never[]; heartbeat: never[]; halts: { session: string }[] };
+  const o = { ...emptyOverview(run), heartbeat: h.heartbeat, halts_today: h.halts.filter((x) => x.session === r.now.slice(0, 10)), pending_commands: [] } as unknown as Overview, book = parseBook(r.kb_book, r.run);
+  const f = shellFacts({ run, o, book, events: h.events, link, stored: false, failed: false });
+  const home = homeFacts({ run, overview: o, risk: f.risk, engineLive: f.chip.live, engine: f.chip, book, events: h.events } as never);
+  return { run, h, o, f, book, home, ts: tradingState(run, o, h.events, serverNow()), ctx: ctxFor(run, { overview: o, red: f.red, risk: f.risk, close: f.close, stops: f.stops, link }) };
+}
+const draw = async (x: ReturnType<typeof facts>, page = <Safety />) => { await mount(page, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["book", x.run.id], data: x.book }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle(); };
+const DISAGREE = /books and the broker disagree/;
+
+it.each(both(LONG))("R18-APP-1: what the owner accepted is no alarm: %s (%s %s)", async (_what, name, engine) => {
+  const r = raw18(name, engine), x = facts(r), since = Date.parse(r.now) - 22 * 3_600_000;
+  expect(r.events.some((e) => e.type === "command_accept_reconcile" || e.ts < "2026-12-16T16:16")).toBe(false);  // the accept is out of the list
+  expect(x.book.reconciled).toMatchObject({ ok: false, diffs: [] });  // the last close did find it again
+  expect(x.f.red).toEqual([]); expect(x.home.some((h) => h.key === "book")).toBe(false);
+  await draw(x); expect(page()).toMatch(/^\s*Safety\s*Running/); expect(page()).toContain("They match"); expect(page()).not.toMatch(DISAGREE); await unmount();
+  await draw(x, <Positions />); expect(page()).not.toContain("Cash differs"); await unmount();
+  // "Since you last looked": from the answers, and the card on Home
+  const lines = bookLines(digest(since, r.events as never, [], r.run, [], r.beat.detail, x.book.reconciled?.told).lines);
+  expect(lines.filter((l) => /Books/.test(l))).toEqual([expect.stringMatching(TOOK)]);
+  localStorage.setItem(`kb.lastLook.${r.run}`, JSON.stringify({ at: since, prev: null }));
+  const seeds = [{ key: ["health"], data: x.h }, { key: ["tape-since", r.run], data: [] }];
+  await mount(<SinceLastLook run={x.run} />, { ctx: x.ctx, seeds }); await settle(); expect(page()).toContain("by what you accepted"); await unmount();
+  // the book is not read yet: no line says that they differ
+  localStorage.setItem(`kb.lastLook.${r.run}`, JSON.stringify({ at: since, prev: null }));
+  await mount(<SinceLastLook run={x.run} />, { ctx: { ...x.ctx, close: undefined, filling: true }, seeds }); await settle(); expect(page()).not.toContain("differ");
+});
+it.each(both(LONG))("R18-APP-1: a week away: every close since the accept is told the same: %s (%s %s)", (_what, name, engine) => {
+  const r = raw18(name, engine), lines = (x: Raw17) => bookLines(digest(Date.parse(r.now) - 8 * 86_400_000, r.events as never, [], r.run, [], r.beat.detail, parseBook(x.kb_book, r.run).reconciled?.told).lines).filter((l) => /Books/.test(l));
+  expect(lines(r)).toEqual([expect.stringMatching(TOOK)]); expect(lines(r)[0]).toMatch(/\([5-7] times\)/);
+  expect(lines(without(r))).toEqual([expect.stringMatching(OPEN)]);
+});
+it.each(both(LONG.slice(0, 1)))("R18-APP-1: a database without 0129, and an answer that says nothing, speak as before: %s (%s %s)", (_what, name, engine) => {
+  const r = raw18(name, engine), d = (r.kb_book as { reconciled: { difference: Record<string, unknown> } }).reconciled.difference;
+  // absent, failed (null), not readable, of another close, and one with something left: an alarm each time
+  for (const x of [without(r), without(r, null), without(r, "x"), without(r, []), without(r, { ...d, ts: 5 }), without(r, { ...d, ts: "2027-01-20T21:00:07+00:00" }),
+    without(r, { ...d, left: { cash_diff: -337.33 } }), without(r, { ...d, left: undefined }), without(r, { ...d, known: true })]) expect(facts(x).f.red.some((t) => DISAGREE.test(t))).toBe(true);
+  // the engine's own comparison that disagrees is never overruled
+  const says = { ...r, beat: { ...r.beat, detail: { ...r.beat.detail, reconcile: { ok: false, ts: r.now, diffs: [{ kind: "cash", symbol: null, ledger_change: 0, broker_change: -900, offset: -900 }] } } } };
+  expect(facts(says).f.close?.stands).toBe(true);
+});
+it("R18-APP-1: an accept speaks only for its own amount, stock and time", () => {
+  const r = raw18("accepted-long", "fix"), told = parseBook(r.kb_book, r.run).reconciled!.told!, close = r.events.find((e) => e.type === "ledger_mismatch")!;
+  const says = (e: object, t = told) => bookLines(digest(0, [{ ...close, ...e }] as never, [], r.run, [], undefined, t).lines);
+  expect(says({})).toEqual([expect.stringMatching(TOOK)]);
+  for (const e of [{ payload: { ...close.payload, cash_diff: -900 } }, { payload: { ...close.payload, positions: { KO: { ledger: 5, broker: 4 } } } }, { ts: "2026-12-16T15:00:00+00:00" }, { ts: "2027-01-22T21:00:07+00:00" }]) expect(says(e)).toEqual([expect.stringMatching(OPEN)]);
+  expect(parseTold({ ts: told.ts, at: told.at, left: null, known: false, accepted: [null, 3, { kind: "cash", symbol: null, offset: "x", since: told.at }, { kind: "cash", offset: 1 }] })).toEqual({ ts: told.ts, at: told.at, clear: true, accepted: [] });
+});

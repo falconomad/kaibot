@@ -11,7 +11,7 @@ import type { Halt, TapeItem } from "./api";
 import { haltText } from "./derive";
 import { holdsNothing } from "./experiment";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
-import { causeText } from "./eventcause";
+import { type Before, causeText } from "./eventcause";
 import { plainWords } from "./plain";
 import { NAME } from "../brand/brand";
 
@@ -73,7 +73,7 @@ const NEAR_MS = 2 * 60_000; // an event of the same moment says the same thing
 
 /** The digest since `since` (ms): at most MAX_LINES lines, reds first, then warnings, buys and sells, decisions, each
  *  newest first; `more` counts the lines left out. Only rows of this run (or of no run). `halts`: kb_health's halt rows. */
-export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[] | undefined, run: number, halts?: Halt[], /** the engine's check-in */ detail?: unknown): { lines: SinceLine[]; more: number } {
+export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[] | undefined, run: number, halts?: Halt[], /** the engine's check-in */ detail?: unknown, told?: Before["told"]): { lines: SinceLine[]; more: number } {
   const mine = (e: { run_id?: number | null }) => e.run_id === null || e.run_id === undefined || e.run_id === run;
   const ev = (events ?? []).filter((e) => mine(e) && t(e.ts) > since);
   const items = (tape ?? []).filter((i) => t(i.ts) > since);
@@ -97,7 +97,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     if (e.type === "clock_skew" && e.payload?.state === "ok") continue;
     if (e.type === "run_paused" && paused.some((h) => Math.abs(t(e.ts) - t(h.ts)) <= NEAR_MS)) continue; // the pause after three stops: its row's line says it
     // R16-APP-2: an event that says another cause than its type's label is a line of its own
-    const cause = causeText(e, { events, detail });
+    const cause = causeText(e, { events, detail, told });
     const key = e.type === "halt" && holdsNothing(String(e.payload?.kind)) ? "note" : cause ? `cause:${cause.text}` : e.type;
     byType.set(key, [...(byType.get(key) ?? []), e]);
   }
@@ -108,7 +108,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
       const h: Halt = { kind: String(last.payload?.kind ?? "halt"), reason: String(last.payload?.reason ?? ""), ts: last.ts };
       out.push({ key: type, text: `${type === "halt" ? "Halt: " : ""}${haltText(h)}${times}`, to: q("alerts", last.ts), tone: type === "halt" ? "red" : "warn", ts: last.ts });
     } else {
-      const cause = causeText(last, { events, detail }), label = cause?.text ?? plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
+      const cause = causeText(last, { events, detail, told }), label = cause?.text ?? plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
       out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[last.type] === "critical" && cause?.found !== false ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
     }
   }

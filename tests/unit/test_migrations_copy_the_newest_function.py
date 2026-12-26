@@ -68,6 +68,7 @@ COPIED = {
              "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0126", "55765da929bc"),
              "kaibot.notify_handle(bigint, timestamptz)": ("0127", "81d904619f13"),
              "public.kb_health()": ("0112", "008700d130e2")},
+    "0129": {"public.kb_book(bigint, date)": ("0028", "b8569e39aab5")},
 }
 
 
