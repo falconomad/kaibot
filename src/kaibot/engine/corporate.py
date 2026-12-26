@@ -551,13 +551,21 @@ class CorporateActions:
 
         R18-ENGINE-4: also when the parent split on the same day (HON, 29 Jun 2026: 1 for 2, and 0.5 HONA per OLD share)
         and the split is booked first: the fills are in shares of before it. When the run's fills do not tell
-        (`_all_bought`: a holding taken over), today's count before the splits of that day; without one, 0."""
+        (`_all_bought`: a holding taken over), today's count before the splits of that day; without one, 0. 0 is no
+        count to match a share against."""
         if not self._all_bought(b, x.symbol, x.on):
             r = math.prod(float(e.get("ratio") or 0) for *_, e in self.journal.entries(kinds=("split",))
                           if int(e.get("run_id", -1)) == int(b.run_id) and e.get("symbol") == x.symbol
                           and split_ex_date(e) == x.on)
             return b.qty_by_symbol().get(x.symbol, 0.0) / r if r > 0 and r != 1.0 else 0.0
         return sum(self._held_over(b, x.symbol, x.on).values())
+
+    def _spin_off_held_over(self, b, x) -> dict:
+        """The spin-off's shares belong to the rules that held the parent over the ex-date, in proportion:
+        `held_over` of the `spinoff` entry, when the fills tell and the parent's holders now are others or hold other
+        counts (one rule sold, another bought afterwards). Empty: today's holders, as ever."""
+        held = self._held_over(b, x.symbol, x.on) if self._all_bought(b, x.symbol, x.on) else {}
+        return {"held_over": held} if held and held != {s.strategy: s.qty for s in b.holders(x.symbol)} else {}
 
     def _adopt_actions(self, b, today: date) -> tuple[str, str] | None:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
@@ -643,14 +651,17 @@ class CorporateActions:
                 if x.ratio is None:  # QA-Ops (#275): no ratio, no count to match the venue's shares against
                     why = (f"the record gives no share ratio for {x.new_symbol}: the venue's {q:g} shares cannot "
                            "be checked")
-                elif not any(abs(q - math.floor(n * x.ratio + 1e-9)) <= 1
+                elif self._all_bought(b, x.symbol, x.on) and not self._held_over(b, x.symbol, x.on):
+                    why = f"the run held no {x.symbol} over the ex-date {x.on}: the venue's {q:g} shares are not for it"
+                elif not any(n > 0 and abs(q - math.floor(n * x.ratio + 1e-9)) <= 1
                              for n in (mine[x.symbol], self._held_for_spin_off(b, x))):
                     why = f"the venue credited {q:g} shares, the record's ratio gives {mine[x.symbol] * x.ratio:g}"
                 else:
                     basis = p.get("cost_basis")
                     cost = float(basis) if basis not in (None, "") else q * float(p.get("avg_entry_price") or 0)
                     self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": x.new_symbol,
-                                           "ex_date": x.on, "qty": q, "cost": round(cost, 6), "ref": x.ref})
+                                           "ex_date": x.on, "qty": q, "cost": round(cost, 6), "ref": x.ref,
+                                           **self._spin_off_held_over(b, x)})
                     self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": x.new_symbol, "qty": q,
                                                           "cost_basis": round(cost, 2), "ex_date": x.on,
                                                           "ref": x.ref, "action": "sold at the next closing auction"},
@@ -1025,7 +1036,7 @@ class CorporateActions:
                     cost = pcost * qty * px / (qty * px + pq * ppx)
             self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": symbol, "ex_date": x.on,
                                    "qty": float(qty), "cost": round(cost, 6), "ref": x.ref,
-                                   **({} if holders else {"sleeves": held})})
+                                   **(self._spin_off_held_over(b, x) if holders else {"sleeves": held})})
             self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": symbol, "qty": float(qty),
                                                   "cost_basis": round(cost, 2), "ex_date": x.on, "ref": x.ref,
                                                   "action": "already sold by a fail-safe: the sale is booked to "

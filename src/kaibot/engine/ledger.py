@@ -605,8 +605,16 @@ class Ledger:
             return
         if not holders or total <= 0 or not qty > 0 or self._seen(b, e):
             return
+        held = {str(k): float(v) for k, v in dict(e.get("held_over") or {}).items() if float(v) > 0}
+        if held:  # R18-ENGINE-1: other rules, or other counts, held the parent over the ex-date than hold it now
+            total = sum(held.values())
+            for strategy in sorted(set(held) - {s.strategy for s in holders}):  # sold since: its cost is realised
+                child = self._sleeve(b, strategy, str(e["new_symbol"]), e.get("ex_date"))
+                child.qty += qty * held[strategy] / total
+                child.origin = f"spin_off:{e['symbol']}"
+            holders = [s for s in holders if s.strategy in held]
         for s in holders:
-            w = s.qty / total
+            w = (held.get(s.strategy, 0.0) if held else s.qty) / total
             moved = min(cost * w, s.cost)
             f = moved / s.cost if s.cost > 0 else 0.0  # the share of the parent's value the venue's basis moved
             s.cost -= moved

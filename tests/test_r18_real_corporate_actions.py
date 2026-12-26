@@ -26,6 +26,7 @@ from kaibot.engine.live_daily import StoreActions
 from kaibot.ingest import daily_bars
 
 EX, BOUGHT = "2026-07-20", "2026-07-15"
+OTHER = "own_rule"  # a second rule that holds B
 
 
 def spin(ex=EX, paid=DAY2, **kw):
@@ -120,6 +121,67 @@ def test_a_wrong_number_of_shares_is_still_never_booked(tmp_path, monkeypatch):
     a.ticks(a.open2, 0, 30)
     assert "BN" not in shares(a) and a.eng.entry_block() == "account not clean"
     assert "the venue credited 14 shares, the record's ratio gives 10" in said(a)[0]["why"]
+
+
+def late_parent(tmp_path, monkeypatch, feed, taken_over=False):
+    """The 40 B came only after the ex-date, or were taken over (no fill says since when they are held)."""
+    a = Held(tmp_path, monkeypatch, feed)
+    a.ticks(a.open1, 0, 30)
+    fill(a, "buy", 10, BOUGHT, "A")
+    if taken_over:
+        px = float(a.eng.market.last_close("B"))
+        a.broker.pos["B"] = {"qty": QTY, "avg_entry_price": px}
+        a.eng._book("position", {"run_id": a.rid, "strategy": MD, "symbol": "B", "qty": float(QTY), "px": px,
+                                 "session": BOUGHT})
+    else:
+        fill(a, "buy", QTY, "2026-07-29")
+    a.ticks(a.open1, 30, 390)
+    a.after_close(a.open1)
+    return a
+
+
+@pytest.mark.parametrize("q,taken_over", [(1, False), (0.5, False), (20, False), (1, True), (0.5, True)])
+def test_a_share_of_the_new_stock_that_is_not_the_runs_is_never_taken_for_a_rounding(tmp_path, monkeypatch, q,
+                                                                                     taken_over):
+    """Round 18, second person: "held nothing over the ex-date" was read as a count of 0, and one share more or less
+    passes: the stranger's share was adopted, B's cost moved to it, and it was sold at the close."""
+    a = late_parent(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]), taken_over)
+    cost = a.eng.ledger.book(a.rid).sleeves[(MD, "B")].cost
+    a.broker.pos["BN"] = {"qty": q, "avg_entry_price": 10.0, "cost_basis": 10.0 * q}
+    a.ticks(a.open2, 0, 390)
+    assert shares(a)["B"] == QTY and "BN" not in shares(a) and said(a, "spin_off_adopted") == []
+    assert a.eng.ledger.book(a.rid).sleeves[(MD, "B")].cost == cost
+    assert a.eng.entry_block() == "account not clean" and a.eng.kill == "drift"
+    assert not [o for o in a.broker.orders.values() if o["symbol"] == "BN"]
+    assert ("the record's ratio gives 20" if taken_over else f"held no B over the ex-date {EX}") in said(a)[0]["why"]
+
+
+def test_a_holding_taken_over_still_gets_the_shares_its_count_gives(tmp_path, monkeypatch):
+    a = late_parent(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]), taken_over=True)
+    a.broker.pos["BN"] = {"qty": 20, "avg_entry_price": 10.0, "cost_basis": 200.0}
+    a.ticks(a.open2, 0, 5)
+    assert shares(a)["BN"] == 20 and a.eng.account_clean and said(a) == []
+
+
+@pytest.mark.parametrize("sold", [QTY, 30])
+def test_the_new_shares_go_to_the_rule_that_held_over_the_ex_date_not_to_one_that_bought_later(tmp_path, monkeypatch,
+                                                                                                sold):
+    a = held(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]), ("sell", sold))
+    px = float(a.eng.market.last_close("B"))
+    a.eng._book("fill", {"run_id": a.rid, "strategy": OTHER, "symbol": "B", "side": "buy", "qty": 10.0, "px": px,
+                         "fees": 0.0, "coid": "x", "session": DAY1})
+    a.broker.pos["B"] = {"qty": QTY - sold + 10, "avg_entry_price": px}
+    b = a.eng.ledger.book(a.rid)
+    total, other = sum(s.cost for s in b.holders("B")), b.sleeves[(OTHER, "B")].cost
+    a.broker.pos["BN"] = {"qty": 20, "avg_entry_price": 10.0, "cost_basis": 200.0}
+    a.ticks(a.open2, 0, 5)
+    assert {s.strategy: s.qty for s in b.holders("BN")} == {MD: 20.0} and a.eng.account_clean and a.eng.kill is None
+    assert b.sleeves[(OTHER, "B")].cost == other and b.sleeves[(MD, "BN")].origin == "spin_off:B"
+    moved = b.sleeves[(MD, "BN")].cost
+    assert moved == (0 if sold == QTY else 200) and sum(s.cost for s in b.holders("B")) == pytest.approx(total - moved)
+    a.restart()
+    again = a.eng.ledger.book(a.rid)
+    assert {(k, s.qty, s.cost) for k, s in again.sleeves.items()} == {(k, s.qty, s.cost) for k, s in b.sleeves.items()}
 
 
 def test_every_share_action_keeps_its_process_date_when_it_comes_after_the_ex_date():
