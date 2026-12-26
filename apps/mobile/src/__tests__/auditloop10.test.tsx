@@ -1,7 +1,7 @@
 // R10-APP-1 on the phones: the same table as the web's (apps/web/src/carriedweek.dom.test.tsx), with the engine's own rows, on Portfolio and
 // Activity. Every state of the week at the four moments where the words change, and what a page of the evening after says.
 import { screen } from "@testing-library/react-native";
-import { MOMENTS, SAID, type When, momentOf, seedsOf } from "../../../web/src/lib/carried.week.testkit";
+import { MOMENTS, SAID, type When, momentOf, seedsOf } from "../../../web/src/lib/testkit.carriedweek";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { RUN, overview } from "../testkit/fixtures";

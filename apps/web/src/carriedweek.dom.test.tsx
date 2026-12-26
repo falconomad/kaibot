@@ -3,7 +3,7 @@
 // rows went through the database's functions with 0124, and each moment is what the page's calls answered (lib/carried.week.fixture.json, cut to
 // the two stocks). On Wednesday every run is paused at 15:46 ET. The phones' test reads the same file (apps/mobile auditloop10).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MOMENTS, SAID, type When, momentOf, seedsOf } from "./lib/carried.week.testkit";
+import { MOMENTS, SAID, type When, momentOf, seedsOf } from "./lib/testkit.carriedweek";
 import { Tape } from "./pages/Activity";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
