@@ -304,12 +304,18 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             # out); it now goes out for the whole shares under the cap, and the rest waits
             left = float(math.floor(top - sold.get(t.symbol, 0.0) + 1e-9))
             if 1 <= left < abs(diff):
-                res.capped.append((t.key, f"sale of {abs(diff):g} {t.symbol} cut to {left:g}: an open share "
-                                          f"difference caps sales at the venue's count ({top:g})"))
+                res.capped.append((t.key, f"sale of {abs(diff):g} {t.symbol} cut to {left:g}: a share difference "
+                                          f"caps sales at the venue's count ({top:g})"))
                 diff = -left
             elif left < 1 and sold.get(t.symbol):
                 res.skipped.append((t.key, f"an open share difference caps sales of {t.symbol} at {top:g}: this "
                                            "pass already sold them"))
+                continue
+            elif left < 1 and (reconciler.allows(t.symbol, side, t.purpose, abs(diff)) is None):
+                # R17-QA-4: the owner accepted the missing shares and none is left at the venue: nothing to send, and
+                # nothing to wait for in this session either
+                res.capped.append((t.key, f"no sale of {abs(diff):g} {t.symbol}: the paper account holds none of "
+                                          "them (difference accepted)"))
                 continue
         why = om.blocked(t.symbol) or (reconciler.allows(t.symbol, side, t.purpose, abs(diff)) if reconciler
                                        else None)  # a sale that reduces exposure is never refused

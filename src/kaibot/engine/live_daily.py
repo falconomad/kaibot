@@ -550,6 +550,8 @@ class _Gate:
         self.data_block: Callable[[str], str | None] | None = None
         # audit 8, T8-2 (#1853): symbol -> why its buys wait this pass (`LiveDaily._check_unread`)
         self.unread: dict[str, str] = {}
+        self.positions: Callable[[], Mapping[str, dict]] | None = None  # R17-QA-4: the venue's, for `sale_cap`
+        self.unread_old: Callable[[], Collection[str]] = frozenset  # and the stocks with an unread earlier order
 
     def allows(self, symbol: str, side: str, purpose: str = "target", qty: float | None = None) -> str | None:
         other = {"buy": "sell", "sell": "buy"}[side]
@@ -571,6 +573,24 @@ class _Gate:
             if symbol in self.unread:
                 return self.unread[symbol]
         return self.account.allows(symbol, side, purpose, qty)
+
+    def sale_cap(self, symbol: str, purpose: str = "target") -> float | None:
+        """R17-QA-4: the owner accepted that the venue holds FEWER shares of the stock than the books: a sale of the
+        books' whole count was refused by the venue at every try, every day, and the shares that are there were never
+        sold. The most a sale may take is what the venue holds now. None (as before, the venue decides itself): no
+        such accept, or the venue could not be read, or it lists none where the books and the accept leave some (an
+        incomplete answer, #1593: it must not end the day's sale), or an order of the stock from an earlier session
+        is still unread (E10-1: what is missing may be its fill; the sale goes as decided, and its alarm comes)."""
+        took = getattr(self.account, "accepted_shares", None)
+        ledger, venue = (took() if took is not None else {}).get(symbol, (0.0, 0.0))
+        if venue >= ledger - 1e-6 or self.positions is None or symbol in self.unread_old():
+            return None
+        try:
+            have = max(float((self.positions().get(symbol) or {}).get("qty") or 0), 0.0)
+        except Exception as e:  # noqa: BLE001 - a due sale never fails for this read
+            log.warning("sale of %s: the venue's count is unreadable (%s): the sale is not cut", symbol, e)
+            return None
+        return None if have < 1 <= (self.account.ledger_qty(symbol) or 0.0) + venue - ledger else have
 
 
 class LiveDaily:
@@ -621,6 +641,8 @@ class LiveDaily:
         # audit A2 E2: (rule, session) -> (the pass's quotes, the sold names already written) (`_keep_quotes`)
         self._pass_quotes: dict[tuple[str, str], tuple[dict, set[str]]] = {}
         self.gate = _Gate(account)
+        self.gate.positions, self.gate.unread_old = lambda: self.broker.positions(), self.unread_symbols
+        self._capped_said: set[tuple] = set()  # R17-QA-4: sales cut to what the venue holds, said once a session
         # M12 3.11 (#473): kaibot.ingest.entry_checks.DailyEntryChecks, or None (KAIBOT_DAILY_CHECKS_BLOCK off: then
         # nothing is read and nothing is blocked). Buys only: sales, stops and cancels never ask
         self.entry_checks = entry_checks
@@ -2131,6 +2153,7 @@ class LiveDaily:
                                     clock=self.now, until=self._window_end(session), cap=cap,  # E-2, E-9
                                     progress=self._send_beat(r.name, session, len(targets)))  # E-1
             self._note_pass_end(r.name, session, res, cap)
+            self._note_capped(r.name, session, res.capped)
             self._note_sale_quotes(r.name, session, rid)
             withheld = self._note_withheld(r.name, session, rid, res.withheld)
             sent = [{"coid": x.coid, "symbol": x.symbol, "side": x.side, "qty": x.qty, "state": str(x.state),
@@ -2535,6 +2558,13 @@ class LiveDaily:
     def unread_symbols(self) -> set[str]:
         """The stocks with an unread order of an earlier session now (for the reconciliation's alarm)."""
         return set(self._unread_orders(self.om, self.now().astimezone(NY).date())) if self.om is not None else set()
+
+    def _note_capped(self, rule: str, session: date, capped: Sequence[tuple]) -> None:
+        """R17-QA-4: a sale cut to the shares the venue holds (`_Gate.sale_cap`) is said, once a stock and session."""
+        for k, why in capped:
+            if (rule, session, k[1]) not in self._capped_said:
+                self._capped_said.add((rule, session, k[1]))
+                self.event("multi_day_waiting", {"strategy": rule, "session": str(session), "why": why[:200]})
 
     def _note_wait(self, rule: str, session: date, wait: Mapping[str, str]) -> None:
         """Audit 8, T8-2: journal which buys wait for a clean check, and why, when that changed (empty: none)."""

@@ -238,14 +238,32 @@ def sold(a):
                if o["symbol"] == "B" and o["side"] == "sell" and o["status"] == "filled")
 
 
-@pytest.mark.parametrize("extra, out, left, books", [(2, QTY, 2, 0)])
+@pytest.mark.parametrize("extra, out, left, books", [(2, QTY, 2, 0), (-2, QTY - 2, 0, 2)])
 def test_a_sale_due_sells_the_runs_shares_that_are_there_and_no_other(tmp_path, monkeypatch, extra, out, left, books):
     a = held_b(tmp_path, monkeypatch, extra)
     a.ticks(a.open2, 5, 390)
     assert sold(a) == out and a.books("B") == books
     assert float((a.broker.pos.get("B") or {}).get("qty") or 0) == left
     assert not a.said("multi_day_sale_refused") and a.eng.kill is None
+    cut = [x["why"] for x in a.said("multi_day_waiting") if "cut to" in x["why"]]
+    assert len(cut) == (extra < 0)
     assert a.eng.recon.check("test").ok, "what is left is the accepted difference, no more"
+    assert a.eng.daily.gate.sale_cap("B") == (0 if extra < 0 else None)
+
+
+def test_the_cut_needs_the_accept_and_a_whole_answer_of_the_venue(tmp_path, monkeypatch):
+    a = held_b(tmp_path, monkeypatch, -2)
+    gate = a.eng.daily.gate
+    assert gate.sale_cap("B") == QTY - 2 and gate.sale_cap("A") is None
+    monkeypatch.setattr(gate, "positions", dict)  # an answer without B: 38 are expected there (#1593)
+    assert gate.sale_cap("B") is None
+
+    def down():
+        raise TimeoutError
+
+    monkeypatch.setattr(gate, "positions", down)
+    assert gate.sale_cap("B") is None
+
 
 
 @pytest.mark.parametrize("extra, out, left", [(2, QTY, 2), (-2, QTY - 2, 0)])

@@ -74,3 +74,19 @@ def test_e16_4_a_used_cap_sends_no_more_in_the_pass():
                 {("a", "B"): 60.0, ("b", "B"): 40.0}, _rec(_qty(100, 60)))
     assert [r.qty for r in res.sent] == [60]
     assert any("already sold" in why for _, why in res.skipped)
+
+
+def test_missing_shares_that_were_accepted_are_not_asked_for_again_when_none_is_left():
+    """R17-QA-4: the live gate caps a sale at the venue's count when the owner accepted that shares are missing."""
+    class Gate:
+        def allows(self, *a):
+            return None
+
+        def sale_cap(self, *a):
+            return 0.0
+
+    b, clock = venue()
+    om, _, _ = manager(b, clock)
+    res = reconcile_targets(om, POL, [Target("rule", "B", 0, "sell")], {("rule", "B"): 2.0}, now=clock(), session=DAY,
+                            quotes=Q, reconciler=Gate())
+    assert not res.sent and not res.skipped and "holds none of them" in res.capped[0][1]
