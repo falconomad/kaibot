@@ -23,7 +23,7 @@ export function ReconcileAccept({ state, unread = [], engineLive, lost = false, 
   const { reason, setReason, choice, setChoice, checked, tick, can, unbooked, views, some, sent, ready } = r;
   return (
     <>
-      <p><b>{RECON_WORDS.stopped[0]}</b>{RECON_WORDS.stopped[1]}</p>
+      <p><b>{r.stopped[0]}</b>{r.stopped[1]}</p>
       {r.refused && <p role="alert" className="loss">{r.refused}</p>}
       <ul className="recon-list" aria-label="Differences">{views.map((v, i) => (
         <li key={`${state.diffs[i].kind}-${state.diffs[i].symbol ?? ""}-${i}`}>

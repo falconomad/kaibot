@@ -15,7 +15,7 @@ export function Reconcile({ state, unread = [], engineLive, lost = false, waitin
   if (state.ok) return <><T>{RECON_WORDS.agree(state.ts)}</T><T tone="text2">{RECON_WORDS.how}</T></>;
   return (
     <>
-      <T><T weight="600">{RECON_WORDS.stopped[0]}</T>{RECON_WORDS.stopped[1]}</T>
+      <T><T weight="600">{r.stopped[0]}</T>{r.stopped[1]}</T>
       {r.refused && <T tone="down" accessibilityRole="alert">{r.refused}</T>}
       {r.views.map((v, i) => (
         <View key={`${v.head}-${i}`} style={{ borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, padding: t.space[4], gap: t.space[1] }}>

@@ -197,7 +197,7 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
   // and Rule (lib/endline), never the retired day rules' run drawdown
   const limits = meterLimits(o, run, dd);
-  const risk = active ? riskStatus(run, oRisk as Overview | undefined, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
+  const risk = active ? riskStatus(run, oRisk as Overview | undefined, dayPct, dd, serverNow(), limits, events) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = book?.session ? bookChecks(book, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact

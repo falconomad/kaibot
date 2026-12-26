@@ -18,6 +18,7 @@ import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, 
 import { date, nextAction, obj, rhythmOf } from "./nextaction";
 import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
+import { accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, holdingsLine } from "./stopfacts";
 import { endLine } from "./stopwords";
@@ -119,7 +120,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const dead = deadmanCheck(h.deadman, o.dm, clock);
   // W6-7 (#1581): ok / problem / not known / asleep, the engine's asleep rule for the backup guard too
   const guard = guardCheck({ beat: watchdog, ageS: watchdog ? ageS(watchdog.ts) : null, asleep: quiet, ageText: watchdog ? ageText(ageS(watchdog.ts)) : null, stateWord: procState });
-  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null });
+  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null, events: h.events });
   const md = multiDayFrom(engine?.detail ?? null);
   // what the stocks held really have at the broker, from the book (never "4 of 4 have one" for a rule without stops)
   const stop = stopsCheck(stops);
@@ -142,12 +143,13 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
         { k: "Last check", v: dead.last ? `${dateEt(dead.last.start)} ${clock(dead.last.start)} · ${dead.last.status}` : "not run yet" }] },
     { key: "account", state: account.state, name: "Paper account", line: account.line, rows: [],
       text: [{ t: account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+        : accountUnread(d, h.events) ? `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute while it runs. Sales still go out.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
         : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.` }] },
     ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
-    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
+    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : booksUnread(d) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
@@ -218,10 +220,10 @@ export function versionView(h: Health) {
 }
 
 /** One process of the engine's Mac, from its heartbeat. */
-export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }) {
+export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }, events?: Health["events"]) {
   const p = PROC[h.process] ?? { name: h.process, what: "", staleS: 120 };
   const age = ageS(h.ts), d = (h.detail ?? {}) as Record<string, unknown>;
   const ok = age <= p.staleS && d.state !== "stopped" && d.state !== "error";
   return { name: p.name, what: p.what, ok, stale: age > p.staleS, state: procState(d.state), code: typeof d.state === "string" ? d.state : null, age: ageText(age),
-    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
+    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${accountUnread(d, events) ? "account not read · " : d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
 }

@@ -48,8 +48,8 @@ import { Controls } from "./Controls";
 import { SafetyFallback } from "../components/SafetyFallback";
 import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "../lib/controlwords";
 
-function Proc({ h }: { h: Heartbeat }) {
-  const p = procView(h);
+function Proc({ h, events }: { h: Heartbeat; events: HealthData["events"] }) {
+  const p = procView(h, events);
   return (
     <tr>
       <td><div style={{ display: "flex", alignItems: "center", gap: "var(--sp-2)" }}>
@@ -242,7 +242,7 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
           <h2 id="proc-h">Processes</h2>
           <table className="list" tabIndex={0} aria-label="Processes">
             <thead><tr><th>Process</th><th>State</th><th>Last heartbeat</th><th>Detail</th></tr></thead>
-            <tbody>{procs.length ? procs.map((b) => <Proc key={b.process} h={b} />) : <tr><td colSpan={4} className="muted">No process has reported yet.</td></tr>}</tbody>
+            <tbody>{procs.length ? procs.map((b) => <Proc key={b.process} h={b} events={h.events} />) : <tr><td colSpan={4} className="muted">No process has reported yet.</td></tr>}</tbody>
           </table>
         </section>
         <LlmBudgetCard />

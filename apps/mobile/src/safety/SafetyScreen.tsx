@@ -223,7 +223,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
         {ver.mismatch && <T size="sm" tone="text2">{ver.mismatch}</T>}
         <T size="cap" tone="text2">{ver.foot}</T></Card>
       <Card><Head>Processes</Head>
-        {procs.length ? procs.map((x) => { const p = procView(x); return (
+        {procs.length ? procs.map((x) => { const p = procView(x, h.events); return (
           <View key={x.process} accessible accessibilityLabel={`${p.name}, ${p.ok ? "healthy" : "not healthy"}, ${p.state}, ${p.age}. ${p.what}`} style={{ gap: 2, paddingVertical: t.space[2] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.ok ? t.c.sea : p.stale ? t.c.stale : t.c.warnText }} /><T weight="600" style={{ flex: 1 }}>{p.name}</T><T size="sm">{`${p.state} · ${p.age}`}</T></View>
             <T size="cap" tone="text2">{p.what}</T>{p.detail ? <T size="cap" tone="text2">{p.detail}</T> : null}

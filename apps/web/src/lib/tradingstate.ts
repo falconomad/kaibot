@@ -33,6 +33,8 @@
 //     paused run is rule 9's own reason, not this one)
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
 //  7. `reconcile.ok: false` -> Selling only, books and broker disagree
+//     6 and 7 only where something wrong was found. When the account just could not be read (R15-APP-1), 8b says so in
+//     amber, with nothing for the owner to do: kaibo reads it again by itself
 //  8. the latest `clock_skew` event is not `ok` -> Selling only, clocks disagree
 //  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (a `three_stops` halt today);
 //     Not known yet, amber, while a resume may have ended the pause (#2119, lib/commandstate.ts rule g)
@@ -58,6 +60,7 @@ import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { blockDetail, blockWords, engineBlock } from "./entryblock";
+import { accountUnread, booksUnread } from "./accountread";
 import { atClock } from "./fmt";
 import { dataLate, decisionAhead } from "./nextaction";
 import { DB_ERROR } from "./ownernotes";
@@ -184,10 +187,17 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", open[0].kind !== "daily_stop"), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red");
-  if (d.account_clean === false) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
-  if (obj(d.reconcile)?.ok === false) return make("selling_only", "books and broker disagree", "red", true);
+  const unread = accountUnread(d, events);
+  if (d.account_clean === false && !unread) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
+  if (obj(d.reconcile)?.ok === false && !booksUnread(d)) return make("selling_only", "books and broker disagree", "red", true);
   const skew = [...(events ?? [])].filter((e) => e.type === "clock_skew").sort((a, b) => t(b.ts) - t(a.ts))[0];
   if (skew && obj(skew.payload)?.state !== "ok") return make("selling_only", "the engine's clock and the broker's disagree", "warn", true);
+  // rule 8b: said as the engine's own block says it
+  const held = unread ? "account_unread" : booksUnread(d) ? "reconcile_difference" : null;
+  if (held) {
+    const b = engineBlock({ ...d, entry_block: held });
+    return { ...make("selling_only", blockWords(b)!, "warn"), detail: blockDetail(b)! };
+  }
 
   if (paused && run.unsure) return make("unsure", MAYBE_PAUSED, "warn");
   if (paused)
@@ -216,7 +226,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
       : eb.code === "no_run" || eb.code === "run_not_running" ? make("holding", words, "calm")
       : eb.code === "paused" || eb.code === "command_selling" ? make("selling_only", words, "calm")
       : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", eb.code !== "daily_stop")
-      : make("selling_only", words, "warn", eb.code !== "positions_unread" && eb.code !== "unknown");
+      : make("selling_only", words, "warn", !["positions_unread", "unknown", "session_start_incomplete"].includes(eb.code));
     return more ? { ...out, detail: more } : out;
   }
 

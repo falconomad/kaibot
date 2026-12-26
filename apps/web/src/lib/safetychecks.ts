@@ -3,6 +3,7 @@
 // the check-in old), and "asleep" for a process that is off while the market is closed (nothing trades then): the same rule the
 // engine's own row uses (Shell's engineChip `asleep`). Pure: unit-tested in safetychecks.test.ts.
 import { NAME } from "../brand/brand";
+import { accountUnread } from "./accountread";
 import type { StopFacts } from "./stopfacts";
 
 export type CheckState = "ok" | "problem" | "unknown" | "asleep";
@@ -16,10 +17,11 @@ const GUARD_OK = new Set(["watching", "waiting", "ok", "market_closed"]);
 
 /** "Paper account": clean only when a fresh engine heartbeat says `account_clean: true`. */
 export function accountCheck(o: { beat: { ts: string; detail?: Record<string, unknown> | null } | undefined; ageS: number | null;
-  asleep: boolean; at?: string | null }): Check {
+  asleep: boolean; at?: string | null; events?: Parameters<typeof accountUnread>[1] }): Check {
   const d = o.beat?.detail ?? {};
   const v = (d as Record<string, unknown>).account_clean;
   if (!o.beat) return { state: "unknown", line: `Not known: ${NAME} has not connected` };
+  if (accountUnread(d, o.events)) return { state: "unknown", line: "Could not be read; no new buys until it can" };
   if (v === false) return { state: "problem", line: `Has positions or orders ${NAME} didn't place` };
   if (v !== true) return { state: "unknown", line: `Not known: ${NAME} does not report it` };
   const fresh = o.ageS !== null && o.ageS <= FRESH_S.engine;

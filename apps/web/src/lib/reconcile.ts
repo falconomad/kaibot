@@ -103,7 +103,7 @@ export function diffView(d: ReconDiff): DiffView {
     rows: d.qty !== null ? [["Filled, not in the books yet", shares(d.qty)]] : [],
     note: "A fill hasn't reached the books yet. New buys in this stock wait. It usually clears by itself within minutes and can't be accepted here." };
   if (d.kind === "unavailable") return { head: "The broker's account couldn't be read", canAccept: false, rows: [],
-    note: `${NAME} couldn't compare its books with the broker, so it treats that as a difference. It tries again every 15 minutes; nothing to accept.` };
+    note: `${NAME} couldn't compare its books with the broker, so new buys wait. It tries again every 15 minutes; nothing to accept.` };
   return { head: d.symbol ?? "A difference", canAccept: false, rows: [],
     note: "This difference can't be shown in full here, so it can't be accepted here." };
 }
@@ -130,9 +130,13 @@ export const acceptable = (s: ReconState) => !s.ok && s.more === 0 && shownOf(s)
 
 export const REASON_MIN = 3, REASON_MAX = 200;
 
+/** R15-APP-1: no difference was found: the broker could not be read for the comparison. */
+export const unreadBroker = (s: ReconState) => !s.ok && s.more === 0 && s.diffs.length > 0 && s.diffs.every((d) => d.kind === "unavailable");
+
 /** The safety-check row's one line. */
 export function reconLine(s: ReconState): string {
   if (s.ok) return `${NAME}'s records match the broker`;
+  if (unreadBroker(s)) return "The broker could not be read · no new buys until it can";
   const n = s.diffs.length + s.more;
   return `${n === 1 ? "1 difference" : n > 1 ? `${n} differences` : "Differ"} · new buys stopped`;
 }

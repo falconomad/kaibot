@@ -13,6 +13,7 @@
 // An older shape is still read (a text, a list of texts or of {code, text}; `trading_state` as {state, why}): nothing
 // in it is printed either, it only says that buys are blocked.
 import { NAME } from "../brand/brand";
+import { booksUnread } from "./accountread";
 
 export type EngineTrading = "active" | "reducing_only" | "halted";
 
@@ -23,7 +24,7 @@ export interface EngineBlock {
   reported: boolean;
   /** the block's code; "unknown" for a block whose code this page has no words for; null when nothing blocks */
   code: BlockCode | "unknown" | null;
-  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it; PRICE for `positions_unread` when a price is meant */
+  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it; PRICE for `positions_unread` when a price is meant; UNREAD for `reconcile_difference` when the broker could not be read */
   check: string | null;
 }
 
@@ -40,6 +41,9 @@ const WORDS = {
   command_selling: ["selling everything, as asked"],
   account_not_clean: [`account holds positions or orders ${NAME} didn't place`],
   reconcile_difference: ["books and broker disagree"],
+  // R15-APP-1: not in BLOCK_CODES, but engine/core.py gives them; both are tried again every minute, with nothing to do
+  account_unread: ["the paper account can't be read", `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute. Sales still go out.`],
+  session_start_incomplete: ["the start of the day isn't finished", `${NAME} could not finish the start of its day, so it buys nothing until it has. It tries again every minute. Sales still go out.`],
   halted: ["a safety halt is in force"],
   lease_unverified: ["engine lease not verified"],
   clock_skew: ["the engine's clock and the broker's disagree"],
@@ -51,7 +55,9 @@ const WORDS = {
   unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. Safety has the log, under Technical details."],
 } as const satisfies Record<string, readonly [string] | readonly [string, string]>;
 export type BlockCode = Exclude<keyof typeof WORDS, "unknown">;
-export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown") as BlockCode[];
+/** Codes that the engine gives beside its BLOCK_CODES. */
+const BESIDE = ["account_unread", "session_start_incomplete"];
+export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown" && !BESIDE.includes(c)) as BlockCode[];
 
 /** The daily-data checks (ingest/entry_checks.py REASONS), each as a plain clause. */
 const CHECKS: Record<string, string> = {
@@ -68,6 +74,8 @@ const CHECK_PREFIX = "data check ";
 /** R14-APP-1: the engine gives `positions_unread` also when a holding has no fresh price, or its split is not booked yet
  *  (engine/bookkeeping.py `_md_blind_check`); its words say which. */
 const PRICE = "price";
+/** R15-APP-1: `reconcile_difference` is also given when the broker could not be read for the comparison. */
+const UNREAD = "unread";
 
 const isCode = (c: string): c is BlockCode => c !== "unknown" && Object.prototype.hasOwnProperty.call(WORDS, c);
 
@@ -85,17 +93,21 @@ export function engineBlock(detail: unknown): EngineBlock {
   const blocked = first !== null || state === "reducing_only" || state === "halted";
   const code = !blocked ? null : first !== null && isCode(first) ? first : why.startsWith(CHECK_PREFIX) ? "data_check" : "unknown";
   const sub = code === "data_check" && why.startsWith(CHECK_PREFIX) ? why.slice(CHECK_PREFIX.length).split(/[\s:]/, 1)[0] : "";
-  return { state, reported, code, check: sub in CHECKS ? sub : code === "positions_unread" && /^(no fresh|the) price /.test(why) ? PRICE : null };
+  return { state, reported, code, check: sub in CHECKS ? sub : code === "positions_unread" && /^(no fresh|the) price /.test(why) ? PRICE : code === "reconcile_difference" && booksUnread(d) ? UNREAD : null };
 }
+
+const BOOKS_UNREAD = "the books are not compared with the broker yet";
+const BOOKS_UNREAD_MORE = `${NAME} could not read the broker's account to compare its books, so it buys nothing until it can. It tries again every 15 minutes. Sales still go out.`;
 
 /** The reason in a few plain words, or null when nothing blocks. Never an engine code. */
 export function blockWords(b: EngineBlock): string | null {
-  return b.code === null ? null : b.check === PRICE ? "a held stock's price or split is in doubt" : WORDS[b.code][0];
+  return b.code === null ? null : b.check === PRICE ? "a held stock's price or split is in doubt" : b.check === UNREAD ? BOOKS_UNREAD : WORDS[b.code][0];
 }
 
 /** One or two plain sentences for the tooltip and the Engine page; null when the short words say it all. */
 export function blockDetail(b: EngineBlock): string | null {
   if (b.code === null || b.check === PRICE) return null;
+  if (b.check === UNREAD) return BOOKS_UNREAD_MORE;
   const w: readonly string[] = WORDS[b.code];
   const more = w[1] ?? null;
   if (b.code === "data_check" && b.check) return `The check that failed: ${CHECKS[b.check]}. ${more}`;
