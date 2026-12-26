@@ -48,3 +48,11 @@ export const ACCOUNT: Said[] = [
   { name: "shorting is on", detail: reported("shorting_on", "shorting is on at the paper account"), line: "shorting is on in the paper account", tone: "warn", needsYou: true,
     page: ["Shorting is on in the paper account", "Shorting on", "kaibo still sells"], never: /All good|New buys allowed|Clean/, sheet: ["account", "alpaca_no_shorting.sh"] },
 ];
+const sending = { state: "sending", sending: { strategy: "trend_momentum", session: "2026-12-16", done: 2, planned: 5 } };
+/** R15-APP-5: the engine's words while orders go out (engine/live_daily.py) and while it sells the book (engine/flatten.py). */
+export const SENDING: Said[] = [
+  { name: "orders go out", detail: sending, line: "orders are going out now", tone: "ok", needsYou: false, page: ["Running", "Sending orders"], never: /state not reported|Holding|\bsending\b/ },
+  { name: "sales go out while buys are held", detail: { ...sending, ...block("clock_skew", "clock skew: 7 s") }, line: "the engine's clock and the broker's disagree", tone: "warn", needsYou: true, page: ["No new buys", "Sending orders"], never: /state not reported|New buys allowed/ },
+  { name: "everything is sold", detail: { state: "flattening", reason: "manual", closing: "KO", left: 3, multi_day: undefined, ...block("command_selling", "flatten and stop pending") }, line: "selling everything", tone: "calm", needsYou: false, page: ["No new buys", "Selling everything"], never: /state not reported|flattening/ },
+  { name: "the day-trade shares are sold", detail: { state: "flattening", reason: "daily_stop", closing: "KO", left: 1, multi_day: undefined }, line: "selling the day-trade shares", tone: "calm", needsYou: false, page: ["No new buys"], never: /state not reported|flattening|[Ss]elling everything/ },
+];

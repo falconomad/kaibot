@@ -41,6 +41,7 @@
 // 10. a pending "Flatten and stop" / new run -> Selling only, selling the book
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
 // never hide a halt or a broker problem behind a calm line (#607 QA; false reassurance, ui_after_engine_v3 section 4).
+// 10b. `state: flattening` -> Selling only: everything, or (the daily stop, the end of the day) only what the retired day rules hold
 // 11. the multi-day book ended, or every rule is retired -> Selling only, the book reached its end
 // 12. the engine names a block (`entry_block`), or says `reducing_only` -> its plain words (lib/entryblock.ts):
 //     Holding for the market filter (carried buys wait, nothing else is blocked) and for an engine without a run;
@@ -100,6 +101,7 @@ export const LABEL: Record<TradingKind, string> = {
   heads_up: "Heads up", offline: "Offline", unknown: "State unknown", unsure: "Not known yet",
 };
 export const UNKNOWN = "reason not reported";
+const SENDING = "orders are going out now";
 export const NOTHING_BLOCKS = "nothing blocks new buys";
 /** The heartbeat has no `trading_state`, or no `entry_block` key: the engine could not read it (engine/core.py
  *  trading_detail leaves an unreadable part out). Never read as "nothing blocks". */
@@ -213,6 +215,9 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   if (lease === undefined && (state === "trading" || state === "managing"))
     return make("holding", `lease not reported · ${UNKNOWN}`, "warn");
 
+  // rule 10b (R15-APP-5): the engine's own words while its orders go out (engine/core.py; every beat of those minutes)
+  if (state === "flattening") return make("selling_only", d.reason === "manual" || d.reason === "run_drawdown" ? "selling everything" : "selling the day-trade shares", "calm");
+
   // rule 11: the book's end (the heartbeat's multi_day block): nothing new is bought in this run
   const md = obj(d.multi_day);
   const rules = Object.values(obj(md?.rules) ?? {}).map((r) => obj(r) ?? {});
@@ -238,12 +243,13 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // S7-11 (#1651): the normal states read "Running" ("Holding" read as "on hold" next to "All good. kaibo is running.");
   // "Holding" stays for a run that holds and may not buy (a market filter, an unreported reason, a run not trading yet).
   if (state === "market_closed") return make("running", "market closed", "calm");
-  if (state !== "trading" && state !== "managing") return make("holding", "state not reported", "warn");
+  if (state === "sending" && eb.state === "active" && eb.reported) return make("buying", SENDING, "ok");
+  if (state !== "trading" && state !== "managing" && state !== "sending") return make("holding", "state not reported", "warn");
 
   // rule 14: in a session. "Nothing blocks" is the engine's to say, never this page's guess.
   if (eb.state !== "active" || !eb.reported) return make("holding", NOT_REPORTED, "warn");
   if (!md) return state === "trading" ? make("buying", NOTHING_BLOCKS, "ok") : make("holding", UNKNOWN, "calm");
-  if (sendingNow(rules, now)) return make("buying", "orders are going out now", "ok");
+  if (sendingNow(rules, now)) return make("buying", SENDING, "ok");
   if (marketFilterOff(d.multi_day)) return make("holding", "market filter off", "calm");
   return make("running", NOTHING_BLOCKS, "calm");
 }

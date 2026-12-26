@@ -27,7 +27,7 @@ export function startState(run: Run, o: Overview | undefined, now = serverNow())
   if (run.status !== "scheduled") return { kind: "none" };
   const d = o.heartbeat.find((h) => h.process === "engine")?.detail;
   const next = typeof d?.next_open === "string" && Number.isFinite(Date.parse(d.next_open)) ? d.next_open : null;
-  const marketOpen = online && (d?.state === "trading" || d?.state === "managing");
+  const marketOpen = online && ["trading", "managing", "sending"].includes(String(d?.state));
   return { kind: "scheduled", online, nextOpen: online ? next : null, marketOpen };
 }
 

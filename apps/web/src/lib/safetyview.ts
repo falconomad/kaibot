@@ -38,7 +38,8 @@ export const PROC: Record<string, { name: string; what: string; staleS: number }
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
 const PROC_STATE: Record<string, string> = { trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle", starting: "Starting",
-  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking" };
+  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking",
+  sending: "Sending orders", flattening: "Selling" };
 export const procState = (v: unknown) => (typeof v !== "string" || !v ? "—"
   : PROC_STATE[v] ?? v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 

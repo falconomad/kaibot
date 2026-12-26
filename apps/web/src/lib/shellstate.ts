@@ -60,6 +60,7 @@ export const hm = atClock;
 const STATE_TEXT: Record<string, string> = {
   trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle",
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
+  sending: "Sending orders", flattening: "Selling",
 };
 
 /** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
