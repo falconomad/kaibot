@@ -521,10 +521,10 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
                                           for p in (r.get("state") or {}).get("positions") or []])
         try:
             data = load(day, now)
-        except DataNotReady as e:  # in order: no later session before this one
+        except DataNotReady as e:  # these runs wait, so none plays a later session before this one; the others go on
             for r in now_playing:
                 wait(r["id"], str(e) if isinstance(e, StoreHeld) else f"the prices of {day} are not ready: {e}")
-            break
+            continue
         nxt = first_session_opening_after(open_utc(day))
         for r in now_playing:
             try:

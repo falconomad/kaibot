@@ -171,6 +171,23 @@ def test_a_run_that_waits_every_evening_leaves_the_others_their_sessions(fx, mon
     assert [evening(srv, data, i0 + 12)[0]["played"] for _ in range(3)] == [3, 2, 0]
 
 
+def test_an_old_day_that_cannot_be_read_holds_only_the_runs_that_need_it(fx):
+    """R12-APP-1, the second person's case: run 1 still needs a day whose prices are not ready; run 2 began later."""
+    data, i0 = fx
+
+    def load(day, now):
+        if day == data.day(i0):
+            raise ld.DataNotReady("the day is damaged")
+        return ld.as_of(data, data.index_of(day))
+
+    srv = Server(side_run(data, i0, rid=1), side_run(data, i0 + 2, rid=2))
+    for i in range(i0 + 2, i0 + 6):
+        out, _ = evening(srv, data, i, loader=load)
+        assert out["played"] == 1 and out["failed"] == [1]
+    assert [d["day"]["session"] for d in srv.days[2]] == [str(data.day(i)) for i in range(i0 + 2, i0 + 6)]
+    assert 1 not in srv.days and "are not ready" in srv.notes[1]
+
+
 def test_it_never_starts_before_the_run_was_started(fx):
     data, i0 = fx
     r = side_run(data, i0)
