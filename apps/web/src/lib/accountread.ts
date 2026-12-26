@@ -109,7 +109,7 @@ type Rec = { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { s
 /** The run's last comparison of a close, and whether a difference of it still stands (nothing below cleared it). */
 export interface Close { rec: Rec; stands: boolean }
 /** R17-APP-1: that comparison is of the last close, and the engine compares again at every start, at every session start and while they
- *  differ. It no longer stands when the engine's own newer comparison agrees, or when it holds nothing but what the owner accepted and
+ *  differ. It no longer stands when the engine's own newer comparison in this run agrees, or when it holds nothing but what the owner accepted and
  *  what still counts (acceptedAt): the engine sets that aside, but the comparison at the close does not know of it. `beat`: the engine's
  *  check-in; one without a comparison and one that disagrees clear nothing. A comparison made after the close, and the database's word that the
  *  owner accepted all of that very close (`told.clear`), stay true while the engine is off (R18, second person); the rest needs a fresh one. */
@@ -118,7 +118,9 @@ export function booksCleared(rec: Rec | null | undefined, beat: { ts: string; de
   if (!rec || rec.ok || r?.ok !== true) return false;
   if (rec.told?.clear && rec.told.ts === rec.ts) return true;
   if (!(age >= -30_000)) return false;  // a clock that runs ahead
-  if (Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
+  // R19: a newer run's comparison says nothing of this one's close. Outside a session the check-in names its run in the book's line only; with neither, as before
+  const d = obj(beat?.detail), of = d?.run_id ?? obj(obj(d?.multi_day)?.book_line)?.run_id ?? runId;
+  if ((runId === undefined || of === runId) && Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
   if (!(age <= 90_000)) return false;
   const e = (events ?? []).find((x) => x.type === "ledger_mismatch" && x.payload?.ts === rec.ts && (runId === undefined || x.run_id === runId));
   if (!e || closeUnread(e.payload)) return false;
