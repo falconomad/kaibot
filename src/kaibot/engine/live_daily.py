@@ -2072,6 +2072,9 @@ class LiveDaily:
                                               **({"paused": planned["paused"]["why"]} if planned.get("paused") else {}),
                                               **({"not_sent": planned["not_sent"]} if planned.get("not_sent")
                                                  else {}),
+                                              # R15-APP-4: the buys the rule's "orders at most" left out
+                                              **({"over_orders_max": list(planned["over_orders_max"])}
+                                                 if planned.get("over_orders_max") else {}),
                                               "targets": [[s, float(held.get(s, 0.0)), q, p, w]
                                                           for s, q, p, w in planned["targets"]]})
             else:  # a plan journalled before a restart (or by code without the guard): the same refusal
