@@ -3,6 +3,7 @@
 import { runOver } from "./endline";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { booksCleared } from "./accountread";
 import { type Overview, type Run, api } from "./api";
 import { heldBook, holdingView } from "./book";
 import { buyState, carriesFrom } from "./carry";
@@ -16,6 +17,7 @@ import { type CarriedBuy, carriedToday, carryHold, carryNow, currentPlans, sessi
 import { poll } from "./poll";
 import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, countWords, limitsLine } from "./portfolioview";
 import { holding, noHoldings, soldSince } from "./startover";
+import { serverNow } from "./serverclock";
 import { useBook } from "./useBook";
 import { useExtended } from "./useExtended";
 import { useMarks } from "./useMarks";
@@ -68,6 +70,7 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   });
   const unmatched = unfilled.filter((u) => !tonight.some((o) => o.rule === u.rule && o.symbol === u.symbol && (!o.fillsAt || o.fillsAt === u.session)));
   const exits = exitKinds(multiDayFrom(engineDetail(overview?.heartbeat)));
+  const booksAgree = booksCleared(b?.reconciled, overview?.heartbeat.find((h) => h.process === "engine"), health.data?.events, serverNow(), run.id);
   const live = run.kind === "paper" ? potLive(run, overview, b, undefined, mk.marks) : null;
   const open: Open[] = [
     ...Object.entries(live?.positions ?? {}).map(([symbol, p]): Open => {
@@ -101,7 +104,7 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const rp = useRunProfile(run.id, paper).data, caps = paper && rp === undefined ? null : bookCaps(run.level, rp?.profile);
   const sectorLimit = caps?.sectorPct !== undefined && caps.sectorPct < 100 ? caps.sectorPct : null, limits = b?.session && !bought.length ? limitsLine(b, caps) : null;
   const markNow = (symbol: string) => markOf(live?.live ?? live?.engine, symbol);
-  return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, live, open, from,
+  return { paper, book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold: () => setSoldLimit((n) => n + SOLD_PAGE), line, today, unmatched, hold, notes, orders, exits, booksAgree, live, open, from,
     invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count: countWords(held, paper && !b?.now), held,
     /** the stocks bought since the close, for the ring (in cents they add up to the row's own sum), and for the table: their value and its gain */
     bought: bought.map((p) => ({ symbol: p.symbol, value: more * p.qty * p.mark / bought.reduce((a, q) => a + q.qty * q.mark, 0), sector: null })), more: more ? { value: more, gain: bought.reduce((a, p) => a + p.qty * (p.mark - p.avgCost), 0) } : null,

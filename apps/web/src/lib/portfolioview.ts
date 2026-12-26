@@ -90,7 +90,7 @@ export function openRowWords(o: Open, x: { b: Book | null | undefined; multiRule
 const BY_LIST = ["the rule sells by its list at a close", "the rule checks its list and its own prices after each close"];
 /** `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. `prices`: the rule
  *  also sells at a price of its own (lib/stopfacts.ts). */
-export function bookCheckWords(b: Book, exits?: Record<string, string>, prices = false) {
+export function bookCheckWords(b: Book, exits?: Record<string, string>, prices = false, /** lib/accountread booksCleared: the last close's difference no longer stands */ agree = false) {
   const c = bookChecks(b, exits);
   // Stakeholder, 18 Nov 2026: a rule that sells by its target list has no per-stock stop by design (lib/exits.exitOf).
   const design = c.byDesign.length ? ` · ${c.byDesign.length} sold by the rule's list instead` : "";
@@ -101,7 +101,7 @@ export function bookCheckWords(b: Book, exits?: Record<string, string>, prices =
     : { ok: true, text: `${c.resting} of ${c.needed} in place${design}` };
   const rec = c.reconciled;
   const books = !rec ? { ok: true, text: "Checked at the first close" }
-    : rec.ok ? { ok: true, text: "Match the broker" }
+    : rec.ok || agree ? { ok: true, text: "Match the broker" }
     : { ok: false, text: rec.diffs.length ? rec.diffs.slice(0, 2).map((x) => `${x.symbol}: ${fmtQty(x.ledger)} here, ${fmtQty(x.broker)} at the broker`).join(" · ")
       : `Cash differs by ${money(Math.abs(rec.cashDiff ?? 0))}` };
   return { stops, books, checkedAt: rec?.ts ?? null };

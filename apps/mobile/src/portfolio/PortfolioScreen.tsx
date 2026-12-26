@@ -88,7 +88,7 @@ function Portfolio() {
               <Sheet open={sorting} onClose={() => setSorting(false)} title="Sort by" testID="sort-sheet"><ListCard>{PHONE_SORTS.map(([k, l]) => <ListRow key={k} title={l} selected={order === k} chevron={false} end={order === k ? <Icon d="check" size={18} color={t.c.accentText} /> : null} label={l} onPress={() => { buzz("tick"); setOrder(k); setSorting(false); }} />)}</ListCard></Sheet>
             </>
           ) : v.book.isPending && v.paper ? <ListLoading rows={5} label="Loading Holdings" /> : v.book.isError ? null : <EmptyState>{`${v.none.title === "Holdings" ? "" : `${v.none.title}. `}${v.none.line}`}</EmptyState>}
-          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={v.exits} />}
+          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={v.exits} agree={v.booksAgree} />}
           {v.notes.map((n) => <Banner key={n.key} lead={`${ruleName(n.rule)}: ${n.title}.`}>{`${n.text}${n.skipped.map((x) => `\n\u2022 ${x.symbol} was left out: ${x.text}`).join("")}`}</Banner>)}
           {v.hold && <T tone="text2" accessibilityLiveRegion="polite">{carryHoldText(v.hold)}</T>}
           {(v.orders.length > 0 || v.unmatched.length > 0) && <NextClose orders={v.orders} extra={v.unmatched} today={v.today} />}
