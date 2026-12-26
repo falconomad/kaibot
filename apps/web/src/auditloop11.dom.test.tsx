@@ -7,6 +7,7 @@ import type { Overview } from "./lib/api";
 import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "./auditloop11.testkit";
 import { parseBook } from "./lib/book";
 import { meterLimits } from "./lib/endline";
+import { macNotes } from "./lib/macreport";
 import { shellFacts } from "./lib/shellstate";
 import { Tape } from "./pages/Activity";
 import { Positions } from "./pages/Positions";
@@ -74,4 +75,11 @@ it("R11-APP-2: Safety and Rule say Halted and lock the level only when the engin
 it("R11-APP-2: the check-in of another run says nothing about this one", () => {
   const run = paperRun({ id: 9, level: "aggressive" }), o = { ...emptyOverview(run), heartbeat: [customBeat(7, null, NOW)] } as unknown as Overview;
   expect(meterLimits(o, run, 0)?.dayStop).toBe(3);
+});
+
+// ---------------------------------------------------------------- the backup's new reason
+it("the nightly job names the records that are missing from the backup", () => {
+  const [n] = macNotes({ mac: { alarms_off: [], daily: { at: "2026-12-26T03:00:00+00:00", failed: ["backup"], why: ["records"] } } });
+  expect(n.text.join(" ")).toContain("Some of kaibo's own records could not be read, so they are missing from the backup. Nobody can make them again. Everything else is in it.");
+  expect(n.text.join(" ")).not.toContain("The reason is in daily.log"); expect(n.steps).toHaveLength(1);
 });

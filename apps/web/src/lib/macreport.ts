@@ -13,7 +13,7 @@ const STEP: Record<string, string> = { backup: "the backup", fetch_daily: "the d
   av_earnings: "the earnings dates", migration_record: "the database check" };
 /** The Mac's three alarms (engine/mac_report.py CHECKS), in the words of the push (migration 0112). */
 const CHECK: Record<string, string> = { engine: `${NAME} itself`, daily: "the nightly job", release: `updates of ${NAME}` };
-/** What each reason means and what to do about it; the first three are the owner's to mend. */
+/** What each reason means and what to do about it; the ones with a second text are the owner's to mend. */
 const WHY: Record<string, [string, string?]> = {
   offbox_permission: ["The backup is on the Mac only: macOS does not let the nightly job write to iCloud Drive. If the Mac is lost, the copy is lost with it.",
     "On the Mac, open System Settings, Privacy & Security, Full Disk Access. Press +, then Cmd+Shift+G, type /bin/bash, press Open and switch bash on. The next night's backup then reaches iCloud."],
@@ -22,6 +22,8 @@ const WHY: Record<string, [string, string?]> = {
   runner: ["The research files are missing from the backup: the Mac does not let the nightly job read them.",
     "In Terminal on the Mac, in the project's folder: sudo ./scripts/install_runner.sh --fix-perms --user followed by the research runner's user name. The full line is in the nightly log, daily.log."],
   archive: ["The backup itself could not be written. The older backups are still there.", "The Mac's disk is probably full: make some room on it."],
+  records: [`Some of ${NAME}'s own records could not be read, so they are missing from the backup. Nobody can make them again. Everything else is in it.`,
+    "The nightly log on the Mac, daily.log, names them. In Terminal on the Mac, in the project's folder, run the line that stands there after the word Fix, once for each of them."],
   database: ["The copy of the database was not made."],
   prices_held: [`The data vendor changed many past prices at once, so ${NAME} waits for a person to look before it uses them.`],
 };
