@@ -373,6 +373,12 @@ enough outage still lets them act on their own rules.
   may also be the ratio on the shares held before that split. A cash merger and a merger in shares for one stock (PARA,
   2025): the engine books the one the broker shows, new shares or the record's cash. While it shows neither, or both,
   nothing is booked, `corporate_action_not_adopted` says so and buys wait.
+- **A cash merger on record and a sale at market (round 18).** Alpaca can leave a merger undone while the stock is sold at
+  the broker, by a fail-safe or by hand. A sale the books do not have explains the missing shares: it is booked as that
+  sale (a fail-safe's) or left to you (one by hand), never at the merger's price. A merger the engine reported as not
+  applied is booked only when Alpaca's payment rows (`MA`) show it; until then `corporate_action_not_adopted` says it
+  waits, buys are held, and "Flatten and stop" waits one full session at most. If support applied it without such rows,
+  accept the difference on the Engine page.
 
 ## Reconciliation with the broker (S78, #118)
 

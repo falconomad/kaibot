@@ -19,6 +19,7 @@ from test_corporate_actions_engine import Held
 from test_failsafe_drills import DAY1, DAY2, MD, QTY
 from test_r17_stock_dividend_paid_later import KEY, agree, between, fill, splits
 
+from kaibot.broker.protocol import BrokerError
 from kaibot.engine.corp_guard import RecentActions, parse_links
 from kaibot.engine.dividends import ExDateDividends
 from kaibot.engine.ledger import actions_from_activities
@@ -403,3 +404,109 @@ def test_one_cash_merger_under_two_ids_is_booked_once(tmp_path, monkeypatch):
     """TGNA, 20 Mar 2026. Alone on record, a cash merger is booked before its cash shows, as ever."""
     a = para(tmp_path, monkeypatch, cash_mergers=[{**CASH, "id": "c1"}, {**CASH, "id": "c2"}])
     assert merged(a) == (1, 0) and said(a, "cash_merger_booked")[0]["cash"] == 15 * QTY
+
+
+# ---------------------------------------------------------------- a cash merger on record, and the stock sold at market
+
+def undone(tmp_path, monkeypatch, on, reported=True):
+    """A cash merger of B at $150 since `on`; Alpaca has not applied it, the venue still holds B."""
+    rec = {**CASH, "rate": 150, "effective_date": on, "process_date": on}
+    a = held(tmp_path, monkeypatch, Alpaca(cash_mergers=[rec]),
+             store=store_actions(tmp_path / "daily", "cash_merger", rec) if reported else None)
+    assert [e["kind"] for e in said(a)] == (["cash_merger"] if reported else []) and shares(a)["B"] == QTY
+    return a
+
+
+def sell_at_market(a, coid, activity=True):
+    """The 40 B sold at the venue by somebody else than the engine, before DAY2's open."""
+    a.broker.orders["w1"] = {"id": "w1", "client_order_id": coid, "symbol": "B", "side": "sell", "qty": str(QTY),
+                             "filled_qty": str(QTY), "filled_avg_price": "101.0", "status": "filled", "type": "market",
+                             "time_in_force": "day", "created_at": f"{DAY2}T13:00:00Z", "legs": []}
+    a.broker.pos.pop("B")
+    if activity:
+        sale_shows(a)
+
+
+def sale_shows(a):
+    a.broker.fills.append({"id": f"{DAY2}::w1", "activity_type": "FILL", "order_id": "w1", "symbol": "B",
+                           "side": "sell", "qty": str(QTY), "price": "101.0", "transaction_time": f"{DAY2}T13:00:00Z"})
+
+
+def b_sales(a):
+    return [(x["qty"], x["px"], x.get("reason")) for *_, x in a.eng.journal.entries(kinds=("fill",))
+            if x["side"] == "sell" and x["symbol"] == "B"]
+
+
+FAILSAFE_ID = "kbdm-intraday-B-20260804-x.g1"
+OLD, RECENT = EX, "2026-07-31"
+
+
+@pytest.mark.parametrize("on,reported", [(OLD, True), (RECENT, False)])
+def test_a_fail_safes_sale_is_booked_at_its_own_price_not_as_the_cash_merger_on_record(tmp_path, monkeypatch, on,
+                                                                                       reported):
+    a = undone(tmp_path, monkeypatch, on, reported)
+    n = len(said(a))
+    sell_at_market(a, FAILSAFE_ID)
+    a.ticks(a.open2, 0, 30)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and said(a, "cash_merger_booked") == []
+    assert "B" not in shares(a) and len(said(a)) == n and a.eng.kill is None and a.eng.account_clean
+
+
+@pytest.mark.parametrize("on,reported", [(OLD, True), (RECENT, False)])
+def test_a_sale_by_hand_is_never_booked_as_the_cash_merger_on_record(tmp_path, monkeypatch, on, reported):
+    a = undone(tmp_path, monkeypatch, on, reported)
+    sell_at_market(a, "by-hand")
+    a.ticks(a.open2, 0, 390)
+    assert b_sales(a) == [] and shares(a)["B"] == QTY and said(a, "cash_merger_booked") == []
+    assert "a sale of 40 B at $101.0 (order w1), which explains the missing shares" in said(a)[-1]["why"]
+    assert a.eng.kill == "drift" and [(d.kind, d.symbol) for d in a.eng.recon.last.diffs if d.kind == "foreign_fill"]
+
+
+def test_a_sale_whose_fill_comes_late_is_not_booked_as_the_merger_the_engine_reported(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    sell_at_market(a, FAILSAFE_ID, activity=False)
+    a.ticks(a.open2, 0, 10)
+    assert b_sales(a) == [] and "the broker shows no payment for it yet" in said(a)[-1]["why"]
+    sale_shows(a)
+    a.ticks(a.open2, 10, 30)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and said(a, "cash_merger_booked") == []
+
+
+def test_a_merger_support_applies_late_waits_for_its_payment_row_and_is_booked_once(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.broker.pos.pop("B")
+    a.ticks(a.open2, 0, 10)
+    assert b_sales(a) == [] and a.eng.entry_block()
+    assert [e["why"].split(": ", 1)[1] for e in said(a)[1:]] == [
+        "the broker shows no payment for it yet (no MA row): booked when it does"], "said once"
+    b = a.eng.ledger.book(a.rid)
+    assert a.eng._adopt_actions(b, date.fromisoformat(DAY2))[0] == "cash_due", "a run's end waits for it"
+    show(a, paid=150 * QTY)
+    a.ticks(a.open2, 10, 60)
+    assert b_sales(a) == [(QTY, 150.0, "cash_merger")] and len(said(a, "cash_merger_booked")) == 1
+    assert len(said(a)) == 2 and a.eng.account_clean and a.eng.entry_block() is None
+
+
+def test_a_payment_row_books_the_merger_also_beside_an_older_sale_nobody_booked(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, RECENT, reported=False)
+    sell_at_market(a, "by-hand")
+    show(a, paid=150 * QTY)  # Alpaca removed all 40: the sale was of other shares
+    a.ticks(a.open2, 0, 5)
+    assert b_sales(a) == [(QTY, 150.0, "cash_merger")]
+
+
+def test_with_the_brokers_fills_unreadable_no_cash_merger_is_booked(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, RECENT, reported=False)
+    sell_at_market(a, FAILSAFE_ID)
+    real = a.broker.activities
+
+    def down(after=None, types=("FILL",)):
+        if "FILL" in types:
+            raise BrokerError(503, "down")
+        return real(after, types)
+    with monkeypatch.context() as m:
+        m.setattr(a.broker, "activities", down)
+        a.ticks(a.open2, 0, 5, catch=True)
+    assert b_sales(a) == [] and "could not be read" in said(a)[-1]["why"]
+    a.ticks(a.open2, 5, 30)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")]

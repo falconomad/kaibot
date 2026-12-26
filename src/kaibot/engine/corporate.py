@@ -586,8 +586,9 @@ class CorporateActions:
         (`_paid_in_cash`).
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
         Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
-        "record_unread" (the venue's positions or the record could not be read) or "shares_due" (the record names a
-        share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet)."""
+        "record_unread" (the venue's positions or the record could not be read), "shares_due" (the record names a
+        share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet) or
+        "cash_due" (`_cash_merger_waits`)."""
         self._record_unread = False
         unread = ("record_unread", "Alpaca's record of mergers, spin-offs and ticker changes could not be read")
         try:
@@ -612,6 +613,7 @@ class CorporateActions:
         except Exception as e:
             self._say_record_unread(today, "corporate actions", e)
             return unread
+        due_cash: tuple[str, str] | None = None
         unclear: set[str] = set()  # R18-ENGINE-4: two mergers on record, and the venue does not show which
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
             if x.symbol not in gone - unclear:
@@ -621,6 +623,11 @@ class CorporateActions:
             if cash is None:
                 unclear.add(x.symbol)
             if not cash:
+                continue
+            wait = self._cash_merger_waits(b, x, today)
+            if wait is not None:
+                unclear.add(x.symbol)
+                due_cash = due_cash or wait
                 continue
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
@@ -688,7 +695,7 @@ class CorporateActions:
                       and float((bpos.get(x.new_symbol) or {}).get("qty") or 0) <= mine.get(x.new_symbol, 0.0) + 1e-9})
         if due:
             return "shares_due", f"Alpaca has not credited the new shares yet: {', '.join(due)}"
-        return None
+        return due_cash if due_cash is not None and due_cash[0] else None
 
     def _adopt_before_end(self) -> tuple[str, str] | None:
         """DST seed 611082: a "Flatten and stop" (or a new run) finds a sleeve the venue holds nothing of. The run used
@@ -1143,6 +1150,18 @@ class CorporateActions:
     def _merger_cash_px(self, x, qty: float) -> float | None:
         """The cash a share Alpaca paid for the merger `x`: its MA cash rows over the shares they removed (else over the
         ledger's `qty`). None: it posted none that can be read. Raises when the rows cannot be read at all."""
+        paid, removed = self._merger_rows(x)
+        # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
+        # part booked late (an execution whose activity came after the merger) is priced the same, so the
+        # cash is paid once in all, not once per part
+        if paid > 0 and removed > 1e-9:
+            return paid / removed
+        if paid > 0 and qty > 0:
+            return paid / qty
+        return None
+
+    def _merger_rows(self, x) -> tuple[float, float]:
+        """The cash paid and the shares removed in Alpaca's MA rows of `x.symbol`. Raises when they cannot be read."""
         rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
         paid = removed = 0.0
         for r in rows:
@@ -1160,14 +1179,67 @@ class CorporateActions:
             except (TypeError, ValueError):
                 q = 0.0
             removed += -q if math.isfinite(q) and q < 0 else 0.0
-        # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
-        # part booked late (an execution whose activity came after the merger) is priced the same, so the
-        # cash is paid once in all, not once per part
-        if paid > 0 and removed > 1e-9:
-            return paid / removed
-        if paid > 0 and qty > 0:
-            return paid / qty
+        return paid, removed
+
+    def _unbooked_sale(self, b, symbol: str) -> tuple[str, bool] | None:
+        """A sale of `symbol` at the venue, since the run holds it, that the books do not have: the reason its shares
+        are gone. (what, does the engine book it by itself: its own order, or a fail-safe's), else None. Raises when
+        the venue's fills cannot be read."""
+        om = getattr(self.daily, "om", None)
+        orders = list(om.orders.values()) if om is not None else []
+        if any(r.symbol == symbol and r.side == "sell" and r.cum > max(r.booked, r.waived) + 1e-9 for r in orders):
+            return f"the run's own sale of {symbol}", True
+        since = self._run_started()
+        opened = [str(s.opened)[:10] for s in b.holders(symbol)]
+        if opened and all(len(d) == 10 for d in opened):  # not a sale of shares the run held before these
+            since = max(since, datetime.fromisoformat(min(opened)).replace(tzinfo=_et()))
+        done = {str(e.get("activity")) for *_, e in self.journal.entries(kinds=("fill", "om_fill", "om_covered"))}
+        booked = self._own() - set(self._md_exits)  # the engine's own orders outside the order manager
+        booked |= {i for i, c in om.by_id.items() if c in om.owner_booked} if om is not None else set()
+        for a in self.broker.activities(since, types=("FILL",)):
+            oid = str(a.get("order_id"))
+            if a.get("symbol") != symbol or not str(a.get("side")).startswith("sell") or str(a.get("id")) in done \
+                    or oid in booked:
+                continue
+            own = oid in self._md_exits or (om is not None and oid in om.by_id) \
+                or oid in self.daily._watchdog_closes() or self.daily._failsafe_sale_id(oid, symbol) is not None
+            return f"a sale of {a.get('qty')} {symbol} at ${a.get('price')} (order {oid})", own
         return None
+
+    def _cash_merger_waits(self, b, x, today: date) -> tuple[str, str] | None:
+        """Round 18: the stock of the cash merger `x` is gone from the venue; must its cash wait? Not when Alpaca's MA
+        rows show that it removed the shares. A merger that Alpaca left undone can be on record for weeks while the
+        stock is sold at market (a fail-safe, or by hand): that sale explains the missing shares, and is never booked
+        at the merger's price. One this run reported as not applied waits for the MA rows, because the fill of such a
+        sale can come late. Any other is booked before its rows show, as ever. None: book it. Else what
+        `_adopt_actions` answers for a run about to end ("": the run's end does not wait for it), said once a
+        session; read again at the next check."""
+        end, by_itself, sale = "", False, None
+        paid = removed = 0.0
+        try:
+            paid, removed = self._merger_rows(x)
+        except Exception:
+            log.exception("cash merger %s: Alpaca's MA rows unreadable", x.symbol)
+        try:
+            sale = self._unbooked_sale(b, x.symbol)
+        except Exception as e:
+            log.warning("cash merger %s: the broker's fills unreadable (%s)", x.symbol, type(e).__name__)
+            why, end = "the broker's sales could not be read, so the missing shares may have been sold", "record_unread"
+        else:
+            if sale is not None and removed + 1e-9 < sum(s.qty for s in b.holders(x.symbol)):
+                by_itself, why = sale[1], f"the books do not have {sale[0]}, which explains the missing shares"
+            elif sale is None and not paid > 0 and not removed > 0 and any(
+                    (e.get("run_id"), e.get("symbol"), e.get("kind")) == (b.run_id, x.symbol, x.kind)
+                    for *_, e in self.journal.entries(kinds=("ca_unapplied",))):
+                why, end = "the broker shows no payment for it yet (no MA row): booked when it does", "cash_due"
+            else:
+                return None
+        why = f"{x.symbol} is gone from the broker, but its cash merger at ${float(x.ratio):g} is not booked: {why}"
+        if by_itself:
+            log.warning("%s (booked by itself at the next read of the fills)", why)
+        else:
+            self._say_not_adopted(today, x.kind, x.symbol, "", x.ref, why)
+        return end, why
 
     def _paid_in_cash(self, b, x, other, today: date, bpos: Mapping, mine: Mapping) -> bool | None:
         """R18-ENGINE-4: Alpaca's record names a cash merger `x` AND one in shares (`other`) for one stock (PARA, 7 Aug
