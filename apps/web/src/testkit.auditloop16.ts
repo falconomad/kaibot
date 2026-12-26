@@ -83,3 +83,13 @@ export const CAUSES: [string, string, [string, string][], string[], RegExp][] = 
   ["the account could not be read at the send", "since-unacc", [[`${UNREAD_LINE} (9 times)`, "warn"], ["The paper account could not be read at the send: buys held back", "warn"]], ["The paper account could not be read at the send: buys held back", UNREAD_LINE], /Shorting is on|Books differ/],
 ];
 export const SINCE = Date.parse("2026-12-16T13:00:00Z");
+/** Second pass, R3 (R16-APP-4's other half): the daily stop and kaibo's own pause after three of them are a row of `halt` and no
+ *  `halt` event (the pause also `run_paused`), so "Since you last looked" said nothing of the stop and "Run paused" of the pause.
+ *  [what, rows, since, the lines with their tone]. */
+const DAILY = "Daily stop reached: no new buys for the rest of that day";
+export const STOPS: [string, string, number, [string, string][]][] = [
+  ["one daily stop", "stops-one", Date.parse("2026-12-15T13:00:00Z"), [[DAILY, "warn"]]],
+  ["three daily stops and the pause after them", "stops-three", Date.parse("2026-12-10T13:00:00Z"), [["kaibo paused buying after three daily stops: no new buys until you resume", "warn"], [`${DAILY} (3 times)`, "warn"]]],
+  ["the pause, seen the morning after the third stop", "stops-three", Date.parse("2026-12-15T22:00:00Z"), [["kaibo paused buying after three daily stops: no new buys until you resume", "warn"]]],
+  ["nothing new since the last look", "stops-three", Date.parse("2026-12-16T15:00:00Z"), []],
+];

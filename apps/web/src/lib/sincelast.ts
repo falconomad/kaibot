@@ -63,13 +63,31 @@ const list = (syms: string[]) => {
 const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
 const q = (show: string, ts: string) => `/activity?show=${show}&at=${encodeURIComponent(ts)}`;
 
+/** The daily stop and kaibo's own pause after three of them: the engine writes a row of `halt` for each and no `halt` event
+ *  (R16-APP-4; migration 0127 reads the same rows for the notification), so kb_health's `halts` say them here. */
+const STOP_ROWS: Record<string, string> = {
+  daily_stop: "Daily stop reached: no new buys for the rest of that day",
+  three_stops: `${NAME} paused buying after three daily stops: no new buys until you resume`,
+};
+const NEAR_MS = 2 * 60_000; // an event of the same moment says the same thing
+
 /** The digest since `since` (ms): at most MAX_LINES lines, reds first, then warnings, buys and sells, decisions, each
- *  newest first; `more` counts the lines left out. Only rows of this run (or of no run). */
-export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[] | undefined, run: number): { lines: SinceLine[]; more: number } {
+ *  newest first; `more` counts the lines left out. Only rows of this run (or of no run). `halts`: kb_health's halt rows. */
+export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[] | undefined, run: number, halts?: Halt[]): { lines: SinceLine[]; more: number } {
   const mine = (e: { run_id?: number | null }) => e.run_id === null || e.run_id === undefined || e.run_id === run;
   const ev = (events ?? []).filter((e) => mine(e) && t(e.ts) > since);
   const items = (tape ?? []).filter((i) => t(i.ts) > since);
   const out: SinceLine[] = [];
+  // a stop row without a `halt` event of its kind at that moment (an engine that writes the event too says it once, as a halt)
+  const stops = (halts ?? []).filter((h) => h.kind in STOP_ROWS && mine(h) && t(h.ts) > since
+    && !ev.some((e) => e.type === "halt" && e.payload?.kind === h.kind && Math.abs(t(e.ts) - t(h.ts)) <= NEAR_MS));
+  for (const kind of Object.keys(STOP_ROWS)) {
+    const hs = stops.filter((h) => h.kind === kind);
+    if (!hs.length) continue;
+    const last = hs.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
+    out.push({ key: `stop-${kind}`, text: `${STOP_ROWS[kind]}${hs.length > 1 ? ` (${hs.length} times)` : ""}`, to: "/safety", tone: "warn", ts: last.ts });
+  }
+  const paused = stops.filter((h) => h.kind === "three_stops");
 
   // alerts: one line per kind (one per cause), with how many times
   const byType = new Map<string, Ev[]>();
@@ -77,6 +95,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const sev = EVENT_SEVERITY[e.type];
     if (SKIP.has(e.type) || !(ALSO.has(e.type) || sev === "critical" || sev === "warn")) continue;
     if (e.type === "clock_skew" && e.payload?.state === "ok") continue;
+    if (e.type === "run_paused" && paused.some((h) => Math.abs(t(e.ts) - t(h.ts)) <= NEAR_MS)) continue; // the pause after three stops: its row's line says it
     // R16-APP-2: an event that says another cause than its type's label is a line of its own
     const cause = causeText(e.type, e.payload);
     const key = e.type === "halt" && holdsNothing(String(e.payload?.kind)) ? "note" : cause ? `${e.type}:${cause.text}` : e.type;

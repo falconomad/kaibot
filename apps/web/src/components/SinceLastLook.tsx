@@ -19,7 +19,7 @@ export default function SinceLastLook({ run }: { run: Run }) {
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
   useHold(health.isLoading || tape.isLoading); // Home keeps the card's space until both answers are in
   if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
-  const d = digest(since, health.data?.events, tape.data, run.id);
+  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts);
   if (!d.lines.length) return null;
   return (
     <section className="since-card" aria-labelledby="since-h" data-since={new Date(since).toISOString()}>

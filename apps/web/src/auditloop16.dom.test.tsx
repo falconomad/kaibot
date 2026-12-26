@@ -17,7 +17,9 @@ import { tradingState } from "./lib/tradingstate";
 import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, healthOf, raw } from "./testkit.auditloop16";
+import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, STOPS, healthOf, raw } from "./testkit.auditloop16";
+import SinceLastLook from "./components/SinceLastLook";
+import { KEY } from "./lib/sincelast";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -75,4 +77,23 @@ it.each(CAUSES.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] as
   expect(got.map((l) => [l.text, l.tone])).toEqual(lines);
   await draw(r); for (const t of log) expect(page().split("Operations log")[1]).toContain(t);
   expect(`${got.map((l) => l.text).join(" ")} ${page().split("Operations log")[1]}`).not.toMatch(never);
+});
+const STOP_LINES = /Daily stop|paused buying|Run paused|Halt/;
+it.each(STOPS.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] as const)))("second pass, R3: since you last looked says the daily stop and the pause after three: %s (%s %i %o %s)", async (_what, name, since, lines, engine) => {
+  const r = raw(name, engine), h = healthOf(r), { lines: got } = digest(since, h.events as never, [], r.run, h.halts);
+  expect(got.filter((l) => STOP_LINES.test(l.text)).map((l) => [l.text, l.tone])).toEqual(lines);
+  expect(got.filter((l) => STOP_LINES.test(l.text)).every((l) => l.to === "/safety")).toBe(true);
+  // the card on Home, from kb_health's answer over the same rows
+  at(r.now); localStorage.setItem(`${KEY}.${r.run}`, JSON.stringify({ at: since, prev: null }));
+  const run = paperRun({ id: r.run, amount_usd: 10_000, started_on: "2026-12-07" });
+  await mount(<SinceLastLook run={run} />, { ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["health"], data: h }, { key: ["tape-since", r.run], data: [] }] }); await settle();
+  for (const [t] of lines) expect(page()).toContain(t);
+  if (lines.length) expect(page()).not.toContain("Run paused"); else expect(page()).not.toMatch(STOP_LINES);
+});
+it("second pass, R3: an engine that writes the `halt` event too says the stop once, and another run's stop is not this run's", () => {
+  const r = raw("stops-one", "fix"), [h] = r.halts, since = Date.parse("2026-12-15T13:00:00Z");
+  const both = digest(since, [{ type: "halt", ts: h.ts, run_id: r.run, payload: { kind: h.kind, reason: h.reason } }], [], r.run, r.halts);  // made by hand
+  expect(both.lines.map((l) => l.text)).toEqual(["Halt: Daily stop: buying halted for today; the stop itself sells nothing"]);
+  expect(digest(since, [], [], r.run + 1, r.halts).lines).toEqual([]);
+  expect(digest(since, [], [], r.run, undefined).lines).toEqual([]);  // kb_health not read: no line, no error
 });

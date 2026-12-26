@@ -3,9 +3,10 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { eventText } from "@kaibot/shared/safetyview";
 import { shellFacts } from "@kaibot/shared/shellstate";
-import { digest } from "@kaibot/shared/sincelast";
+import { KEY, digest } from "@kaibot/shared/sincelast";
 import { tradingState } from "@kaibot/shared/tradingstate";
-import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, healthOf, raw } from "../../../web/src/testkit.auditloop16";
+import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, STOPS, healthOf, raw } from "../../../web/src/testkit.auditloop16";
+import { SinceLastLook } from "../home/Notes";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -53,4 +54,12 @@ test.each(CAUSES.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] 
   expect(got.map((l) => [l.text, l.tone])).toEqual(lines);
   for (const t of log) expect(said).toContain(t);
   expect([...got.map((l) => l.text), ...said].join(" ")).not.toMatch(never);
+});
+test.each(STOPS.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] as const)))("second pass, R3: Home's notes say the daily stop and the pause after three: %s (%s %i %o %s)", async (_what, name, since, lines, engine) => {
+  const r = raw(name, engine), h = healthOf(r), stop = /Daily stop|paused buying|Run paused|Halt/;
+  expect(digest(since, h.events as never, [], r.run, h.halts as never).lines.filter((l) => stop.test(l.text)).map((l) => [l.text, l.tone])).toEqual(lines);
+  at(r.now); localStorage.setItem(`${KEY}.${r.run}`, JSON.stringify({ at: since, prev: null }));
+  await draw(<SinceLastLook run={{ ...RUN, id: r.run } as typeof RUN} />, { seeds: [{ key: ["health"], data: h }, { key: ["tape-since", r.run], data: [] }] });
+  for (const [t] of lines) expect(said()).toContain(t);
+  if (lines.length) expect(said()).not.toContain("Run paused"); else expect(said()).not.toMatch(stop);
 });
