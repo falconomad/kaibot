@@ -691,7 +691,8 @@ class CorporateActions:
         if self._record_unread:
             return unread
         due = sorted({f"{x.new_symbol} (for {x.symbol})" for x in links if x.symbol in gone
-                      and (x.kind == "symbol_change" or (x.kind == "stock_merger" and x.ratio is not None))
+                      and (x.kind == "symbol_change" or (x.kind == "stock_merger" and x.ratio is not None)
+                           or (x.kind in SHARE_MERGERS and x.symbol in unclear))  # beside a cash merger, neither shown
                       and float((bpos.get(x.new_symbol) or {}).get("qty") or 0) <= mine.get(x.new_symbol, 0.0) + 1e-9})
         if due:
             return "shares_due", f"Alpaca has not credited the new shares yet: {', '.join(due)}"

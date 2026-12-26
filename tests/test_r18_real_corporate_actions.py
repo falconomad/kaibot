@@ -510,3 +510,24 @@ def test_with_the_brokers_fills_unreadable_no_cash_merger_is_booked(tmp_path, mo
     assert b_sales(a) == [] and "could not be read" in said(a)[-1]["why"]
     a.ticks(a.open2, 5, 30)
     assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")]
+
+
+BOTH = {"acquiree_symbol": "B", "acquirer_symbol": "BN", "acquiree_rate": 1, "acquirer_rate": 0.5, "cash_rate": 5,
+        "effective_date": DAY2, "id": "sc", "process_date": DAY2}
+
+
+@pytest.mark.parametrize("other", [{"stock_mergers": [STOCK]}, {"stock_and_cash_mergers": [BOTH]}])
+def test_flatten_and_stop_waits_while_the_broker_shows_neither_of_two_mergers(tmp_path, monkeypatch, other):
+    a = para(tmp_path, monkeypatch, cash_mergers=[CASH], **other)
+    a.store.insert("command", {"kind": "flatten_and_stop", "payload": {}, "idempotency_key": "k9", "applied_at": None})
+
+    def stop(k0, k1):
+        for k in range(k0, k1):
+            a.eng.apply_commands()
+            a.ticks(a.open2, k, k + 1)
+    stop(5, 15)
+    assert [e.get("state") for e in said(a, "command_waiting") if e.get("state")] == ["shares_due"]
+    assert a.eng.run is not None and shares(a)["B"] == QTY
+    show(a, paid=15 * QTY)
+    stop(15, 30)
+    assert merged(a) == (1, 0) and a.eng.run is None and said(a, "run_ended_unchecked") == []
