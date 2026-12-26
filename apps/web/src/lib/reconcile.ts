@@ -62,7 +62,7 @@ export function closeState(own: ReconState | null, close: Close | null | undefin
   const rec = close?.rec;
   if (!own?.ok || !close?.stands || !rec?.ts || !(Date.parse(rec.ts) > Date.parse(own.ts ?? ""))) return null;
   const left = rec.told?.ts === rec.ts ? obj(rec.told!.left) : null, held = obj(left?.positions), e = events?.find((x) => x.type === "ledger_mismatch" && x.payload?.ts === rec.ts);
-  const cash = rec.cashDiff !== null && (left ? (left.cash_diff ?? null) !== null : Math.abs(rec.cashDiff) > cashBand({ type: "", ts: "", payload: e?.payload }));
+  const cash = rec.cashDiff !== null && (!left || (left.cash_diff ?? null) !== null) && Math.abs(rec.cashDiff) > cashBand({ type: "", ts: "", payload: left ?? e?.payload });
   const none = { ledgerChange: null, brokerChange: null, receivable: null, qty: null, side: null, error: null, coid: null, venue: null, booked: null, aged: false };
   const diffs: ReconDiff[] = [...rec.diffs.filter((d) => !left || (held && d.symbol in held)).map((d) => ({ ...none, kind: "quantity", symbol: d.symbol, ledger: d.ledger, broker: d.broker,
     offset: d.ledger !== null && d.broker !== null ? d.broker - d.ledger : null })), ...(cash ? [{ ...none, kind: "cash", symbol: null, ledger: null, broker: null, offset: rec.cashDiff }] : [])];

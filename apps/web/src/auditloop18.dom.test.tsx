@@ -15,7 +15,7 @@ import SinceLastLook from "./components/SinceLastLook";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
 import { Rule } from "./pages/Rule";
-import { closeState, reconcileFrom } from "./lib/reconcile";
+import { closeState, reconLine, reconcileFrom } from "./lib/reconcile";
 import { causeText } from "./lib/eventcause";
 import { holdingFacts, soldLine } from "./lib/portfolioview";
 import { weekSentence } from "./lib/results";
@@ -125,6 +125,14 @@ it("R18-APP-3: which of the close's differences are named", () => {
   expect(of({ cashDiff: null, diffs: [] })).toEqual([["unknown", null, null]]);  // never a match, and no number that is not there
   expect(of({}, { ok: false })).toBeUndefined(); expect(of({}, { ts: "2026-12-18T14:31:07Z" })).toBeUndefined();
   expect(closeState(own, { rec, stands: false })).toBeNull(); expect(closeState(null, { rec, stands: true })).toBeNull(); expect(closeState(own, null)).toBeNull();
+});
+it("R18-APP-3: cash counts only above what the engine lets pass, also where the database says what is left (its note keeps the cents of every close)", () => {
+  const own = reconcileFrom({ reconcile: { ok: true, ts: "2026-12-17T14:31:07Z" } })!, ts = "2026-12-17T21:00:07Z", positions = { KO: { ledger: 5, broker: 4 } };
+  const s = (cash: number, tolerance?: number) => closeState(own, { stands: true, rec: { ok: false, ts, cashDiff: cash, diffs: [{ symbol: "KO", ledger: 5, broker: 4 }],
+    told: { ts, at: ts, clear: false, left: { ok: false, ts, positions, cash_diff: cash, ...(tolerance ? { tolerance } : {}) }, accepted: [] } } })!;
+  for (const cash of [0, 0.4, -5]) { expect(s(cash, 5).diffs.map((d) => [d.kind, d.offset])).toEqual([["quantity", -1]]); expect(reconLine(s(cash, 5))).toContain("1 difference at the last close"); }
+  for (const cash of [5.01, -5.01]) expect(s(cash, 5).diffs.map((d) => [d.kind, d.offset])).toEqual([["quantity", -1], ["cash", cash]]);
+  expect(s(0.4).diffs).toHaveLength(1); expect(s(1.01).diffs).toHaveLength(2);
 });
 it("R18 remarks: a day, a stock and a wait are named as what they are", () => {
   const order = (symbol: string, side = "buy") => ({ symbol, side, pnl: null, stop: false }) as never;
