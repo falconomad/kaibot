@@ -57,12 +57,18 @@ const back = (d: string): string => (isTradingDay(d) ? d : back(addDays(d, -1)))
 export const cashBand = (e: Ev) => (typeof e.payload?.tolerance === "number" ? e.payload.tolerance : 1);
 /** What the owner accepted (`command_accept_reconcile`) and what still counts at `e`, the comparison of a close: is `gap` (broker minus
  *  books) of "kind stock" just that? The engine lets an accept expire at the next session start once the difference has healed
- *  (engine/reconcile.py `reconcile_expired`) and writes no event of that. So the newest accept counts only when it was made after the
+ *  and, from 28 Dec 2026 on, writes `reconcile_expired` (before: no event of that). So the newest accept counts only when it was made after the
  *  close of the session before, or when every close since then found the same difference (one that found none writes nothing). It ended
- *  too when the engine says so, or names the difference as open again. The push has the same rule: migration 0128 notify_took. */
+ *  too when the engine says so, names the difference as open again, or says something that cannot be read. The push has the same rule: migration 0128 notify_took. */
 export function acceptedAt(e: Ev, events: readonly Ev[]): (key: string, gap: number) => boolean {
   const past = events.filter((x) => (x.run_id ?? null) === (e.run_id ?? null) && Date.parse(x.ts) < Date.parse(e.ts)).sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
   const has = (v: unknown, key: string) => (Array.isArray(v) ? v : []).map(obj).find((d) => `${d?.kind} ${d?.symbol ?? ""}` === key);
+  // an entry that does not say what it is about may be about this one
+  const names = (v: unknown[], key: string) => v.map(obj).some((d) => typeof d?.kind !== "string" || `${d.kind} ${d.symbol ?? ""}` === key || (typeof (d.symbol ?? "") !== "string" && key.startsWith(`${d.kind} `)));
+  const over = (x: Ev, key: string) => {
+    const p = x.payload, v = x.type === "reconcile_blocked" ? p?.diffs : x.type !== "reconcile_expired" ? null : [p?.offsets, p?.diffs, p?.shown].find(Array.isArray) ?? true;
+    return Array.isArray(v) ? names(v, key) : (v ?? null) !== null;
+  };
   const same = (x: Ev, key: string, a: number, b: number) => Math.abs(a - b) <= (key === "cash " ? cashBand(x) : 1e-6);
   const closes = past.filter((x) => x.type === "ledger_mismatch" && !x.payload?.during);
   const held = (x: Ev, key: string, took: number) => {
@@ -71,11 +77,10 @@ export function acceptedAt(e: Ev, events: readonly Ev[]): (key: string, gap: num
       : typeof p?.broker === "number" && typeof p.ledger === "number" && same(x, key, p.broker - p.ledger, took);
   };
   return (key, gap) => {
-    const a = past.filter((x) => x.type === "command_accept_reconcile" && typeof has(x.payload?.shown, key)?.offset === "number").pop();
-    if (!a) return false;
-    const took = has(a.payload?.shown, key)!.offset as number, at = etParts(Date.parse(a.ts)), made = `${at.date} ${at.hm}`;
-    if (!same(e, key, gap, took) || past.some((x) => Date.parse(x.ts) > Date.parse(a.ts) && (x.type === "reconcile_blocked" ? has(x.payload?.diffs, key)
-      : x.type === "reconcile_expired" && (!Array.isArray(x.payload?.offsets) || has(x.payload.offsets, key))))) return false;
+    const a = past.filter((x) => x.type === "command_accept_reconcile" && has(x.payload?.shown, key)).pop(), took = has(a?.payload?.shown, key)?.offset;
+    if (!a || typeof took !== "number") return false;
+    const at = etParts(Date.parse(a.ts)), made = `${at.date} ${at.hm}`;
+    if (!same(e, key, gap, took) || past.some((x) => Date.parse(x.ts) > Date.parse(a.ts) && over(x, key))) return false;
     for (let d = back(addDays(session(e.ts), -1)); `${d} ${hm(closeMin(d))}` > made; d = back(addDays(d, -1))) {
       const c = closes.filter((x) => session(x.ts) === d);
       if (!c.length || !c.every((x) => held(x, key, took))) return false;
@@ -83,6 +88,8 @@ export function acceptedAt(e: Ev, events: readonly Ev[]): (key: string, gap: num
     return true;
   };
 }
+/** A comparison of a close with a part that cannot be read (the engine writes null for a cash it does not know): nothing explains it. */
+export const closeUnread = (p: Ev["payload"]) => typeof (p?.cash_diff ?? 0) !== "number" || !obj(p?.positions ?? {});
 type Rec = { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[] };
 /** R17-APP-1: that comparison is of the last close, and the engine compares again at every start, at every session start and while they
  *  differ. It no longer stands when the engine's own newer comparison agrees, or when it holds nothing but what the owner accepted and
@@ -93,7 +100,7 @@ export function booksCleared(rec: Rec | null | undefined, beat: { ts: string; de
   if (!rec || rec.ok || r?.ok !== true || !(age <= 90_000 && age >= -30_000)) return false;
   if (Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
   const e = (events ?? []).find((x) => x.type === "ledger_mismatch" && x.payload?.ts === rec.ts && (runId === undefined || x.run_id === runId));
-  if (!e) return false;
+  if (!e || closeUnread(e.payload)) return false;
   const ok = acceptedAt(e, events ?? []), cash = Math.abs(rec.cashDiff ?? 0) > cashBand(e);
   return (cash || rec.diffs.length > 0) && rec.diffs.length < 50 && (!cash || ok("cash ", rec.cashDiff!))
     && rec.diffs.every((d) => d.broker !== null && d.ledger !== null && ok(`quantity ${d.symbol}`, d.broker - d.ledger));

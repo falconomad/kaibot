@@ -1,7 +1,7 @@
 // R16-APP-2: three events have one label for their type (engine/event_names.py) that names the wrong cause for some of what they
 // carry. Their words by what the event itself says, as the push says them (0126 kaibot.notify_safety_text), for "Since you last
 // looked" (lib/sincelast.ts) and Safety's log (lib/safetyview.ts eventText). Pure and small: it loads with either.
-import { acceptedAt, booksOneStock, cashBand, oneStockWords } from "./accountread";
+import { acceptedAt, booksOneStock, cashBand, closeUnread, oneStockWords } from "./accountread";
 import { ruleName } from "./explain";
 type P = Record<string, unknown> | null | undefined;
 const kinds = (p: P) => (Array.isArray(p?.diffs) ? p.diffs.map((d) => (d && typeof d === "object" ? (d as { kind?: unknown }).kind : null)) : []);
@@ -21,7 +21,7 @@ function closeCause(e: Ev, before: Before): { text: string; found: boolean } | n
     .reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
   const now = (before.detail as { reconcile?: P } | null | undefined)?.reconcile;
   const splits = [last?.payload, now].flatMap((x) => (Array.isArray(x?.diffs) ? x.diffs : []) as Record<string, unknown>[]).filter((d) => d?.kind === "split_not_applied_at_venue");
-  if (p?.during || (!pos.length && !p?.cash_diff)) return null;
+  if (p?.during || closeUnread(p) || (!pos.length && !p?.cash_diff)) return null;
   if (num(p?.cash_diff) && Math.abs(p.cash_diff) > cashBand(e) && !took("cash ", p.cash_diff)) return null;
   const split: string[] = [];
   for (const [s, x] of pos) {

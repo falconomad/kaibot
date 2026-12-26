@@ -6,7 +6,7 @@ import { shellFacts } from "@kaibot/shared/shellstate";
 import { digest } from "@kaibot/shared/sincelast";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { BOOKS, CLOSES, PAUSED, RETIRED, type Raw17, bookLines, both, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
+import { BOOKS, CLOSES, ENDED_WORDS, HEALS, PAUSED, RETIRED, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import type { ProfileStart } from "@kaibot/shared/profiles/useStart";
 import { eventText } from "@kaibot/shared/safetyview";
@@ -76,4 +76,16 @@ test.each(both(CLOSES))("R17-APP-4: %s (%s, %s, %s, %s)", async (_what, name, li
   await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
   await fireEvent.press(screen.getByTestId("technical")); const all = screen.queryByText(/^Show all/); if (all) await fireEvent.press(all);
   expect(screen.getAllByText(line.replace(/^\w+ | \(\d+ times\)$/g, "")).length).toBeGreaterThan(0);
+});
+test.each(both(HEALS))("R17-APP-4: accepted on 15 Dec, there again at the close of 16 Dec: %s (%s, %j, %s, %s)", async (_what, late, ended, alarm, engine) => {
+  const r = healStory(engine, late, ended), x = facts(r);
+  const lines = bookLines(digest(Date.parse("2026-12-16T14:00:00Z"), r.events as never, [], r.run, [], r.beat.detail).lines);
+  expect(lines).toContain(alarm ? "red Books differ from the broker" : "warn Books differ from the broker by what you accepted");
+  expect(lines.join()).not.toContain(ENDED_WORDS);  // calm: the log only
+  expect(x.f.red.some((t) => DISAGREE.test(t))).toBe(alarm);
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
+  expect(DISAGREE.test(said())).toBe(alarm);
+  await fireEvent.press(screen.getByTestId("technical")); const all = screen.queryByText(/^Show all/); if (all) await fireEvent.press(all);
+  expect(screen.queryAllByText(ENDED_WORDS).length).toBe(ended ? 1 : 0);
+  expect(screen.queryAllByText("Books differ from the broker").length > 0).toBe(alarm || late);  // late: at the close of the 15th nobody had accepted it
 });

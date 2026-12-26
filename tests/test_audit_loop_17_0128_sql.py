@@ -16,7 +16,7 @@ import pytest
 from test_audit_loop_15_0126_sql import said
 from test_audit_loop_16_0127_sql import after, cash, qty, sql
 from test_notifications_run_0124_sql import NEW_RUN, told
-from test_push_notifications_sql import SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+from test_push_notifications_sql import OWNER, SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
 
 ROOT = Path(__file__).resolve().parents[1]
 FILE = ROOT / "migrations" / "0128_said_once_and_never_empty.sql"
@@ -211,7 +211,138 @@ def test_no_safety_notification_is_ever_empty():
             assert got and all(re.search(r"\w", b) and re.match(r"\w", b.strip()) for _, b in got), (typ, p, got)
 
 
+HEALED = {"when": "session_start", "offsets": [{"kind": "cash", "symbol": None, "offset": -40.0}], "why": "healed or changed at the session start"}
+
+
+def heal_story(engine: str, late: bool, ended: dict | None) -> list[dict]:
+    """The engine's rows of 15 and 16 Dec: -$40 accepted, found at the close of the 15th and of the 16th. By hand: the same -$40 on the
+    16th (the engine's row has -$42), `late`: the accept at 16:30, after the close, and the engine's word that it ended in between."""
+    *first, acc, d15, d16 = [e for e in rows("drift-night", engine, *BOOKS) if e["ts"] < "2026-12-17"]
+    assert {e["type"] for e in first} == {"reconcile_blocked"} and [e["type"] for e in (acc, d15, d16)] == ["command_accept_reconcile", "ledger_mismatch", "ledger_mismatch"]
+    d16 = {**d16, "payload": {**d16["payload"], "cash_diff": -40.0}}
+    seen = [*first, d15, {**acc, "ts": "2026-12-15T21:30:07+00:00"}] if late else [*first, acc, d15]
+    return [*seen, *([{"ts": "2026-12-16T14:31:07+00:00", "run_id": acc["run_id"], "type": "reconcile_expired", "payload": ended}] if ended is not None else []), d16]
+
+
+@needs_pg
+@pytest.mark.parametrize("late", [False, True])
+@pytest.mark.parametrize("engine", ENGINES)
+def test_a_difference_that_healed_and_came_back_between_two_closes_is_said(engine, late):
+    new = (CLOSE, f"At the close: cash differs by $40.00. {AGAIN}")
+    before = said("safety", *each(heal_story(engine, late, None)))
+    assert before[-1] != new or late and before.count(new) == 1  # it went on: silent on the 16th
+    others = [{"kind": "quantity", "symbol": "KO", "offset": 3.0}]
+    for form in (HEALED, {"when": "session_start", "diffs": HEALED["offsets"]}, {"shown": HEALED["offsets"]}):
+        assert said("safety", *each(heal_story(engine, late, form))) == [*before, new], form
+    for form in ({**HEALED, "offsets": others}, {"diffs": others}):  # another accept ended, this one counts
+        assert said("safety", *each(heal_story(engine, late, form))) == before, form
+    for form in ({}, {"offsets": "x"}, {"offsets": ["x"]}, {"offsets": [{"symbol": "KO"}]}, {"diffs": [{"kind": "cash", "symbol": 7}]}):  # it cannot be read: said
+        assert said("safety", *each(heal_story(engine, late, form))) == [*before, new], form
+
+
+@needs_pg
+def test_kb_health_gives_the_pages_the_end_of_an_accept():
+    e = heal_story("fix", False, HEALED)[-2]
+    out = psql("begin;\n" + SEED + sql(e["ts"], e["type"], e["payload"]) + "\nselect public.kb_health()->'events';\nrollback;", OWNER).splitlines()[-1]
+    assert [(x["type"], x["payload"]) for x in json.loads(out)] == [("reconcile_expired", HEALED)]
+    assert psql("select has_function_privilege('anon', 'public.kb_health()', 'execute'), has_function_privilege('authenticated', 'public.kb_health()', 'execute')").splitlines()[-1] == "f|t"
+
+
+def test_kb_health_is_0112s_with_one_more_event():
+    def body(f: Path) -> str:
+        s = f.read_text()
+        end = "grant execute on function public.kb_health() to authenticated;"
+        return s[s.index("create or replace function public.kb_health()"):s.index(end) + len(end)]
+    old = body(ROOT / "migrations/0112_owner_alarms_push.sql")
+    assert body(FILE) == old.replace("'daily_job_failed')", "'daily_job_failed', 'reconcile_expired')") != old
+
+
+# ---------------------------------------------------------------- a value that cannot be read
+
+BAD = ("x", [], {}, True, "5", ["x"], {"a": 1})
+
+
+def failed(*stories: list[str]) -> list[tuple[list[tuple[str, str]], list[str]]]:
+    """Each story by itself (a savepoint): the safety notifications, and the errors `notify_tick` wrote to the outbox (it marks such a
+    row as done: its push is lost)."""
+    q = """select 'GOT ' || (jsonb_build_array((select coalesce(jsonb_agg(jsonb_build_array(m.title, m.body) order by m.id), '[]') from kaibot.notify_message m where m.category = 'safety'),
+             (select coalesce(jsonb_agg(o.type || ': ' || o.error), '[]') from kaibot.notify_outbox o where o.error is not null))::text);"""
+    out = psql("begin;\n" + SEED + "\n" + "\n".join("\n".join(["savepoint a;", *x, q, "rollback to a;"]) for x in stories) + "\nrollback;")
+    got = [json.loads(x[4:]) for x in out.splitlines() if x.startswith("GOT ")]
+    assert len(got) == len(stories)
+    return [([tuple(m) for m in said_], errors) for said_, errors in got]
+
+
+def put(o, path: tuple, v):
+    """A copy of `o` with `v` at `path`."""
+    if not path:
+        return v
+    if isinstance(o, list):
+        return [put(x, path[1:], v) if i == path[0] else x for i, x in enumerate(o)]
+    return {**o, path[0]: put(o.get(path[0]), path[1:], v)}
+
+
+def paths(o, at: tuple = ()):
+    yield at
+    for k, x in (o.items() if isinstance(o, dict) else enumerate(o) if isinstance(o, list) else ()):
+        yield from paths(x, (*at, k))
+
+
+@needs_pg
+def test_a_close_with_a_value_that_cannot_be_read_is_said():
+    """By hand, in the engine's form: every value of the close, of the comparison before it and of the accept, one at a time."""
+    at, near = "2026-12-17 21:00:07+00", "2026-12-17 20:46:07+00"
+    split = {"kind": "split_not_applied_at_venue", "symbol": "KO", "ledger": 6.0, "broker": 4.0, "ratio": 1.5, "action": "x"}
+    ko = {"KO": {"ledger": 6.0, "broker": 4.0}}
+    acc = {"ts": "2026-12-17 16:01:07+00", "run_id": None, "type": "command_accept_reconcile", "payload": {"reason": "seen", "shown": [{"kind": "cash", "symbol": None, "offset": -40.0}, {"kind": "quantity", "symbol": "KO", "offset": -2.0}]}}
+    stories = {"split": [blocked(near, split), close(at, ko)], "same": [blocked(near, qty("KO", 6, 4), cash(-50)), close(at, ko, -50.0)], "accepted": [acc, close(at, ko, -40.0)]}
+    known = {"split": 1, "same": 1, "accepted": 0}  # what is said when everything can be read: nothing at the close
+    whole = failed(*(each(x) for x in stories.values()))
+    assert [(len(got), errors) for got, errors in whole] == [(n, []) for n in known.values()]
+    cases = [(name, i, path, v) for name, evs in stories.items() for i, e in enumerate(evs) for path in paths(e["payload"]) for v in BAD]
+    shown = failed(*(each([{**x, "payload": put(x["payload"], path, v)} if j == i else x for j, x in enumerate(stories[name])]) for name, i, path, v in cases))
+    decides = {"cash_diff", "positions", "ledger", "broker", "ratio", "ledger_change", "broker_change", "KO", "shown", "offset", "diffs"}
+    for (name, i, path, v), (got, errors) in zip(cases, shown, strict=True):
+        assert not errors and all(re.search(r"\w", b) for _, b in got), (name, i, path, v, got, errors)
+        # what explains the close, and what the close found: it is not the same any more, so the close speaks (a split is told by its ratio)
+        if path and path[-1] in decides and not (name == "split" and i == 0 and path[-1] in ("ledger", "broker")) and (path[-1], v) != ("positions", {}):
+            assert len(got) > known[name] and got[-1][0] == CLOSE, (name, i, path, v, got)
+
+
+@needs_pg
+def test_no_event_loses_its_notification_to_a_value_that_cannot_be_read():
+    """Every value of every event that the notifier reads: no error, and what is said on its own is said still."""
+    day, coid = "2026-12-30", "kb1-trend_momentum-KO-20261230-buy-1"
+    evs = {
+        "multi_day_decision": {"strategy": "trend_momentum", "session": "2026-12-29", "fill_session": day, "decides": True, "sell": {"V": "rank"}, "buy_candidates": ["KO"], "buy": ["KO"], "held": {"V": 1}},
+        "multi_day_price_exit": {"strategy": "trend_momentum", "session": "2026-12-29", "fill_session": day, "sell": {"XOM": "stop"}, "sell_part": {"V": 1}},
+        "multi_day_orders": {"strategy": "trend_momentum", "session": day, "sent": [{"symbol": "KO", "side": "buy", "qty": 2, "coid": coid, "state": "accepted", "reason": None}], "withheld": [["V", "held: x"]], "skipped": [["XOM", "x"]]},
+        "multi_day_fill": {"strategy": "trend_momentum", "symbol": "KO", "side": "buy", "purpose": "target", "qty": 2, "px": 60.5, "coid": coid, "ts": "2026-12-30T20:55:07+00:00"},
+        "multi_day_unfilled": {"strategy": "trend_momentum", "symbol": "KO", "side": "buy", "purpose": "target", "qty": 2, "status": "expired", "session": day, "coid": coid},
+        "multi_day_error": {"step": "sale_unsent", "count": 1, "sales": [["trend_momentum", "KO"]], "error": "x", "action": "y"},
+        "multi_day_sale_refused": {"sales": [["trend_momentum", "KO", coid, "no"]], "action": "look"},
+        "watchdog_flatten": {"closed": ["KO"], "failed": {"V": "x"}}, "halt": {"kind": "manual", "reason": "x"},
+        "multi_day_no_decision": {"strategy": "trend_momentum", "session": day, "reenable": "X=1"},
+        "reconcile_blocked": blocked("", qty("KO", 2, 5), cash(-50))["payload"], "ledger_mismatch": close("", {"KO": {"ledger": 2.0, "broker": 5.0}}, -50.0, during="flatten (stop)")["payload"],
+        "multi_day_decision_lost": {"fill_session": day, "why": "x"}, "daily_job_failed": {"failed": ["backup"], "why": ["x"]}, "mac_alarms_off": {"checks": ["engine"]},
+    }
+    alone = set(evs) - {"multi_day_decision", "multi_day_price_exit", "multi_day_orders", "multi_day_fill", "multi_day_unfilled", "multi_day_no_decision"}
+    def event(typ: str, p, at: str | None = None) -> dict:
+        early = typ in ("multi_day_decision", "multi_day_price_exit")
+        return {"ts": at or ("2026-12-29 21:10:07+00" if early else "2026-12-30 21:01:07+00"), "run_id": None, "type": typ, "payload": p}
+    cases = [(typ, path, v) for typ, p in evs.items() for path in paths(p) for v in (*BAD, "2026-13-45", "infinity")]
+    for (typ, path, v), (got, errors) in zip(cases, failed(*(each([event(typ, put(evs[typ], path, v))]) for typ, path, v in cases)), strict=True):
+        assert not errors, (typ, path, v, errors)
+        assert len(got) >= (typ in alone) and all(re.search(r"\w", b) for _, b in got), (typ, path, v, got)
+    # a trade whose shares or price cannot be read is said, and a day that cannot be read is the next session
+    trade = event("multi_day_fill", {**evs["multi_day_fill"], "qty": "x"})
+    assert failed(each([trade])) == [([("A trade was reported that cannot be read", "kaibo traded KO. How many shares or at what price is not known here. The summary of the day may leave it out.")], [])]
+    plan = event("multi_day_decision", {**evs["multi_day_decision"], "fill_session": "x"}, "2026-12-31 21:10:07+00")
+    assert said("plan", *each([plan]))[0][0].startswith("Plan for Mon 4 Jan")
+
+
 # ---------------------------------------------------------------- the file
+
 
 
 def test_the_file_replaces_no_right_and_deletes_nothing():
@@ -222,7 +353,7 @@ def test_the_file_replaces_no_right_and_deletes_nothing():
     assert set(re.findall(r"create or replace function ([\w.]+)", code)) == set(re.findall(r"revoke all on function ([\w.]+)\(", code)) | REPLACED
 
 
-REPLACED = {"kaibot.notify_handle", "kaibot.notify_safety_text"}  # their rights stay as they are
+REPLACED = {"kaibot.notify_handle", "kaibot.notify_safety_text", "kaibot.notify_books_cause"}  # their rights stay as they are
 
 
 @needs_pg

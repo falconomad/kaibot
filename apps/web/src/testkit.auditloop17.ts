@@ -51,5 +51,25 @@ export const CLOSES: [string, string, string, RegExp][] = [
   ["accepted, and $2 more is missing since, three evenings on", "drift-night", "warn Books differ from the broker by what you accepted (3 times)", /^red Books differ/],
   ["shares accepted, and $3 of cash is missing beside them", "small-gap", "warn Books differ from the broker by what you accepted", /^red Books differ/],
 ];
+/** R17-APP-4, third pass: -$40 accepted on 15 Dec and found at the closes of the 15th and the 16th. By hand from the engine's rows of
+ *  "fee-night" (all of that on the 16th), moved one day back; `late`: accepted at 16:30, after the close. `ended`: the engine's own word
+ *  that the accept ended in between (engine/reconcile.py, the event of 28 Dec 2026 on); without it the rows are those of one that went on. */
+export const ENDED = { when: "session_start", offsets: [{ kind: "cash", symbol: null, offset: -40 }], why: "healed or changed at the session start" };
+export function healStory(engine: Engine, late: boolean, ended?: object): Raw17 {
+  const r = raw17("fee-night", engine), back = (ts: string) => new Date(Date.parse(ts) - 86_400_000).toISOString();
+  const [close, ...no] = r.events.filter((e) => e.type === "ledger_mismatch"), acc = r.events.find((e) => e.type === "command_accept_reconcile")!;
+  if (no.length) throw new Error("fee-night has one close");
+  const events = r.events.filter((e) => e !== close).map((e) => (e === acc && late ? { ...e, ts: "2026-12-15T21:30:07+00:00" } : e === acc || e.type === "reconcile_blocked" ? { ...e, ts: back(e.ts) } : e));
+  const end = ended ? [{ ...acc, type: "reconcile_expired", ts: "2026-12-16T14:31:07+00:00", payload: ended }] : [];
+  return { ...r, events: [...events, close, { ...close, ts: back(close.ts), payload: { ...close.payload, ts: back(close.ts) } }, ...end].sort((a, b) => b.ts.localeCompare(a.ts)) as Raw17["events"] };
+}
+/** [what, accepted after the close, the engine's event, the close of the 16th is an alarm] */
+export const HEALS: [string, boolean, object | undefined, boolean][] = [
+  ["it went on", false, undefined, false], ["it went on, accepted after the close", true, undefined, false],
+  ["it healed and came back", false, ENDED, true], ["it healed and came back, accepted after the close", true, ENDED, true],
+  ["another accept ended", false, { ...ENDED, offsets: [{ kind: "quantity", symbol: "KO", offset: 3 }] }, false],
+  ["an accept ended, and which one cannot be read", false, { offsets: ["x"] }, true],
+];
+export const ENDED_WORDS = "A difference you accepted is gone or has changed: what you accepted no longer counts";
 /** The lines of the books, from the engine's own events of the last days. */
 export const bookLines = (lines: { tone: string; text: string }[]) => lines.map((l) => `${l.tone} ${l.text}`);

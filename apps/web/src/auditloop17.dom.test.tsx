@@ -23,7 +23,7 @@ import { StartFooter } from "./profiles/StartFooter";
 import type { ProfileStart } from "./profiles/useStart";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { BOOKS, CLOSES, ENGINES, PAUSED, RETIRED, SPLIT, type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
+import { BOOKS, CLOSES, ENDED_WORDS, ENGINES, HEALS, PAUSED, RETIRED, SPLIT, type Raw17, bookLines, both, healStory, raw17, reenableOf, runOf } from "./testkit.auditloop17";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -196,4 +196,38 @@ it.each(ENGINES)("R17-APP-4: the morning's check of the pot says its own reason 
   const e = raw17("split-morning", engine).events.filter((x) => x.type === "multi_day_book_unchecked").sort((a, b) => a.ts.localeCompare(b.ts));
   expect(e.map((x) => eventText(x as never))).toEqual(["KO: a split or another company event today (the last close price is used)", ...Array(3).fill("KO: shares differ from the broker (the last close price is used)")]);
   expect(eventText({ ...e[0], payload: { ...(e[0].payload as object), why: "no fresh price for KO" } } as never)).toBe("Today's prices for some holdings can't be read (the last close is used)");
+});
+it.each(both(HEALS))("R17-APP-4: accepted on 15 Dec, there again at the close of 16 Dec: %s (%s, %j, %s, %s)", async (_what, late, ended, alarm, engine) => {
+  const r = healStory(engine, late, ended), x = facts(r);
+  const said = bookLines(digest(Date.parse("2026-12-16T14:00:00Z"), r.events as never, [], r.run, [], r.beat.detail).lines);
+  expect(said).toContain(alarm ? "red Books differ from the broker" : "warn Books differ from the broker by what you accepted");
+  expect(said.join()).not.toContain(ENDED_WORDS);  // calm: the log only
+  expect(x.f.red.some((t) => DISAGREE.test(t))).toBe(alarm); expect(x.home.some((h) => h.key === "book")).toBe(alarm);
+  await mount(<Safety />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle();
+  expect(/^\s*Safety\s*Halted/.test(page())).toBe(alarm);
+  const log = (type: string) => [...document.querySelectorAll(`[aria-label='Operations log'] td[title='code: ${type}']`)].map((e) => (e.textContent ?? "").trim());
+  expect(log("reconcile_expired")).toEqual(ended ? [ENDED_WORDS] : []);
+  // the 16th first; late: at the close of the 15th nobody had accepted it
+  expect(log("ledger_mismatch")).toEqual([alarm, late].map((red) => (red ? "Books differ from the broker" : "Books differ from the broker by what you accepted")));
+});
+it("R17-APP-4: a value that cannot be read explains nothing (the push has the same rule, tests/test_audit_loop_17_0128_sql.py)", () => {
+  const r = healStory("fix", false), rec = parseBook(r.kb_book, r.run).reconciled!, now = Date.parse(r.now), bad = ["x", [], {}, true, "5", ["x"]];
+  const e = r.events.find((x) => x.type === "ledger_mismatch")!, acc = r.events.find((x) => x.type === "command_accept_reconcile")!;
+  const says = (x: typeof e, p: object) => { const evs = r.events.map((y) => (y === x ? { ...x, payload: { ...x.payload, ...p } } : y)), close = x === e ? evs.find((y) => y.ts === e.ts && y.type === e.type)! : e;
+    return [causeText(close as never, { events: evs as never })?.text ?? null, booksCleared(rec, r.beat, evs as never, now, r.run)]; };
+  expect(says(e, {})).toEqual(["Books differ from the broker by what you accepted", true]);
+  for (const v of bad) {
+    for (const [x, p] of [[e, { cash_diff: v }], [acc, { shown: v }], [acc, { shown: [{ kind: "cash", symbol: null, offset: v }] }]] as const) expect(says(x, p), JSON.stringify(p)).toEqual([null, false]);
+    if (JSON.stringify(v) !== "{}") expect(says(e, { positions: v }), JSON.stringify(v)).toEqual([null, false]);
+    expect(says(e, { positions: { KO: { ledger: 6, broker: v } } })[0]).toBeNull();
+  }
+  // an event after the accept: it ends it when it names it, or when it may be about it
+  const counts = (type: string, payload: object) => acceptedAt(e as never, [...r.events, { ...acc, type, ts: "2026-12-16T14:31:07+00:00", payload }] as never)("cash ", -40);
+  const other = [{ kind: "quantity", symbol: "KO" }], open = [[], other, [{ kind: "cash", symbol: "KO" }]], over = ["x", {}, true, ["x"], [null], [{ kind: 5 }], [{ kind: [] }], [{ kind: "cash", symbol: {} }], [{ kind: "cash", symbol: null }], [...other, 7]];
+  for (const type of ["reconcile_expired", "reconcile_blocked"]) {
+    for (const diffs of open) expect(counts(type, { diffs }), `${type} ${JSON.stringify(diffs)}`).toBe(true);
+    for (const diffs of over) expect(counts(type, { diffs }), `${type} ${JSON.stringify(diffs)}`).toBe(false);
+  }
+  expect(counts("reconcile_expired", {})).toBe(false); expect(counts("reconcile_expired", { offsets: "x" })).toBe(false); expect(counts("reconcile_expired", { offsets: other })).toBe(true);
+  expect(counts("reconcile_blocked", {})).toBe(true); expect(counts("session_start", { diffs: over[8] })).toBe(true);
 });

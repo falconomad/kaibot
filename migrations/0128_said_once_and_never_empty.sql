@@ -1,7 +1,7 @@
 -- 0128 (frontend, 26 Dec 2026; audit loop, R17-APP-2 and R17-APP-4): said once, and never empty.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0127 (refused without it). Before or after the website, the apps and the engine: it reads only what the engine writes today.
+-- After 0127 (refused without it). Before or after the website, the apps and the engine: it needs nothing that the engine does not write today.
 --
 -- What changes. The notifier, and one name in `kb_health`'s list; every signature and right stays. No table, index or row changes.
 -- 1) A run whose rule is retired (decisions 15 and 17: only the line in the Mac's `.env` brings it back) gets one notification
@@ -15,6 +15,9 @@
 --    `public.kb_health` lists one more event, `reconcile_expired` (the engine from 28 Dec 2026 on: an accept has ended), so that the
 --    pages know it too: 0112's body with that one name.
 -- 3) No safety notification has an empty body: an event that carries no words of its own points to Safety.
+-- 4) A value of an event that cannot be read (a text where a number belongs, a list, a day that does not exist) no longer costs its
+--    notification: `notify_tick` marks an event as done when its handling fails, so nothing was said. What cannot be read is never
+--    taken as explained or accepted.
 --
 -- On a database with rows of today: nothing old is said, and what was said under 0127's keys counts as said. Only events written after applying are queued; a run that is on a
 -- retired rule already is told at its next morning.
@@ -50,6 +53,53 @@ end
 $kb_need$;
 
 set local lock_timeout = '5s';  -- as every file: behind a long reader it fails instead, nothing changed
+
+-- 0128: a number of an event, or null when it is none
+create or replace function kaibot.notify_num(v jsonb) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when jsonb_typeof(v) = 'number' then (v #>> '{}')::numeric end
+$$;
+-- 0128: the day a text of an event names (2026-12-30, 20261230 or a time); null when it is none
+create or replace function kaibot.notify_day_in(s text) returns date
+language sql immutable set search_path = '' as $$
+  select case when s ~ '^\d{4}-?\d{2}-?\d{2}(T|\s|$)' then kaibot.notify_date(left(s, case when s like '____-%' then 10 else 8 end)) end
+$$;
+-- 0128: the time an event names, else the time it was written
+create or replace function kaibot.notify_time_in(s text, p_else timestamptz) returns timestamptz
+language plpgsql stable set search_path = '' as $$
+begin
+  return case when kaibot.notify_day_in(s) is null then p_else else s::timestamptz end;
+exception when others then
+  return p_else;
+end $$;
+-- 0128: the session of an order's event: the one it names, else notify_session_of (an id whose day does not exist names none)
+create or replace function kaibot.notify_session_in(p_session text, p_coid text, p_at timestamptz) returns date
+language sql stable set search_path = '' as $$
+  select coalesce(kaibot.notify_day_in(p_session), kaibot.notify_session_of(
+    case when kaibot.notify_day_in(substring(p_coid from '-(\d{8})-(?:buy|sell)-\d+$')) is not null then p_coid end, p_at))
+$$;
+revoke all on function kaibot.notify_num(jsonb) from public, anon, authenticated, service_role;
+revoke all on function kaibot.notify_day_in(text) from public, anon, authenticated, service_role;
+revoke all on function kaibot.notify_time_in(text, timestamptz) from public, anon, authenticated, service_role;
+revoke all on function kaibot.notify_session_in(text, text, timestamptz) from public, anon, authenticated, service_role;
+
+-- 0127's body: an entry of `diffs` that is no object counts as it is (taking a key from it failed)
+create or replace function kaibot.notify_books_cause(p jsonb) returns text
+language sql immutable set search_path = '' as $$
+  select case when kaibot.notify_unread(p) then 'unread' else 'differ-' || md5(coalesce(p->>'more', '0') || ';' || coalesce((
+      select string_agg(y.k, ',' order by y.k)
+        from (select coalesce(x->>'kind', '') || ' ' || coalesce(x->>'symbol', '') || ' ' || case
+                 when x->>'kind' = 'quantity' and jsonb_typeof(x->'broker') = 'number' and jsonb_typeof(x->'ledger') = 'number'
+                   then round((x->>'broker')::numeric - (x->>'ledger')::numeric, 6)::text
+                 when x->>'kind' = 'cash' and jsonb_typeof(x->'broker_change') = 'number' and jsonb_typeof(x->'ledger_change') = 'number'
+                   then round((x->>'broker_change')::numeric - (x->>'ledger_change')::numeric, 2)::text
+                 when x->>'kind' = 'foreign_fill' then coalesce(x->>'activity', '')
+                 when x->>'kind' = 'unbooked' then concat_ws('/', x->>'coid', x->>'venue', x->>'booked', x->>'aged')
+                 when jsonb_typeof(x) = 'object' then (x - 'action' - 'error' - 'tolerance')::text
+                 else x::text end as k
+                from jsonb_array_elements(case when jsonb_typeof(p->'diffs') = 'array' then p->'diffs' else '[]'::jsonb end) x
+               where x->>'kind' is distinct from 'unavailable') y), '')) end
+$$;
 
 -- 0126's body: the shares and the cash of the close; never an empty body
 create or replace function kaibot.notify_safety_text(p_type text, p jsonb, out title text, out body text)
@@ -106,23 +156,23 @@ begin
   if p_type = 'ledger_mismatch' and btrim(body) = '' then  -- 0128 (R17-APP-4): the comparison at the close: which stocks, and how much cash
     select concat_ws('; ', string_agg(y.s || ': ' || y.l || ' in the books, ' || y.b || ' at the broker', '; ' order by y.s) filter (where y.o <= 3),
                      case when count(*) > 3 then (count(*) - 3) || ' more' end,
-                     case when jsonb_typeof(p->'cash_diff') = 'number' and abs((p->>'cash_diff')::numeric) > coalesce((p->>'tolerance')::numeric, 0)
-                       then 'cash differs by $' || to_char(abs((p->>'cash_diff')::numeric), 'FM999,999,990.00') end)
+                     case when abs(kaibot.notify_num(p->'cash_diff')) > coalesce(kaibot.notify_num(p->'tolerance'), 0)
+                       then 'cash differs by $' || to_char(abs(kaibot.notify_num(p->'cash_diff')), 'FM999,999,990.00') end)
       into body
-      from (select k.key as s, case when jsonb_typeof(k.value->'ledger') = 'number' then trim_scale((k.value->>'ledger')::numeric)::text else '?' end as l, case when jsonb_typeof(k.value->'broker') = 'number' then trim_scale((k.value->>'broker')::numeric)::text else '?' end as b, row_number() over (order by k.key) as o
+      from (select k.key as s, coalesce(trim_scale(kaibot.notify_num(k.value->'ledger'))::text, '?') as l, coalesce(trim_scale(kaibot.notify_num(k.value->'broker'))::text, '?') as b, row_number() over (order by k.key) as o
               from jsonb_each(case when jsonb_typeof(p->'positions') = 'object' then p->'positions' else '{}'::jsonb end) k) y;
     body := 'At the close: ' || nullif(body, '') || '. kaibo compares again at the next start of a session.';
   end if;
   body := regexp_replace(body, '<[^>]*>', ' ', 'g');  -- a broker's HTML error page says nothing on a lock screen
-  if btrim(coalesce(body, ''), ' .') = '' then  -- 0128: never an empty notification
+  if body is null or body !~ '[[:alnum:]]' or btrim(body, ' .') in ('true', 'false') then  -- 0128: never an empty notification
     body := 'Safety has what is known of it.';
   end if;
 end $$;
 
 -- 0128 (R17-APP-4): what the owner accepted of one difference (`command_accept_reconcile`, the newest) and what still counts at the
--- comparison of a close: broker minus books; null when there is none or when it ended. The engine lets an accept expire at the next
--- session start once the difference has healed (engine/reconcile.py `reconcile_expired`), and writes no event of that. So it counts
--- only when it was made after the close of the session before, or when every close since then found the same difference (a close that
+-- comparison of a close: broker minus books; null when there is none, when it ended or when it cannot be read. The engine lets an accept
+-- expire at the next session start once the difference has healed; from 28 Dec 2026 on it writes an event of that
+-- (`reconcile_expired`), before it wrote none. So an accept counts only when it was made after the close of the session before, or when every close since then found the same difference (a close that
 -- found none writes no `ledger_mismatch`). It ended too when the engine says so (`reconcile_expired`), or names the difference as open
 -- again (`reconcile_blocked`). The pages have the same rule: apps/web/src/lib/accountread.ts acceptedAt
 create or replace function kaibot.notify_took(p_event bigint, p_kind text, p_symbol text) returns numeric
@@ -136,17 +186,22 @@ declare
   held boolean;
 begin
   select * into e from kaibot.event ev where ev.id = p_event;
-  select c.id, c.ts, (d->>'offset')::numeric as gap into a
+  select c.id, c.ts, kaibot.notify_num(d->'offset') as gap into a
     from kaibot.event c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'shown') = 'array' then c.payload->'shown' else '[]'::jsonb end) d
-   where c.run_id is not distinct from e.run_id and c.type = 'command_accept_reconcile' and c.id < e.id and jsonb_typeof(d->'offset') = 'number'
+   where c.run_id is not distinct from e.run_id and c.type = 'command_accept_reconcile' and c.id < e.id
      and d->>'kind' = p_kind and coalesce(d->>'symbol', '') = p_symbol
    order by c.id desc limit 1;
-  if a.id is null or exists (
+  if a.gap is null or exists (
        select 1 from kaibot.event x
-         cross join lateral (select case when x.type = 'reconcile_expired' then x.payload->'offsets' else x.payload->'diffs' end as v) y
+         cross join lateral (select case when x.type = 'reconcile_blocked' then x.payload->'diffs' when jsonb_typeof(x.payload->'offsets') = 'array' then x.payload->'offsets'
+                                         when jsonb_typeof(x.payload->'diffs') = 'array' then x.payload->'diffs' else x.payload->'shown' end as v) y
         where x.run_id is not distinct from e.run_id and x.type in ('reconcile_expired', 'reconcile_blocked') and x.id > a.id and x.id < e.id
-          and case when jsonb_typeof(y.v) = 'array' then exists (select 1 from jsonb_array_elements(y.v) d where d->>'kind' = p_kind and coalesce(d->>'symbol', '') = p_symbol)
-                   else x.type = 'reconcile_expired' end) then
+          -- an entry that does not say what it is about may be about this one
+          and case when jsonb_typeof(y.v) = 'array' then exists (
+                       select 1 from jsonb_array_elements(y.v) d
+                        where jsonb_typeof(d->'kind') is distinct from 'string'
+                           or (d->>'kind' = p_kind and (coalesce(d->>'symbol', '') = p_symbol or jsonb_typeof(d->'symbol') not in ('string', 'null'))))
+                   else x.type = 'reconcile_expired' or coalesce(jsonb_typeof(y.v), 'null') <> 'null' end) then
     return null;
   end if;
   -- an event stands in the last session that had opened: before 09:30 it is still the one before
@@ -159,10 +214,9 @@ begin
     exit when kaibot.notify_close_at(day) <= a.ts;
     select bool_and(coalesce(abs(m.gap - a.gap) <= case when p_kind = 'cash' then m.tol else 0.000001 end
                              and (p_kind <> 'cash' or abs(m.gap) > m.tol), false)) into held
-      from (select case when jsonb_typeof(b.payload->'tolerance') = 'number' then (b.payload->>'tolerance')::numeric else 1 end as tol,
-                   case when p_kind = 'cash' then case when jsonb_typeof(b.payload->'cash_diff') = 'number' then (b.payload->>'cash_diff')::numeric end
-                        when jsonb_typeof(b.payload->'positions'->p_symbol->'broker') = 'number' and jsonb_typeof(b.payload->'positions'->p_symbol->'ledger') = 'number'
-                          then (b.payload->'positions'->p_symbol->>'broker')::numeric - (b.payload->'positions'->p_symbol->>'ledger')::numeric end as gap
+      from (select coalesce(kaibot.notify_num(b.payload->'tolerance'), 1) as tol,
+                   case when p_kind = 'cash' then kaibot.notify_num(b.payload->'cash_diff')
+                        else kaibot.notify_num(b.payload->'positions'->p_symbol->'broker') - kaibot.notify_num(b.payload->'positions'->p_symbol->'ledger') end as gap
               from kaibot.event b
              where b.run_id is not distinct from e.run_id and b.type = 'ledger_mismatch' and b.payload->>'during' is null and b.id < e.id
                and b.ts >= (day + time '09:30') at time zone ny and b.ts < (later + time '09:30') at time zone ny) m;
@@ -188,11 +242,14 @@ declare
   took numeric;
   x jsonb;
   gap numeric;
+  b numeric;       -- the broker's side, and the books'; null when it cannot be read
+  l numeric;
+  tol numeric;
   pos jsonb := '{}';
   known int := 0;
   recent boolean;
   cash boolean := true;   -- the cash of the event is not explained (or within the tolerance)
-  more boolean := false;  -- a cash difference is left
+  more boolean := false;  -- a cash difference is left, or a part of the event that cannot be read
 begin
   select * into e from kaibot.event ev where ev.id = p_event;
   select * into prev from kaibot.event b
@@ -200,23 +257,26 @@ begin
      and b.payload->>'when' is distinct from 'accept_refused' and not kaibot.notify_unread(b.payload)
    order by b.ts desc, b.id desc limit 1;
   recent := coalesce(prev.ts > e.ts - interval '35 minutes', false);
+  tol := kaibot.notify_num(e.payload->'tolerance');
+  -- what cannot be read is not explained (the engine writes null for a cash it does not know)
+  more := coalesce(jsonb_typeof(e.payload->'cash_diff'), 'null') not in ('number', 'null') or coalesce(jsonb_typeof(e.payload->'positions'), 'null') not in ('object', 'null');
   for k in select j.key, j.value from jsonb_each(case when jsonb_typeof(e.payload->'positions') = 'object' then e.payload->'positions' else '{}'::jsonb end) j
            union all select '', jsonb_build_object('ledger', 0, 'broker', e.payload->'cash_diff')
-            where jsonb_typeof(e.payload->'cash_diff') = 'number' and abs((e.payload->>'cash_diff')::numeric) > coalesce((e.payload->>'tolerance')::numeric, 0) loop
-    gap := case when jsonb_typeof(k.value->'broker') = 'number' and jsonb_typeof(k.value->'ledger') = 'number'
-             then (k.value->>'broker')::numeric - (k.value->>'ledger')::numeric end;
+            where abs(kaibot.notify_num(e.payload->'cash_diff')) > coalesce(tol, 0) loop
+    b := kaibot.notify_num(k.value->'broker');
+    l := kaibot.notify_num(k.value->'ledger');
+    gap := b - l;
     took := kaibot.notify_took(e.id, case when k.key = '' then 'cash' else 'quantity' end, k.key);
     select d into x
       from jsonb_array_elements(case when jsonb_typeof(prev.payload->'diffs') = 'array' then prev.payload->'diffs' else '[]'::jsonb end) d
      where case d->>'kind'
-             when 'split_not_applied_at_venue' then d->>'symbol' = k.key and (k.value->>'broker')::numeric > 0
-               and (abs((k.value->>'broker')::numeric * (d->>'ratio')::numeric - (k.value->>'ledger')::numeric) <= 0.000001
-                    or floor((k.value->>'broker')::numeric * (d->>'ratio')::numeric + 0.000000001) = (k.value->>'ledger')::numeric)
-             when 'quantity' then recent and d->>'symbol' = k.key and abs((d->>'broker')::numeric - (d->>'ledger')::numeric - gap) <= 0.000001
-             when 'cash' then recent and k.key = '' and abs((d->>'broker_change')::numeric - (d->>'ledger_change')::numeric - gap) <= 1
+             when 'split_not_applied_at_venue' then d->>'symbol' = k.key and b > 0
+               and (abs(b * kaibot.notify_num(d->'ratio') - l) <= 0.000001 or floor(b * kaibot.notify_num(d->'ratio') + 0.000000001) = l)
+             when 'quantity' then recent and d->>'symbol' = k.key and abs(kaibot.notify_num(d->'broker') - kaibot.notify_num(d->'ledger') - gap) <= 0.000001
+             when 'cash' then recent and k.key = '' and abs(kaibot.notify_num(d->'broker_change') - kaibot.notify_num(d->'ledger_change') - gap) <= 1
              else false end
      limit 1;
-    if coalesce(abs(gap - took) <= case when k.key = '' then coalesce((e.payload->>'tolerance')::numeric, 1) else 0.000001 end, false) then  -- accepted
+    if coalesce(abs(gap - took) <= case when k.key = '' then coalesce(tol, 1) else 0.000001 end, false) then  -- accepted
       known := known + 1;
       cash := cash and k.key <> '';
     elsif x is not null then
@@ -230,7 +290,7 @@ begin
     end if;
   end loop;
   left_ := case when known = 0 then e.payload when pos = '{}' and not more then null
-                else case when cash then e.payload else e.payload - 'cash_diff' end || jsonb_build_object('positions', pos) end;
+                else case when cash or jsonb_typeof(e.payload->'cash_diff') <> 'number' then e.payload else e.payload - 'cash_diff' end || jsonb_build_object('positions', pos) end;
 end $$;
 revoke all on function kaibot.notify_close_left(bigint) from public, anon, authenticated, service_role;
 
@@ -269,10 +329,14 @@ begin
   select r.status into run_st from kaibot.run r where r.id = e.run_id;
 
   if e.type = 'multi_day_decision' then
-    if coalesce((p->>'decides')::boolean, true) is false or p->>'fill_session' is null then
+    if p->>'decides' = 'false' or p->>'fill_session' is null then
       return 'no decision';
     end if;
-    d := (p->>'fill_session')::date;
+    d := kaibot.notify_day_in(p->>'fill_session');
+    if d is null then  -- 0128: a day that cannot be read: a decision is for the next session
+      d := (e.ts at time zone 'America/New_York')::date;
+      while coalesce(kaibot.notify_close_at(d) <= e.ts, true) loop d := d + 1; end loop;
+    end if;
     sells := coalesce((select array_agg(k.k order by k.o) from jsonb_object_keys(
                case when jsonb_typeof(p->'sell') = 'object' then p->'sell' else '{}'::jsonb end) with ordinality k(k, o)), '{}');
     buys := coalesce((select array_agg(b order by o) from jsonb_array_elements_text(
@@ -331,12 +395,12 @@ begin
     return 'plan';
 
   elsif e.type = 'multi_day_orders' then
-    d := (p->>'session')::date;
+    d := kaibot.notify_session_in(p->>'session', null, e.ts);
     select n.sells into sells from kaibot.notify_send n where n.strategy = rule and n.session = d;
     for x in select * from jsonb_array_elements(case when jsonb_typeof(p->'sent') = 'array' then p->'sent' else '[]'::jsonb end) loop
       continue when x->>'symbol' is null or x->>'side' not in ('buy', 'sell');
       insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, ordered, coids, state, reason)
-        values (rule, d, x->>'symbol', x->>'side', e.run_id, x->>'side', (x->>'qty')::numeric,
+        values (rule, d, x->>'symbol', x->>'side', e.run_id, x->>'side', kaibot.notify_num(x->'qty'),
                 array_remove(array[x->>'coid'], null), x->>'state', x->>'reason')
         on conflict (strategy, session, symbol, side) do update set
           ordered = greatest(o.ordered, excluded.ordered),
@@ -374,15 +438,23 @@ begin
     return 'orders';
 
   elsif e.type = 'multi_day_fill' then
-    q := (p->>'qty')::numeric;
-    if q is null or q <= 0 or p->>'symbol' is null or p->>'side' not in ('buy', 'sell') then
+    q := kaibot.notify_num(p->'qty');
+    if q <= 0 then
       return 'not a fill';
     end if;
-    d := kaibot.notify_session_of(p->>'coid', coalesce((p->>'ts')::timestamptz, e.ts));
+    if q is null or kaibot.notify_num(p->'px') is null or p->>'symbol' is null or coalesce(p->>'side', '') not in ('buy', 'sell') then
+      -- 0128: a trade whose report cannot be read is said, and not counted with a wrong number
+      perform kaibot.notify_emit('safety:' || e.id, 'safety', 'A trade was reported that cannot be read',
+        'kaibo traded' || coalesce(' ' || case when jsonb_typeof(p->'symbol') = 'string' then p->>'symbol' end, '')
+        || '. How many shares or at what price is not known here. The summary of the day may leave it out.',
+        kaibot.notify_run_url('/activity', e.run_id), 'safety-' || e.id, e.id, t + interval '1 day', t);
+      return 'safety';
+    end if;
+    d := kaibot.notify_session_in(null, p->>'coid', kaibot.notify_time_in(p->>'ts', e.ts));
     insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, coids, filled, value, last_fill_ts)
       values (rule, d, p->>'symbol', p->>'side', e.run_id, coalesce(p->>'purpose', p->>'side'),
-              array_remove(array[p->>'coid'], null), q, q * (p->>'px')::numeric,
-              coalesce((p->>'ts')::timestamptz, e.ts))
+              array_remove(array[p->>'coid'], null), q, q * kaibot.notify_num(p->'px'),
+              kaibot.notify_time_in(p->>'ts', e.ts))
       on conflict (strategy, session, symbol, side) do update set
         filled = o.filled + excluded.filled, value = o.value + excluded.value, run_id = coalesce(o.run_id, excluded.run_id),
         purpose = case when excluded.purpose = 'stop' then 'stop' else coalesce(o.purpose, excluded.purpose) end,
@@ -395,9 +467,9 @@ begin
     if p->>'symbol' is null or p->>'side' not in ('buy', 'sell') then
       return 'not an order';
     end if;
-    d := coalesce((p->>'session')::date, kaibot.notify_session_of(p->>'coid', e.ts));
+    d := kaibot.notify_session_in(p->>'session', p->>'coid', e.ts);
     insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, ordered, coids, state, unfilled_seen)
-      values (rule, d, p->>'symbol', p->>'side', e.run_id, coalesce(p->>'purpose', p->>'side'), (p->>'qty')::numeric,
+      values (rule, d, p->>'symbol', p->>'side', e.run_id, coalesce(p->>'purpose', p->>'side'), kaibot.notify_num(p->'qty'),
               array_remove(array[p->>'coid'], null), coalesce(p->>'status', 'expired'), true)
       on conflict (strategy, session, symbol, side) do update set
         ordered = greatest(o.ordered, excluded.ordered), state = excluded.state, unfilled_seen = true;
