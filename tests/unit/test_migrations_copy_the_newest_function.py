@@ -69,6 +69,7 @@ COPIED = {
              "kaibot.notify_handle(bigint, timestamptz)": ("0127", "81d904619f13"),
              "public.kb_health()": ("0112", "008700d130e2")},
     "0129": {"public.kb_book(bigint, date)": ("0028", "b8569e39aab5")},
+    "0130": {"kaibot.notify_due(timestamptz)": ("0127", "779fea44e709")},
 }
 
 

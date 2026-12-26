@@ -49,6 +49,8 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0128", "kaibot.notify_handle"): (13, "a number, a day or a side that cannot be read"),
     ("0128", "public.kb_health"): (1, "the event list goes on after its last name (R17-QA-3)"),
     ("0129", "public.kb_book"): (1, "the last comparison goes on with what is left of it (R18-APP-1)"),
+    # each of these lines is back with the last check-in's time in the key and the tag, once for each outage (R19-APP-1)
+    ("0130", "kaibot.notify_due"): (4, "'kaibo is not running' and 'Orders are due': the key and the tag of each"),
 }
 
 
