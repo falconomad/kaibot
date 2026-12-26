@@ -67,7 +67,8 @@ split, 0.1 for a 1-for-10 reverse split, 1.05 for a 5% stock dividend), `cash` (
   amount and special flag as an earlier row gets `dup = true` and is skipped by the reader. Nothing is deleted.
 - A record of Alpaca's that is not an action of that share gets `dup = true` too, by a reviewed line with its evidence
   in `src/kaibot/ingest/corporate_action_refused.csv` and never without one (R17-QA-1: RJF, a 30% stock dividend of
-  13 Apr 2023 that never was). Each fetch prints it. Actions Alpaca lacks are in `corporate_action_fixes.csv`.
+  13 Apr 2023 that never was). Each fetch prints it. The line holds the refused ratio: a ratio Alpaca corrects
+  under the same id is applied again. Actions Alpaca lacks are in `corporate_action_fixes.csv`.
 - Spin-offs and name changes are stored but not applied to prices (see "Known limits").
 
 ## Reading it

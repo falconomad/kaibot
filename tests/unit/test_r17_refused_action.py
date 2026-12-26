@@ -31,16 +31,21 @@ def test_the_reviewed_record_is_marked_kept_and_said():
     assert len(said) == 1 and "RJF" in said[0] and "https://www.sec.gov/" in said[0]
 
 
-@pytest.mark.parametrize("kw", [{"id": "another"}, {"ex_date": "2023-04-14"}, {"key": "RJF@2030-01-01"}])
+@pytest.mark.parametrize("kw", [{"id": "another"}, {"ex_date": "2023-04-14"}, {"key": "RJF@2030-01-01"},
+                                {"rate": 1.05, "additional_rate": 0.05}])  # Alpaca put the ratio right, same id
 def test_any_other_record_is_applied(kw):
     (r,), n = db.without_refused([row(**kw)], db.load_refused())
     assert r["dup"] is False and n == 0
 
 
 def test_a_line_without_its_evidence_is_refused(tmp_path):
-    head = "key,type,ex_date,id,source,note\n"
-    for line in ("A,stock_dividend,2023-04-13,x,http://a.example,why", "A,stock_dividend,2023-04-13,,https://a.example,why",
-                 "A,stock_dividend,2023-04-13,x,https://a.example,", "A,cash_dividend,2023-04-13,x,https://a.example,why"):
+    head = "key,type,ex_date,id,ratio,source,note\n"
+    for line in ("A,stock_dividend,2023-04-13,x,1.3,http://a.example,why",
+                 "A,stock_dividend,2023-04-13,,1.3,https://a.example,why",
+                 "A,stock_dividend,2023-04-13,x,,https://a.example,why",
+                 "A,stock_dividend,2023-04-13,x,nan,https://a.example,why",
+                 "A,stock_dividend,2023-04-13,x,1.3,https://a.example,",
+                 "A,cash_dividend,2023-04-13,x,1.3,https://a.example,why"):
         p = tmp_path / "refused.csv"
         p.write_text(head + line + "\n")
         with pytest.raises(ValueError, match="line 1"):
@@ -59,7 +64,7 @@ def test_a_fetch_leaves_it_out_of_every_adjusted_price_and_share_count(tmp_path,
     store = DailyStore(tmp_path / "data" / "daily")
     assert (store.panel(["AAA"]).split != 1.0).sum() == 1, "without a line it is applied"
     monkeypatch.setattr(db, "load_refused", lambda path=None: {
-        ("AAA", "stock_dividend", date(2026, 10, 15), "false-1"): "https://example.org/10-q"})
+        ("AAA", "stock_dividend", date(2026, 10, 15), "false-1"): (1.3, "https://example.org/10-q")})
     capsys.readouterr()
     assert run(tmp_path, "--symbols", "AAA") == 0
     assert "not an action of this share" in capsys.readouterr().out
@@ -69,3 +74,14 @@ def test_a_fetch_leaves_it_out_of_every_adjusted_price_and_share_count(tmp_path,
     (r,) = pq.read_table(db.actions_path(store.root)).to_pylist()
     meta = db.read_meta(db.actions_path(store.root))
     assert r["id"] == "false-1" and r["dup"] is True and (meta["refused"], meta["duplicates"]) == (1, 0)
+
+
+def test_a_second_id_of_the_same_record_is_alpacas_repeat():
+    """What the file says of another id: listed beside the refused one it stays out when its id sorts after,
+    and is applied when it sorts before."""
+    span = db.Span("RJF", "RJF", date(2020, 1, 2), date(2026, 1, 2), False)
+    refused = {("RJF", "stock_dividend", date(2023, 4, 13), RJF["id"]): (1.3, "https://a.example")}
+    for other, applied in (("1-after", []), ("0-before", ["0-before"])):
+        got = [r for i in (RJF["id"], other) for r in db.normalise_action("stock_dividend", {**RJF, "id": i})]
+        kept, n = db.without_refused(db.attribute_actions(got, [span]), refused)
+        assert n == 1 and len(kept) == 2 and [r["id"] for r in kept if not r["dup"]] == applied

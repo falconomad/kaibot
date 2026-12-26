@@ -1,10 +1,12 @@
 # Records in Alpaca's /v1/corporate-actions that are NOT an action of that share, each reviewed by hand (R17-QA-1).
 # The counterpart of corporate_action_fixes.csv (actions Alpaca lacks). sync_actions keeps the row in the table as
 # Alpaca sent it and marks it `dup` (every reader skips such a row); each fetch prints the line. Nothing is ever left
-# out without a line here. A line names one record by key, type, ex-date and Alpaca's id: a corrected record (another
-# id or date) is applied until it is reviewed too.
+# out without a line here. A line names one record by key, type, ex-date, Alpaca's id and the ratio it had: a record
+# Alpaca corrects (another ratio or date, also under the same id) is applied until it is reviewed too, and so is the same
+# record when it comes under another id instead of this one. Another id listed BESIDE this one with the same ratio and
+# date is Alpaca's repeat: it stays out too when its id sorts after this one; one that sorts before needs its own line.
 # Evidence a line needs: the raw price made no step on the date, and a primary source (an https page of the company or
 # the SEC). Alpaca's own split-adjusted bars are NO evidence for a stock dividend: they do not apply real ones either
 # (CBSH, 5%: 1 Dec 2022, 2 Dec 2025, 1 Dec 2026).
-key,type,ex_date,id,source,note
-RJF@2026-11-05,stock_dividend,2023-04-13,0c3b2854-cfc1-46b1-91c2-cf22aef1a594,https://www.sec.gov/Archives/edgar/data/720005/000072000523000043/rjf-20230331.htm,"Alpaca lists a 30% stock dividend of Raymond James common stock. The raw close went 92.08 (12 Apr), 92.86, 93.59 (30% more shares would give about 71), and the company had 211,910,694 common shares on 4 May 2023 (cover of this 10-Q) after 215,351,531 on 1 Feb 2023 (cover of the 10-Q before it): not 30% more"
+key,type,ex_date,id,ratio,source,note
+RJF@2026-11-05,stock_dividend,2023-04-13,0c3b2854-cfc1-46b1-91c2-cf22aef1a594,1.3,https://www.sec.gov/Archives/edgar/data/720005/000072000523000043/rjf-20230331.htm,"Alpaca lists a 30% stock dividend of Raymond James common stock. The raw close went 92.08 (12 Apr), 92.86, 93.59 (30% more shares would give about 71), and the company had 211,910,694 common shares on 4 May 2023 (cover of this 10-Q) after 215,351,531 on 1 Feb 2023 (cover of the 10-Q before it): not 30% more"
