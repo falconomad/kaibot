@@ -103,7 +103,20 @@ language sql immutable set search_path = '' as $$
               else w end
     from (select regexp_replace(p_why, '^(entries blocked|withheld|held): ', '') as w) x
 $$;
-revoke all on function kaibot.notify_run_key(text, bigint), kaibot.notify_run_url(text, bigint), kaibot.notify_run_state(bigint),
+-- why buying stands still right now, by the engine's own heartbeat of the last minutes; null when nothing holds it, when the
+-- engine is silent, and for the two that are said elsewhere: a pause (the run's own row says it, also right after a resume)
+-- and the market filter of an earlier send (it holds that send's buys, not a new plan's)
+create or replace function kaibot.notify_buying_stopped(p_now timestamptz) returns text
+language sql stable security definer set search_path = '' as $$
+  select case h.detail->>'entry_block'
+           when 'halted' then 'A safety stop is in force'
+           when 'daily_stop' then 'The daily stop is in force'
+           when 'reconcile_difference' then 'The books and the broker differ'
+           else 'A check that every buy needs is not passed' end
+    from kaibot.heartbeat h
+   where h.process = 'engine' and h.ts >= p_now - interval '5 minutes' and h.detail->>'entry_block' not in ('paused', 'market_filter_off')
+$$;
+revoke all on function kaibot.notify_buying_stopped(timestamptz), kaibot.notify_run_key(text, bigint), kaibot.notify_run_url(text, bigint), kaibot.notify_run_state(bigint),
   kaibot.notify_said(text, text, date, bigint), kaibot.notify_held_words(text, text) from public, anon, authenticated, service_role;
 
 -- the rows of today get their run, so that an order's later fills still find it. An order without a fill has no run yet:
@@ -215,6 +228,16 @@ begin
                        else o.coids || excluded.coids end,
           state = excluded.state, reason = coalesce(excluded.reason, o.reason), held_back = null;
     end loop;
+    -- R10: a later day than the plan's own (it has no row in notify_send), on which a block held back every buy that was tried
+    -- again: the plan's day has said it, and a pause of a week does not say it each evening
+    if not exists (select 1 from kaibot.notify_send n where n.strategy = rule and n.session = d)
+       and not exists (select 1 from kaibot.notify_order o where o.strategy = rule and o.session = d and o.coids <> '{}')
+       and not exists (select 1 from jsonb_array_elements(
+                 (case when jsonb_typeof(p->'withheld') = 'array' then p->'withheld' else '[]'::jsonb end)
+                 || (case when jsonb_typeof(p->'skipped') = 'array' then p->'skipped' else '[]'::jsonb end)) h
+               where jsonb_typeof(h) = 'array' and coalesce(h->>1, '') not like 'entries blocked: %') then
+      return 'orders';
+    end if;
     -- held back before sending ([[symbol, why]]): withheld buys and skipped targets; a sale is never withheld
     for x in select * from jsonb_array_elements(
                (case when jsonb_typeof(p->'withheld') = 'array' then p->'withheld' else '[]'::jsonb end)
@@ -330,7 +353,8 @@ declare
   n int := 0;
   s record;
   st text;      -- 0124: running, paused, or over
-  held_ boolean; -- 0124: paused, with buys in the plan
+  stop_ text;   -- 0124: what stops buying now, besides a pause
+  held_ boolean; -- 0124: buys in the plan that do not go out as things stand
   o kaibot.notify_order;
   m record;
   c_at timestamptz;
@@ -347,21 +371,24 @@ begin
               and cardinality(ns.sells) + cardinality(ns.buys) > 0 loop
     select g.run_id, g.state into r_id, st from kaibot.notify_run_state(s.decision_event_id) g;  -- 0124
     continue when st = 'over' or kaibot.notify_said('reminder', s.strategy, s.session, s.decision_event_id);
-    held_ := st = 'paused' and cardinality(s.buys) > 0;
+    stop_ := case when st <> 'paused' then kaibot.notify_buying_stopped(t) end;
+    held_ := (st = 'paused' or stop_ is not null) and cardinality(s.buys) > 0;
     mins := greatest(1, ceil(extract(epoch from (s.send_at - t)) / 60)::int);
     if held_ and cardinality(s.sells) = 0 then  -- nothing goes out
-      title := 'Buying is paused: no orders go out today';
+      title := case when stop_ is null then 'Buying is paused: no orders go out today' else 'Buying is stopped: no orders go out as it stands' end;
       body := 'Planned for ' || kaibot.notify_clock(s.send_at, tz) || ': buy ' || kaibot.notify_names(s.buys)
-              || '. Nothing is bought unless you resume before then.';
+              || case when stop_ is null then '. Nothing is bought unless you resume before then.'
+                      else '. ' || stop_ || '. Nothing is bought unless that ends before then.' end;
     else
       title := 'Orders go out in ' || mins || ' minute' || case when mins = 1 then '' else 's' end || ': '
            || concat_ws(', ', case when cardinality(s.sells) > 0 then kaibot.notify_count(cardinality(s.sells), 'sell', 'sells') end,
-                              case when held_ then 'no buys while buying is paused'
+                              case when held_ then 'no buys while buying is ' || case when stop_ is null then 'paused' else 'stopped' end
                                    when cardinality(s.buys) > 0 then 'up to ' || kaibot.notify_count(cardinality(s.buys), 'buy', 'buys') end);
       body := concat_ws('; ', case when cardinality(s.sells) > 0 then 'sell ' || kaibot.notify_names(s.sells) end,
                               case when cardinality(s.buys) > 0 and not held_ then 'buy ' || kaibot.notify_names(s.buys) end);
       body := 'At ' || kaibot.notify_clock(s.send_at, tz) || '. ' || upper(left(body, 1)) || substr(body, 2) || '.'
-              || case when held_ then ' Planned but paused: buy ' || kaibot.notify_names(s.buys) || '.' else '' end;
+              || case when not held_ then '' when stop_ is null then ' Planned but paused: buy ' || kaibot.notify_names(s.buys) || '.'
+                      else ' Planned but held back: buy ' || kaibot.notify_names(s.buys) || '. ' || stop_ || '.' end;
     end if;
     if kaibot.notify_emit('reminder:' || s.strategy || ':' || s.session, 'reminder', title, body,
          kaibot.notify_run_url('/activity', r_id), 'reminder-' || s.session, s.decision_event_id, s.send_at, t) is not null then

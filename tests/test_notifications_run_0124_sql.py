@@ -96,12 +96,61 @@ def test_a_paused_run_says_paused_never_that_buys_go_out():
     assert [m["title"] for m in sells] == ["Orders go out in 10 minutes: 1 sell"]
 
 
+def beat(code: str | None, ts: str = f"{DAY} 20:40:10+00", **more) -> str:
+    """The engine's heartbeat with what holds the buys (engine/core.py `trading_detail`)."""
+    detail = json.dumps({"state": "managing", "trading_state": "reducing_only" if code else "active", "entry_block": code, **more})
+    return f"update kaibot.heartbeat set ts = '{ts}', detail = '{detail}'::jsonb where process = 'engine';"
+
+
+@needs_pg
+@pytest.mark.parametrize(("code", "why"), [
+    ("halted", "A safety stop is in force"), ("daily_stop", "The daily stop is in force"), ("reconcile_difference", "The books and the broker differ"),
+    ("data_check", "A check that every buy needs is not passed"), ("lease_unverified", "A check that every buy needs is not passed"), ("account_not_clean", "A check that every buy needs is not passed")])
+def test_the_reminder_says_that_buying_is_stopped(code, why):
+    """R10: a halt, the daily stop or a difference with the broker: "up to 1 buy" goes out in 10 minutes was not true."""
+    say = lambda *s: [(m["title"], m["body"]) for m in told(*s, tick(REMIND)) if m["category"] == "reminder"]  # noqa: E731
+    assert say(decided(), beat(code)) == [("Buying is stopped: no orders go out as it stands", f"Planned for 21:50 (15:50 ET): buy NEE. {why}. Nothing is bought unless that ends before then.")]
+    assert say(decided(sells=("PFE",)), beat(code)) == [("Orders go out in 10 minutes: 1 sell, no buys while buying is stopped", f"At 21:50 (15:50 ET). Sell PFE. Planned but held back: buy NEE. {why}.")]
+    assert [t for t, _ in say(decided((), ("PFE",)), beat(code))] == ["Orders go out in 10 minutes: 1 sell"]  # nothing to buy
+    assert [t for t, _ in say(decided(), status(":r1", "paused"), beat(code))] == ["Buying is paused: no orders go out today"]
+
+
+@needs_pg
+def test_the_reminder_goes_by_what_is_known_now():
+    say = lambda *s: of(told(decided(), *s, tick(REMIND)), "reminder")  # noqa: E731
+    goes = ["Orders go out in 10 minutes: up to 1 buy"]
+    assert say(beat(None)) == goes
+    assert say(beat("daily_stop", ts=f"{DAY} 20:30:00+00")) == goes  # ten minutes old: not known now
+    assert say(beat("paused")) == goes  # resumed since: the run's own row says it runs
+    assert say(beat("market_filter_off")) == goes  # it held an earlier send's buys
+
+
 @needs_pg
 def test_a_buy_held_back_by_a_pause_says_so():
     held = ev(f"{DAY} 20:50:12+00", "multi_day_orders", {"session": DAY, "sent": [], "skipped": [["NEE", "entries blocked: no running run"]]})
     for st, why in (("paused", "buying was paused"), ("ended", "the run had ended")):
         msgs = told(decided(), status(":r1", st), held, tick(AFTER))
         assert [(m["title"], m["body"]) for m in msgs if m["category"] == "order"] == [("Buy of NEE not sent", f"Held back before sending: {why}.")]
+
+
+@needs_pg
+@pytest.mark.parametrize("why", ["entries blocked: no running run", "entries blocked: the run is paused", "entries blocked: halted: engine_errors", "entries blocked: daily stop"])
+def test_a_day_of_the_carry_on_which_nothing_goes_out_is_silent(why):
+    """R10-APP-2: with an event for each session a paused week would say "not sent" and "none filled" every evening."""
+    def day(d: str, **p) -> str:
+        return ev(f"{d} 20:50:12+00", "multi_day_orders", {"session": d, "sent": [], **p})
+
+    held = {"skipped": [["NEE", why]]}
+    msgs = told(status(":r1", "paused"), decided(), day(DAY, **held), tick(AFTER), day("2026-12-31", **held), tick("2026-12-31 21:30:00+00"), day("2027-01-04", **held), tick("2027-01-04 21:30:00+00"))
+    assert of(msgs, "order", "summary") == ["Buy of NEE not sent", "Orders done: none filled"]  # of its own day, once
+    # resumed inside a later window: what goes out then is said, and what is held back beside it
+    out = {"sent": [{"symbol": "NEE", "side": "buy", "qty": 2, "state": "accepted", "coid": f"kb1-{RULE}-NEE-20261231-carry-1"}], "skipped": [["XOM", "entries blocked: daily stop"]]}
+    late = told(day("2026-12-31", **held), day("2026-12-31", **out),
+                ev("2026-12-31 20:55:00+00", "multi_day_fill", {"symbol": "NEE", "side": "buy", "qty": 2, "px": 10, "coid": f"kb1-{RULE}-NEE-20261231-carry-1", "purpose": "carry"}), tick("2026-12-31 21:30:00+00"))
+    assert of(late, "order", "summary") == ["Bought 2 NEE at $10.00", "Buy of XOM not sent", "Orders done: 1 bought, 1 not filled"]
+    # another reason than a block of all buys is still said (it is about that stock)
+    own = told(day("2026-12-31", withheld=[["NEE", "withheld: the stock is halted"]]), tick("2026-12-31 21:30:00+00"))
+    assert of(own, "order") == ["Buy of NEE not sent"]
 
 
 @needs_pg
@@ -249,7 +298,7 @@ def test_the_four_indexes_are_there():
 
 @needs_pg
 @pytest.mark.parametrize("fn", ["notify_run_key(text, bigint)", "notify_run_url(text, bigint)", "notify_run_state(bigint)", "notify_said(text, text, date, bigint)",
-                                "notify_held_words(text, text)", "notify_handle(bigint, timestamptz)", "notify_due(timestamptz)"])
+                                "notify_held_words(text, text)", "notify_buying_stopped(timestamptz)", "plan_held(bigint, date, text)", "notify_handle(bigint, timestamptz)", "notify_due(timestamptz)"])
 def test_nobody_but_the_notifier_calls_it(fn):
     for role in ("anon", "authenticated"):
         assert psql(f"select has_function_privilege('{role}', 'kaibot.{fn}', 'execute');") == "f", role
