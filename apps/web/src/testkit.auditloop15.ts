@@ -77,3 +77,12 @@ export const LEFT: [string, unknown, string, string[]][] = [
   ["an older database", week({ orders: [order("KO", 0, 5)] }), "Sell none · buy KO · orders at the close of Wed 16 Dec", []],
   ["a value that is not known", week({ paused: "holiday", unaffordable: "COST", orders: [order("KO", 0, 5)] }), "Sell none · buy KO · orders at the close of Wed 16 Dec", []],
 ];
+/** R15-APP-6: the line under the pot: kind, settings, pot, words. */
+const SMALL = (rest: string) => `A small pot may buy few stocks, or none: kaibo buys whole shares only, ${rest}`;
+export const POTS: [string, Record<string, unknown>, number, string | null][] = [
+  ["default", {}, 1000, SMALL("for at most $150 a stock (15% of the pot), often less.")],
+  ["guided", { level: "conservative" }, 2500, SMALL("for at most $250 a stock (10% of the pot), often less.")],
+  ["flexible", { level: "aggressive", market_filter: false }, 4999, SMALL("for at most $999.80 a stock (20% of the pot), often less.")],
+  ["custom", {}, 1000, SMALL("and leaves out a stock whose share costs too much for the pot.")],
+  ["default", {}, 5000, null], ["default", {}, 900, null],
+];

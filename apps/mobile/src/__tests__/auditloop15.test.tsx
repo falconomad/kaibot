@@ -1,10 +1,11 @@
 // Audit loop, round 15 on the phones: the same tables as the web's (apps/web/src/auditloop15.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
-import { ACCOUNT, COPY, HALT_LINE, LEFT, NOW, PAUSES, SENDING, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, LEFT, NOW, PAUSES, POTS, SENDING, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
 import { HaltBody } from "../safety/HaltSheet";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
+import { StartFooter } from "../profiles/StartFooter";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 
@@ -43,4 +44,9 @@ test.each(LEFT)("R15-APP-4, R15-APP-6: Activity says why nothing was bought: %s"
     { key: ["md-plan", 7], data: plan }, { key: ["tape", 7], data: { pages: [[]], pageParams: [undefined] } }, { key: ["md-sold", 7, 50], data: [] }] });
   expect(said()).toContain(row); await fireEvent.press(screen.getByText(/^Decided:/));
   for (const t of sheet) expect(said()).toContain(t); if (!sheet.length) expect(said()).not.toMatch(/Not bought|paused buying/);
+});
+const start = (amount: number) => ({ amount, setAmount: () => {}, current: null, held: null, since: false, fresh: true, book: { data: null, isPending: false }, unread: false, waiting: null, sideLive: false, runsKnown: true, runs: { isError: false }, start: { isPending: false, isError: false, error: null } }) as never;
+test.each(POTS)("R15-APP-6: the line under the pot: %s %o $%d", async (kind, settings, pot, line) => {
+  await draw(<StartFooter s={start(pot)} intent={{ kind, settings } as never} />);
+  if (line) expect(said()).toContain(line); else expect(said()).not.toContain("small pot");
 });

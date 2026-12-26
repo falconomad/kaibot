@@ -13,8 +13,9 @@ import { shellFacts } from "./lib/shellstate";
 import { tradingState } from "./lib/tradingstate";
 import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
+import { StartFooter } from "./profiles/StartFooter";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { ACCOUNT, COPY, HALT_LINE, LEFT, NEXT, NOW, PAUSES, SENDING, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, LEFT, NEXT, NOW, PAUSES, POTS, SENDING, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -65,4 +66,9 @@ it.each(LEFT)("R15-APP-4, R15-APP-6: Activity says why nothing was bought: %s", 
     { key: ["md-plan", 7], data: plan }, { key: ["tape", 7], data: [], infinite: true }, { key: ["md-sold", 7, 50], data: [] }] }); await settle();
   expect(page()).toContain(row); if (!sheet.length) expect(page()).not.toMatch(/too dear|paused buying/);
   await press(/^\s*Decided|Decided:/); for (const t of sheet) expect(page()).toContain(t); if (!sheet.length) expect(page()).not.toMatch(/Not bought|paused buying/);
+});
+const start = (amount: number) => ({ amount, setAmount: () => {}, current: null, held: null, since: false, fresh: true, book: { data: null, isPending: false }, unread: false, waiting: null, sideLive: false, runsKnown: true, runs: { isError: false }, start: { isPending: false, isError: false, error: null } }) as never;
+it.each(POTS)("R15-APP-6: the line under the pot: %s %o $%d", async (kind, settings, pot, line) => {
+  await mount(<StartFooter s={start(pot)} intent={{ kind, settings } as never} />, {});
+  if (line) expect(page()).toContain(line); else expect(page()).not.toContain("small pot");
 });

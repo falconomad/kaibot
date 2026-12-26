@@ -3,7 +3,7 @@
 // and the sheet around it does not close.
 import { Stack } from "expo-router";
 import { View } from "react-native";
-import { POT_RANGE, clampPot, potText, startView, typedPot, useRole } from "@kaibot/shared/profiles/startview";
+import { POT_RANGE, clampPot, potText, smallPot, startView, typedPot, useRole } from "@kaibot/shared/profiles/startview";
 import type { ProfileStart, RunRole, StartIntent } from "@kaibot/shared/profiles/useStart";
 import { useOnce } from "../once";
 import { useTheme } from "../theme";
@@ -43,13 +43,14 @@ export function RolePick({ role, setRole, sideLive }: { role: RunRole | null; se
   );
 }
 export function StartFooter({ s, intent, disabled = false, note }: { s: ProfileStart; intent: Omit<StartIntent, "amount" | "role">; disabled?: boolean; note?: string | null }) {
-  const t = useTheme(), [role, setRole] = useRole(s), v = startView(s, role, disabled, intent.settings.market_filter === false), once = useOnce();
+  const t = useTheme(), [role, setRole] = useRole(s), v = startView(s, role, disabled, intent.settings.market_filter === false), once = useOnce(), small = smallPot(s.amount, intent);
   // no way back while the start is on its way: the owner would leave without knowing whether a run began
   useBackCloses(s.start.isPending, () => {}, true);
   return (
     <View style={{ gap: t.space[3] }}>
       <Stack.Screen options={{ gestureEnabled: !s.start.isPending }} />
       <PotField amount={s.amount} setAmount={s.setAmount} />
+      {small && <T size="cap" tone="text2">{small}</T>}
       {v.choice && <RolePick role={role} setRole={setRole} sideLive={s.sideLive} />}
       {v.side && <T size="cap" tone="text3">{v.side}</T>}
       {v.unsure && <T size="cap" tone="text3" accessibilityLiveRegion="polite">{v.unsure.text}</T>}

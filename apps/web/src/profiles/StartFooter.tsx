@@ -4,7 +4,7 @@
 // reason. Never a second engine or account.
 import { VIEW_ICON } from "../lib/rulesview";
 import "../components/cards.css";
-import { POT_RANGE, clampPot, potText, startView, typedPot, useRole } from "./startview";
+import { POT_RANGE, clampPot, potText, smallPot, startView, typedPot, useRole } from "./startview";
 import type { ProfileStart, StartIntent } from "./useStart";
 
 export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number | null; setAmount: (n: number | null) => void; id?: string }) {
@@ -29,10 +29,12 @@ export function StartFooter({ s, intent, disabled = false, note }: {
   note?: string | null;
 }) {
   const [role, setRole] = useRole(s);
+  const small = smallPot(s.amount, intent);
   const v = startView(s, role, disabled, intent.settings.market_filter === false);
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
+      {small && <p className="pf-cap" role="note">{small}</p>}
       {v.choice && (
         <div className="seg pf-role" role="radiogroup" aria-label="Where it runs">
           <button type="button" role="radio" aria-checked={role === "side"} disabled={!s.sideLive} onClick={() => setRole("side")}>Side run</button>
