@@ -11,6 +11,10 @@ describe("one stock's price (#1331, #1354)", () => {
     expect(parsePrices({ rows: [{ session: "2026-12-02", close: "151.1", sma100: 149.8 }, { date: "2026-12-01", close: 150 }, { session: "x", close: 1 }, { session: "2026-12-03", close: -1 }] }))
       .toEqual([{ session: "2026-12-01", close: 150, avg: null }, { session: "2026-12-02", close: 151.1, avg: 149.8 }]);
   });
+  it("reads the closes where the database puts them: `points` (0072, 0076; owner's recording, 26 Dec 2026: every stock said \"not enough closes yet\")", () => {
+    expect(parsePrices({ symbol: "MCK", held: true, sessions: 90, source: "daily_close", points: [{ session: "2026-12-23", close: 1090.1, sma100: 1001.5 }, { session: "2026-12-24", close: 1092.86, sma100: 1002 }] }))
+      .toEqual([{ session: "2026-12-23", close: 1090.1, avg: 1001.5 }, { session: "2026-12-24", close: 1092.86, avg: 1002 }]);
+  });
   it("price in ink, the 100-day average solid in --control, the buy labelled; a table behind it", () => {
     const pts = Array.from({ length: 90 }, (_, i) => ({ session: new Date(Date.UTC(2026, 8, 2) + i * 86_400_000).toISOString().slice(0, 10), close: 150 + Math.sin(i / 5) * 4, avg: 149 + i / 90 }));
     const html = renderToStaticMarkup(<PriceChart pts={pts} mark={{ session: "2026-11-01", label: "Bought", price: 156.02 }} />);
