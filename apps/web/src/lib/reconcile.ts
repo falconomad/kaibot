@@ -139,12 +139,14 @@ export const unreadBroker = (s: ReconState) => !s.ok && s.more === 0 && s.diffs.
 /** R16-APP-5: only differences that hold buys of their own stock (engine/reconcile.py SYMBOL_ONLY): every other buy goes on. */
 export const oneStock = (s: ReconState) => !s.ok && s.more === 0 && s.diffs.length > 0 && s.diffs.every((d) => ["split_not_applied_at_venue", "foreign_fill", "unbooked"].includes(d.kind) && !!d.symbol);
 const stocksOf = (s: ReconState) => [...new Set(s.diffs.map((d) => d.symbol))].join(", ");
+/** Second pass, R2: one of them is a fill that was never reported: the owner books it or accepts it (the engine's `aged`, #529). */
+export const oneStockDecide = (s: ReconState) => oneStock(s) && s.diffs.some((d) => d.kind === "unbooked" && d.aged);
 
 /** The safety-check row's one line. */
 export function reconLine(s: ReconState): string {
   if (s.ok) return `${NAME}'s records match the broker`;
   if (unreadBroker(s)) return "The broker could not be read · no new buys until it can";
-  if (oneStock(s)) return `${stocksOf(s)}: ${s.diffs.every((d) => d.kind === "split_not_applied_at_venue") ? "a split is not applied in the paper account" : "a fill is not settled"} · no buys of ${stocksOf(s)}, other buys go on`;
+  if (oneStock(s)) return `${stocksOf(s)}: ${s.diffs.every((d) => d.kind === "split_not_applied_at_venue") ? "a split is not applied in the paper account" : oneStockDecide(s) ? "a fill was never reported, book it or accept it" : "a fill is not settled"} · no buys of ${stocksOf(s)}, other buys go on`;
   const n = s.diffs.length + s.more;
   return `${n === 1 ? "1 difference" : n > 1 ? `${n} differences` : "Differ"} · new buys stopped`;
 }

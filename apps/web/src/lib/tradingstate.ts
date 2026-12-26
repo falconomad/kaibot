@@ -120,9 +120,10 @@ const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = f
 export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   const s = stateNow(...a), [run, o, events] = a;
   if (run.status !== "running" || (s.tone !== "ok" && s.tone !== "calm") || !["buying", "running", "holding", "not_running"].includes(s.kind)) return s;
-  // R16-APP-5: one stock's buys wait for the broker, and only the owner can ask Alpaca; nothing else is held
+  // R16-APP-5: one stock's buys wait for the broker, and only the owner can ask Alpaca; nothing else is held. Second pass, R2: a fill
+  // that was never reported waits for the owner too (he books it or accepts it); a fill of today and a foreign fill do not
   const one = s.kind === "running" || s.kind === "holding" ? booksOneStock(o?.heartbeat.find((h) => h.process === "engine")?.detail) : null;
-  if (one) return { ...make("heads_up", oneStockWords(one), "warn", one.split), waits: oneStockWords(one) };
+  if (one) return { ...make("heads_up", oneStockWords(one), "warn", one.split || one.decide.length > 0), waits: oneStockWords(one) };
   const md = obj((o?.heartbeat.find((h) => h.process === "engine")?.detail as Record<string, unknown> | null | undefined)?.multi_day);
   if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
   const late = dataLate(md, s.kind === "not_running" ? events : null)[0];

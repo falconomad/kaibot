@@ -49,7 +49,17 @@ const split = (engine: Engine): Said => ({ name: `a split the paper account has 
   sheet: ["books", ["differ in one stock only", "Buys of that stock wait; every other buy", "4.5 shares", "3 shares", "Ask Alpaca support to apply it"], /can't be shown in full|within the hour|new buys are stopped/] });
 const differs = (engine: Engine): Said => ({ name: `a share difference stops every buy (${engine === "main" ? "the engine of main" : "Monday's engine"})`, raw: raw("ga-none-differs", engine), line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true,
   page: ["Halted", "They differ", "1 difference · new buys stopped"], sheet: ["books", ["don't agree, so new buys are stopped", "3 shares more at the broker"]] });
-export const ONE_STOCK: Said[] = [split("fix"), split("main"), differs("fix"), differs("main")];
+/** Second pass, R2: a fill the broker never reported, the day after (the engine's own comparison over an order record, in the check-in of
+ *  the run above; fix_proofs/book1.py). The owner books it or accepts it: amber, the engine buys the other stocks, and it needs him. Beside
+ *  it the same fill on its own day and a fill of an order kaibo did not place: nothing for him to do. */
+const CALM = /Halted|No new buys|disagree|They differ|new buys stopped|needs attention|All good/;
+const fills = (engine: Engine): Said[] => { const who = engine === "main" ? "the engine of main" : "Monday's engine", rest = "no buys of NEE, other buys go on"; return [
+  { name: `a fill that was never reported waits for the owner (${who})`, raw: raw("book-aged", engine), line: `NEE: a fill was never reported, book it or accept it · ${rest}`, tone: "warn", needsYou: true,
+    page: ["Heads up", "Needs your decision", `NEE: a fill was never reported, book it or accept it · ${rest}`], never: new RegExp(`${CALM.source}|One stock waits`),
+    sheet: ["books", ["differ in one stock only", "never sent the report", "New buys in this stock wait until you decide", "Never reported", "2 shares"], /within the hour|new buys are stopped/] },
+  { name: `a fill not in the books yet on its own day (${who})`, raw: raw("book-unbooked", engine), line: `books and broker differ in NEE only · ${rest}`, tone: "warn", needsYou: false, page: ["Heads up", "One stock waits"], never: new RegExp(`${CALM.source}|Needs your decision`) },
+  { name: `a fill of an order kaibo did not place (${who})`, raw: raw("book-foreign", engine), line: `books and broker differ in NEE only · ${rest}`, tone: "warn", needsYou: false, page: ["Heads up", "One stock waits"], never: new RegExp(`${CALM.source}|Needs your decision`) }]; };
+export const ONE_STOCK: Said[] = [split("fix"), split("main"), differs("fix"), differs("main"), ...fills("fix"), ...fills("main")];
 /** R16-APP-1: the check-ins the engine writes between two ticks: while a send's orders go out (Wed 15:50), and while it sells everything
  *  because the owner asked, or for a new run (Thu 11:31). The engine of main leaves the account, the comparison and the experiments out of
  *  them; Monday's carries them. Neither is an alarm. */
