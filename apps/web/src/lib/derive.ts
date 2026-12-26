@@ -8,7 +8,7 @@ import { BAR, LEVELS } from "./model";
 import { experimentHaltText, haltTone, holdsNothing, retirementUndone } from "./experiment";
 import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
-import { accountUnread } from "./accountread";
+import { accountHolds, accountUnread } from "./accountread";
 
 export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 
@@ -64,6 +64,8 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
   if (accountUnread(detail, events)) add("The paper account can't be read: no new buys until it can", "warn");
   else if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
+  const held = accountHolds(detail);
+  if (held) add(held, "warn");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
   // #210: the experiment's planned end (book stop line, retirement) is amber, never a red breach; a re-enabling is

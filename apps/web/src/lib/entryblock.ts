@@ -52,11 +52,14 @@ const WORDS = {
   data_check: ["daily prices failed a check", "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right."],
   market_filter_off: ["market filter off", "The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked."],
   positions_unread: ["can't read the broker's positions", "The engine could not read what the broker holds, so it buys nothing until it can. Sales still go out."],
+  // R15-APP-3, R15-APP-4: engine/state.py REPORTED_HOLDS, given only when nothing above is in force (trading_state stays active)
+  account_restricted: ["Alpaca restricts the paper account", `${NAME} buys nothing while Alpaca restricts the paper account, and Alpaca may refuse sales too. Sign in at Alpaca, open the paper account and see why. ${NAME} looks again before it next sends orders.`],
+  shorting_on: ["shorting is on in the paper account", `${NAME} buys nothing while the paper account allows selling short. Sales still go out. To switch it off, run ./scripts/alpaca_no_shorting.sh on the Mac. ${NAME} looks again before it next sends orders.`],
   unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. Safety has the log, under Technical details."],
 } as const satisfies Record<string, readonly [string] | readonly [string, string]>;
 export type BlockCode = Exclude<keyof typeof WORDS, "unknown">;
 /** Codes that the engine gives beside its BLOCK_CODES. */
-const BESIDE = ["account_unread", "session_start_incomplete"];
+const BESIDE = ["account_unread", "session_start_incomplete", "account_restricted", "shorting_on"];
 export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown" && !BESIDE.includes(c)) as BlockCode[];
 
 /** The daily-data checks (ingest/entry_checks.py REASONS), each as a plain clause. */

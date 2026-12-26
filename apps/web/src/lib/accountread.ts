@@ -20,3 +20,9 @@ export function accountUnread(detail: unknown, events?: readonly Ev[] | null): b
     .reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
   return last ? last.type === "engine_error" : booksUnread(d);
 }
+
+/** R15-APP-3: the account itself takes no buys, and only the owner can end that: said beside the pot too. Null: neither. */
+export function accountHolds(detail: unknown): string | null {
+  const c = obj(detail)?.entry_block;
+  return c === "account_restricted" ? "Alpaca restricts the paper account: no new buys" : c === "shorting_on" ? "Shorting is on in the paper account: no new buys" : null;
+}

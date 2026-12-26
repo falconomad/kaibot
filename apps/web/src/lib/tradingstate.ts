@@ -226,6 +226,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
     const out = eb.code === "market_filter_off" ? make("holding", words, "calm")
       : eb.code === "no_run" || eb.code === "run_not_running" ? make("holding", words, "calm")
       : eb.code === "paused" || eb.code === "command_selling" ? make("selling_only", words, "calm")
+      : eb.code === "account_restricted" ? make("holding", words, "warn", true) // Alpaca may refuse sales too: never "Selling only"
       : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", eb.code !== "daily_stop")
       : make("selling_only", words, "warn", !["positions_unread", "unknown", "session_start_incomplete"].includes(eb.code));
     return more ? { ...out, detail: more } : out;

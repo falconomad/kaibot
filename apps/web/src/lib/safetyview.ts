@@ -8,6 +8,7 @@ import { type DeadmanState, deadmanCheck } from "./deadman";
 import { ageS, haltResolved, haltText } from "./derive";
 import { engineVersion } from "./engine";
 import { type ShadowReview, shadowReviews } from "./shadowreview";
+import { blockDetail, engineBlock } from "./entryblock";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
 import { holdsNothing, multiDayFrom } from "./experiment";
@@ -141,8 +142,8 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       rows: [{ k: "Paper keys", v: dead.keys, tone: o.dm?.keys.verdict === "ok" ? "gain" : "loss" },
         { k: "Schedules", v: `${(o.dm?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active` },
         { k: "Last check", v: dead.last ? `${dateEt(dead.last.start)} ${clock(dead.last.start)} · ${dead.last.status}` : "not run yet" }] },
-    { key: "account", state: account.state, name: "Paper account", line: account.line, rows: [],
-      text: [{ t: account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+    { key: "account", state: account.state, word: account.word, name: "Paper account", line: account.line, rows: [],
+      text: [{ t: account.word ? blockDetail(engineBlock(d))! : account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
         : accountUnread(d, h.events) ? `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute while it runs. Sales still go out.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
         : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.` }] },

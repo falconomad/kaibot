@@ -1,7 +1,7 @@
 // Audit loop, round 15 on the phones: the same tables as the web's (apps/web/src/auditloop15.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
-import { COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
 import { HaltBody } from "../safety/HaltSheet";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -33,3 +33,4 @@ test.each(HALT_LINE)("R15-APP-2: the phone's halt sheet about %s", async (kind, 
   at(NOW); await draw(<HaltBody h={{ kind, reason: "x", ts: NOW }} />, { frame: makeFrame() });
   expect(said().includes("in force")).toBe(line !== "Note");
 });
+test.each(ACCOUNT)("R15-APP-3: $name", says);

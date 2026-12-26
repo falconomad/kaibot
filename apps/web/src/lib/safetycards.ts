@@ -39,7 +39,7 @@ export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
  *  "still sells", which is false while kaibo is off. */
 export function heroView(o: { /** a resume may have ended the pause (lib/commandstate.ts, rule g) */ unsure?: boolean; run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
-  const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted";
+  const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted" && block.code !== "account_restricted";
   const say = (tone: HeroTone, title: string, line = "", icon?: Hero["icon"]): Hero => ({ tone, title, line, sells, icon: icon ?? (tone === "green" ? "shieldTick" : tone === "grey" ? "safety" : "warn") });
   if (run.kind === "replay") return say("grey", "Replay", "This is past data; nothing here sends orders.");
   if (!["scheduled", "running", "paused"].includes(run.status)) return say("grey", "Run ended", `${NAME} sends no orders for it. Start a new paper run in Settings › Runs and profiles.`);
@@ -130,7 +130,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
   const account = by.get("account");
   if (account) out.push(o.lost ? gone("account", seen)
     : account.state === "asleep" ? row("account", { tone: "grey", word: "Clean", time: seen ? `at ${seen}` : null }, `At ${NAME}'s last check-in`)
-    : row("account", { tone: TONE[account.state], word: { ok: "Clean", problem: "Not clean", unknown: "Not known" }[account.state], time: seen }, account.state === "ok" ? undefined : account.line.replace(/^Not known( now)?: /, "").replace(/, \d\d:.*$/, "")));
+    : row("account", { tone: TONE[account.state], word: account.word ?? { ok: "Clean", problem: "Not clean", unknown: "Not known" }[account.state], time: seen }, account.state === "ok" ? undefined : account.line.replace(/^Not known( now)?: /, "").replace(/, \d\d:.*$/, "")));
   const r = o.recon, at = hhmm(r?.ts, o.tz);
   out.push(o.lost ? gone("books", at) : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
     : unreadBroker(r) ? row("books", { tone: "amber", word: "Not compared", time: at }, reconLine(r))

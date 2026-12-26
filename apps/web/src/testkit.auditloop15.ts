@@ -40,3 +40,11 @@ export const COPY: Said[] = [
 ];
 /** Activity's line for each kind. */
 export const HALT_LINE: [string, string, string][] = [["replica_conflict", "Note", "Note"], ["replica_poison", "Note", "Note"], ["drift", "Limit or safety halt", "Halt"]];
+const reported = (entry_block: string, entry_block_why: string) => ({ trading_state: "active", entry_block, entry_block_why });
+/** R15-APP-3: holds that only the owner can end (engine/live_daily.py reported_hold). */
+export const ACCOUNT: Said[] = [
+  { name: "Alpaca restricts the account", detail: reported("account_restricted", "the paper account is restricted: trading_blocked"), line: "Alpaca restricts the paper account", tone: "warn", needsYou: true,
+    page: ["Alpaca restricts the paper account", "Restricted", "Alpaca restricts it, so no new buys"], never: /All good|New buys allowed|still sells|Clean/, sheet: ["account", "Sign in at Alpaca"] },
+  { name: "shorting is on", detail: reported("shorting_on", "shorting is on at the paper account"), line: "shorting is on in the paper account", tone: "warn", needsYou: true,
+    page: ["Shorting is on in the paper account", "Shorting on", "kaibo still sells"], never: /All good|New buys allowed|Clean/, sheet: ["account", "alpaca_no_shorting.sh"] },
+];

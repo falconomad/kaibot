@@ -12,7 +12,7 @@ import { shellFacts } from "./lib/shellstate";
 import { tradingState } from "./lib/tradingstate";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -49,3 +49,4 @@ it("R15-APP-2: since your last visit: the note is one line of its own and takes 
   const { lines } = digest(Date.parse("2026-12-16T10:00:00Z"), [e("drift", "2026-12-16T14:00:00Z"), e("replica_conflict", "2026-12-16T15:00:00Z")] as never, [], 7);
   expect(lines.map((l) => [l.text, l.tone])).toEqual([["Halt: Positions differ from the broker: buying halted", "red"], ["The dashboard's copy differs from kaibo's record: trading goes on", "warn"]]);
 });
+it.each(ACCOUNT)("R15-APP-3: $name", says);
