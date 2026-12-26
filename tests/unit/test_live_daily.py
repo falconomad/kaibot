@@ -187,6 +187,24 @@ class Harness:
         return {"run_id": RID, "session": str(d.day(i)), "prices": prices, "pnl_venue": 0.0, "pnl_shadow": 0.0}
 
 
+def sales_fill_at_once(h, price=None) -> None:
+    """The venue fills each sale when it arrives, at `price(session index, symbol)` (default: that session's close), as
+    Alpaca paper does with a DAY market order; SimBroker keeps it to the closing print. A buy that needs the room or
+    the cash of the plan's sales waits for their fills (audit A3, D1), so on SimBroker alone it goes out a day later."""
+    sent, d = h.broker.submit, h.d
+
+    def submit(req):
+        got = sent(req)
+        if req.side == "sell":
+            o, now = h.broker.orders[got["id"]], h.clock()
+            i = d.index_of(now.astimezone(NY).date())
+            px = price(i, req.symbol) if price is not None else float(d.raw_c[i, d.col(req.symbol)])
+            h.broker._fill(o, o, float(o["qty"]), px, now)
+        return got
+
+    h.broker.submit = submit
+
+
 def venue_orders(broker: SimBroker) -> list[tuple]:
     return sorted((str(datetime.fromisoformat(o["submitted_at"]).astimezone(NY).date()), o["symbol"], o["side"],
                    float(o["qty"]), o["time_in_force"]) for o in broker.orders.values())

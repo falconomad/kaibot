@@ -98,15 +98,16 @@ def tick(eng) -> dict:
     eng._recheck_reconcile(m)
     eng._late_actions(m)  # #266: a split or spin-off Alpaca credits after the session start
     eng._check_drift()
-    eq, _ = eng.equity_now()  # ---- risk
-    eng._risk_halts(m, eq)
+    now = eng.now()  # one time for the equity, the book's P&L and the minute row (the age of each price)
+    eq, _ = eng.equity_now(now)  # ---- risk
+    eng._risk_halts(m, eq, now)
     if not first:
         eng._md_send_steps(d)
     if m >= d.flatten_m and not d.flattened:
         # Close minus 5: the intraday path flattens its sleeves here; this book holds none, so nothing is sold.
         # The mark is kept: the heartbeat's state turns from "trading" to "managing" at the same minute as before.
         d.flattened = True
-    eng._ledger(eq)  # ---- ledger
+    eng._ledger(eq, now)  # ---- ledger
     d.done_m = m
     d.done_skewed = eng.clock_skew is not None  # #1510: a skew held this minute's new orders
     return eng._data_status(eng._status(m), fresh)

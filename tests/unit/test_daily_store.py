@@ -536,7 +536,8 @@ def test_the_live_engine_never_imports_the_daily_store():
     live = ["engine", "risk", "broker", "strategies", "agents", "news", "features", "store"]
     # #161: the research command's loader. #206: the live daily path, imported only with KAIBOT_MULTIDAY=on; it reads
     # the store through that loader, up to the decision's close and only once its bars are stamped available
-    research = {"engine/daily_report.py", "engine/live_daily.py"}
+    # engine audit A3 (D3, D4): the buy checks of that path (`__main__.daily_entry_checks`): they only hold a buy
+    research = {"engine/daily_report.py", "engine/live_daily.py", "engine/bar_doubts.py"}
     offenders = [str(f.relative_to(src)) for pkg in live for f in (src / pkg).rglob("*.py")
                  if ("ingest.daily_" in f.read_text() or "ingest import daily_" in f.read_text())
                  and str(f.relative_to(src)) not in research]

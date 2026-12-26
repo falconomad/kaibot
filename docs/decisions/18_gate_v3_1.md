@@ -301,4 +301,8 @@ drawdown ceiling `book.b2_spy.max_drawdown_vs_spy_max: 1.1`: B2 now also needs t
 than 1.1 x SPY's over the same sessions. The hash before that edit was
 `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`.
 
-config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`
+24 Dec 2026: decision 33 (engine audit A1-D2) added S3's second random control, `sleeve.s3_control.judged_control` and
+`own_volatility_from`: the lower of two percentiles is judged. The hash before that edit was
+`10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`.
+
+config/gate_v3.yaml sha256: `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`

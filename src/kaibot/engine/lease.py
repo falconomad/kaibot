@@ -178,8 +178,11 @@ class EngineLease:
             return float("inf")
         return max(self.mono() - self.last_ok, self.wall() - self.last_ok_wall)
 
-    def _mark_ok(self) -> None:
-        self.last_error, self.last_ok, self.last_ok_wall = None, self.mono(), self.wall()
+    def _mark_ok(self, asked: tuple[float, float] | None = None) -> None:
+        """`asked`: both clocks read BEFORE the call (None: now). The lease's age counts from the request (engine audit
+        A6, D2): the machine can sleep between the database's answer and our reading it."""
+        self.last_error = None
+        self.last_ok, self.last_ok_wall = (self.mono(), self.wall()) if asked is None else asked
 
     def status(self) -> str:
         if self.lost:
@@ -228,6 +231,7 @@ class EngineLease:
 
     # ---------- start-up ----------
     def acquire(self) -> dict:
+        asked = self.mono(), self.wall()
         try:
             out = self.store.lease_acquire(self.holder, self.host, self.ttl_s, self.machine)
         except Exception as e:
@@ -258,7 +262,7 @@ class EngineLease:
         self.held, self.lost = True, False
         ep = out.get("epoch")
         self.epoch = int(ep) if isinstance(ep, (int, float)) and not isinstance(ep, bool) else None
-        self._mark_ok()
+        self._mark_ok(asked)
         self.last_try = self.last_ok
         self.info = out
         self._record("acquired", taken_over=bool(out.get("taken_over")), previous_host=out.get("previous_host"))
@@ -336,6 +340,7 @@ class EngineLease:
         if not force and self.ok and self.last_try is not None and now - self.last_try < RENEW_MIN_GAP_S:
             return self.ok
         self.last_try = now
+        asked = now, self.wall()
         try:
             ours = self.store.lease_renew(self.holder, self.ttl_s, self.machine, self.epoch)
         except Exception as e:
@@ -355,9 +360,9 @@ class EngineLease:
                 "(docs/ops/run_engine.md, 'Engine lease').")
         if self.last_error is not None:
             log.info("engine lease renewed again: entries allowed")
-        self._mark_ok()
+        self._mark_ok(asked)
         self.publish()
-        return True
+        return self.ok  # False: the answer took longer than the lease lives (the machine slept)
 
     # ---------- before every order (M13 4.3, #477) ----------
     def fence(self, reducing) -> str | None:
@@ -377,12 +382,19 @@ class EngineLease:
         refused, when the first try failed within `FENCE_RETRY_WITHIN_S` (a blip: a refused connection, a 503).
         A try that took longer (a timeout) is not repeated, so the fence answers within that bound plus one
         renewal call (the store's own lease timeout). A reduction goes out at once, as before, without a second
-        try to wait for. A second "not ours" raises LeaseLost as the first would."""
+        try to wait for. A second "not ours" raises LeaseLost as the first would.
+
+        Engine audit A6 (D2): an answer "ours" that is already older than the lease (the machine slept before reading
+        it) proves nothing, and another engine may hold the lease by now: it is asked once more, for a reduction too.
+        A reduction still goes out when that second question gets no answer."""
         if self.lost:
             raise LeaseLost("The engine lease is no longer ours: no order is sent.")
         if self.held:
             t0 = self.mono()
             self.renew(force=True)  # raises LeaseLost when the tenure is gone
+            if self.held and self.last_error is None and self.age_s() >= self.ttl_s:
+                log.warning("engine lease renewal answered too late to count: asking again")
+                self.renew(force=True)
             if self.ok:
                 return None
             if reducing() if callable(reducing) else reducing:

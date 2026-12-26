@@ -243,3 +243,58 @@ def test_a_proposal_screened_again_counts_again(tmp_path):
     got = [(r["batch"], r["n_trials"]) for r in map(json.loads, trials.read_text().splitlines())
            if r.get("candidate") == "prop_1"]
     assert got == [("fixture_a", 0), ("fixture_b", 1)]
+
+
+# ---------------------------------------------------------------- engine audit A1-D4: stocks that stop trading
+
+
+def _closes(n=60, m=5):
+    c = 100 * np.cumprod(1 + np.random.default_rng(4).normal(0, 0.01, size=(n, m)), axis=0)
+    return c, c[:, 0]
+
+
+def test_a_stock_that_stops_trading_inside_the_month_counts_at_its_terminal_return():
+    c, spy = _closes()
+    full = sc.forward_excess(c, spy, np.array([10]), 21)
+    cut = c.copy()
+    cut[16:, 3] = np.nan
+    got = sc.forward_excess(cut, spy, np.array([10]), 21, terminal={3: (15, -0.30)})[0]
+    assert got[3] == pytest.approx(c[15, 3] * 0.7 / c[10, 3] - 1 - (spy[31] / spy[10] - 1))
+    assert np.allclose(np.delete(got, 3), np.delete(full[0], 3))  # everybody else as before
+    carried = c.copy()  # the panel carries a last close for 5 sessions: the terminal return still counts
+    carried[31:, 3] = np.nan
+    carried[27:32, 3] = carried[26, 3]
+    got = sc.forward_excess(carried, spy, np.array([10]), 21, terminal={3: (26, -1.0)})[0]
+    assert got[3] == pytest.approx(-1.0 - (spy[31] / spy[10] - 1))
+
+
+def test_a_hole_counts_at_the_last_price_and_a_later_end_changes_nothing():
+    c, spy = _closes()
+    full = sc.forward_excess(c, spy, np.array([10]), 21)
+    hole = c.copy()
+    hole[29:33, 2] = np.nan
+    got = sc.forward_excess(hole, spy, np.array([10]), 21)[0]
+    assert got[2] == pytest.approx(c[28, 2] / c[10, 2] - 1 - (spy[31] / spy[10] - 1))
+    assert np.allclose(sc.forward_excess(c, spy, np.array([10]), 21, terminal={2: (31, -0.3)}), full)
+    gone = c.copy()
+    gone[5:, 2] = np.nan  # no price at the decision: not ranked
+    assert np.isnan(sc.forward_excess(gone, spy, np.array([10]), 21, terminal={2: (4, -0.3)})[0, 2])
+    assert np.isnan(sc.forward_excess(c, spy, np.array([50]), 21)).all()  # past the data
+
+
+def test_a_signal_that_likes_failing_companies_no_longer_looks_kinder():
+    """The audit's synthetic case: high scores fail more often. Dropping the failures hid most of the damage."""
+    rng = np.random.default_rng(6)
+    kept, dropped = [], []
+    for _ in range(60):
+        s, z = rng.standard_normal(300), rng.normal(0, 0.08, 300)
+        die = rng.random(300) < 0.004 * np.exp(s)
+        c = np.vstack([np.full(300, 100.0), np.full(300, 100.0), 100 * (1 + z)])
+        c[2, die] = np.nan
+        spy = np.full(3, 100.0)
+        term = {int(j): (1, -0.3) for j in np.flatnonzero(die)}
+        f = sc.forward_excess(c, spy, np.array([0]), 2, terminal=term)
+        assert np.isfinite(f).all()
+        kept.append(sc.rank_ics(s[None], f)[0])
+        dropped.append(sc.rank_ics(s[None], np.where(die, np.nan, f))[0])
+    assert np.mean(kept) < np.mean(dropped)
