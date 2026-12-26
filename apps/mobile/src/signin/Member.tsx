@@ -1,5 +1,5 @@
 // What an invited member sees, as the web's pages/Member.tsx: their own account, and nothing of the owner's run. Since
-// migration 0122 (owner, 23 Dec 2026) also what we agreed, to read and keep; new terms are asked for before anything else,
+// migration 0123 (owner, 23 Dec 2026) also what we agreed, to read and keep; new terms are asked for before anything else,
 // and a no keeps the earlier version; the account can be deleted here. Before terms are published none of it shows.
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AppState, ScrollView, View } from "react-native";

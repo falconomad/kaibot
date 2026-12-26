@@ -1,4 +1,4 @@
-// The agreements at sign-up (owner, 23 Dec 2026; docs/legal/, migration 0122), without DOM: the website's sign-up and
+// The agreements at sign-up (owner, 23 Dec 2026; docs/legal/, migration 0123), without DOM: the website's sign-up and
 // member page read them here, and the phone app can too. The words come from the database, never from this code, so
 // what a person reads is, letter for letter, what is kept. Before the migration, or before terms are published, nothing
 // is required and every page stays as it was.

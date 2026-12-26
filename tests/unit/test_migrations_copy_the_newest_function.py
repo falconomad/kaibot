@@ -48,6 +48,8 @@ COPIED = {
              "public.kb_deadman_state()": ("0093", "04a72b683b75")},
     "0122": {"public.kb_book_closed(bigint, int)": ("0121", "1ad02dc81058"),
              "public.kb_results(bigint, date, date)": ("0121", "54bf138ea155")},
+    "0123": {"kaibot.invite_admit()": ("0048", "32cb7e931ba6"),
+             "kaibot.invite_redeem()": ("0048", "dbdb7203ca1c")},
 }
 
 

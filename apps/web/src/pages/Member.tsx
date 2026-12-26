@@ -20,8 +20,8 @@ import "./member.css";
 // 0048 (#721, Product 25 Nov 2026): only the owner invites. kb_me's can_invite is then false for a member, and the
 // invite card is not shown (before 0048 it is true for a member, and the card shows as it did).
 
-// 0122 (owner, 23 Dec 2026): what we agreed, to read and keep; new terms are asked for before anything else, and a no
-// keeps the earlier version; the account can be deleted here. Before 0122 or before terms are published, none of it shows.
+// 0123 (owner, 23 Dec 2026): what we agreed, to read and keep; new terms are asked for before anything else, and a no
+// keeps the earlier version; the account can be deleted here. Before 0123 or before terms are published, none of it shows.
 export function Member({ name, canInvite }: { name: string | null; canInvite: boolean }) {
   const [mine, setMine] = useState<MyAgreement | null | undefined>(undefined);
   const [failed, setFailed] = useState(false);

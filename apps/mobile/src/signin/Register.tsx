@@ -1,6 +1,6 @@
 // Register with an invite (the web's pages/Register.tsx): the code is checked first (kb_invite_check), then the e-mail
 // with the one-time code makes the account. The database refuses the account anyway without an open invite for that
-// address, so this page decides nothing. Once terms are published (migration 0122) the page is SignUp.tsx, which shows and
+// address, so this page decides nothing. Once terms are published (migration 0123) the page is SignUp.tsx, which shows and
 // records the agreement; until then, or when that question gets no answer, it is the form below.
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";

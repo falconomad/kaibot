@@ -1,4 +1,4 @@
-// The sign-up with agreements on the phone (owner, 23 Dec 2026; docs/legal/, migration 0122), the web's
+// The sign-up with agreements on the phone (owner, 23 Dec 2026; docs/legal/, migration 0123), the web's
 // signup.dom.test.tsx again. What matters: until terms are published everything is as it was; nothing is sent before both
 // boxes are ticked; what is sent names the texts that were on screen; a text that changed meanwhile is shown again; new
 // terms are asked for and a no is respected.

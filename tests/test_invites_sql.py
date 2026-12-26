@@ -32,6 +32,9 @@ MEMBER, STRANGER, NEWBIE, HELPERX = (f"00000000-0000-0000-0000-0000000000a{i}" f
 # the functions an invited member may call; every other kb_* must refuse them (0046 adds the last two: #635)
 MEMBER_OK = {"kb_invite_create", "kb_invite_check", "kb_invite_list", "kb_me", "kb_claim_owner", "kb_helper_whoami",
              "kb_invite_revoke", "kb_profile_repair",
+             # 0123: a member's own agreement and account (tests/test_agreements_sql.py)
+             "kb_agreement_for_invite", "kb_my_agreement", "kb_agreement_accept", "kb_agreement_decline",
+             "kb_account_delete", "kb_legal",
              "kb_mfa_ok"}  # 0061 (#998): answers about the caller's own session only (aal2 or no verified factor)
 # the realtime policies' predicates (0032, 0038): they answer false rather than raise
 PREDICATES = {"kb_price_stream_reader", "kb_price_stream_sender"}
