@@ -1,9 +1,12 @@
 // Audit loop, round 11 on the phones: the same tables as the web's (apps/web/src/auditloop11.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
+import { shellFacts } from "@kaibot/shared/shellstate";
 import { parseBook } from "@kaibot/shared/book";
-import { PART_SAID, partWeek } from "../../../web/src/auditloop11.testkit";
+import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "../../../web/src/auditloop11.testkit";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
+import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
 
@@ -26,4 +29,16 @@ test.each(PART_SAID)("R11-APP-1: an order filled in part is never called filled:
   await draw(<ActivityScreen />, { frame: makeFrame(o, run), seeds }); expect(said()).not.toContain("all filled");
   if (step === "closed") expect(said()).toContain("1 sold, 2 bought · 2 filled in part");
   await fireEvent.press(screen.getByText(/^Decided:/)); for (const [, , tag] of rows) expect(said()).toContain(tag);
+});
+
+const NOW = "2026-12-16T17:31:00Z", link = { offline: false, dbDown: false, since: null };
+test.each(STOP_SAID)("R11-APP-2: level %s, own cap %s, the day at %s%%: %s", async (level, stop, day, text, red) => {
+  at(NOW);
+  const run = { ...RUN, id: 7, level, amount_usd: 10_000 } as typeof RUN, o = { ...overview(), run, heartbeat: [customBeat(7, stop, "2026-12-16T17:30:50Z")] } as never, facts = shellFacts({ run, o, book: parseBook(stopBook(day), 7), link, stored: false, failed: false });
+  const base = makeFrame(o, run), frame = { ...base, facts, ctx: { ...base.ctx, risk: facts.risk, red: facts.red, stops: facts.stops } };
+  for (const el of [<SafetyScreen key="safety" />, <CurrentRuleScreen key="rule" />]) {
+    const v = await draw(el, { frame, seeds: [{ key: ["health"], data: { now: NOW, events: [], heartbeat: [customBeat(7, stop, "2026-12-16T17:30:50Z")], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } }] });
+    const page = said(); await v.unmount();
+    if (red) expect(page).toContain(text); else expect(page).not.toMatch(/Daily stop reached|Halted|No level change/);
+  }
 });

@@ -38,10 +38,19 @@ export function runEnd(overview: { heartbeat?: { process: string; detail?: unkno
   return runEndLine(detail, run, levelPlan(run, overview?.segments).current ?? run.level);
 }
 
+/** R11-APP-2: the day's loss, in percent, at which the engine stops buying in this run (its check-in, multi_day.limits.daily_stop): a
+ *  Custom profile's own, or null when that is switched off. Undefined when the engine does not say it: then the level's holds. */
+function dayStop(overview: Parameters<typeof runEnd>[0], run: Run): number | null | undefined {
+  const md = multiDayFrom(engineDetail(overview?.heartbeat as Heartbeat[] | undefined))?.raw as { limits?: { daily_stop?: unknown } | null; book_line?: { run_id?: unknown } | null } | undefined;
+  const v = md?.limits?.daily_stop, of = md?.book_line?.run_id;
+  return typeof of === "number" && of !== run.id ? undefined : v === null || (typeof v === "number" && v > 0) ? v : undefined;
+}
+
 /** Home's "Below peak" meter and the risk strip: the engine's book line when it sent one, else the pot's fall from its
  *  peak (`dd`, from the dashboard's own curve) against the same end line. Null without a level or an end line. */
 export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd: number): Limits | null {
-  const lv = run.level ? LEVELS[run.level] : null;
+  const at = run.level ? LEVELS[run.level] : null, own = dayStop(overview, run);
+  const lv = at && { stop: own === undefined ? at.stop : own, runDd: at.runDd };
   const end = runEnd(overview, run);
   return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
 }

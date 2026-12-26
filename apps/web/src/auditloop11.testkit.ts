@@ -21,3 +21,14 @@ export const PART_SAID: [Step, boolean, [string, string, string][]][] = [
   ["closed", false, [["GOOGL", "1 share not filled · expired at the close", "1 of 2 sold"], ["NEE", "Buy 5 shares · bought at the close of Wed 16 Dec", "filled"], ["XOM", "3 shares not filled · expired at the close", "2 of 5 bought"]]],
   ["closed", true, [["GOOGL", "1 share not filled · expired at the close", "1 of 2 sold"], ["NEE", "Buy 5 shares · bought at the close of Wed 16 Dec", "filled"], ["XOM", "3 shares not filled · expired at the close", "2 of 5 bought"]]],
 ];
+/** R11-APP-2: the engine's check-in of a Custom run, whose own daily loss cap is `stop` (null: switched off; undefined: an engine that does not say it). */
+export const customBeat = (id: number, stop: number | null | undefined, ts: string) => ({ process: "engine", ts, detail: { state: "managing", trading_state: "active", entry_block: null, halted: false, account_clean: true, lease: "held",
+  multi_day: { book: "running", rules: {}, book_line: { run_id: id, equity: 9500, peak: 10_000, drawdown_pct: 5, end_pct: 50, ended: false }, limits: { rule: "trend_momentum", book_line_pct: 50, ...(stop === undefined ? {} : { daily_stop: stop }) } } } });
+/** level's stop, the profile's own, the day in percent -> what is said, and whether it is red */
+export const STOP_SAID: ["aggressive" | "balanced", number | null | undefined, number, string | null, boolean][] = [
+  ["aggressive", null, -5, null, false], ["aggressive", undefined, -5, "Daily stop reached (−3%)", true], ["balanced", 2, -1.8, "Close to the daily stop", false], ["balanced", 2, -2.1, "Daily stop reached (−2%)", true],
+  ["balanced", undefined, -1.8, "Daily stop reached (−1.5%)", true], ["aggressive", 1, -0.9, "Close to the daily stop", false], ["aggressive", 1, -1.1, "Daily stop reached (−1%)", true], ["aggressive", 5, -3.5, null, false],
+];
+/** The book of that run at 12:30 on Wed 16 Dec with the pot at `day` per cent, as kb_book answers it. */
+export const stopBook = (day: number) => ({ run_id: 7, session: "2026-12-16", mtm: { ts: "2026-12-16T17:30:07Z", at_close: false, cash: 10_000 + day * 100, invested: 0, equity: 10_000 + day * 100, equity_reported: 10_000 + day * 100, start_equity: 10_000, prev_close_equity: 10_000, open_equity: null, dividends_to_date: 0 },
+  positions: [], exposure: { gross: 0, overnight: 0, cap: null, by_rule: [], market_filter: [] }, reconciled: { ok: true, ts: "2026-12-15T21:06:00Z", positions: {}, cash_diff: 0 } });

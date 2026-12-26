@@ -34,9 +34,10 @@ export type Severity = "ok" | "warn" | "breach";
  *  end is the engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the
  *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
  *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
- *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
+ *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). R11-APP-2: a Custom profile can set
+ *  its own or none; lib/endline meterLimits gives the one the engine uses. */
 export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean; /** the engine's word that the line was reached */ over?: boolean }
-export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
+export function runLimits(lv: { stop: number | null; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
   ddRealised: number): Limits | null {
   if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true, over: line.ended || undefined };
   return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;

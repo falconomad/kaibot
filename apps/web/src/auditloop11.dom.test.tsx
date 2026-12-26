@@ -4,10 +4,14 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
-import { PART_SAID, partWeek } from "./auditloop11.testkit";
+import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "./auditloop11.testkit";
 import { parseBook } from "./lib/book";
+import { meterLimits } from "./lib/endline";
+import { shellFacts } from "./lib/shellstate";
 import { Tape } from "./pages/Activity";
 import { Positions } from "./pages/Positions";
+import { Rule } from "./pages/Rule";
+import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
@@ -42,4 +46,32 @@ it.each(PART_SAID)("R11-APP-1: an order filled in part is never called filled: %
 it("R11-APP-1: the day after, the last plan names the part; an older database cannot tell and says no more than it knows", async () => {
   expect((await pages("next")).activity).toContain("Last plan (Wed 16 Dec): 2 of 2 buys filled, 1 in part");
   expect((await pages("next", true)).activity).toMatch(/Last plan \(Wed 16 Dec\): 2 of 2 buys filled(?!,)/);
+});
+
+// ---------------------------------------------------------------- R11-APP-2
+const link = { offline: false, dbDown: false, since: null }, NOW = "2026-12-16T17:31:00Z";
+function custom(level: "aggressive" | "balanced", stop: number | null | undefined, day: number) {
+  const run = paperRun({ id: 7, amount_usd: 10_000, level, started_on: "2026-12-07" });
+  const o = { ...emptyOverview(run), heartbeat: [customBeat(7, stop, "2026-12-16T17:30:50Z")] } as unknown as Overview;
+  return { run, o, f: shellFacts({ run, o, book: parseBook(stopBook(day), 7), link, stored: false, failed: false }) };
+}
+it.each(STOP_SAID)("R11-APP-2: level %s, own cap %s, the day at %s%%: %s", (level, stop, day, words, red) => {
+  at(NOW); const { f } = custom(level, stop, day);
+  expect(f.risk.items).toEqual(words ? [words] : []); expect(f.red).toEqual(red ? [words] : []); expect(f.dot).toBe(red ? "breach" : null);
+});
+it("R11-APP-2: Safety and Rule say Halted and lock the level only when the engine's own stop is reached", async () => {
+  at(NOW);
+  for (const [stop, halted] of [[null, false], [undefined, true]] as const) {
+    const { run, o, f } = custom("aggressive", stop, -5), ctx = ctxFor(run, { overview: o, red: f.red, risk: f.risk, stops: f.stops, link });
+    for (const el of [<Safety />, <Rule />]) {
+      await mount(el, { ctx, seeds: [{ key: ["health"], data: { now: NOW, events: [], heartbeat: o.heartbeat, halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } }, { key: ["runProfile", 7], data: { run_id: 7, profile: null } }] }); await settle();
+      if (halted) { expect(page()).toMatch(/Daily stop reached \(−3%\)/); continue; }
+      expect(page()).not.toMatch(/Daily stop|Halted|No level change/);
+      expect(page()).toMatch(/New buys allowed|Now: 5% below/);
+    }
+  }
+});
+it("R11-APP-2: the check-in of another run says nothing about this one", () => {
+  const run = paperRun({ id: 9, level: "aggressive" }), o = { ...emptyOverview(run), heartbeat: [customBeat(7, null, NOW)] } as unknown as Overview;
+  expect(meterLimits(o, run, 0)?.dayStop).toBe(3);
 });
