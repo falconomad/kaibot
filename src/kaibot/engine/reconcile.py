@@ -224,6 +224,31 @@ def accepted_offsets(journal) -> dict[Key, float]:
     return out
 
 
+def accept_covers(accepted: Mapping[Key, float], symbol: str, offset: float) -> bool:
+    """R17-QA-4: the share difference `offset` (broker minus ledger) of `symbol` is the one the owner accepted: the rule
+    of `compare` (this stock, exactly this amount), for the drift check."""
+    off = accepted.get(("quantity", symbol))
+    return off is not None and abs(offset - off) <= QTY_EPS
+
+
+def accepted_at(journal) -> dict[Key, int]:
+    """R17-QA-4: the journal entry of the accept in force for each (kind, symbol) of `accepted_offsets`."""
+    out: dict[Key, int] = {}
+    for seq, _, kind, b in journal.entries(kinds=("reconcile_resolved", "reconcile_expired")):
+        for d in b.get("offsets") or []:
+            if kind == "reconcile_expired":
+                out.pop((d["kind"], d.get("symbol")), None)
+            else:
+                out[(d["kind"], d.get("symbol"))] = seq
+    return out
+
+
+def last_accept(journal) -> int:
+    """R17-QA-4: the journal entry of the owner's last accept, of whatever kind (0: none)."""
+    es = journal.entries(kinds=("reconcile_resolved",)) if journal is not None else ()
+    return es[-1][0] if es else 0
+
+
 def accepted_foreign(journal) -> set[str]:
     """QA-Ops (#522): the activity ids of the foreign fills an owner's acceptance covered (`reconcile_resolved`,
     `foreign`). A fill is one event that never changes, so its acceptance does not expire; a later fill on an

@@ -473,10 +473,7 @@ class CorporateActions:
         # QA-Ops (#285): the drift halt is lifted only when the books really agree again (the account guard and the
         # reconciliation both clean), not merely because one symbol's count moved
         if self.kill == "drift" and self.account_clean and self._reconciled():
-            self._drift_seen = {}
-            self.kill = None
-            self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day),
-                                              "why": "a late corporate action was adopted"}, self._rid())
+            self._lift_drift("a late corporate action was adopted")
 
     def _late_credits_flat(self, b) -> None:
         """Seed 2797244405: the run holds nothing now, but fills booked after the session's read (a buy filled

@@ -178,7 +178,7 @@ Another halt raised while `engine_errors` is set takes the kill over (its own ro
 |---|---|
 | `daily_stop` | day P&L at the level's daily stop: flatten and halt |
 | `run_drawdown` | drawdown from the run's peak at the level's cap: flatten and end the run |
-| `drift` | engine positions differ from the broker's on two consecutive minutes |
+| `drift` | engine positions differ from the broker's on two consecutive minutes (but for a share difference the owner accepted, while the accept is in force: ledger.md) |
 | `engine_errors` | 3 loop iterations in a row raised; cleared after 5 ticks in a row that did not raise (about 5 minutes) |
 | `calendar_stale` | today is after `covers_until` in `config/macro_calendar.yaml` |
 | `three_stops` | 3 daily stops within 14 calendar days (~10 sessions): run paused. Your Resume holds over restarts and later sessions; one new daily stop while 3 or more are still inside the 14 days pauses it again |

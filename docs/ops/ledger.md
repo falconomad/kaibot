@@ -236,7 +236,7 @@ yet; a position is only held over a close when the engine was off at 15:55.
 - At every close the ledger compares itself with the broker: shares per symbol (all rules), and cash as the change
   since the run began (the paper account holds more than the pot). Tolerance: $1 or 0.05% of the pot, whichever is
   more. A difference is the event `ledger_mismatch` and is kept in `ledger_day.reconciled`; the in-session drift
-  check still stops entries on a share difference.
+  check still stops entries on a share difference the owner did not accept.
 
 ## The official close (third audit, W-1 and W-5)
 
@@ -347,11 +347,19 @@ enough outage still lets them act on their own rules.
   bought on or after the ex-date", the broker holds the new shares and the books do not, and the drift check holds
   **every buy**, again each session, until someone acts. Sales and stops go on.
   1. Check it on the Engine page ("Books and broker"): the broker has more shares of X, and the extra ones are the
-     shares held over the ex-date times the dividend (5% of 40 is 2). Any other number is something else: look for it.
-  2. Sell exactly the extra shares by hand in Alpaca's paper account. Accepting the share difference alone is not
-     enough: the drift check does not know of an accept.
-  3. The sale's cash, and the fill on an order the engine does not know, are then the difference that is left: accept
-     that one with a reason. The drift halt of that day ends at the next session start; buys go on from there.
+     shares held over the ex-date times the dividend (5% of 40 is 2). When that is no whole number (5% of 45 is 2.25),
+     the broker adds the whole shares and pays the rest in cash (2 shares), or adds the fraction too (2.25 shares).
+     A number that is neither is something else: look for it.
+  2. Sell exactly the extra shares by hand in Alpaca's paper account. The drift halt of that day then ends at the next
+     session start. (Or accept the share difference on the page: buys start again at once, in every stock but X, whose
+     buys wait while the dividend is not booked. The extra shares then stay: the engine never sells them, and once the
+     rule has sold its own shares of X the account guard holds every buy from the next session start, because the run
+     does not hold X any more: "account not clean", until you sell them by hand.)
+  3. What is left after the sale by hand: its cash, and the fill on an order the engine does not know (it holds the
+     buys of X only). If the page shows a cash difference, accept it with a reason; the fill is accepted with it. If
+     the cash is within the tolerance ($1 or 0.05% of the pot, whichever is more), only the unknown fill is left, and
+     the page has no button for that alone: use the command line (`python -m kaibot.engine.reconcile --accept
+     "reason"`), or leave it: it clears by itself after 3 days.
 
 ## Reconciliation with the broker (S78, #118)
 
@@ -430,6 +438,14 @@ with the broker (`engine/reconcile.py`):
 
   The accepted difference is journalled as an offset (`reconcile_resolved`) and survives restarts. The same
   difference stays accepted; a difference that changes by more than the tolerance blocks again.
+  **The drift check goes by the same accept** (R17-QA-4): an accepted share difference is no drift while the accept is in
+  force, for that stock and exactly that amount. Another amount, another stock, or an accept that has ended is drift as
+  before. The drift halt raised before the accept ends with it (one `halt_cleared` event, "the owner accepted the share
+  difference"): at once for the dashboard and the engine command, at the next check (15 minutes at most) for the command
+  line. It stays when anything else differs, when the account is not clean, or when it was raised after the accept;
+  another halt asked for meanwhile (refused orders, loop errors) then holds on its own.
+  The accept speaks for the
+  difference only: shares of a stock the run does not hold still make the account "not clean", which holds every buy.
   An accept whose difference is gone or changed at a start or a session start ends there: one `reconcile_expired` event
   names what ended (`offsets`: kind, stock, amount as accepted), the journal's entry of the same name says the same.
 

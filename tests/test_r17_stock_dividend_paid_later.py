@@ -94,7 +94,7 @@ def test_the_shares_are_booked_when_they_arrive_also_after_a_part_was_sold_in_be
 def test_shares_added_in_between_leave_it_unbooked_and_hold_every_buy_until_the_extra_shares_are_gone(
         tmp_path, monkeypatch):
     """The runbook's case (docs/ops/ledger.md, "A stock dividend that is not booked"): it is said, every buy is held,
-    accepting the difference does not end the day's drift halt, and with the extra shares sold the shares agree."""
+    accepting the difference ends the day's drift halt (R17-QA-4), and with the extra shares sold the shares agree."""
     a = between(tmp_path, monkeypatch, ("buy", 10))
     pay(a, 2)  # 5% of the 40 held over the ex-date, not of the 50
     a.ticks(a.open2, 0, 30)
@@ -105,6 +105,8 @@ def test_shares_added_in_between_leave_it_unbooked_and_hold_every_buy_until_the_
     assert a.eng.kill == "drift" and a.eng.entry_block()
     a.eng.recon.resolve("the stock dividend's 2 shares")
     assert a.eng.recon.last.ok and a.eng.entry_block() == "halted: drift"
+    a.ticks(a.open2, 30, 33)
+    assert a.eng.kill is None and a.eng.entry_block() is None and a.eng.ca_buy_block("B"), "only B's own buys wait"
     a.broker.pos["B"]["qty"] -= 2  # sold by hand at Alpaca
     assert a.eng.recon.check("session_start").diffs == [] and a.eng.recon.accepted == {}
 

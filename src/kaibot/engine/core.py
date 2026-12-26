@@ -44,7 +44,7 @@ import json
 import math
 import subprocess
 import time
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping, Sequence, Set
 from dataclasses import asdict
 from datetime import UTC, date, datetime, timedelta
 
@@ -128,7 +128,10 @@ from kaibot.engine.reconcile import (
     Difference,
     Reconciler,
     Reconciliation,
+    accept_covers,
+    accepted_at,
     apply_unbooked,
+    last_accept,
     split_not_applied,
     splits_booked,
     unbooked_plan,
@@ -287,6 +290,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.error_streak = 0
         self.clean_ticks = 0  # M9 1.7: ticks in a row that did not raise while the `engine_errors` kill is set
         self._drift_seen: dict = {}
+        # R17-QA-4: what the drift halt in force stands on: symbol -> the journal's last accept when it drifted
+        self._drift_named: dict[str, int] = {}
+        self._drift_hid: dict[str, tuple[str, dict | None]] = {}  # other halts asked for while it was in force
         self._positions_unread: str | None = None  # audit 2 5.10: why the drift check's last read failed
         self._md_blind: str | None = None  # audit A3 D2: holdings without a fresh price hold new buys (why)
         self._md_blind_said: tuple | None = None
@@ -639,6 +645,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             raise
         self._recon_refused = None
         self._startup_reconcile("accepted")
+        self._drift_after_accept()
 
     def _accept_rows(self, pl: dict) -> None:
         """#529: `shown` rows of kind "unbooked" (an order whose filled shares no activity booked, after its day)
@@ -714,6 +721,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # another halt raised while it is set (drift, broker rejects, the LLM budget): that halt takes over, with
         # its own row and event, and stays until the next session as it always did.
         if self.kill and not (self.kill == "engine_errors" and kind != "engine_errors"):
+            if self.kill == "drift" and kind != "drift":  # R17-QA-4: it holds on its own once the drift halt ends
+                self._drift_hid = {**getattr(self, "_drift_hid", {}), kind: (reason, detail)}
             return
         if kind in AUTO_HALT_KINDS and "net_auto_halts" in self.profile_nets_off():
             # M38 B4 (#1908): a Custom run on paper switched the automatic halts off. Nothing is halted, so no halt
@@ -725,6 +734,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 self.store.event("halt_skipped", {"kind": kind, "reason": reason, "net_off": "net_auto_halts",
                                                   "session": key[0], **(detail or {})}, self._rid())
             return
+        if kind == "drift":  # an `engine_errors` kill it takes over from is not forgotten either
+            self._drift_hid = {self.kill: ("loop errors before the drift halt", None)} if self.kill else {}
         self.kill = kind
         log.error("entries halted: %s (%s)", kind, reason)
         self.store.insert(
@@ -763,7 +774,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         says why. A failed pass in between starts the count again. No other kill is ever cleared here."""
         self.error_streak = 0
         if self.kill != "engine_errors":
-            self.clean_ticks = 0
+            hid = getattr(self, "_drift_hid", {}) if self.kill == "drift" else {}
+            self.clean_ticks = self.clean_ticks + 1 if "engine_errors" in hid else 0
+            if self.clean_ticks >= CLEAN_TICKS_TO_CLEAR:  # R17-QA-4: over by itself while the drift halt held
+                hid.pop("engine_errors")
             return
         self.clean_ticks += 1
         need = READ_ERRORS_CLEAN_TICKS if self._kill_reads and self._in_send_window() else CLEAN_TICKS_TO_CLEAR
@@ -813,39 +827,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._positions_unread = None
         self._bpos = broker_pos
         self._bpos_ts = self.now()  # #384: the time of the read, for the minute row's `mark_ts` of a broker price
-        diffs = {}
-        # S77: per symbol, the sum over the rules holding it; a symbol with an entry or an exit under way is
-        # compared once that has settled (as a single position was before)
-        unsettled = {p.symbol for p in self.pos.values() if p.status != "open" or p.exit_order_id}
-        unsettled |= {k[1] for x in self._md_exits.values() for k, _ in x["keys"]}
-        if self.daily is not None:  # #206: a symbol with a daily-path order is compared once it has settled
-            unsettled |= self.daily.working_symbols()
-        mine: dict[str, float] = {}
-        for s, p in self.pos.items():
-            if s not in unsettled:
-                mine[s] = mine.get(s, 0) + p.qty
-        for (_, s), sl in self._md_sleeves().items():  # S80: multi-day sleeves are the engine's too
-            if s not in unsettled:
-                mine[s] = mine.get(s, 0) + sl.qty
-        # soak of 8 Dec 2026 (seed 797728575): the daily path's own finished order whose fill the venue reported and
-        # whose account activity has not come yet (a lagging or dropped activity) is the engine's too: its shares
-        # count on the engine's side. Before, the venue's shares looked like someone else's trade, the second minute
-        # halted entries for drift for the rest of the session, and a buy the fence had refused for a failed renewal
-        # was never sent again in its window (invariant 12c). A difference beyond those shares is still drift
-        if self.daily is not None:
-            for s, q in self.daily.unbooked_shares().items():
-                if s not in unsettled:
-                    mine[s] = mine.get(s, 0) + q
-        for s, qty in mine.items():
-            q = broker_pos.get(s)
-            bq = float(q["qty"]) if q else 0
-            if abs(bq - qty) > 1e-9:
-                diffs[s] = {"engine": qty, "broker": bq}
-                r = _split_ratios(self).get(s)
-                if r is not None and split_not_applied(qty, bq, r):  # #868 follow-up: not a trade, a paper split
-                    diffs[s] = {**diffs[s], "kind": SPLIT_UNAPPLIED, "ratio": r}
-        for s in set(broker_pos) - set(self.pos) - set(mine) - unsettled:
-            diffs[s] = {"engine": 0, "broker": int(float(broker_pos[s]["qty"]))}
+        diffs, explained, unsettled = _share_diffs(self, broker_pos)
         # A bracket leg can fill between our order sync and this read; that heals on the next minute's sync.
         # Only a difference seen on two consecutive minutes is drift.
         persistent = {s: v for s, v in diffs.items() if self._drift_seen.get(s) == v}
@@ -861,8 +843,60 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 named = {d.symbol for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED}
             persistent = {s: v for s, v in persistent.items() if s not in named}
         if persistent:
+            was = getattr(self, "_drift_named", {}) if getattr(self, "kill", None) == "drift" else {}
+            last = last_accept(getattr(self, "journal", None))
+            self._drift_named = {**was, **dict.fromkeys(persistent, last)}
             self._halt_entries("drift", "positions differ from the broker", {"diffs": persistent})
+        elif explained and self.kill == "drift":
+            self._end_accepted_drift(diffs, explained, unsettled)
 
+    def _end_accepted_drift(self, diffs: Mapping, explained: Set, unsettled: Set) -> None:
+        """R17-QA-4: the page promises that buys start again when the owner accepts a difference (#439), so the drift
+        halt raised before that accept ends with it, as after a late corporate action (`_late_actions`). Only when:
+
+        - a stock the halt stands on has the share difference that was accepted AFTER it drifted, and every other
+          stock it stands on agrees again, or was accepted the same way (none of them has an order under way);
+        - no stock differs now but for an accept in force (or a paper split the reconciliation names, which holds the
+          buys of its own stock);
+        - the account is clean and the last reconciliation holds no more than single stocks.
+
+        A halt raised after the accept (the difference changed) stays for the session, as ever."""
+        named = getattr(self, "_drift_named", {})
+        split = {d.symbol for d in self.recon.last.diffs if d.kind == SPLIT_UNAPPLIED}
+        if any(s not in split or v.get("kind") != SPLIT_UNAPPLIED for s, v in diffs.items()):
+            return
+        if not set(named) & explained or set(named) & (unsettled | set(diffs)):
+            return
+        when = accepted_at(self.journal)
+        if any(when.get(("quantity", s), 0) <= named[s] for s in set(named) & explained):
+            return
+        if not self.account_clean or not self.recon.checked or self.recon.blocks_every_buy():
+            return
+        self._lift_drift("the owner accepted the share difference", sorted(set(named) & explained))
+
+    def _lift_drift(self, why: str, accepted: Sequence[str] = ()) -> None:
+        """The drift halt ends before the next session start: one `halt_cleared` event. Another halt that was asked
+        for while it was in force (`_halt_entries` kept the first one only) now holds on its own."""
+        self._drift_seen, self._drift_named = {}, {}
+        hid, self._drift_hid = getattr(self, "_drift_hid", {}), {}
+        self.kill = None
+        log.warning("halt drift cleared: %s%s", why, f" ({', '.join(accepted)})" if accepted else "")
+        self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day) if self.day else None, "why": why,
+                                          **({"accepted": list(accepted)} if accepted else {})}, self._rid())
+        for kind, (reason, detail) in hid.items():
+            self._halt_entries(kind, reason, detail)
+
+    def _drift_after_accept(self) -> None:
+        """R17-QA-4: the owner's command was applied: the drift halt it answers ends now, not a minute later (the
+        send runs before the drift check). Never raises: the minute's own drift check does it otherwise."""
+        if self.kill != "drift":
+            return
+        try:
+            diffs, explained, unsettled = _share_diffs(self, self.broker.positions())
+            self._end_accepted_drift(diffs, explained, unsettled)
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.exception("the drift halt could not be looked at after the accept: the next drift check does it")
 
     def _split_stop_hold(self) -> None:
         """#868 follow-up: the daily path's protective stops cover at most the venue's shares of a stock whose split
@@ -2503,6 +2537,54 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if self.run is None and d is not None and d.run_id:
             st["run_ended"] = d.run_id  # S74b (#137): today's run has ended; the engine only winds it down
         return st
+
+
+def _share_diffs(eng, broker_pos: Mapping[str, dict]) -> tuple[dict, set[str], set[str]]:
+    """The drift check's comparison: (symbol -> the shares that differ between the engine and the broker, the symbols
+    whose difference the owner accepted, the symbols not compared now).
+
+    R17-QA-4: an accepted share difference is no drift while its accept is in force, by the reconciliation's own rule
+    (`reconcile.accept_covers`: this stock, exactly this amount, until the accept ends at a start or a session start,
+    #179). Any other amount, another stock and a paper split not applied stay differences."""
+    diffs, explained = {}, set()
+    # S77: per symbol, the sum over the rules holding it; a symbol with an entry or an exit under way is
+    # compared once that has settled (as a single position was before)
+    unsettled = {p.symbol for p in eng.pos.values() if p.status != "open" or p.exit_order_id}
+    unsettled |= {k[1] for x in eng._md_exits.values() for k, _ in x["keys"]}
+    if eng.daily is not None:  # #206: a symbol with a daily-path order is compared once it has settled
+        unsettled |= eng.daily.working_symbols()
+    mine: dict[str, float] = {}
+    for s, p in eng.pos.items():
+        if s not in unsettled:
+            mine[s] = mine.get(s, 0) + p.qty
+    for (_, s), sl in eng._md_sleeves().items():  # S80: multi-day sleeves are the engine's too
+        if s not in unsettled:
+            mine[s] = mine.get(s, 0) + sl.qty
+    # soak of 8 Dec 2026 (seed 797728575): the daily path's own finished order whose fill the venue reported and
+    # whose account activity has not come yet (a lagging or dropped activity) is the engine's too: its shares
+    # count on the engine's side. Before, the venue's shares looked like someone else's trade, the second minute
+    # halted entries for drift for the rest of the session, and a buy the fence had refused for a failed renewal
+    # was never sent again in its window (invariant 12c). A difference beyond those shares is still drift
+    if eng.daily is not None:
+        for s, q in eng.daily.unbooked_shares().items():
+            if s not in unsettled:
+                mine[s] = mine.get(s, 0) + q
+    for s, qty in mine.items():
+        q = broker_pos.get(s)
+        bq = float(q["qty"]) if q else 0
+        if abs(bq - qty) > 1e-9:
+            diffs[s] = {"engine": qty, "broker": bq}
+            r = _split_ratios(eng).get(s)
+            if r is not None and split_not_applied(qty, bq, r):  # #868 follow-up: not a trade, a paper split
+                diffs[s] = {**diffs[s], "kind": SPLIT_UNAPPLIED, "ratio": r}
+    for s in set(broker_pos) - set(eng.pos) - set(mine) - unsettled:
+        diffs[s] = {"engine": 0, "broker": int(float(broker_pos[s]["qty"]))}
+    if diffs:
+        recon = getattr(eng, "recon", None)
+        took = recon.accepted if recon is not None else {}
+        explained = {s for s, v in diffs.items() if v.get("kind") != SPLIT_UNAPPLIED and accept_covers(
+            took, s, float((broker_pos.get(s) or {}).get("qty") or 0) - mine.get(s, 0))}
+    return {s: v for s, v in diffs.items() if s not in explained}, explained, unsettled
 
 
 def _split_ratios(eng) -> dict[str, float]:
