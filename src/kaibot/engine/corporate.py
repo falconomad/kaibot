@@ -31,6 +31,7 @@ from kaibot.engine.ledger import (
     fees_from_activities,
     fill_trade_day,
     share_row,
+    split_ex_date,
     split_key,
 )
 
@@ -41,6 +42,7 @@ def _trade_day(body: Mapping) -> str:
     return fill_trade_day(body)
 
 
+SHARE_MERGERS = ("stock_merger", "stock_and_cash_merger")  # R18-ENGINE-4: may be on record beside a cash merger
 NOT_BOOKED_KINDS = ("stock_and_cash_merger", "unit_split")  # #1593 E46-9: read from Alpaca's record, said, not booked
 
 
@@ -545,10 +547,16 @@ class CorporateActions:
 
     def _held_for_spin_off(self, b, x) -> float:
         """R18-ENGINE-1: the parent's shares the run held over the ex-date of the spin-off `x`, which its shares are
-        for: they may come weeks later, with a part of the parent sold (or more bought) in between. 0 when the run's
-        fills do not tell (`_all_bought`)."""
+        for: they may come weeks later, with a part of the parent sold (or more bought) in between.
+
+        R18-ENGINE-4: also when the parent split on the same day (HON, 29 Jun 2026: 1 for 2, and 0.5 HONA per OLD share)
+        and the split is booked first: the fills are in shares of before it. When the run's fills do not tell
+        (`_all_bought`: a holding taken over), today's count before the splits of that day; without one, 0."""
         if not self._all_bought(b, x.symbol, x.on):
-            return 0.0
+            r = math.prod(float(e.get("ratio") or 0) for *_, e in self.journal.entries(kinds=("split",))
+                          if int(e.get("run_id", -1)) == int(b.run_id) and e.get("symbol") == x.symbol
+                          and split_ex_date(e) == x.on)
+            return b.qty_by_symbol().get(x.symbol, 0.0) / r if r > 0 and r != 1.0 else 0.0
         return sum(self._held_over(b, x.symbol, x.on).values())
 
     def _adopt_actions(self, b, today: date) -> tuple[str, str] | None:
@@ -566,6 +574,8 @@ class CorporateActions:
           cash in lieu of a fraction (its MA cash row) as a sale of the fraction (`stock_merger`). The acquirer is
           then a holding like any other: the rule's next decision keeps or sells it, as decided (trend_momentum.md
           Amendment 6, item 3: no sale because of the announcement).
+        R18-ENGINE-4: when the record names a cash merger and one in shares for one stock, the one the venue shows
+        (`_paid_in_cash`).
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
         Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
         "record_unread" (the venue's positions or the record could not be read) or "shares_due" (the record names a
@@ -594,17 +604,26 @@ class CorporateActions:
         except Exception as e:
             self._say_record_unread(today, "corporate actions", e)
             return unread
+        unclear: set[str] = set()  # R18-ENGINE-4: two mergers on record, and the venue does not show which
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
+            if x.symbol not in gone - unclear:
+                continue  # Alpaca's second record of a merger just looked at
+            other = next((y for y in links if y.symbol == x.symbol and y.kind in SHARE_MERGERS), None)
+            cash = True if other is None else self._paid_in_cash(b, x, other, today, bpos, mine)
+            if cash is None:
+                unclear.add(x.symbol)
+            if not cash:
+                continue
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
-        for x in [y for y in links if y.kind == "stock_merger" and y.symbol in gone]:
+        for x in [y for y in links if y.kind == "stock_merger" and y.symbol in gone - unclear]:
             if self._book_stock_merger(b, x, today, bpos, mine):
                 gone.discard(x.symbol)
                 foreign.pop(x.new_symbol, None)
         # #1593 (audit 6, E46-9): a stock-and-cash merger or a unit split the venue applied is not booked (no rule for
         # its cash or its second symbol): said, and the old sleeve waits for the owner. A held symbol gone from the
         # venue with no record at all is said too (it used to be silent: no link, no event)
-        for x in [y for y in links if y.kind in NOT_BOOKED_KINDS and y.symbol in gone]:
+        for x in [y for y in links if y.kind in NOT_BOOKED_KINDS and y.symbol in gone - unclear]:
             self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref,
                                   f"Alpaca applied a {x.kind.replace('_', ' ')} to {x.symbol}: the engine does not "
                                   "book this kind")
@@ -1110,6 +1129,58 @@ class CorporateActions:
                                                              "keeps or sells it"}, self._rid())
         return True
 
+    def _merger_cash_px(self, x, qty: float) -> float | None:
+        """The cash a share Alpaca paid for the merger `x`: its MA cash rows over the shares they removed (else over the
+        ledger's `qty`). None: it posted none that can be read. Raises when the rows cannot be read at all."""
+        rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
+        paid = removed = 0.0
+        for r in rows:
+            if r.get("symbol") != x.symbol:
+                continue
+            try:  # QA-Ops on #545: only a finite amount is Alpaca's cash (else the record's rate is used)
+                amt = payloads.number(r.get("net_amount"), "net_amount")
+            except PayloadError as e:
+                self._payload_refused(f"alpaca:{r.get('id')}", f"cash merger {x.symbol}: {e}")
+                paid = 0.0
+                break
+            paid += amt if amt > 0 else 0.0
+            try:  # the removal row names the shares removed (a negative quantity)
+                q = float(r.get("qty") or 0.0)
+            except (TypeError, ValueError):
+                q = 0.0
+            removed += -q if math.isfinite(q) and q < 0 else 0.0
+        # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
+        # part booked late (an execution whose activity came after the merger) is priced the same, so the
+        # cash is paid once in all, not once per part
+        if paid > 0 and removed > 1e-9:
+            return paid / removed
+        if paid > 0 and qty > 0:
+            return paid / qty
+        return None
+
+    def _paid_in_cash(self, b, x, other, today: date, bpos: Mapping, mine: Mapping) -> bool | None:
+        """R18-ENGINE-4: Alpaca's record names a cash merger `x` AND one in shares (`other`) for one stock (PARA, 7 Aug
+        2025: $15 for who asked for cash, else one PSKY a share). Which one it was is read off the venue, never
+        guessed: True when it paid the record's cash (its MA rows, within 1%) and holds no new shares; False when
+        it holds new shares: the merger in shares is looked at instead. None when it shows neither yet, or both: said
+        once a session, nothing is booked and it is read again."""
+        new = float((bpos.get(other.new_symbol) or {}).get("qty") or 0) - float(mine.get(other.new_symbol, 0.0))
+        px = None
+        try:
+            px = self._merger_cash_px(x, float(mine.get(x.symbol, 0.0)))
+        except Exception:
+            log.exception("merger of %s: Alpaca's MA rows unreadable", x.symbol)
+        cash = px is not None and abs(px - float(x.ratio)) <= 0.01 * float(x.ratio)
+        if new > 1e-9 and not cash:
+            return False
+        if cash and not new > 1e-9:
+            return True
+        self._say_not_adopted(today, x.kind, x.symbol, other.new_symbol, x.ref,
+                              f"Alpaca's record names two mergers of {x.symbol}, for ${float(x.ratio):g} in cash "
+                              f"and for shares of {other.new_symbol}, and the broker shows "
+                              f"{'both' if cash else 'neither'}: nothing is booked")
+        return None
+
     def _book_cash_merger(self, b, x, today: date) -> None:
         """#266: Alpaca removed a held position and paid cash for it under a sourced cash-merger record: every
         sleeve of the stock is closed at the cash price (a `fill` sale with no fee, reason `cash_merger`), so the
@@ -1118,30 +1189,7 @@ class CorporateActions:
         qty = sum(s.qty for s in b.holders(x.symbol))
         px = float(x.ratio)
         try:
-            rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
-            paid = removed = 0.0
-            for r in rows:
-                if r.get("symbol") != x.symbol:
-                    continue
-                try:  # QA-Ops on #545: only a finite amount is Alpaca's cash (else the record's rate is used)
-                    amt = payloads.number(r.get("net_amount"), "net_amount")
-                except PayloadError as e:
-                    self._payload_refused(f"alpaca:{r.get('id')}", f"cash merger {x.symbol}: {e}")
-                    paid = 0.0
-                    break
-                paid += amt if amt > 0 else 0.0
-                try:  # the removal row names the shares removed (a negative quantity)
-                    q = float(r.get("qty") or 0.0)
-                except (TypeError, ValueError):
-                    q = 0.0
-                removed += -q if math.isfinite(q) and q < 0 else 0.0
-            # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
-            # part booked late (an execution whose activity came after the merger) is priced the same, so the
-            # cash is paid once in all, not once per part
-            if paid > 0 and removed > 1e-9:
-                px = paid / removed
-            elif paid > 0 and qty > 0:
-                px = paid / qty
+            px = self._merger_cash_px(x, qty) or px
         except Exception:
             log.exception("cash merger %s: Alpaca's MA rows unreadable (the record's rate is used)", x.symbol)
         for s in list(b.holders(x.symbol)):

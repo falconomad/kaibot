@@ -367,6 +367,10 @@ enough outage still lets them act on their own rules.
   applied, ask Alpaca support" from two weekdays after the later one, not before. It adopts a spin-off's shares on the day
   they arrive, for the parent's shares held now or over the ex-date. When support applies an action the engine had
   reported, it is adopted up to 60 days after its date; any other action up to 10 days after it.
+- **Two records of one day (R18-ENGINE-4).** A split and a spin-off on one day (HON, 29 Jun 2026): the spin-off's count
+  may also be the ratio on the shares held before that split. A cash merger and a merger in shares for one stock (PARA,
+  2025): the engine books the one the broker shows, new shares or the record's cash. While it shows neither, or both,
+  nothing is booked, `corporate_action_not_adopted` says so and buys wait.
 
 ## Reconciliation with the broker (S78, #118)
 

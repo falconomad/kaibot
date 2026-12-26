@@ -246,3 +246,98 @@ def test_two_equal_dividends_of_one_day_are_both_booked_and_the_second_says_so(t
     notes = [e["note"] for e in said(a, "dividend_booked")]
     assert a.eng.ledger.book(a.rid).dividends_total == pytest.approx(0.5 * QTY)
     assert [bool(n) for n in notes] == [False, True, False] and "two dividends of $0.15 a share" in notes[1]
+
+
+# ---------------------------------------------------------------- R18-ENGINE-4: two records of one day
+
+def hon(spin_rate=0.5):
+    return Alpaca(
+        reverse_splits=[{"ex_date": DAY2, "id": "r", "new_cusip": "438516205", "new_rate": 1, "old_cusip": "438516106",
+                         "old_rate": 2, "payable_date": DAY2, "process_date": DAY2, "record_date": DAY2,
+                         "symbol": "B"}],
+        spin_offs=[spin(ex=DAY2, new_rate=spin_rate)])
+
+
+@pytest.mark.parametrize("bn,taken_over", [(20, False), (20, True), (10, False), (15, False), (40, False)])
+def test_a_spin_off_on_the_day_of_a_reverse_split_goes_by_the_shares_of_before_or_after_it(tmp_path, monkeypatch, bn,
+                                                                                           taken_over):
+    """HON, 29 Jun 2026: 1 for 2, and 0.5 HONA for each OLD share: 40 become 20, and 20 HONA come. 10 is the ratio on
+    the new count; anything else is not booked."""
+    a = held(tmp_path, monkeypatch, hon())
+    if taken_over:  # a holding whose fills do not tell since when it was held
+        monkeypatch.setattr(a.eng, "_all_bought", lambda *args: False)
+    a.broker.pos["B"]["qty"] = QTY / 2
+    a.broker.pos["BN"] = {"qty": bn, "avg_entry_price": 10.0, "cost_basis": 10.0 * bn}
+    a.broker.non_trade.append({"activity_type": "SPLIT", "id": "row1", "date": DAY2, "symbol": "B",
+                               "qty": str(-QTY / 2)})
+    a.ticks(a.open2, 0, 30)
+    if bn in (10, 20):
+        assert shares(a) == {"B": QTY / 2, "A": 10.0, "BN": bn} and said(a) == []
+        assert a.eng.kill is None and a.eng.account_clean
+    else:
+        assert "BN" not in shares(a) and a.eng.entry_block() and "the venue credited" in said(a)[0]["why"]
+
+
+CASH = {"acquiree_cusip": "92556H206", "acquiree_symbol": "B", "acquirer_cusip": "69932A204", "acquirer_symbol": "BN",
+        "effective_date": DAY2, "id": "c", "process_date": DAY2, "rate": 15}
+STOCK = {"acquiree_cusip": "92556H206", "acquiree_rate": 1, "acquiree_symbol": "B", "acquirer_rate": 1,
+         "acquirer_symbol": "BN", "effective_date": DAY2, "id": "m", "process_date": DAY2}
+
+
+def para(tmp_path, monkeypatch, new=0, paid=None, **block):
+    """PARA to PSKY, 7 Aug 2025: $15 in cash for who chose it, else one PSKY a share, both on record."""
+    a = held(tmp_path, monkeypatch, Alpaca(**(block or {"cash_mergers": [CASH], "stock_mergers": [STOCK]})))
+    a.cash0 = a.eng.ledger.book(a.rid).cash
+    a.broker.pos.pop("B")
+    show(a, new, paid)
+    a.ticks(a.open2, 0, 5)
+    return a
+
+
+def show(a, new=0, paid=None):
+    if new:
+        a.broker.pos["BN"] = {"qty": new, "avg_entry_price": 10.0}
+    if paid:
+        a.broker.non_trade += [
+            {"activity_type": "MA", "id": "ma1", "date": DAY2, "symbol": "B", "qty": str(-QTY), "net_amount": "0"},
+            {"activity_type": "MA", "id": "ma2", "date": DAY2, "symbol": "B", "qty": "0", "net_amount": str(paid)}]
+
+
+def merged(a):
+    return len(said(a, "cash_merger_booked")), len(said(a, "symbol_change_adopted"))
+
+
+def test_of_two_mergers_on_record_the_one_in_shares_is_booked_when_the_shares_are_there(tmp_path, monkeypatch):
+    a = para(tmp_path, monkeypatch, new=QTY)
+    b = a.eng.ledger.book(a.rid)
+    assert merged(a) == (0, 1) and shares(a) == {"A": 10.0, "BN": QTY} and b.cash == a.cash0 and said(a) == []
+
+
+def test_of_two_mergers_on_record_the_cash_one_is_booked_when_the_cash_is_there(tmp_path, monkeypatch):
+    a = para(tmp_path, monkeypatch, paid=15 * QTY)
+    assert merged(a) == (1, 0) and "B" not in shares(a) and "BN" not in shares(a) and said(a) == []
+    assert said(a, "cash_merger_booked")[0]["cash"] == 15 * QTY
+
+
+@pytest.mark.parametrize("new,paid,word", [(0, None, "neither"), (0, 100.0, "neither"), (QTY, 15 * QTY, "both")])
+def test_of_two_mergers_on_record_none_is_booked_while_the_broker_does_not_show_which(tmp_path, monkeypatch, new, paid,
+                                                                                      word):
+    a = para(tmp_path, monkeypatch, new, paid)
+    (e,) = said(a)
+    assert merged(a) == (0, 0) and shares(a)["B"] == QTY and f"the broker shows {word}" in e["why"]
+    assert a.eng.entry_block()
+    if word == "neither" and not paid:  # it comes later: read again, and booked then
+        show(a, new=QTY)
+        a.ticks(a.open2, 5, 15)
+        assert merged(a) == (0, 1) and shares(a) == {"A": 10.0, "BN": QTY}
+
+
+def test_a_part_in_shares_is_booked_by_no_record(tmp_path, monkeypatch):
+    a = para(tmp_path, monkeypatch, new=QTY / 2, paid=15 * QTY / 2)
+    assert merged(a) == (0, 0) and shares(a)["B"] == QTY and "ratio gives 40" in said(a)[0]["why"]
+
+
+def test_one_cash_merger_under_two_ids_is_booked_once(tmp_path, monkeypatch):
+    """TGNA, 20 Mar 2026. Alone on record, a cash merger is booked before its cash shows, as ever."""
+    a = para(tmp_path, monkeypatch, cash_mergers=[{**CASH, "id": "c1"}, {**CASH, "id": "c2"}])
+    assert merged(a) == (1, 0) and said(a, "cash_merger_booked")[0]["cash"] == 15 * QTY
