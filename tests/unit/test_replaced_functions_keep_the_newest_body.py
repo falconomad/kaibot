@@ -44,6 +44,10 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # each of these lines is back with other words or another number (R16-ENGINE-1, -2); nothing the body did is gone
     ("0127", "kaibot.notify_handle"): (5, "the run's own number of stocks; 'Nothing to sell or buy'"),
     ("0127", "kaibot.notify_due"): (2, "'no buys' when stocks are held; 'No planned orders' beside a stop's sale"),
+    # each of these lines is back, reading its value so that a malformed one no longer stops the event (R17-APP-4)
+    ("0128", "kaibot.notify_books_cause"): (1, "a difference that is no object is a cause of its own"),
+    ("0128", "kaibot.notify_handle"): (13, "a number, a day or a side that cannot be read"),
+    ("0128", "public.kb_health"): (1, "the event list goes on after its last name (R17-QA-3)"),
 }
 
 
