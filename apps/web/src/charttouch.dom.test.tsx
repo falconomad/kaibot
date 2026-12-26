@@ -126,7 +126,8 @@ describe("S7-4: labels at their own size on a phone", () => {
     expect(svgText()).toContain("Bought 2 Dec");
     pointer(el.querySelector("svg")!, "pointerdown", 56);
     expect(el.querySelector("[data-readout] .chart-at")?.textContent).toBe("30 Nov");
-    expect(legend()).toContain("$170.00");
+    expect(el.querySelector(".chart-read")?.textContent).toContain("$170.00");
+    expect(legend()).toContain("$179.00 at the close on 11 Dec"); // still there, unseen: it holds the height
     pointer(el.querySelector("svg")!, "pointerup", 56);
     expect(el.querySelector("[data-readout]")).toBeNull();
   });

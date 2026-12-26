@@ -165,7 +165,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
       </View>
       <View accessible style={{ flexDirection: "row", gap: t.space[3], borderTopWidth: 1, borderTopColor: t.c.line, paddingTop: t.space[4] }}><HueIcon name="lock" size={16} color={t.c.up} /><Note style={{ flex: 1 }}><T size="sm" weight="600">Safety filters always on.</T>{` ${FILTERS_ON}`}</Note></View>
 
-      <Sheet open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>{about && <>{companyName(about) !== about && <T tone="text2">{companyName(about)}</T>}<StockSummary symbol={about} /></>}</Sheet>
+      <Sheet hold="half" open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>{about && <>{companyName(about) !== about && <T tone="text2">{companyName(about)}</T>}<StockSummary symbol={about} /></>}</Sheet>
       <Sheet open={!!ed.cur && (ed.del.kind === "confirm" || busy)} onClose={ed.cancelDelete} title="Delete list" busy={busy}>
         <T>{`Delete “${ed.cur?.name ?? ""}”? A rule already frozen for its test keeps its own copy.`}</T>
         <Button full label="Keep it" onPress={ed.cancelDelete} /><Button full kind="danger" label={busy ? "Deleting…" : "Delete"} disabled={busy} onPress={() => void ed.deleteList()} />
