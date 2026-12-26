@@ -15,7 +15,8 @@
 .sp-fold-body { padding: var(--sp-hair) var(--sp-4) var(--sp-4); font-size: var(--t-sm); animation: kb-fade var(--d-base) var(--ease) both; }
 .sp-fold-body > :first-child { margin-top: 0; } .sp-fold-body > :last-child { margin-bottom: 0; }
 .sp-paid { display: flex; flex-direction: column; gap: var(--sp-3); }
-.sp-paid > div:first-child { display: flex; justify-content: space-between; gap: var(--sp-3); } .sp-paid span { display: flex; flex-direction: column; } .sp-paid span + span { text-align: right; }
+.sp-paid > div:first-child { display: flex; justify-content: space-between; gap: var(--sp-3); } /* its own two spans only: a live price in them is spans too, and broke in two lines at each change (26 Dec 2026) */
+.sp-paid > div > span { display: flex; flex-direction: column; } .sp-paid > div > span + span { text-align: right; }
 .sp-paid small { font-size: var(--t-cap); color: var(--slate); } .sp-paid b { font-size: var(--t-sm); font-weight: 600; } .sp-paid b.up { color: var(--gain); } .sp-paid b.down { color: var(--loss); }
 .sp-track { position: relative; height: 6px; margin: var(--sp-1) 0; border-radius: var(--r-pill); background: var(--surface-2); --sp: var(--gain); } .sp-track.down { --sp: var(--loss); }
 .sp-track i { position: absolute; top: 0; bottom: 0; background: var(--sp); }

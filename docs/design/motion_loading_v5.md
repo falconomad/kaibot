@@ -120,6 +120,11 @@ The e-mail's link starts a new page load in the browser, so it has the start's o
 10. **A page of several lists** (Rules): drawn once, whole. Until then the same groups in grey, each as long as the last time on
     this device (`lib/rulesshape.ts`, 4 s at most).
 
+11. **A sheet whose answers come after it opens** (a stock's): `hold` on `Sheet`, on web and phone. It stands on the bottom of the
+    screen, so whatever grows in it pushes its top up; with `hold` it is as tall from the start as it can be. The price chart
+    keeps its own room, part for part, before its answer, with it and when there are no closes; the summary card is drawn in
+    grey line for line. On a card that is `--surface-2` itself a grey bar is `--rule`, or it is not seen (owner, 26 Dec 2026).
+
 Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar and the reason
 therefore still come in above them; later visits keep their place. `npm run check:shift` (every night) opens every page with
 slow answers in several orders, on four days: a calm one, one with a halt, one before the market opens and one after it closed

@@ -10,6 +10,8 @@
 //   behind (#root) is inert while it is open.
 // - `nav` (S7-20, #1656): previous and next arrows in the title bar, to go through a list without closing the sheet.
 // - Height never animates; long content scrolls inside the sheet.
+// - `hold` (owner, 26 Dec 2026): for a sheet whose answers come after it opens. It is as tall as it can be ("tall") or two thirds
+//   ("half") from the start, so an answer never pushes its top up or lets it drop (components/stocksummary.css).
 // - `side` (#1333 g): from 1,100 px (#1371: one breakpoint set) a full-height panel at the right edge with no grabber and a light scrim, so the
 //   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet. The side panel is not dragged.
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -43,7 +45,7 @@ interface Drag { y0: number; dy: number; y: number; t: number; v: number; h: num
 
 export interface SheetNav { prev?: (() => void) | null; next?: (() => void) | null; prevLabel?: string; nextLabel?: string }
 
-export function Sheet({ open, onClose, title, children, side = false, nav }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean; nav?: SheetNav }) {
+export function Sheet({ open, onClose, title, children, side = false, nav, hold }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode; side?: boolean; nav?: SheetNav; hold?: "tall" | "half" }) {
   const [shown, setShown] = useState(open);   // mounted
   const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -194,7 +196,7 @@ export function Sheet({ open, onClose, title, children, side = false, nav }: { o
   const move = (e: React.PointerEvent) => { if (drag.current?.on) follow(e.clientY); };
   const up = () => { if (drag.current?.on) release(); };
   return createPortal(
-    <div ref={root} className={`sheet-root ${side ? "side" : ""} ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
+    <div ref={root} className={`sheet-root ${side ? "side" : ""} ${hold ? `hold-${hold}` : ""} ${leaving ? "leaving" : ""}`} onKeyDown={onKey}>
       <div ref={scrim} className="sheet-scrim" onClick={onClose} aria-hidden="true" />
       <div ref={panel} className="sheet" role="dialog" aria-modal="true" aria-labelledby={id} tabIndex={-1}>
         <div className="sheet-head" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>

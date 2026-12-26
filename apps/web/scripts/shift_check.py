@@ -45,7 +45,8 @@ MAX_PX = 12
 #: bar too). What says so then comes in above. Later visits keep its place.
 WANTED = ("/safety ", "first", 0.07)
 SIZES = [(390, 1400), (1440, 1400)]
-PAGES = ["/", "/positions", "/positions?show=closed", "/positions/140", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more",
+#: "#sheet": the first stock's sheet, opened once the page is still; its answers come later than its opening
+PAGES = ["/", "/positions", "/positions#sheet", "/positions?show=closed", "/positions/140", "/activity", "/rule/rules", "/rule/lists", "/rule", "/safety", "/more",
          "/results", "/settings", "/how", "/start", "/profiles/custom"]
 
 #: what the page area looks like, for --film: a new picture each time it changes
@@ -76,6 +77,10 @@ class LoadMock(RulesMock):
         return self.book.overview(run_id)
 
     def rpc(self, fn: str, a: dict):
+        if fn == "kb_price_history":  # one stock in this book has no closes yet
+            n = 1 if a.get("p_symbol") == "BIIB" else 90
+            return {"symbol": a.get("p_symbol"), "held": True, "sessions": 90, "source": "daily_close", "adjusted": True,
+                    "points": [{"session": str(self.now.date() - dt.timedelta(days=n - i)), "close": 280 + i % 9, "sma100": 275 + i / 9} for i in range(n)]}
         if fn == "kb_headlines":
             return {"items": [{"id": -i, "symbols": [s], "headline": t, "source": "alpaca_benzinga", "licence": "owner_only", "url": "https://example.com/a", "tags": [],
                                "focus": True, "created_at": mock_data.iso(self.now - dt.timedelta(minutes=58))}
@@ -109,10 +114,20 @@ def extended(mock) -> dict:
             "prints": [{"symbol": s, "price": round(m * 1.01, 2), "at": at} for s, _, _, m in mock.HELD[:2]]}
 
 
+#: /api/summary: the card of a stock as it mostly comes
+SUMMARY = {"summary": {"symbol": "ABBV", "day": "2026-11-27", "ai": False, "sources": [{"name": "Finnhub profile", "as_of": "2026-11-27"}, {"name": "Alpaca news", "as_of": "2026-11-27"}],
+                       "body": {"about": "AbbVie Inc.: Biotechnology, listed on NEW YORK STOCK EXCHANGE, INC.", "earnings": {"date": "2027-02-02", "hour": "bmo"}, "actions": [],
+                                "news": [{"headline": f"AbbVie Resubmits FDA Application for Fast-Acting Wrinkle Injectable {i}", "date": "2026-11-26", "source": "fool.at"} for i in range(3)]}}}
+#: what a sheet asks for as it opens: after the 0.5 s in which the browser puts a move down to the tap itself
+SHEET_ASKS = ("kb_price_history", "/api/summary")
+#: how many sheets to go through: the next stocks' answers come late too
+SHEETS = 2
+
+
 def lateness(order: int):
     """How late each answer and each lazy file is, in seconds: the same for the same order, whatever is asked first."""
     def late(name: str, most: float) -> float:
-        return round(random.Random(f"{order}/{name}").uniform(0.1 if most > 1 else 0, most), 3)
+        return round(random.Random(f"{order}/{name}").uniform(0.1 if most > 1 else 0, most) + (0.8 if name in SHEET_ASKS else 0), 3)
     return late
 
 
@@ -152,6 +167,9 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
             if p == "/api/marks":
                 await after(late(p, 1.6))
                 return await route.fulfill(status=200, content_type="application/json", body=json.dumps(mock.marks()))
+            if p == "/api/summary":
+                await after(late(p, 1.6))
+                return await route.fulfill(status=200, content_type="application/json", body=json.dumps(SUMMARY))
             if p == "/api/extended":
                 await after(late(p, 1.6))
                 return await route.fulfill(status=200, content_type="application/json", body=json.dumps(extended(mock)))
@@ -176,13 +194,25 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
     page = await ctx.new_page()
     await page.goto(audit.APP + path, wait_until="load")
     look, n = "", 0
-    for _ in range(60):  # settled: no answer for 0.6 s and none on its way (6 s at most)
-        await asyncio.sleep(0.1)
-        if film and (now := await page.evaluate(LOOK)) != look:
-            look, n = now, n + 1
-            await page.screenshot(path=f"{film}-{n:02}.png")
-        if not waits["n"] and asyncio.get_running_loop().time() - waits["last"] > 0.6:
-            break
+
+    async def settled() -> None:  # no answer for 0.6 s and none on its way (6 s at most)
+        nonlocal look, n
+        for _ in range(60):
+            await asyncio.sleep(0.1)
+            if film and (now := await page.evaluate(LOOK)) != look:
+                look, n = now, n + 1
+                await page.screenshot(path=f"{film}-{n:02}.png")
+            if not waits["n"] and asyncio.get_running_loop().time() - waits["last"] > 0.6:
+                break
+
+    await settled()
+    if path.endswith("#sheet"):
+        await page.get_by_text("AbbVie").locator("visible=true").first.click()
+        for i in range(SHEETS):
+            if i:
+                await page.locator(".sheet-nav .sheet-step:not([disabled])").last.click()
+            await page.locator(".sheet .ss").wait_for()
+            await settled()
     moves = await page.evaluate("() => window.__moves")
     await page.evaluate("() => window.dispatchEvent(new Event('pagehide'))")  # the figures kept for the next visit
     store = await page.evaluate("() => JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")

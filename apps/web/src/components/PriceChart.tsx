@@ -1,9 +1,9 @@
 // #1331 (charts_v1 section 4): one stock's price in its sheet. One axis (dollars); the price in --ink 2 px (blue is the
 // pot), the 100-day average the rule sells below in --control 1 px solid (dotted belongs to the benchmark), the buy (or
 // the sale) as a point with its label. Nothing filled between the lines. Draws once, not with reduced motion
-// (lib/motion). A table stands behind it. Data: kb_price_history (#1354), not in the database yet: the sheet says so.
+// (lib/motion). A table stands behind it. Data: kb_price_history (#1354, 0076).
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "../lib/api";
 import { day, px } from "../lib/fmt";
 import { STALE } from "../lib/poll";
@@ -18,20 +18,36 @@ const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", mon
 
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: { session: string; label: "Bought" | "Sold"; price: number } | null }) {
   const q = useQuery({ queryKey: ["price-history", symbol], queryFn: () => api.priceHistory(symbol, 90), staleTime: STALE.daily, retry: false });
-  if (q.isPending) return <span className="sk price-sk" style={{ height: 160 }} role="status" aria-label="Loading the price history" />;
-  if (q.isError) return <p className="muted price-note">Price history not loaded. <button type="button" className="linkish" onClick={() => q.refetch()}>Try again</button></p>;
+  const room = (says?: ReactNode) => <PriceRoom price={mark?.price ?? 100}>{says}</PriceRoom>;
+  if (q.isPending) return room();
+  if (q.isError) return room(<>Price history not loaded. <button type="button" className="linkish" onClick={() => q.refetch()}>Try again</button></>);
   const pts = parsePrices(q.data);
-  if (q.data === null) return <p className="muted price-note">Price history: not available yet.</p>;
-  if (pts.length < 2) return <p className="muted price-note">Price history: not enough closes yet.</p>;
+  if (q.data === null) return room("Price history: not available yet.");
+  if (pts.length < 2) return room("Price history: not enough closes yet.");
   return <PriceChart pts={pts} mark={mark ?? null} />;
+}
+
+const frame = (bw: number) => { const W = Math.max(280, bw), narrow = W < 600; return { W, narrow, H: narrow ? 180 : 160 }; };
+
+/** The chart's own room, part for part, before its closes are here and when there are none: whatever the answer is, nothing
+ *  under it moves (owner, 26 Dec 2026). `price`: about what the stock costs, so that the grey line is as long as the real one. */
+function PriceRoom({ price, children }: { price: number; children?: ReactNode }) {
+  const [boxRef, bw] = useChartWidth<HTMLDivElement>(W0), { narrow, H } = frame(bw), says = children !== undefined;
+  const bar = (x: string) => <span className={says ? undefined : "sk sk-t"} style={{ flex: "none", visibility: says ? "hidden" : undefined }}>{x}</span>;
+  return (
+    <div className="pricechart" ref={boxRef} {...(says ? {} : { role: "status", "aria-label": "Loading the price history" })}>
+      <span className="linkish" aria-hidden="true" style={{ visibility: "hidden" }} />
+      <p className="legend chart-legend price-readout num" data-two={narrow || undefined} aria-hidden="true">{narrow ? <>{bar(`${px(price)} at the close on 24 Dec`)}{bar(`100-day avg ${px(price)}`)}</> : <span>&nbsp;</span>}</p>
+      {says ? <p className="muted price-note" style={{ height: H }}>{children}</p> : <span className="sk price-sk" style={{ height: H }} aria-hidden="true" />}
+    </div>
+  );
 }
 
 export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: string; label: "Bought" | "Sold"; price: number } | null }) {
   const [table, setTable] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [boxRef, bw] = useChartWidth<HTMLDivElement>(W0);
-  const W = Math.max(280, bw), narrow = W < 600;
-  const H = narrow ? 180 : 160, M = { ...M0, r: narrow ? 12 : M0.r };
+  const { W, narrow, H } = frame(bw), M = { ...M0, r: narrow ? 12 : M0.r };
   // a buy (or sale) before the first close shown has no place on the chart; its day is in the fact row above
   const mi = mark && mark.session >= pts[0].session ? pts.findIndex((p) => p.session >= mark.session) : -1;
   const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mi >= 0 && mark ? [mark.price] : []);
@@ -48,13 +64,14 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: { session: 
   const h = hover !== null ? pts[hover] : null;
   const scrub = scrubHandlers((i) => setHover(i), (e) => pointAt(e.clientX, (e.currentTarget as Element).getBoundingClientRect(), W, M.l, M.r, pts.length));
   // the line above the chart: the day under the finger (or the mouse), else the last close; on a phone the end labels too
-  const show = h ?? (narrow ? last : null);
+  const rest = narrow ? last : null, read = (p: PricePoint, at: boolean) => <>{at && <b className="chart-at">{dm(p.session)}</b>}<span><b>{px(p.close)}</b>{at ? "" : ` at the close on ${dm(last.session)}`}</span>
+    {p.avg !== null ? <span>100-day avg {px(p.avg)}</span> : at ? null : <span>&nbsp;</span>}</>;
   return (
     <div className="pricechart" ref={boxRef}>
       <button type="button" className="linkish" onClick={() => setTable(!table)}>{table ? "Show chart" : "Show table"}</button>
-      {!table && <p className="legend chart-legend price-readout num" data-readout={h ? "" : undefined}>
-        {show ? <>{h && <b className="chart-at">{dm(h.session)}</b>}<span><b>{px(show.close)}</b>{h ? "" : ` at the close on ${dm(last.session)}`}</span>
-          {show.avg !== null && <span>100-day avg {px(show.avg)}</span>}</> : <span>&nbsp;</span>}
+      {/* the last close keeps its lines under a finger; the day lies over them (shorter words would let the chart jump up) */}
+      {!table && <p className={`legend chart-legend price-readout num${h ? " reading" : ""}`} data-two={narrow || undefined} data-readout={h ? "" : undefined}>
+        {rest ? read(rest, false) : <span>&nbsp;</span>}{h && <span className="chart-read">{read(h, true)}</span>}
       </p>}
       {table ? (
         <div style={{ maxHeight: 220, overflow: "auto" }}>

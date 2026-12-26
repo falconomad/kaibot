@@ -161,7 +161,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
       {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{ed.del.text}</span>}
 
-      <Sheet open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>
+      <Sheet hold="half" open={about !== null} onClose={() => setAbout(null)} title={about ?? ""}>
         {about && <>{companyName(about) !== about && <p className="muted" style={{ marginTop: 0 }}>{companyName(about)}</p>}<StockSummary symbol={about} /></>}
       </Sheet>
 

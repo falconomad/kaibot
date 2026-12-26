@@ -1,7 +1,7 @@
 // One stock's price in its sheet (the web's components/PriceChart.tsx): the price in ink, its 100-day average thin, the
 // buy or the sale as a point with its label. The line above reads the day under the finger, or the last close.
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Svg, { Circle, Line, Path } from "react-native-svg";
@@ -11,8 +11,9 @@ import { type PricePoint, parsePrices } from "@kaibot/shared/pricehistory";
 import { useTheme } from "../theme";
 import { api } from "../webapi";
 import { Button } from "./Button";
-import { Bar } from "./Skeleton";
+import { Bar, Ghost } from "./Skeleton";
 import { T } from "./Text";
+import { Arrive } from "./arrive";
 import { useScrub } from "./useScrub";
 
 export interface PriceMark { session: string; label: "Bought" | "Sold"; price: number }
@@ -20,14 +21,29 @@ const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", mon
 
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: PriceMark | null }) {
   const q = useQuery({ queryKey: ["price-history", symbol], queryFn: () => api.priceHistory(symbol, 90), staleTime: STALE.daily, retry: false });
-  if (q.isPending) return <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the price history"><Bar h={160} s="box" /></View>;
-  if (q.isError) return <View><T size="sm" tone="text2">Price history not loaded.</T><Button kind="link" label="Try again" onPress={() => { void q.refetch(); }} /></View>;
+  const room = (says?: string, more?: ReactNode) => <PriceRoom price={mark?.price ?? 100} says={says}>{more}</PriceRoom>;
+  if (q.isPending) return room();
+  if (q.isError) return room("Price history not loaded.", <Button kind="link" label="Try again" onPress={() => { void q.refetch(); }} style={{ alignSelf: "center" }} />);
   const pts = parsePrices(q.data);
-  if (q.data === null) return <T size="sm" tone="text2">Price history: not available yet.</T>;
-  if (pts.length < 2) return <T size="sm" tone="text2">Price history: not enough closes yet.</T>;
-  return <PriceChart pts={pts} mark={mark ?? null} />;
+  if (q.data === null) return room("Price history: not available yet.");
+  if (pts.length < 2) return room("Price history: not enough closes yet.");
+  return <Arrive><PriceChart pts={pts} mark={mark ?? null} /></Arrive>;
 }
 const H = 180, M = { t: 18, r: 12, b: 6, l: 58 };
+/** The chart's own room, part for part, before its closes are here and when there are none: whatever the answer is, nothing
+ *  under it moves (owner, 26 Dec 2026). `price`: about what the stock costs, so that the grey line is as long as the real one. */
+function PriceRoom({ price, says, children }: { price: number; says?: string; children?: ReactNode }) {
+  const t = useTheme(), words = [`${px(price)} at the close on 24 Dec`, `100-day avg ${px(price)}`];
+  return (
+    <View {...(says ? {} : { accessible: true, accessibilityRole: "progressbar" as const, accessibilityLabel: "Loading the price history" })} style={{ gap: t.space[2] }}>
+      <View style={{ height: t.size.tap, marginVertical: -6 }} />
+      <View style={{ opacity: says ? 0 : 1 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {words.map((x) => (says ? <T key={x} size="sm">{x}</T> : <Ghost key={x} size="sm">{x}</Ghost>))}</View>
+      <View style={{ height: H, justifyContent: "center" }}>{says ? <><T size="sm" tone="text2" style={{ textAlign: "center" }}>{says}</T>{children}</> : <Bar h={H} s="box" />}</View>
+      <T size="cap" style={{ opacity: 0 }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">{" "}</T>
+    </View>
+  );
+}
 export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark | null }) {
   const t = useTheme(), [w, setW] = useState(0), [table, setTable] = useState(false), { index, gesture } = useScrub(pts.length, w, M.l, M.r);
   // a buy (or sale) before the first close shown has no place on the chart; its day is in the fact row above
@@ -37,7 +53,8 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (w - M.l - M.r), y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
   const avg = pts.map((p, i) => (p.avg === null ? "" : `${i > 0 && pts[i - 1].avg !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`)).join("");
-  const last = pts[pts.length - 1], h = index !== null ? pts[index] : null, show = h ?? last;
+  const last = pts[pts.length - 1], h = index !== null ? pts[index] : null;
+  const read = (p: PricePoint, at: boolean) => <>{at && <T size="sm" weight="600">{dm(p.session)}</T>}<T size="sm" tone="text2"><T size="sm" weight="600">{px(p.close)}</T>{at ? "" : ` at the close on ${dm(last.session)}`}</T>{p.avg !== null ? <T size="sm" tone="text2">{`100-day avg ${px(p.avg)}`}</T> : at ? null : <T size="sm">{" "}</T>}</>;
   return (
     <View style={{ gap: t.space[2] }}>
       <Button kind="link" label={table ? "Show chart" : "Show table"} onPress={() => setTable(!table)} style={{ marginVertical: -6 }} />
@@ -48,7 +65,11 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
         </ScrollView>
       ) : (
         <>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>{h && <T size="sm" weight="600">{dm(h.session)}</T>}<T size="sm" tone="text2"><T size="sm" weight="600">{px(show.close)}</T>{h ? "" : ` at the close on ${dm(last.session)}`}</T>{show.avg !== null && <T size="sm" tone="text2">{`100-day avg ${px(show.avg)}`}</T>}</View>
+          {/* a line each: whether both fit on one hangs on the price. The last close keeps its lines under a finger; the day lies over them (shorter words would let the chart jump up) */}
+          <View>
+            <View testID="price-rest" accessibilityElementsHidden={!!h} importantForAccessibility={h ? "no-hide-descendants" : "auto"} style={{ opacity: h ? 0 : 1 }}>{read(last, false)}</View>
+            {h && <View testID="price-read" style={{ position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4] }}>{read(h, true)}</View>}
+          </View>
           <GestureDetector gesture={gesture}>
             <View accessible accessibilityRole="image" accessibilityLabel={`Price ${px(last.close)} at the last close${last.avg !== null ? `, 100-day average ${px(last.avg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}
               onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>
