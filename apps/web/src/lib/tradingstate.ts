@@ -29,8 +29,8 @@
 //  3b. the engine itself says `trading_state: halted` -> Stopped, red: it may send no order at all, not even a sale
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
 //     live engine -> Selling only, lease not verified
-//  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt on a
-//     paused run is rule 9's own reason, not this one; a row that holds nothing, R15-APP-2, is none)
+//  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt is
+//     rule 9's own reason, not this one; a row that holds nothing, R15-APP-2, is none)
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
 //  7. `reconcile.ok: false` -> Selling only, books and broker disagree. Not for differences that hold the buys of their own stock
 //     only (R16-APP-5: a split the paper account has not applied, a fill not booked yet): the engine buys the rest, and a state
@@ -38,7 +38,8 @@
 //     6 and 7 only where something wrong was found. When the account just could not be read (R15-APP-1), 8b says so in
 //     amber, with nothing for the owner to do: kaibo reads it again by itself
 //  8. the latest `clock_skew` event is not `ok` -> Selling only, clocks disagree
-//  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (a `three_stops` halt today);
+//  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (lib/haltend.ts
+//     pausedByStops: the newest of the engine's pause and the owner's commands, also on the days after, R17-APP-3);
 //     Not known yet, amber, while a resume may have ended the pause (#2119, lib/commandstate.ts rule g)
 // 10. a pending "Flatten and stop" / new run -> Selling only, selling the book
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
@@ -69,7 +70,7 @@ import { dataLate, decisionAhead } from "./nextaction";
 import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { MAYBE_PAUSED } from "./pausewords";
-import { endedByRestart, haltCleared } from "./haltend";
+import { endedByRestart, haltCleared, pausedByStops } from "./haltend";
 import { holdsNothing } from "./experiment";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
@@ -187,9 +188,9 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // Red first (rules 5-8), then the calm reasons: a calm line must never hide a red one.
   // a `halt_cleared` of the halt's kind after it ends it (lib/healthwords.clearedAt; not imported: it pulls in
   // lib/explain, which is not in the first load); a watchdog halt ends with a newer heartbeat (derive.haltResolved).
-  // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
+  // A `three_stops` halt is what paused the run: rule 9 says it ("paused after three daily stops"), and a resume ended it.
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
-  const open = halts.filter((h) => !holdsNothing(h.kind) && !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
+  const open = halts.filter((h) => !holdsNothing(h.kind) && !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && h.kind !== "three_stops");
   if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", open[0].kind !== "daily_stop"), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red");
@@ -206,9 +207,11 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   }
 
   if (paused && run.unsure) return make("unsure", MAYBE_PAUSED, "warn");
-  if (paused)
-    return halts.some((h) => h.kind === "three_stops") ? make("selling_only", "paused after three daily stops · resume when ready", "warn", true)
-      : make("selling_only", "paused by you", "calm");
+  if (paused) {
+    const stops = pausedByStops(run, halts, events);
+    return stops ? make("selling_only", "paused after three daily stops · resume when ready", "warn", true)
+      : stops === null ? make("selling_only", "paused · no new buys until you resume", "warn", true) : make("selling_only", "paused by you", "calm");
+  }
   if (run.status === "scheduled") return make("holding", "the run starts at the next session", "calm");
 
   const cmd = o?.pending_commands.find((c) => c.kind === "flatten_and_stop" || c.kind === "new_run");

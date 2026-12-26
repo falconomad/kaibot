@@ -18,3 +18,13 @@ export const BOOKS: [string, string, boolean][] = [
   ["the owner accepted the difference: the next day", "fee-day", false],
   ["accepted, and at the close more is missing", "fee-and-more", true],
 ];
+
+/** R17-APP-3: [what, rows, the state line, the owner is needed] */
+const THREE = "paused after three daily stops · resume when ready";
+export const PAUSED: [string, string, string, boolean][] = [
+  ["the day kaibo paused after three daily stops", "three-same", THREE, true],
+  ["the day after", "three-day", THREE, true],
+  ["resumed, and paused by the owner a day later", "three-owner", "paused by you", false],
+  ["paused by the owner while kaibo's own pause stood", "three-pause-again", "paused by you", false],
+  ["resumed the day after", "three-resumed", "nothing blocks new buys", false],
+];

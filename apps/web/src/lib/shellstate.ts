@@ -7,7 +7,7 @@ import { curve } from "./model";
 import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
 import { bookOneStock, booksCleared } from "./accountread";
 import { meterLimits, runEnd } from "./endline";
-import { endedByRestart, haltCleared } from "./haltend";
+import { endedByRestart, haltCleared, pausedByStops } from "./haltend";
 import { type Book, type SeriesPoint, bookChecks, heldBook, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
@@ -191,7 +191,7 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
   const engineBeat = known?.heartbeat.find((h) => h.process === "engine") ?? null;
-  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat)) };
+  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat) && (h.kind !== "three_stops" || pausedByStops(run, [h], events) !== false)) };
   const md = multiDayFrom(engineDetail(known?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits

@@ -5,7 +5,7 @@ import { homeFacts } from "@kaibot/shared/statusrows";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { BOOKS, type Raw17, both, raw17, runOf } from "../../../web/src/testkit.auditloop17";
+import { BOOKS, PAUSED, type Raw17, both, raw17, runOf } from "../../../web/src/testkit.auditloop17";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -38,4 +38,11 @@ test.each(both(BOOKS))("R17-APP-1: %s (%s %s %s)", async (_what, name, differ, e
   expect(DISAGREE.test(said())).toBe(differ);
   await draw(<PortfolioScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }, { key: ["book", x.run.id], data: x.book }] });
   expect(screen.queryAllByTestId("book-checks").length > 0).toBe(differ);
+});
+test.each(both(PAUSED))("R17-APP-3: %s (%s, %s, %s, %s)", async (_what, name, line, needsYou, engine) => {
+  const x = facts(raw17(name, engine));
+  expect(x.ts).toMatchObject({ reason: line, needsYou, tone: needsYou ? "warn" : "calm" });
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
+  if (name !== "three-same") expect(/Buying paused\s+Paused after three daily stops/i.test(said())).toBe(needsYou);  // on the day itself the halt stands first, as before
+  else expect(said()).toMatch(/Halted\s+3 daily stops/);
 });

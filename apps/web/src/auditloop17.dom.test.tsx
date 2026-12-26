@@ -6,6 +6,7 @@ import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { booksCleared } from "./lib/accountread";
 import { parseBook } from "./lib/book";
+import { pausedByStops } from "./lib/haltend";
 import { homeFacts } from "./lib/statusrows";
 import { shellFacts } from "./lib/shellstate";
 import { serverNow } from "./lib/serverclock";
@@ -14,7 +15,7 @@ import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { BOOKS, type Raw17, both, raw17, runOf } from "./testkit.auditloop17";
+import { BOOKS, PAUSED, type Raw17, both, raw17, runOf } from "./testkit.auditloop17";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -64,4 +65,25 @@ it("R17-APP-1: what the owner accepted is set aside, no other amount and no othe
   expect(c({ diffs: [{ symbol: "KO", ledger: 6, broker: 10 }] })).toBe(false);
   expect(c({ diffs: [{ symbol: "KO", ledger: 6, broker: null }] })).toBe(false);
   expect(c({ cashDiff: -40 })).toBe(false); expect(c({ diffs: [], cashDiff: null })).toBe(false);
+});
+it.each(both(PAUSED))("R17-APP-3: %s (%s, %s, %s, %s)", async (_what, name, line, needsYou, engine) => {
+  const x = facts(raw17(name, engine));
+  expect(x.ts).toMatchObject({ reason: line, needsYou, tone: needsYou ? "warn" : "calm" });
+  await mount(<Safety />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle();
+  // on the day itself the halt of three daily stops stands first, as before
+  expect(page()).toMatch(name === "three-same" ? /^\s*Safety\s*Halted\s*3 daily stops/ : needsYou ? /^\s*Safety\s*Buying paused\s*Paused after three daily stops/ : /^\s*Safety\s*(Buying paused\s*kaibo still|Running)/);
+  if (!needsYou) expect(page().split("Safety checks")[0]).not.toMatch(/three daily stops|3 daily stops/);
+});
+it("R17-APP-3: resumed on the same day, the pause is over: no halt in force", () => {
+  const r = raw17("three-same", "fix"), resumed = { ...r, status: "running" as const, events: [...r.events, { type: "command_resume", ts: "2026-12-16T15:00:07+00:00", run_id: r.run, payload: {} }],
+    beat: { ...r.beat, detail: { ...r.beat.detail, trading_state: "active", entry_block: null, entry_block_why: null } } }, x = facts(resumed);  // the command and the check-in after it, made by hand
+  expect(x.ts).toMatchObject({ reason: "nothing blocks new buys", needsYou: false }); expect(x.f.red).toEqual([]); expect(x.f.risk.items).toEqual([]);
+});
+it("R17-APP-3: without the events the reason is not guessed, and another run's commands say nothing", () => {
+  const r = raw17("three-owner", "fix"), run = paperRun(runOf(r));
+  expect(pausedByStops(run, [], undefined)).toBe(null); expect(pausedByStops(run, [], [])).toBe(null);
+  expect(pausedByStops({ ...run, end_reason: null }, [], undefined)).toBe(false);
+  expect(pausedByStops(run, [], r.events)).toBe(false);
+  expect(pausedByStops(run, [], r.events.map((e) => (e.type.startsWith("command_") ? { ...e, run_id: 99 } : e)))).toBe(true);
+  expect(tradingState(run, { heartbeat: [r.beat], pending_commands: [], halts_today: [] } as never, undefined, Date.parse(r.now)).reason).toBe("paused · no new buys until you resume");
 });
