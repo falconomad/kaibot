@@ -341,6 +341,17 @@ enough outage still lets them act on their own rules.
   at the ex-date for the holders at the previous close, settle it against the `DIV` activity on the pay date).
 - A split rescales the engine's position (shares, fill, stop, target) and says `split_booked`; re-creating the
   protective orders around the split is the order manager's job (S78).
+- **A stock dividend that is not booked (R17-QA-1): what to do.** Its shares arrive up to four weeks after the ex-date
+  and are booked that day, for the shares held over the ex-date. When a rule **added shares of the stock between the
+  ex-date and that day**, the engine does not book it: the event `corporate_action_not_adopted` says "shares of X were
+  bought on or after the ex-date", the broker holds the new shares and the books do not, and the drift check holds
+  **every buy**, again each session, until someone acts. Sales and stops go on.
+  1. Check it on the Engine page ("Books and broker"): the broker has more shares of X, and the extra ones are the
+     shares held over the ex-date times the dividend (5% of 40 is 2). Any other number is something else: look for it.
+  2. Sell exactly the extra shares by hand in Alpaca's paper account. Accepting the share difference alone is not
+     enough: the drift check does not know of an accept.
+  3. The sale's cash, and the fill on an order the engine does not know, are then the difference that is left: accept
+     that one with a reason. The drift halt of that day ends at the next session start; buys go on from there.
 
 ## Reconciliation with the broker (S78, #118)
 

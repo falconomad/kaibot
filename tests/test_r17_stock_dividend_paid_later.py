@@ -91,6 +91,24 @@ def test_the_shares_are_booked_when_they_arrive_also_after_a_part_was_sold_in_be
     assert len(splits(a)) == 1 and agree(a)
 
 
+def test_shares_added_in_between_leave_it_unbooked_and_hold_every_buy_until_the_extra_shares_are_gone(
+        tmp_path, monkeypatch):
+    """The runbook's case (docs/ops/ledger.md, "A stock dividend that is not booked"): it is said, every buy is held,
+    accepting the difference does not end the day's drift halt, and with the extra shares sold the shares agree."""
+    a = between(tmp_path, monkeypatch, ("buy", 10))
+    pay(a, 2)  # 5% of the 40 held over the ex-date, not of the 50
+    a.ticks(a.open2, 0, 30)
+    said = [e["payload"] for e in a.store.tables["event"] if e["type"] == "corporate_action_not_adopted"]
+    assert [(x["symbol"], x["day"]) for x in said] == [("B", EX)] and "bought on or after the ex-date" in said[0]["why"]
+    (d,) = a.eng.recon.check("test").diffs
+    assert (d.kind, d.symbol, d.offset) == ("quantity", "B", 2.0) and not splits(a)
+    assert a.eng.kill == "drift" and a.eng.entry_block()
+    a.eng.recon.resolve("the stock dividend's 2 shares")
+    assert a.eng.recon.last.ok and a.eng.entry_block() == "halted: drift"
+    a.broker.pos["B"]["qty"] -= 2  # sold by hand at Alpaca
+    assert a.eng.recon.check("session_start").diffs == [] and a.eng.recon.accepted == {}
+
+
 def test_the_shares_of_a_stock_sold_in_between_are_adopted_and_sold(tmp_path, monkeypatch):
     a = between(tmp_path, monkeypatch, ("sell", QTY))
     pay(a, 2)
