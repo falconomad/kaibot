@@ -198,6 +198,43 @@ def test_a_real_difference_is_said_once_and_another_one_too(engine):
     assert said("safety", *each(rows), *more)[len(got):] == [DIFFER, DIFFER, DIFFER]  # KO once, each refusal
 
 
+# ---------------------------------------------------------------- one stock's buys wait (R16-APP-5's words in the notification)
+
+ONLY = "Only buys of NEE wait. No other buy is stopped by this."
+ONE_STOCK = {  # the engine's own rows: split-next from its run, the others from its comparison (fix_proofs/book1.py)
+    "split-next": ("NEE: a split is not applied in the paper account", f"{ONLY} Ask Alpaca support to apply the split of NEE to the paper position."),
+    "book-unbooked": ("NEE: a fill is not in the books yet", f"{ONLY} It usually clears by itself within minutes."),
+    "book-aged": ("NEE: a fill was never reported. Book it or accept it", f"{ONLY} The broker says an order of NEE filled and never sent the report: decide on Safety."),
+    "book-foreign": ("NEE: the broker filled an order kaibo did not place", ONLY)}
+
+
+@needs_pg
+@pytest.mark.parametrize("engine", ENGINES)
+@pytest.mark.parametrize("case", list(ONE_STOCK))
+def test_a_difference_that_holds_one_stocks_buys_says_so_and_not_new_buys_stopped(case, engine):
+    [row] = events(case, engine, "reconcile_blocked")
+    assert said("safety", *each([row])) == [ONE_STOCK[case]]
+
+
+@needs_pg
+def test_the_one_stock_words_only_when_every_difference_is_of_such_a_kind():
+    [split] = events("split-next", "fix", "reconcile_blocked")
+    [aged] = events("book-aged", "fix", "reconcile_blocked")
+    ts, p, d = split["ts"], split["payload"], split["payload"]["diffs"]
+    say = lambda diffs, **more: said("safety", *each([{"ts": ts, "type": "reconcile_blocked", "payload": {**p, "diffs": diffs, **more}}]))  # noqa: E731
+    # made by hand from the engine's rows: a share difference, cash, a failed read, a cut list or no stock beside it stop every buy
+    for other in (qty("KO", 1, 0), cash(-50), NO_READ, {**d[0], "symbol": None}, {"kind": "new_kind", "symbol": "KO"}):
+        [(title, _)] = say([*d, other])
+        assert title == DIFFER[0], other
+    assert say(d, more=2)[0][0] == DIFFER[0] and say("x")[0][0] == DIFFER[0] and say([])[0][0] == DIFFER[0]
+    # two stocks of such kinds: both named, each with what the owner does
+    fill = {**aged["payload"]["diffs"][0], "symbol": "KO"}
+    assert say([*d, fill]) == [("KO: a fill was never reported. Book it or accept it", "Only buys of KO, NEE wait. No other buy is stopped by this. Ask Alpaca support to apply the split of NEE to the paper position. The broker says an order of KO filled and never sent the report: decide on Safety.")]
+    assert say([*d, {**fill, "aged": False}])[0][0] == "Books differ from the broker in KO, NEE only"
+    # a refused "accept" of the aged fill: the same true words, and that it was not taken
+    assert say(aged["payload"]["diffs"], when="accept_refused", refused="changed") == [(ONE_STOCK["book-aged"][0], ONE_STOCK["book-aged"][1] + ' Your "accept" was not taken: look at it again.')]
+
+
 # ---------------------------------------------------------------- R16-APP-4
 
 
@@ -371,7 +408,7 @@ def test_applied_in_the_evening_nothing_of_the_last_three_days_is_sent():
 
 @needs_pg
 def test_nobody_but_the_notifier_calls_the_helpers():
-    for fn in ("notify_places(bigint, timestamptz)", "notify_books_cause(jsonb)", "plan_over_orders_max(jsonb)", "plan_left_out(bigint, text, date)", "notify_due(timestamptz)", "notify_handle(bigint, timestamptz)"):
+    for fn in ("notify_places(bigint, timestamptz)", "notify_books_cause(jsonb)", "notify_one_stock(jsonb)", "plan_over_orders_max(jsonb)", "plan_left_out(bigint, text, date)", "notify_due(timestamptz)", "notify_handle(bigint, timestamptz)"):
         for role in ("anon", "authenticated"):
             assert psql(f"select has_function_privilege('{role}', 'kaibot.{fn}', 'execute');") == "f", (fn, role)
 

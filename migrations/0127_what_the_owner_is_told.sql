@@ -17,6 +17,9 @@
 --    difference goes on (the same stocks, kinds and amounts, each comparison at most 35 minutes after the one before), and
 --    once more after 24 hours of it. Another amount, another stock, a difference that is back after a gap or after an
 --    "accept" are said. A refused "accept" is said each time, as before.
+--    When every difference holds the buys of its own stock only (a split the paper account has not applied, a fill not in
+--    the books, a fill of an order kaibo did not place), it names the stock and says that only its buys wait, not "new buys
+--    stopped": the engine buys the rest.
 -- 4) The daily stop and kaibo's own pause after three of them get a notification (category safety), once each, from their
 --    row in `halt`. No engine change.
 -- 5) "No planned orders went out" instead of "No orders went out" when an emergency stop sold that day.
@@ -120,6 +123,46 @@ language sql immutable set search_path = '' as $$
                where x->>'kind' is distinct from 'unavailable') y), '')) end
 $$;
 revoke all on function kaibot.notify_books_cause(jsonb) from public, anon, authenticated, service_role;
+
+-- A `reconcile_blocked` of nothing but differences that hold the buys of their own stock (engine/reconcile.py SYMBOL_ONLY: a split
+-- the paper account has not applied, a fill not in the books, a fill of an order kaibo did not place): the engine buys the
+-- rest, so "new buys stopped" is not true of it. Its own words, as the pages say it (R16-APP-5). No title: not such a state
+-- (a share or cash difference, a failed read or a list cut short beside it stops every buy)
+create or replace function kaibot.notify_one_stock(p jsonb, out title text, out body text)
+language plpgsql immutable set search_path = '' as $$
+declare
+  d jsonb := case when jsonb_typeof(p->'diffs') = 'array' then p->'diffs' else '[]'::jsonb end;
+  names text;
+  splits text;
+  aged text;
+  fresh boolean;
+  foreign_ boolean;
+begin
+  if jsonb_array_length(d) = 0 or coalesce(p->>'more', '0') <> '0'
+     or exists (select 1 from jsonb_array_elements(d) x
+                 where x->>'kind' is null or x->>'kind' not in ('split_not_applied_at_venue', 'foreign_fill', 'unbooked')
+                    or coalesce(x->>'symbol', '') = '') then
+    return;
+  end if;
+  select string_agg(y.s, ', ' order by y.s), string_agg(y.s, ', ' order by y.s) filter (where y.split),
+         string_agg(y.s, ', ' order by y.s) filter (where y.aged), bool_and(y.fresh), bool_and(y.foreign_)
+    into names, splits, aged, fresh, foreign_
+    from (select x->>'symbol' as s, bool_or(x->>'kind' = 'split_not_applied_at_venue') as split,
+                 bool_or(x->>'kind' = 'unbooked' and x->>'aged' = 'true') as aged,
+                 bool_and(x->>'kind' = 'unbooked' and x->>'aged' is distinct from 'true') as fresh,
+                 bool_and(x->>'kind' = 'foreign_fill') as foreign_
+            from jsonb_array_elements(d) x group by x->>'symbol') y;
+  title := case when splits = names then names || ': a split is not applied in the paper account'
+                when aged is not null then aged || ': a fill was never reported. Book it or accept it'
+                when foreign_ then names || ': the broker filled an order kaibo did not place'
+                when fresh then names || ': a fill is not in the books yet'
+                else 'Books differ from the broker in ' || names || ' only' end;
+  body := 'Only buys of ' || names || ' wait. No other buy is stopped by this.'
+          || coalesce(' Ask Alpaca support to apply the split of ' || splits || ' to the paper position.', '')
+          || coalesce(' The broker says an order of ' || aged || ' filled and never sent the report: decide on Safety.', '')
+          || case when fresh then ' It usually clears by itself within minutes.' else '' end;
+end $$;
+revoke all on function kaibot.notify_one_stock(jsonb) from public, anon, authenticated, service_role;
 
 -- 0124's body: the sales of the rule's own lines, the run's own number of stocks, one notification for a cause of
 -- `reconcile_blocked`
@@ -319,13 +362,19 @@ begin
                                          and kaibot.notify_books_cause(b.payload) = sd))) then
       return 'said';
     end if;
-    select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    select o.title, o.body into title, body from kaibot.notify_one_stock(p) o;  -- R16-APP-5: one stock's buys wait, the rest go on
+    if title is null then
+      select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    end if;
     perform kaibot.notify_emit('books:' || sd || ':' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id,
                                t + interval '1 day', t);
     return 'safety';
 
   else  -- the critical events: one safety notification each
     select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    if e.type = 'reconcile_blocked' and (select o.title from kaibot.notify_one_stock(p) o) is not null then  -- 0127: a refused "accept" there
+      select o.title, o.body || ' Your "accept" was not taken: look at it again.' into title, body from kaibot.notify_one_stock(p) o;
+    end if;
     perform kaibot.notify_emit('safety:' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id,
                                t + interval '1 day', t);
     return 'safety';
