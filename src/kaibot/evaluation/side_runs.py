@@ -102,7 +102,8 @@ SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUST
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
 NOT_TRADING = rp.NOT_TRADING  # Custom: whether and how a saved version is tested, and the messages; no trade changes
-MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
+MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on. Only sessions that
+# a run played count: a run that waits every evening keeps its old ones and must not use up the others' (R12-APP-1)
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1
 NOT_IN_VIEW = "not_in_daily_view"
@@ -503,13 +504,18 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         log(f"side runs: WARNING: {left} more evenings are allowed ({OPENING} in config/holdout.yaml), then every side "
             "run stands still until Product commits a new opening")
     load = loader or default_loader(root)
-    for day in days[:MAX_SESSIONS]:
+    sessions_played, before = 0, 0
+    for day in days:
+        sessions_played, before = sessions_played + (out["played"] > before), out["played"]
         if around_close(datetime.now(UTC)):
             log("side runs: stopped before the close; the next run goes on from here")
             break
         now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
         if not now_playing:
             continue
+        if sessions_played >= MAX_SESSIONS:
+            log(f"side runs: {MAX_SESSIONS} sessions played, the next evening goes on from {day}")
+            break
         if hasattr(load, "view_from"):
             load.view_from = view_since(day, [p["entry"] for r in now_playing if own_exits(r)
                                           for p in (r.get("state") or {}).get("positions") or []])

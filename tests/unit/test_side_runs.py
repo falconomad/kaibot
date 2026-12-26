@@ -156,6 +156,21 @@ def test_a_long_gap_is_played_over_several_evenings(fx, monkeypatch):
     assert evening(srv, data, i0 + 4)[0]["played"] == 3 and evening(srv, data, i0 + 4)[0]["played"] == 2
 
 
+def test_a_run_that_waits_every_evening_leaves_the_others_their_sessions(fx, monkeypatch):
+    """R12-APP-1: a waiting run records nothing, so its sessions stay due; after ten of them the job played nobody."""
+    data, i0 = fx
+    monkeypatch.setattr(sr, "MAX_SESSIONS", 3)
+    waits = side_run(data, i0, rid=1, versions=[version(market_filter=False)])  # no trial row: refused every evening
+    srv = Server(waits, side_run(data, i0, rid=2), trial=False)
+    for i in range(i0, i0 + 8):
+        out, views = evening(srv, data, i)
+        assert out["played"] == 1 and list(out["waiting"]) == [1] and len(views) <= 2
+    assert [d["day"]["session"] for d in srv.days[2]] == [str(data.day(i)) for i in range(i0, i0 + 8)]
+    assert 1 not in srv.days and srv.notes[1]
+    # the limit still holds for what is played, and the next evening goes on from there
+    assert [evening(srv, data, i0 + 12)[0]["played"] for _ in range(3)] == [3, 2, 0]
+
+
 def test_it_never_starts_before_the_run_was_started(fx):
     data, i0 = fx
     r = side_run(data, i0)
