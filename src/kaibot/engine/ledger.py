@@ -188,6 +188,20 @@ class Book:
                 out += sl.qty * px - sl.cost
         return out
 
+    def pnl_at_last_close(self, strategies) -> float:
+        """R10-ENGINE-1: `strategy_pnl` as it was at the last close, the moment of `Ledger.start_equity`: without what
+        was booked since (sales, dividends, buys, corporate actions). Before the first close the start equity is
+        `equity({})`, which has the dividends and today's marks but no realised result yet: the same here."""
+        names = set(strategies)
+        out = self.book_carried if names else 0.0
+        out += sum(v - self.day_by.get(k, 0.0) for k, v in self.realized_by.items() if k in names)
+        out += sum(v for k, v in self.dividends_by.items() if k in names)
+        if not self.closes:
+            return out + sum(s.qty * (s.mark if s.mark is not None else s.avg_cost) - s.cost
+                             for k, s in self.sleeves.items() if k[0] in names)
+        return out - self.day_dividends + sum(float(p["qty"]) * (float(p["mark"]) - float(p["avg_cost"]))
+                                              for p in self.closes[-1].positions if p["strategy"] in names)
+
     def qty_by_symbol(self) -> dict[str, float]:
         out: dict[str, float] = {}
         for (_, sym), s in self.sleeves.items():

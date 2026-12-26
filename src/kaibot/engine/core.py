@@ -2044,7 +2044,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.store.update("run", {"id": self.run["id"]}, {"level": segs[0]["level"]})
             self.run["level"] = segs[0]["level"]
         start_eq = self._start_equity()  # S77: yesterday's mark-to-market close (audit B1 item 5)
-        base = intraday_equity(start_eq, self._book_pnl(live=False))  # #206: without the multi-day book's P&L
+        base = intraday_equity(start_eq, self._book_pnl_at_start())  # #206: without the multi-day book's P&L
         self.peak = max(float(self.run.get("peak_equity") or base), base)
         # #1532 (audit 6, E16-3): a start of today that failed part-way is run again from the top on a fresh Day
         # (`_restore_session` adds onto it). What the failed attempt booked once is kept: a dividend booked then is
@@ -2053,6 +2053,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.day = Day(self.run["id"], today, open_utc, n_min, start_eq, started=False)
         if prev is not None:
             self.day.adjust = prev.adjust
+        elif (b := self.ledger.book(self.run["id"])) is not None and b.closes:
+            # R10-ENGINE-1: dividends booked since the last close (before a restart, or in the evening) are in the
+            # book's P&L and not in the start equity: without them here the run would show a loss that is none
+            self.day.adjust = b.day_dividends
         self._start_tried = self.now()
         try:
             self._start_steps(today, open_utc, n_min, start_eq)

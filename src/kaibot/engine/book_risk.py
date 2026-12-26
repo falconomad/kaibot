@@ -52,6 +52,16 @@ class BookRisk:
                     prices[k] = self._md_live(k[1], sl.mark if sl.mark is not None else sl.avg_cost, now)[0]
         return b.strategy_pnl(names, prices)
 
+    def _book_pnl_at_start(self) -> float:
+        """R10-ENGINE-1: the multi-day book's P&L at the last close, the moment of the session's start equity. Taken
+        now instead (`_book_pnl`), a start after a losing sale of today added that loss to the run's peak."""
+        b = self.ledger.book(self._rid()) if self.daily is not None else None
+        if b is None:
+            return 0.0
+        from kaibot.engine.failsafe import multi_day_names
+
+        return b.pnl_at_last_close(multi_day_names())
+
     def _book_pnl_checked(self, at_mark: Sequence[str] = ()) -> tuple[float, list[str]]:
         """M9 1.1: the book's P&L for its run-end check, on confirmed prices only (`_md_price_checked`), and the
         symbols whose live price was not used (measured at the last close mark instead). `_book_pnl` is unchanged:
