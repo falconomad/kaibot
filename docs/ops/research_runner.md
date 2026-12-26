@@ -207,7 +207,8 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   (`HOME PATH LANG LC_ALL TMPDIR TZ SSL_CERT_FILE`, plus `PYTHONPATH`). The runner's own environment, including any
   `GH_TOKEN`, is never passed on.
 - **Redaction.** Before anything is posted or saved to `out/`, the runner blanks API keys and tokens
-  (Anthropic, GitHub, AWS, Alpaca, Supabase, JWTs), `NAME_KEY=value`-style assignments, bearer tokens, emails,
+  (Anthropic, GitHub, AWS, Alpaca, Databento, Supabase, Vercel, Expo, age private keys, JWTs), Healthchecks ping
+  addresses, `NAME_KEY=value`-style assignments, bearer tokens, emails,
   URLs that carry credentials, private keys and long high-entropy strings. It also replaces the home directory
   with `~`. A rejection reason is posted inside a code block, so text from the queue cannot @-mention anyone. The full raw log stays on the Mac in
   `data/runner/logs/<id>.log`. Redaction works by pattern, so treat a posted comment as public.

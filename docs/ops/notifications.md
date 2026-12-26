@@ -84,7 +84,8 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
    `VAPID_PUBLIC_KEY` = the public key, `VAPID_PRIVATE_KEY` = the private key. Keep no other copy (or only in
    `~/Projects/kaibot-secrets`).
 3. Deploy the Edge Function `supabase/functions/notify-send` (index.ts and webpush.ts), JWT verification off.
-4. Call it once (`curl -X POST https://<project>.supabase.co/functions/v1/notify-send`): `{"sent":0,"failed":0}`.
+4. Set the caller secret (below), then call it once as the database does: `select kaibot.notify_poke();` in the SQL
+   editor; the function's log shows one call answered 200 (a plain `curl -X POST` gets 401).
    Check: `select vapid_public is not null from kaibot.notify_config;` true. (An error `VAPID_PUBLIC_KEY or
    VAPID_PRIVATE_KEY is not set` in the function's logs: step 2 is missing.)
 5. Vercel, Production: `VITE_VAPID_PUBLIC_KEY` = `select vapid_public from kaibot.notify_config;` (public, safe to
@@ -93,14 +94,16 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
 
 ### Caller secret (A6-12, #1587; owner or Product, after migration 0095)
 
-Until this is done anyone who knows the address can make notify-send run (it only sends what was due, but each call
-marks "the sender is running"). Make one random value where nobody else sees it (`openssl rand -hex 32`), then:
+**Do this before the next deploy of `notify-send`.** The version in the repository since the owner's audit (Dec 2026)
+refuses every call while its secret is not set, so without these steps **no push goes out** (the version before it
+answered every call then; each call also marked "the sender is running"). Make one random value where nobody else sees it (`openssl rand -hex 32`), then:
 1. Vault: `select vault.create_secret('<value>', 'kaibot_notify_send_secret');` (the poke sends it from the next
    minute on, as the header `x-kaibot-notify-secret`; the function ignores it until step 2).
 2. Edge Function secret `NOTIFY_SEND_SECRET` = the same value, then redeploy `notify-send`. From then on a call
    without the header answers 401 and touches nothing.
 Check: a plain `curl -X POST .../functions/v1/notify-send` answers 401; a test notification from Settings still
-arrives. To undo, delete the Edge Function secret (the function is open again).
+arrives. If it does not, the function's log says `NOTIFY_SEND_SECRET is not set`, or the two values differ: set both
+again to one new value. Deleting the secret stops every push; it does not open the function again.
 
 ## What she does on her iPhone (the free path on iPhone)
 

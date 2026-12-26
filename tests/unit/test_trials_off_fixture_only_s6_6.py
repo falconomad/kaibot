@@ -16,7 +16,7 @@ from kaibot.evaluation import trials as trials_mod
 
 SCRIPTS = ROOT / "scripts"
 NAMES = ("trend_momentum_gbm", "trend_momentum_band", "index_core", "index_core_book", "near_close_1550_rerun",
-         "screen_batch")
+         "screen_batch", "trend_momentum_ensemble")
 
 
 def test_s6_6_script_registry():

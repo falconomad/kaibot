@@ -833,9 +833,10 @@ def test_the_core_is_research_only():
         # engine/daily_report.py (by its path): the research command only (#161); replay/oneshots_daily.py: the
         # research-only one-shot rules of #112 (tests/unit/test_oneshots.py checks nothing imports them);
         # evaluation/rule_tests.py: the rule-test runner, research only (test_rule_tests.py: no engine import)
+        # evaluation/sleeve_run.py: a pre-registered sleeve's one run, research only (test_low_beta_sleeve.py)
         rel = f.relative_to(ROOT / "src" / "kaibot").as_posix()
         if f.name != "multiday_core.py" and rel not in ("engine/daily_report.py", "replay/oneshots_daily.py",
-                                                         "evaluation/rule_tests.py"):
+                                                         "evaluation/rule_tests.py", "evaluation/sleeve_run.py"):
             assert "multiday_core" not in f.read_text(), f
     text = (ROOT / "src" / "kaibot" / "replay" / "multiday_core.py").read_text()
     for banned in ("buy_px", "sell_px", "sell_fees", "shadow_fill_price", "kaibot.engine", "kaibot.broker",
