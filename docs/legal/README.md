@@ -14,25 +14,34 @@ The database part and the script below arrive with migration 0123, in a later pu
 
 - **Format.** `## Title`, paragraphs, and `- ` lists. Nothing else is drawn. The words in the database are the ones people
   see; editing these files changes nothing until a new version is published.
-- **Placeholders.** `{{operator}}` (full name and postal address), `{{contact}}`, `{{log_period}}`, `{{mail_provider}}`, `{{transfer_safeguards}}`. Their values never go into this repository.
+- **No name, address or email** (owner, 26 Dec 2026: "agreements can still show but without these details"). Both texts
+  point to "the person who invited you", which is true because only the owner can send an invite (migration 0048), and an
+  invited person already knows who that is (GDPR Art. 13 (4), 14 (5) a; proving it is the owner's part, so they must know how to
+  reach the owner too, and be told if that changes). **Accepted gap:** someone who opens the sign-in page without an
+  invite leaves an IP address in the logs and is not told by name who is responsible. **This does not carry strangers**: before inviting anyone who doesn't know the owner, or opening sign-up, the first section of both
+  texts needs the full name, postal address and email (GDPR Art. 13 (1) a; for a business-like site DDG section 5).
+  Write them as `{{operator}}` and `{{contact}}` here; the script fills them in and the values never enter this repository.
 - **The texts fit people who only watch**: no pot, totals only, no stock names. Any of those, real money or a price
   needs new terms first.
-- **Public.** The first section of the terms (name, address, email) and the privacy notice are shown to anyone on the
-  sign-in page once the terms are published (owner, 23 Dec 2026). "Who we are" stays the first section for that reason.
+- **Public.** The privacy notice is shown to anyone on the sign-in page once the terms are published. "Legal notice", the
+  first section of the terms, joins it by itself once that section holds an email address (owner, 23 Dec 2026).
 - **Never write** "we are not liable for anything" (BGB 276(3), 309 no. 7), "I have read and understood" (BGB 309
   no. 12), or "by continuing you accept" for new terms (BGH XI ZR 26/20).
 
 ## Before publishing: what must be true
 
-- Supabase's built-in email reaches only the project's own team. Invited people need a mail provider set up in Supabase,
-  and the notice names it (<https://supabase.com/docs/guides/auth/auth-smtp>).
+- The notice says that Supabase sends the emails. Its built-in email reaches only the project's own team, so inviting
+  people needs a mail provider set up in Supabase, and a new notice that names it first (<https://supabase.com/docs/guides/auth/auth-smtp>).
 - A data-processing contract with every company the notice names (GDPR Art. 28). Supabase's comes with its terms; whether
-  Vercel's covers the free plan is unclear from its own documents.
+  Vercel's covers the free plan is unclear: its contract names only Pro and Enterprise, its terms include it for all.
+  Anthropic's is part of its commercial terms; none was found for a personal Claude plan.
+- Vercel's terms let it use a free account's content to train AI unless that is switched off. Check that switch.
 - Supabase's switch that writes audit events to `auth.audit_log_entries` stays off (the table was empty on 23 Dec 2026), or
   the notice and the clean-up must cover that table: its rows hold emails and outlive an account.
 - Backups: only in iCloud Drive, encrypted, 10 days, at least the newest three (`scripts/backup_local.sh`, 24 Dec 2026), plus the 30 days
   Apple keeps deleted files (<https://support.apple.com/en-us/111763>). If
   their place or time changes, the notice changes first.
+- Logs: one day on Supabase's free plan, one hour on Vercel's (read 26 Dec 2026). Another plan needs a new notice first.
 - A new helper (Google Cloud, another AI assistant or mail provider) goes into the notice before the change, not after.
 
 **Why the agreement is kept for three years.** It is the usual period in which claims expire (BGB 195, 199). It is one row per

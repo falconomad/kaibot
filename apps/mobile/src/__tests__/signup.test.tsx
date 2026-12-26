@@ -101,7 +101,7 @@ test("the old form was refused because terms are out: it shows them instead of b
 
 describe("the sign-in page", () => {
   test("shows anyone who runs kaibo and the privacy notice, in the published words", async () => {
-    ask.mockImplementation(async (fn: string) => (fn === "kb_legal" ? { terms: { ...DOCS.terms, body: DOCS.terms.body.replace("{{operator}}", "Test Person, Street 1, Berlin") }, privacy: DOCS.privacy } : null));
+    ask.mockImplementation(async (fn: string) => (fn === "kb_legal" ? { terms: { ...DOCS.terms, body: `## 1. Who we are\n\nkaibo is run by Test Person, Street 1, Berlin. You reach us at test@example.com.\n\n${DOCS.terms.body.slice(DOCS.terms.body.indexOf("## 2."))}` }, privacy: DOCS.privacy } : null));
     await show(fakeClient().client, <SignIn />);
     await fireEvent.press(await screen.findByRole("link", { name: "Legal notice" }));
     expect(await screen.findByText(/kaibo is run by Test Person, Street 1, Berlin/)).toBeTruthy();
@@ -110,6 +110,12 @@ describe("the sign-in page", () => {
     await waitFor(() => expect(screen.queryByText(/kaibo is run by/)).toBeNull());
     await link("Privacy notice");
     expect(await screen.findByText("Who is responsible")).toBeTruthy();
+  });
+  test("without a name and address in the terms there is no legal notice, only the privacy notice", async () => {
+    ask.mockImplementation(async (fn: string) => (fn === "kb_legal" ? { terms: DOCS.terms, privacy: DOCS.privacy } : null));
+    await show(fakeClient().client, <SignIn />);
+    await screen.findByRole("link", { name: "Privacy notice" });
+    expect(screen.queryByRole("link", { name: "Legal notice" })).toBeNull();
   });
   test.each([["nothing is published", async () => null], ["no answer", async () => { throw new Error("Network request failed"); }]])("is as it was before: %s", async (_n, answer) => {
     ask.mockImplementation(answer);

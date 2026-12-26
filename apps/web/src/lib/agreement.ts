@@ -14,7 +14,7 @@ export interface MyAgreement { required: boolean; ask: boolean; agreed: (Agreeme
   privacy: AgreementDoc | null; docs: AgreementDocs | null }
 
 export const agreementForInvite = (code: string) => optionalRpc("kb_agreement_for_invite", { p_code: code }) as Promise<InviteAgreement | null>;
-/** For anyone, signed in or not: who runs kaibo and the privacy notice. Null before terms are published. */
+/** For anyone, signed in or not: the terms and the privacy notice. Null before terms are published. */
 export const legalTexts = () => optionalRpc("kb_legal") as Promise<Pick<AgreementDocs, "terms" | "privacy"> | null>;
 export const myAgreement = () => optionalRpc("kb_my_agreement") as Promise<MyAgreement | null>;
 export const acceptAgreement = (sha256: string, adult: boolean | null, app: "web" | "ios" | "android" = "web") =>
@@ -49,6 +49,13 @@ export function sections(body: string): Section[] {
       ? { kind: "list", items: lines.map((l) => l.slice(2).trim()) } : { kind: "p", text: lines.join(" ") });
   }
   return out;
+}
+
+/** "Who we are", the first section of the terms (docs/legal/README.md), as the public "Legal notice": only once it says how
+ *  to reach us. Without a name and address (owner, 26 Dec 2026) it would be a notice about nobody. */
+export function legalNotice(terms: AgreementDoc): Section | null {
+  const who = sections(terms.body)[0];
+  return who?.blocks.some((b) => (b.kind === "p" ? b.text : b.items.join(" ")).includes("@")) ? who : null;
 }
 
 export const longDay = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
