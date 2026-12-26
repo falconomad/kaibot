@@ -14,6 +14,7 @@ import http.server
 import importlib.util
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -263,13 +264,16 @@ def _live_bodies(tmp_path: Path, migrations: Path, rows: list[tuple[str, str]], 
 def _behind(tmp_path: Path, rows: list[tuple[str, str]], live: int | None = None) -> tuple[Path, dict[str, str]]:
     """`repo` pinned to an older release, its `origin` holding main: a 0121 that changes kaibot.r4_probe from 1 to 2,
     and a 0122 (pending) that changes it to 3. `live`: what the database's r4_probe answers, beside main's functions."""
+    rows = [r for r in rows if not "0121" < r[1][:4] < "0130"]  # this small world ends at its own 0122
     repo, env = _repo(tmp_path, rows)
     env["KAIBOT_MIGRATIONS_PGSERVICE"] = "kaibot-prod"
     shutil.copy2(ROOT / "scripts" / "migration_body_check.py", repo / "scripts")
     mig, record = repo / "migrations", repo / "docs" / "ops" / "migrations_pending.md"
-    for f in [*mig.glob("0122_*"), *mig.glob("0123_*")]:
-        f.unlink()
-    full = "\n".join(ln for ln in record.read_text().splitlines() if not ln.startswith(("- 0122", "- 0123")))
+    for f in mig.glob("*.sql"):
+        if f.name[:4] > "0121":
+            f.unlink()
+    full = "\n".join(ln for ln in record.read_text().splitlines()
+                     if not (re.match(r"- \d{4}: ", ln) and ln[2:6] > "0121"))
     new = next(mig.glob("0121_*"))
     text = new.read_text()
     new.unlink()
