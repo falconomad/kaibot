@@ -1,8 +1,9 @@
 // Audit loop, round 16 on the phones: the same rows of the engine as the web's (apps/web/src/auditloop16.dom.test.tsx).
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
-import { RESTARTED, type Raw, type Said, healthOf } from "../../../web/src/testkit.auditloop16";
+import { OVER, RESTARTED, type Raw, type Said, healthOf } from "../../../web/src/testkit.auditloop16";
+import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -34,3 +35,10 @@ async function says(s: Said) {
   if (s.never) expect(`${said().split("Technical details")[0]} ${JSON.stringify(facts.risk)}`).not.toMatch(s.never);
 }
 test.each(RESTARTED)("must fix 1: a halt of the morning, the engine started again: $name", says);
+test.each(OVER)("must fix 2: Activity names the buys the rule's limit of orders left out: %s", async (_what, plan, row, sheet, never) => {
+  at("2026-12-17T16:00:00Z"); const run = { ...RUN, id: 3 } as typeof RUN;
+  await draw(<ActivityScreen />, { frame: makeFrame({ ...overview(), run } as never, run), seeds: [{ key: ["health"], data: { now: "2026-12-17T16:00:00Z", events: [], heartbeat: [], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } },
+    { key: ["md-plan", 3], data: plan }, { key: ["tape", 3], data: { pages: [[]], pageParams: [undefined] } }, { key: ["md-sold", 3, 50], data: [] }] });
+  expect(said()).toContain(row); await fireEvent.press(screen.getByText(/^Decided:/));
+  for (const t of sheet) expect(said()).toContain(t); if (never) expect(said()).not.toMatch(never);
+});

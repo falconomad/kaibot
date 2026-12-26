@@ -32,3 +32,11 @@ export const RESTARTED: Said[] = [
   { name: "a halt the engine still holds stays red (Monday's engine)", raw: raw("ga-short-held", "fix"), line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true, page: ["Halted"] },
   { name: "a halt the engine still holds stays red (the engine of main)", raw: raw("ga-short-held", "main"), line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true, page: ["Halted"] },
 ];
+/** Second person's must fix 2: a Custom rule with "3 orders at most" on a day with one sale and seven buys decided. kb_multiday_plan's answer
+ *  (0127) over the engine's own events: [what, answer, Activity's row, the sheet's sentences, never]. */
+const ORDERS = "Sell GOOGL · buy KO, V · orders at the close of Wed 16 Dec";
+export const OVER: [string, unknown, string, string[], RegExp | null][] = [
+  ["Monday's engine", rows("gb-after", "fix").kb_multiday_plan, `${ORDERS} · over your rule's limit of orders: AMZN, XOM, NEE, JPM · too dear for this pot: MSFT`,
+    ["Not bought: AMZN, XOM, NEE, JPM: your rule's limit of orders a day.", "Not bought: MSFT. One share costs more than the rule puts in a stock with this pot."], null],
+  ["the engine of main, which does not report it", rows("gb-after", "main").kb_multiday_plan, ORDERS, [], /Not bought|limit of orders/],
+];

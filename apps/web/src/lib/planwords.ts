@@ -45,11 +45,13 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
 }
-/** R15-APP-4, R15-APP-6: why buys that were decided have no order in the plan, from 0126; an older database says nothing. The push says
- *  the same (0126 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out. */
-export function leftOut(p: Pick<Plan, "paused" | "unaffordable">): { short: string; text: string[] } | null {
-  const few = p.unaffordable ?? [], limit = p.paused && { week_loss: "for a week's loss", month_loss: "for a month's loss", losing_sales: "of losing sales in a row" }[p.paused];
+/** R15-APP-4, R15-APP-6, round 16: why buys that were decided have no order in the plan, from 0126 and 0127; an older database says
+ *  nothing. The push says the same (0127 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out. */
+export function leftOut(p: Pick<Plan, "paused" | "unaffordable" | "overOrders">): { short: string; text: string[] } | null {
+  const few = p.unaffordable ?? [], over = p.overOrders ?? [], limit = p.paused && { week_loss: "for a week's loss", month_loss: "for a month's loss", losing_sales: "of losing sales in a row" }[p.paused];
+  const some = (xs: string[]) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? ` +${xs.length - 6}` : ""}`;
   const text = [...(limit ? [`Your rule had paused buying: its limit ${limit} was reached.`] : []),
+    ...(over.length ? [`Not bought: ${over.join(", ")}: your rule's limit of orders a day.`] : []),
     ...(few.length ? [`Not bought: ${few.join(", ")}. One share costs more than the rule puts in a stock with this pot.`] : [])];
-  return text.length ? { short: [limit ? "your rule had paused buying" : "", few.length ? `too dear for this pot: ${few.slice(0, 6).join(", ")}${few.length > 6 ? ` +${few.length - 6}` : ""}` : ""].filter(Boolean).join(" · "), text } : null;
+  return text.length ? { short: [limit ? "your rule had paused buying" : "", over.length ? `over your rule's limit of orders: ${some(over)}` : "", few.length ? `too dear for this pot: ${some(few)}` : ""].filter(Boolean).join(" · "), text } : null;
 }

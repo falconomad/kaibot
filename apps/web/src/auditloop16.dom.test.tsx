@@ -7,9 +7,10 @@ import type { Overview } from "./lib/api";
 import { serverNow } from "./lib/serverclock";
 import { shellFacts } from "./lib/shellstate";
 import { tradingState } from "./lib/tradingstate";
+import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { RESTARTED, type Raw, type Said, healthOf } from "./testkit.auditloop16";
+import { OVER, RESTARTED, type Raw, type Said, healthOf } from "./testkit.auditloop16";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -17,6 +18,7 @@ afterEach(async () => { await unmount(); vi.useRealTimers(); });
 const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const press = async (name: RegExp) => { await act(async () => { ([...document.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "")) as HTMLElement).click(); }); await settle(); };
 const link = { offline: false, dbDown: false, since: null };
 
 /** The header's line and Safety, drawn from one moment of the engine's own rows. */
@@ -36,3 +38,10 @@ async function says(s: Said) {
   if (s.never) expect(`${ts.label} ${ts.reason} ${page().split("Technical details")[0]} ${JSON.stringify(f.risk)}`).not.toMatch(s.never);
 }
 it.each(RESTARTED)("must fix 1: a halt of the morning, the engine started again: $name", says);
+it.each(OVER)("must fix 2: Activity names the buys the rule's limit of orders left out: %s", async (_what, plan, row, sheet, never) => {
+  at("2026-12-17T16:00:00Z"); const run = paperRun({ id: 3, amount_usd: 10_000, started_on: "2026-12-07" });
+  await mount(<Tape />, { ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["health"], data: { now: "2026-12-17T16:00:00Z", events: [], heartbeat: [], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } },
+    { key: ["md-plan", 3], data: plan }, { key: ["tape", 3], data: [], infinite: true }, { key: ["md-sold", 3, 50], data: [] }] }); await settle();
+  expect(page()).toContain(row); if (never) expect(page()).not.toMatch(never);
+  await press(/^\s*Decided|Decided:/); for (const t of sheet) expect(page()).toContain(t); if (never) expect(page()).not.toMatch(never);
+});
