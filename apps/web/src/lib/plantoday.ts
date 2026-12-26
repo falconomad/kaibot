@@ -125,7 +125,7 @@ export interface LastPlan { rule: string; session: string; buys: number; filled:
 
 /** The newest plan whose fill session is over, in one line; null when there is none (or it had no buys). Buys carried
  *  into today (`carried`, from carriedToday) are current orders: counted apart, never as expired or not filled, as long as
- *  they are on their way. One that was bought counts as filled (also in part), one that was not sent says why. */
+ *  they are on their way. One that was bought counts as filled (also in part, and then it is said: R11-APP-1), one that was not sent says why. */
 export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null | undefined, today: string, carried: CarriedBuy[] = [], now: Date = new Date()): LastPlan | null {
   const past = plans.filter((p) => p.fillsAt && DATE.test(p.fillsAt) && p.fillsAt < today)
     .sort((a, b) => b.fillsAt!.localeCompare(a.fillsAt!))
@@ -134,7 +134,7 @@ export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null 
   const at = past.fillsAt!;
   const buys = past.orders.filter(isBuy);
   const mine = unfilled.filter((u) => u.rule === past.rule && u.side === "buy" && (u.session === null || u.session === at));
-  let filled = 0, expired = 0, carry = 0;
+  let filled = 0, part = 0, expired = 0, carry = 0;
   const kept: string[] = []; // R8-APP-3: not sent, and why
   for (const o of buys) {
     const u = mine.find((x) => x.symbol === o.symbol);
@@ -146,7 +146,11 @@ export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null 
       continue;
     }
     // filled, even partly: the order says so, the expiry left shares filled, or the book holds more than before the plan
-    if (c || o.state === "filled" || (u && u.filled > 0) || heldOf(book, past.rule, o.symbol) > o.sharesNow || boughtOf(past, o.symbol) > 0) filled += 1;
+    const more = Math.max(boughtOf(past, o.symbol), heldOf(book, past.rule, o.symbol) - o.sharesNow);
+    if (c || ["filled", "part"].includes(o.state) || (u && u.filled > 0) || more > 0) {
+      filled += 1;
+      if (l && c?.state !== "filled" && more < o.sharesTarget - o.sharesNow) part += 1; // without the record of what was bought nobody can say
+    }
     else if (u) expired += 1;
     else {
       const later = !!l?.session && l.session > at, why = later ? (o.symbol in l.sent ? null : l.held[o.symbol]) : o.held; // the latest try's
@@ -158,5 +162,5 @@ export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null 
   const tail = (carry ? `, ${carry} carried into today's close` : "") + (kept.length ? `, ${kept.length} ${why}` : "") + (rest === 0 ? "" : expired === rest ? `, ${expired} expired at the close`
     : expired > 0 ? `, ${expired} expired at the close, the rest not filled` : ", rest not filled");
   return { rule: past.rule, session: at, buys: buys.length, filled, carried: carry, expired: expired || null,
-    text: `Last plan (${shortDay(at)}): ${filled} of ${buys.length} buy${buys.length === 1 ? "" : "s"} filled${tail}` };
+    text: `Last plan (${shortDay(at)}): ${filled} of ${buys.length} buy${buys.length === 1 ? "" : "s"} filled${part ? `, ${part} in part` : ""}${tail}` };
 }

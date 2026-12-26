@@ -9,7 +9,7 @@ import { caEvents } from "./corpactions";
 import { unfilledFrom } from "./engineevents";
 import { experimentTag, experimentsFrom, findExperiment } from "./experiment";
 import { ruleName } from "./explain";
-import { parsePlan, parseSold } from "./multiday";
+import { parsePlan, parseSold, withExpired } from "./multiday";
 import { nextAction } from "./nextaction";
 import { daySummary, groupOrders, sessionOf, summaryText } from "./orders";
 import { carriedToday, carryNow, lastPlan, sessionDate } from "./plantoday";
@@ -41,13 +41,13 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
     .map((c) => ({ kind: "ca", c, ts: c.ts }));
   // #333: an order of the multi-day rule the venue let expire at the close with shares left (kb_health's events)
-  const unfRows: Row[] = unfilledFrom(events, run.id).map((u) => ({ kind: "unf", u, ts: u.ts }));
+  const gone = unfilledFrom(events, run.id), unfRows: Row[] = gone.map((u) => ({ kind: "unf", u, ts: u.ts }));
   // Product, 24 Nov 2026: a plan whose fill session is over is not shown as planned buys anywhere; here it is one quiet
   // line, how it ended (lib/plantoday.ts). Same queries as Positions', so they are shared.
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily, ...poll(paper ? 300_000 : false) });
-  const plans = parsePlan(planQ.data), today = sessionDate();
+  const plans = withExpired(parsePlan(planQ.data), gone), today = sessionDate();
   const last = paper ? lastPlan(plans, unfilledFrom(health.data?.events, run.id), book.data, today,
     carriedToday(plans, carriesFrom(health.data?.events, run.id), today, carryNow(run, overview, heldBook(book.data, overview?.ledger)))) : null;
   // #884: sales the watchdog made, from kb_health while the tape does not list them (before 0056)
@@ -68,8 +68,8 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const daySummaries = new Map<string, string>();
   for (const d of new Set(orders.map((o) => o.session))) {
     const os = orders.filter((o) => o.session === d);
-    const nf = unfilledFrom(events, run.id).filter((u) => sessionOf(u.ts) === d).length;
-    daySummaries.set(d, summaryText(daySummary(os, plans, nf)));
+    const nf = gone.filter((u) => sessionOf(u.ts) === d), part = nf.filter((u) => u.filled > 0).length;
+    daySummaries.set(d, summaryText(daySummary(os, plans, nf.length - part, part)));
   }
   const exps = experimentsFrom(overview?.heartbeat.find((h) => h.process === "engine")?.detail ?? null);
   // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)

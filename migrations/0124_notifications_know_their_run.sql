@@ -18,7 +18,8 @@
 -- 4) One notification when the evening job ends a side run at its end line (kaibot.side_run, 0108).
 -- 5) kb_multiday_plan: each order that was not sent says why (new key `held`), so Activity can say it, and how the latest try
 --    of the plan's buys went (new key `last`: its day, what was sent, what was held back and why, what was bought since), so
---    a buy that waits for a later close is never called sent or open when it is not. Rights as before.
+--    a buy that waits for a later close is never called sent or open when it is not. New key `filled_qty` of an order: the
+--    shares filled that day, so that 2 of 5 are not called filled. Rights as before.
 -- 6) Four indexes for the pages that read a long history (Closed, the tape, Results).
 -- Nothing is said twice: what an earlier message has said for the same run is not said again under the new key.
 -- The engine writes the same events; it is not changed, and an older or newer engine works with it.
@@ -552,6 +553,11 @@ begin
                     (case when jsonb_typeof(ord.p->'withheld') = 'array' then ord.p->'withheld' else '[]'::jsonb end)
                     || (case when jsonb_typeof(ord.p->'skipped') = 'array' then ord.p->'skipped' else '[]'::jsonb end)) h
                  where jsonb_typeof(h) = 'array' and h->>0 = t->>0 limit 1) end,
+              -- 0124 (R11-APP-1): the shares of it that were filled that day: `filled` is also said of the first of five
+              'filled_qty', (select sum((f.payload->>'qty')::numeric) from kaibot.event f where f.run_id = p_run and f.type = 'multi_day_fill'
+                             and f.payload->>'strategy' = dec.rule and f.payload->>'symbol' = t->>0
+                             and f.payload->>'side' = case when (t->>2)::numeric > (t->>1)::numeric then 'buy' else 'sell' end
+                             and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date = (dec.p->>'fill_session')::date),
               'state', case
                 when exists (select 1 from kaibot.event f where f.run_id = p_run and f.type = 'multi_day_fill'
                              and f.payload->>'strategy' = dec.rule and f.payload->>'symbol' = t->>0

@@ -10,7 +10,7 @@ import { exitKinds, unfilledFrom } from "./engineevents";
 import { engineDetail, experimentsOf, findExperiment, multiDayFrom } from "./experiment";
 import { holdingsFreshness } from "./freshness";
 import { markOf, potLive } from "./marks";
-import { type Plan, type Sold, bookLine, parsePlan, parseSold } from "./multiday";
+import { type Plan, type Sold, bookLine, parsePlan, parseSold, withExpired } from "./multiday";
 import { planNotes } from "./planlate";
 import { type CarriedBuy, carriedToday, carryHold, carryNow, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
@@ -34,7 +34,6 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   // engine code are live: then nothing new shows.
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
-  const plans: Plan[] = parsePlan(planQ.data);
   // W6-24 (#1586): the newest SOLD_PAGE sold holdings, and "Show more" asks for SOLD_PAGE more; the limit is part of the
   // query key, so Activity and Results (other limits) never fill this list's cache
   const [soldLimit, setSoldLimit] = useState(SOLD_PAGE);
@@ -43,13 +42,14 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const sold: Sold[] = parseSold(soldQ.data, soldLimit);
   // #333: orders the venue let expire at the close (kb_health's events; the same query as Activity's and Engine's)
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
+  const gone = unfilledFrom(health.data?.events, run.id), plans: Plan[] = withExpired(parsePlan(planQ.data), gone);
   const line = bookLine((engineDetail(overview?.heartbeat) as { multi_day?: unknown } | null)?.multi_day, run.id);
   // Product, 24 Nov 2026: only a plan whose fill session is today's (New York date) or a later one; a plan of a past
   // session is history, never "planned buys" here (Activity says in one line how it ended; lib/plantoday.ts).
   const today = sessionDate();
   const current = currentPlans(plans, today);
   const tonight = current.flatMap((pl) => pl.orders.map((o) => ({ ...o, rule: pl.rule, fillsAt: pl.fillsAt as string | null, carriedFrom: null as string | null, carried: undefined as CarriedBuy | undefined })));
-  const unfilled = unfilledFrom(health.data?.events, run.id).filter((u) => u.session === today);
+  const unfilled = gone.filter((u) => u.session === today);
   const matchU = (rule: string, symbol: string, at: string | null) => unfilled.find((u) => u.rule === rule && u.symbol === symbol && (!at || u.session === at)) ?? null;
   // #366: a decision's buys still short after their fill session are carried at the next sessions' closes until the
   // next decision (multi_day_carry events, kb_health); each planned buy says where it stands (lib/carry.ts)

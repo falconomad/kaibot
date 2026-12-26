@@ -1,7 +1,7 @@
 // R8-APP-3: where an order of the plan stands, in words that stay true once its close is over, and why one was not sent
 // (kb_multiday_plan's `held`, from 0124; an older database sends none).
 import { etParts } from "../../api/_extsession";
-import { type PlanOrder, STATE_TEXT } from "./multiday";
+import { type PlanOrder, STATE_TEXT, partText } from "./multiday";
 import { closeMin } from "./nyse";
 
 /** The close these orders were for is over. */
@@ -42,5 +42,6 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (o.held && ["planned", "deferred"].includes(o.state)) return notSent(o.held, over);
   // an order at the broker can still be booked in the minutes after the close: on its own day it is not called unfilled
   if (over && (["planned", "deferred"].includes(o.state) || (o.state === "working" && fillsAt! < etParts(+now).date))) return "not filled";
+  if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
 }

@@ -33,7 +33,7 @@ const stopped = week(none, none, held("stopped"), held("stopped"), was("stopped"
 const paused = week(none, none, held("paused"), held("paused"), was("paused"), was("paused"), was("paused"), none, held("paused"), was("paused"), none);
 export const SAID: Record<string, Record<When, Said>> = {
   /** both bought at once on Thursday */ all: week(none, none, all, all, all, all, all, done, done, done, done),
-  /** NEE filled for 3 of 5, the rest on Friday */ some: week(none, none, ...Array<Said>(2).fill([FILLED, buy(", 3 of 5 bought carried"), "2 of 2 buys filled"]), ...Array<Said>(3).fill([FILLED, "2 shares not filled · expired at the close not filled", "2 of 2 buys filled"]), done,
+  /** NEE filled for 3 of 5, the rest on Friday */ some: week(none, none, ...Array<Said>(2).fill([FILLED, buy(", 3 of 5 bought carried"), "2 of 2 buys filled, 1 in part"]), ...Array<Said>(3).fill([FILLED, "2 shares not filled · expired at the close 3 of 5 bought", "2 of 2 buys filled, 1 in part"]), ["", "", "2 of 2 buys filled, 1 in part"],
     ...Array<Said>(2).fill(["", "Add 2 shares · carried from Wed 16 Dec, bought at today's close filled", "2 of 2 buys filled"]), done),
   /** NEE found no seller on Thursday */ one: week(none, none, ...Array<Said>(2).fill([FILLED, SENT, "1 of 2 buys filled, 1 carried into today's close"]), ...Array<Said>(3).fill([FILLED, EXPIRED, "1 of 2 buys filled, 1 expired at the close"]), ["", "", "1 of 2 buys filled, rest not filled"],
     ...Array<Said>(2).fill(["", FILLED, "2 of 2 buys filled"]), done),

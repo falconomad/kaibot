@@ -14,7 +14,7 @@ import { dateEt, day, money, px, shares } from "./fmt";
 import { BOOK_LEVELS } from "./model";
 import { type OwnLimits, ownLimits } from "./rule";
 import type { RunProfile } from "../profiles/types";
-import { type Plan, type PlanOrder, type Sold, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
+import { type Plan, type PlanOrder, type Sold, buyText, partText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
 import { stateText } from "./planwords";
 import { type CarriedBuy, carriedTag, carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
@@ -147,6 +147,8 @@ export function holdingFacts(p: BookPosition, v: { days: number | null; share: n
 
 // ---------------------------------------------------------------- the next close
 
+/** An order that expired at the close; R11-APP-1: some of its shares can have been filled. */
+const expired = (u: Unfilled) => (u.filled > 0 ? { tag: partText(u.filled, u.qty, u.side === "buy"), tone: "" } : { tag: "not filled", tone: "canceled" });
 export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null; /** how it stands (R10-APP-1) */ carried?: CarriedBuy };
 /** #229 item 2: what the multi-day rule sends at the next close, and where each order stands. `extra` (#333): today's
  *  orders not filled at the close that the plan no longer lists. `tone`: the web's class for the state. */
@@ -159,12 +161,12 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
     // #366: once the fill session is over a buy says where it stands: filled, carried, waiting or skipped (and why)
     const c = o.carry && o.carry.kind !== "order" ? buyStateText(o.carry) : null;
     return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,
-      line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText(o.carried ?? { from: o.carriedFrom })}` : plan,
-      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom && !o.carried?.state ? { tag: carriedTag(o.carried ?? {}), tone: o.carried?.open === "over" ? "canceled" : "" }
+      line: c && (o.carry?.kind !== "part" || !o.unfilled) ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText(o.carried ?? { from: o.carriedFrom })}` : plan,
+      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? expired(o.unfilled) : o.carriedFrom && !o.carried?.state ? { tag: carriedTag(o.carried ?? {}), tone: o.carried?.open === "over" ? "canceled" : "" }
         : { tag: `${stateText(o, o.fillsAt, now)}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
   });
   return { title: `At the ${at ? `close of ${day(at)}` : "next close"}`,
-    rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), tag: "not filled", tone: "canceled" }))] };
+    rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), ...expired(u) }))] };
 }
 
 /** `paper`: the count is of the last booked close. The line under the page's title: how many, how much, what share of the pot. Split where the web's figure ticks. */

@@ -23,7 +23,7 @@ test.each(Object.keys(SAID))("R10-APP-1: %s", async (v) => {
     jest.useFakeTimers({ now: new Date(m.now), doNotFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "setImmediate", "clearImmediate", "queueMicrotask", "nextTick", "performance", "requestAnimationFrame", "cancelAnimationFrame"] });
     const o = { ...overview(), run, ledger: m.ledger, heartbeat: [{ process: "engine", ts: m.now, detail: { state: "idle", trading_state: m.block ? "reducing_only" : "active", entry_block: m.block } }] } as never;
     const p = await draw(<PortfolioScreen />, { frame: makeFrame(o, run), seeds: seedsOf(m) }), list = said(), i = list.indexOf("At the close of"); await p.unmount();
-    for (const [s, row] of [["XOM", xom], ["NEE", nee]]) if (row) for (const part of [s, ...row.split(/ (?=filled$|carried$|not filled$|not filled so far$|not sent)/)]) expect(list.slice(i)).toContain(part);
+    for (const [s, row] of [["XOM", xom], ["NEE", nee]]) if (row) for (const part of [s, ...row.split(/ (?=filled$|carried$|\d of \d bought$|not filled$|not filled so far$|not sent)/)]) expect(list.slice(i)).toContain(part);
     if (!xom && !nee) expect(i).toBe(-1);
     if (/not sent/.test(xom)) expect(list).not.toContain("sent again");
     const a = await draw(<ActivityScreen />, { frame: makeFrame(o, run), seeds: seedsOf(m) });

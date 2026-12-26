@@ -184,7 +184,7 @@ export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
   if (r.kind === "plan") {
     const p = r.p, go = closeOver(p.fillsAt, now) ? "were due" : "go out";
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.orders.some((o) => o.state === "filled") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
         ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
         ...(!p.sized ? [...(p.buySoon?.length ? [{ t: `May buy, best first, as far as places and cash allow: ${p.buySoon.join(", ")}.` }] : []),
           { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],

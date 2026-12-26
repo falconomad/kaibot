@@ -86,7 +86,7 @@ describe("Positions page states", () => {
     expect(html).not.toMatch(/book-strip|Safety stops/);
     expect(t).toContain("At the close of Thu 19 Nov");
     expect(t).toMatch(/AAPL Buy 5 shares .*not filled/);
-    expect(t).toContain("MPC 4 shares not filled · expired at the close not filled");
+    expect(t).toContain("MPC 4 shares not filled · expired at the close 6 of 10 bought");
     expect(glitches(html)).toEqual([]);
   });
 

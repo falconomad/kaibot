@@ -350,8 +350,8 @@ def test_nobody_but_the_notifier_calls_it(fn):
 def test_an_order_that_was_not_sent_says_why():
     from test_tape_multiday_fills_sql import _ev, tape
 
-    def e(ts, typ, **p):
-        return _ev(ts, {"strategy": RULE, **p}, typ=typ)
+    def e(when, typ, **p):
+        return _ev(when, {"strategy": RULE, **p}, typ=typ)
 
     dec = e("2026-12-30 02:56:12+00", "multi_day_decision", session="2026-12-29", decides=True, fill_session=DAY, sell={}, buy_candidates=["NEE", "KO", "PFE", "XOM"])
     plan = e(f"{DAY} 14:00:00+00", "multi_day_plan", session=DAY, decided="2026-12-29", targets=[[s, 0, 6, "buy", "rank"] for s in ("NEE", "KO", "PFE", "XOM")])
@@ -372,13 +372,35 @@ def test_an_order_that_was_not_sent_says_why():
 
 
 @needs_pg
+def test_an_order_filled_in_part_says_how_many_shares():
+    """R11-APP-1, with the engine's own events (SimBroker): XOM filled 2 of 5 and the sale of GOOGL 1 of 2 at the close of Wed 16 Dec, the rest on Thursday."""
+    from test_tape_multiday_fills_sql import _ev, tape
+
+    def e(when, typ, **p):
+        return _ev(when, {"strategy": RULE, **p}, typ=typ)
+
+    def fill_(sym, sd, qty, d, n):
+        return e(f"{d} 20:51:07+00", "multi_day_fill", symbol=sym, side=sd, qty=qty, px=90.0, coid=f"kb3-{RULE}-{sym}-{d.replace('-', '')}-{n}-1", ts=f"{d}T20:50:00+00:00", purpose=n)
+
+    wed, thu = "2026-12-16", "2026-12-17"
+    dec = e("2026-12-15 21:00:07+00", "multi_day_decision", session="2026-12-15", decides=True, fill_session=wed, sell={"GOOGL": "rank"}, buy_candidates=["XOM", "NEE"])
+    plan = e(f"{wed} 20:50:07+00", "multi_day_plan", session=wed, decided="2026-12-15", targets=[["GOOGL", 2.0, 0, "sell", "rank"], ["XOM", 0.0, 5, "buy", 5.0], ["NEE", 0.0, 5, "buy", 5.0], ["KO", 0.0, 5, "buy", 5.0]])
+    sent_ = e(f"{wed} 20:50:07+00", "multi_day_orders", session=wed, sent=[{"coid": f"c-{s}", "symbol": s, "side": sd, "qty": q, "state": "accepted", "reason": None} for s, sd, q in (("GOOGL", "sell", 2.0), ("XOM", "buy", 5.0), ("NEE", "buy", 5.0), ("KO", "buy", 5.0))], skipped=[])
+    first = [dec, plan, sent_, fill_("GOOGL", "sell", 1.0, wed, "sell"), fill_("XOM", "buy", 2.0, wed, "buy"), fill_("NEE", "buy", 3.0, wed, "buy"), fill_("NEE", "buy", 2.0, wed, "buy")]
+    want = {"GOOGL": ("filled", 1), "XOM": ("filled", 2), "NEE": ("filled", 5), "KO": ("working", None)}
+    for events in (first, [*first, fill_("GOOGL", "sell", 1.0, thu, "sell"), fill_("XOM", "buy", 3.0, thu, "carry")]):  # Thursday's are not that day's
+        [got] = tape(events, ["public.kb_multiday_plan(:r1)"])
+        assert {o["symbol"]: (o["state"], o["filled_qty"]) for o in got["rules"][0]["orders"]} == want
+
+
+@needs_pg
 def test_the_latest_try_of_the_plans_buys():
     """R10-APP-1: `last`, with the engine's own events of a week in which buys were carried (SimBroker, paused on the plan's day; the pages'
     test reads the answers for the whole week: apps/web/src/lib/carried.week.fixture.json)."""
     from test_tape_multiday_fills_sql import _ev, tape
 
-    def e(ts, typ, **p):
-        return _ev(ts, {"strategy": RULE, **p}, typ=typ)
+    def e(when, typ, **p):
+        return _ev(when, {"strategy": RULE, **p}, typ=typ)
 
     def out(sym, day, qty):
         return {"coid": f"kb3-{RULE}-{sym}-{day}-carry-1", "symbol": sym, "side": "buy", "qty": qty, "state": "accepted", "reason": None}
