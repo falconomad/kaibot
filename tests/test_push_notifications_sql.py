@@ -104,7 +104,10 @@ def _ev(ts: str, typ: str, payload: dict) -> str:
 
 DEVICE = f"""insert into kaibot.notify_device (user_id, channel, endpoint, p256dh, auth, device)
   values ('{OWNER}', 'webpush', 'https://web.push.apple.com/QWERTY', 'BPk', 'au', 'iPhone');"""
-SEED = """insert into kaibot.run (amount_usd, status) values (95000, 'running') returning id as r1 \\gset
+# (0124: a run that is told to sell everything has no reminder, so a command another test file left waiting in this database is
+# closed first; all of it is rolled back)
+SEED = """update kaibot.command set applied_at = now() where applied_at is null;
+insert into kaibot.run (amount_usd, status) values (95000, 'running') returning id as r1 \\gset
 insert into kaibot.heartbeat (process, ts, detail) values ('engine', '2100-01-01', '{"state": "ok"}')
   on conflict (process) do update set ts = excluded.ts, detail = excluded.detail;
 """
