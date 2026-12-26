@@ -18,6 +18,7 @@ from hypothesis import strategies as st
 from test_corporate_actions_engine import Held, SellsB, _rule
 from test_failsafe_drills import DAY1, DAY2, MD, QTY, _open
 
+from kaibot.broker.protocol import BrokerError
 from kaibot.engine import reconcile
 from kaibot.engine.core import Engine
 from kaibot.engine.core_common import CLEAN_TICKS_TO_CLEAR
@@ -372,6 +373,28 @@ def test_loop_errors_that_ended_behind_the_drift_halt_do_not_come_back(tmp_path,
     for _ in range(CLEAN_TICKS_TO_CLEAR):
         a.eng.on_tick_ok()
     a.accept()
+    assert a.eng.kill is None
+
+
+def test_loop_errors_that_come_back_from_behind_the_drift_halt_need_all_their_clean_ticks(tmp_path, monkeypatch):
+    """Round 18, second person: the halt began with failed reads (one clean tick in the send window ends it), then the
+    drift halt took over and real errors came. After the accept it ended after one clean tick instead of five."""
+    a = Two(tmp_path, monkeypatch)
+    monkeypatch.setattr(a.eng, "_in_send_window", lambda: True)
+    for _ in range(3):
+        a.eng.on_tick_error(BrokerError(503, "service unavailable"))
+    assert a.eng.kill == "engine_errors" and a.eng._kill_reads
+    a.venue(2)
+    a.ticks(a.open2, 0, 5)
+    assert a.eng.kill == "drift"
+    for _ in range(3):
+        a.eng.on_tick_error(ValueError("a real fault"))
+    a.accept()
+    for _ in range(CLEAN_TICKS_TO_CLEAR - 1):
+        assert a.eng.kill == "engine_errors"
+        a.eng.on_tick_ok()
+    assert a.eng.kill == "engine_errors"
+    a.eng.on_tick_ok()
     assert a.eng.kill is None
 
 

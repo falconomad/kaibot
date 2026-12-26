@@ -893,6 +893,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         way (raised again at the end) loses none. One that could not even be set keeps the drift halt in its place."""
         failed = None
         for kind, (reason, detail) in list(getattr(self, "_drift_hid", {}).items()):
+            if kind == "engine_errors":  # errors of any kind may have come since: all the clean ticks
+                self._kill_reads = False
             try:
                 self._halt_entries(kind, reason, detail)
             except Exception as e:  # noqa: BLE001 - raised again below, after the other halts
