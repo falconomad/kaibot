@@ -28,6 +28,9 @@ Steps (docs/ops/backup_restore.md, "Restore drill"):
    checkout since #733).
 6. Each restored trial registry against the live file on this Mac (read only): the same bytes, or the start of a
    file that has grown since (the registry is append-only); anything else fails. Rows and sha256 are printed.
+   R9-ENGINE-1: the same for each hold-out access log, and the other records that nobody can fetch or make again
+   (backup_local.sh's list, RECORDS in the archive): each must be there and readable; one that was not on that Mac is
+   noted. An archive from before the list fails, and the line names what it lacks; the rest of it still restores.
 7. The database dump (audit 3 O-15, #889), supabase/kaibot.sql.gz (or .gz.age, decrypted with --identity): loaded
    into a throwaway Postgres cluster started in the temporary folder (unix socket only; initdb from PATH, Homebrew's
    postgresql@N or /usr/lib/postgresql/N), then the row counts of kaibot.run, kaibot.ledger and kaibot.trade, the
@@ -327,31 +330,96 @@ def check_research(data: Path, d: Drill, who: str = "") -> None:
 
 
 def compare_registry(restored: Path, live: Path, who: str, d: Drill) -> None:
-    """#890: the archived registry is the runner's (or the engine's) live file, or the start of it."""
+    """#890, R9-ENGINE-1: the archived registry or hold-out log is the live file, or the start of it."""
     if not restored.is_file():
-        return  # check_research has failed it already
+        return  # said by check_research or check_records already
     have = restored.read_bytes()
     try:
         live.stat()
     except PermissionError:  # the runner's own user (#837)
-        d.fail(f"{who}trials.jsonl: {live} cannot be read by this user (sudo ./scripts/install_runner.sh --fix-perms)")
+        d.fail(f"{who}{restored.name}: {live} cannot be read by this user (sudo ./scripts/install_runner.sh "
+               "--fix-perms)")
         return
     except OSError:
         pass  # absent: said below
     rows = have.count(b"\n")
     sha = hashlib.sha256(have).hexdigest()[:16]
     if not live.is_file():
-        d.note(f"{who}trials.jsonl: {rows} rows, sha256 {sha}; no live file at {live} to compare (not this Mac?)")
+        d.note(f"{who}{restored.name}: {rows} rows, sha256 {sha}; no live file at {live} to compare (not this Mac?)")
         return
     now = live.read_bytes()
     if now == have:
-        d.ok(f"{who}trials.jsonl: {rows} rows, sha256 {sha}, the same as {live}")
+        d.ok(f"{who}{restored.name}: {rows} rows, sha256 {sha}, the same as {live}")
     elif now.startswith(have):
-        d.ok(f"{who}trials.jsonl: {rows} rows, sha256 {sha}; {live} has {now.count(b'\n')} "
+        d.ok(f"{who}{restored.name}: {rows} rows, sha256 {sha}; {live} has {now.count(b'\n')} "
              f"({now.count(b'\n') - rows} appended since the backup)")
     else:
-        d.fail(f"{who}trials.jsonl: {rows} rows, sha256 {sha}, is not the start of {live} "
-               f"({now.count(b'\n')} rows): the archive holds another registry than the one in use")
+        d.fail(f"{who}{restored.name}: {rows} rows, sha256 {sha}, is not the start of {live} "
+               f"({now.count(b'\n')} rows): the archive holds another file than the one in use")
+
+
+RECORDS_LACK = ("hold-out reads count from zero and a used-up opening is allowed again; the nights of the new-listing "
+                "watch and of the earnings calendar cannot be collected again")
+
+
+def check_records(top: Path, d: Drill, lives: dict[str, Path], olds: list[Path]) -> None:
+    """R9-ENGINE-1: the records that nobody can fetch or make again. The archive's RECORDS says how many files of each
+    backup_local.sh found (0: not on that Mac). `lives`: the live hold-out logs; `olds`: the places of the runner's old
+    one."""
+    from kaibot.evaluation import holdout
+
+    logs = {"data/" + holdout.ACCESS_LOG: "engine: ", "runner/data/" + holdout.ACCESS_LOG: "runner: "}
+    listed = top / "RECORDS"
+    if not listed.is_file():
+        lacks = [n for n in (*logs, "data/alt", "data/earnings/calendar") if not (top / n).exists()]
+        d.fail(f"records: this archive was made by a release that did not keep them yet, and lacks "
+               f"{', '.join(lacks) or 'their list'}: {RECORDS_LACK}. A newer backup has them. "
+               "If this is the only one, the rest of it can be used (docs/ops/backup_restore.md, \"A real restore\")")
+        return
+    none = []
+    for line in listed.read_text().splitlines():
+        n, name = line.split(None, 1)
+        p = top / name
+        files = [p] if p.is_file() else sorted(f for f in p.rglob("*") if f.is_file())
+        if n == "0" and not files:
+            none.append(name)
+        elif n != str(len(files)):
+            d.fail(f"record {name}: " + ("the backup could not read it (its WARNING names the fix)" if n == "unreadable"
+                                         else f"{len(files)} files, the backup found {n}"))
+        elif name in logs:
+            bad = sum(not isinstance(r, dict) or "unreadable" in r for r in holdout.read_log(p.parent))
+            if bad:
+                d.fail(f"record {name}: {bad} unreadable lines")
+            compare_registry(p, lives[name], logs[name], d)
+        else:
+            check_record_files(name, files, d)
+    if none:
+        d.note(f"records not on that Mac when the backup was made: {', '.join(none)}")
+    kept = sorted((top / "runner-old" / "data").glob("holdout_access*.jsonl"))
+    for f in kept:
+        d.ok(f"runner's old hold-out log: {f.read_bytes().count(b'\n')} reads kept")
+    have = [f.read_bytes() for f in kept]
+    for live in olds:
+        if live.is_file() and not live.is_symlink() and not any(live.read_bytes().startswith(h) for h in have):
+            d.fail(f"runner's old hold-out log: {live} is not in this archive")
+
+
+def check_record_files(name: str, files: list[Path], d: Drill) -> None:
+    rows = 0
+    for f in files:
+        try:
+            if f.suffix == ".parquet":
+                import pyarrow.parquet as pq
+
+                rows += pq.ParquetFile(f).metadata.num_rows
+            elif f.suffix == ".json":
+                json.loads(f.read_text())
+        except Exception as e:  # noqa: BLE001 - every failure is the drill's finding
+            d.fail(f"record {name}: {f.name} does not read: {type(e).__name__}")
+            return
+    nights = [m[1] for f in files if (m := re.search(r"(?:date|snapshot)=(\d{4}-\d\d-\d\d)", str(f)))]
+    d.ok(f"record {name}: {len(files)} files" + (f", {rows} rows" if rows else "")
+         + (f", {min(nights)} to {max(nights)}" if nights else ""))
 
 
 def check_old_registry(top: Path, d: Drill, lives: list[Path], mark: Path | None = None) -> None:
@@ -777,6 +845,10 @@ def drill(a: argparse.Namespace, argv: list[str] | None) -> int:
                 if o.is_dir() and not (a.runner_checkout.is_dir() and o.samefile(a.runner_checkout))]
         check_old_registry(top, d, [o / "data" / "trials.jsonl" for o in olds],
                            a.backup_dir / ".runner-old-kept" if a.backup_dir else None)
+        log = "holdout_access.jsonl"
+        lives = {f"data/{log}": a.engine_checkout / "data" / log,
+                 f"runner/data/{log}": a.runner_checkout / "data" / log}
+        check_records(top, d, lives, [o / "data" / log for o in olds])
         check_database(top, work, identity, d)
     except (RuntimeError, tarfile.TarError, OSError) as e:
         d.fail(str(e))

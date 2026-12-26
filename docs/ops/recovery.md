@@ -17,6 +17,7 @@ throughout: what is at stake is the record and the track record, not money.
 | The engine's journal (`data/live/journal.sqlite`) and `engine_holder_id` | **24 hours** (the last nightly backup) | **4 hours** (restore and verify before a start) | everything the journal holds since the backup is also in Supabase (ledger, orders) and at the broker; a start refuses a journal older than the one last used (exit 4) | `scripts/backup_local.sh` nightly, off-box copy; `restore_drill.sh` proves it opens |
 | The Supabase database (ledger, trades, runs, settings) | **24 hours** (the last nightly dump) | **1 day** to a new project (the parts of the archive loaded in order; keys, dashboard and functions pointed at it by hand) | the free plan keeps no backup; the lease puts Supabase before every buy, so buys stop while it is away | the nightly `pg_dump` in the backup (#889); nothing else |
 | The trial registry (`runner/data/trials.jsonl`, `data/trials.jsonl`) | **24 hours** | 1 day | append-only; the restore drill checks the restored file is the start of the live one | nightly archive (#890); mirror to Supabase in #1246 |
+| The hold-out access log, the new-listing watch, the earnings calendar's snapshots and the other records that cannot be fetched again | **24 hours** | 1 day | without the log a used-up opening is allowed again; a night of the watch cannot be collected later | nightly archive since the first release with R9-ENGINE-1; the drill checks them. Older archives lack them |
 | The release in use | nothing | 30 minutes | tags live on GitHub; the pin is one file | `data/RELEASE`, `release.sh <tag>` |
 | Secrets | nothing (a second copy) | 1 hour | never in a backup | [backup_restore.md](backup_restore.md#secrets-a-second-copy-off-the-mac) |
 
@@ -34,8 +35,10 @@ throughout: what is at stake is the record and the track record, not money.
 1. **Engine gone, disk fine:** start it again (`./scripts/service.sh restart`). Nothing to restore.
 2. **Mac's disk lost:** new machine, the checkout at the pinned release, secrets from their second copy, then the
    newest archive: `./scripts/restore_drill.sh --archive <file> --keep --into ~/kaibot-restore` (it verifies the
-   journal with the engine's own checks), copy its `data/` into the new checkout, start. The start refuses a stale
-   journal (exit 4), so take the newest archive.
+   journal with the engine's own checks), copy its `data/` into the new checkout, start. Every step:
+   [backup_restore.md](backup_restore.md#the-drill-record), "A real restore". If the Mac still traded after that backup,
+   even the newest archive is older than Supabase and the start refuses its journal (exit 4). That is right: move
+   `journal.sqlite` aside and follow [ledger.md](ledger.md#taking-over-standby-new-machine-restore), "Taking over".
 3. **Supabase project lost or damaged:** a new project, then every part of the newest archive in the order of
    [backup_restore.md](backup_restore.md#the-owners-restore-drill-audit-6-o-4-1552), "A real database restore": accounts,
    dump, **at once the rights and the guards**, Vault, scheduled jobs. Then point the engine's `.env` and the dashboard

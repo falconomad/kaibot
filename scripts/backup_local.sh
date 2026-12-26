@@ -19,6 +19,11 @@
 #   there that is not the live registry goes into runner-old/data/trials.jsonl; also from ~/Library/Kaibo/runner, where
 #   the move to one folder (#2114) takes that copy. Once it was kept ($KAIBOT_BACKUP_DIR/.runner-old-kept), an archive
 #   without it is a WARNING (exit 3) every night;
+# - the records that nobody can fetch or make again (R9-ENGINE-1; the list is ONLY_HERE below): the hold-out access log of
+#   the engine's, the runner's and the runner's old checkout (lost, a used-up opening is allowed again), the new-listing
+#   watch and the earnings calendar's snapshots (their dates are the night of the collection), what was spent of the
+#   Databento credit, the vendor's changed prices, the hold and the refused releases. RECORDS in the archive says how
+#   many files of each there were, 0 when this Mac has none; the drill reads it;
 # - the logs (logs/ and ~/Library/Logs/kaibot);
 # - the database (audit 3 O-15, #889; Supabase's free plan keeps no backup): a logical dump of the schemas kaibot and
 #   public and of the migration history (supabase_migrations.schema_migrations), data and schema, no owners, no
@@ -264,6 +269,31 @@ if [ -z "$OLD_KEPT" ] && [ -s "$OLD_MARK" ]; then
        "($(cut -d ' ' -f 2 "$OLD_MARK") rows). The archives until $(cut -d ' ' -f 1 "$OLD_MARK") have it as runner-old/;" \
        "off-box copies are deleted after $OFFBOX_KEEP days, so put it back from one now. If it was merged on purpose, delete $OLD_MARK"
 fi
+
+# R9-ENGINE-1: the records that nobody can fetch or make again. A new one of that kind goes into ONLY_HERE
+# (docs/ops/backup_restore.md, "What is in no backup"). Not from data/alt: a lock, a half-written file, the SEC ticker
+# list (downloaded again) and FINRA's old files (#623: not to be kept)
+ONLY_HERE="data/holdout_access.jsonl data/alt data/earnings/calendar data/databento/ledger.jsonl data/daily/revisions.csv
+data/universe/holdings_state.json data/HOLD data/AUTO_RELEASE_OFF data/auto_release/refused"
+for k in $ONLY_HERE; do
+  [ -e "$k" ] || continue
+  find -H "$k" -path data/alt/finra_regsho -prune -o -type f ! -name .lock ! -name '*.tmp' ! -name sec_company_tickers.json \
+    -print | while IFS= read -r f; do mkdir -p "$B/$(dirname "$f")"; cp -p "$f" "$B/$f"; done
+done
+[ ! -e "$RUNNER/data/holdout_access.jsonl" ] || runner_cp holdout_access.jsonl
+# the runner's move to a user of its own (#837) left this log behind too
+for o in "$HOME/Projects/kaibot-runner" "$HOME/Library/Kaibo/runner"; do
+  f="$o/data/holdout_access.jsonl"; to="$B/runner-old/data/holdout_access.jsonl"
+  if [ ! -f "$f" ] || [ -L "$f" ] || [ "$o" -ef "$RUNNER" ]; then continue; fi
+  [ ! -e "$to" ] || to="$B/runner-old/data/holdout_access-2.jsonl"
+  mkdir -p "$B/runner-old/data"; cp -p "$f" "$to"
+done
+for k in $ONLY_HERE runner/data/holdout_access.jsonl; do
+  if [ -e "$B/$k" ]; then n="$(find "$B/$k" -type f | wc -l | tr -d ' ')"
+  elif [ "$k" = runner/data/holdout_access.jsonl ] && grep -qx data/holdout_access.jsonl "$RUNNER_SKIP"; then n=unreadable
+  else n=0; fi
+  echo "$n $k"
+done > "$B/RECORDS"
 
 # the research runner's state
 if [ -d "$RUNNER/data/runner" ] && [ ! -x "$RUNNER/data/runner" ]; then echo "data/runner/" >> "$RUNNER_SKIP"
