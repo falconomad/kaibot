@@ -141,7 +141,7 @@ it.each(both(RETIRED))("R17-APP-2: %s: Safety says why and how it comes back (%s
   if (name !== "retired-old") expect(page().split("Operations log")[1]).toContain(RETIRED_LINE);
   expect(digest(Date.parse("2026-12-29T14:00:00Z"), x.h.events, [], x.run.id).lines.map((l) => [l.text.replace(/ \(\d times\)$/, ""), l.tone])).toEqual(name === "retired-old" ? [] : [[RETIRED_LINE, "warn"]]);
   const ended = x.home.find((h) => h.key === "ended")!;
-  expect(ended).toMatchObject({ text: "Trend momentum retired", more: "no run buys until you switch it back on" }); expect(JSON.stringify(ended.body)).toContain(reenableOf(r));
+  expect(ended).toMatchObject({ text: "Trend momentum retired", more: `no run buys until you switch it back on${name === "retired-old" ? ", then start a new one" : ""}` }); expect(JSON.stringify(ended.body)).toContain(reenableOf(r));
 });
 it("R17-APP-2: only a line of the engine's own form is shown to be copied, and a rule that still trades is not said to be off", () => {
   const d = raw17("retired-new", "fix").beat.detail as { multi_day: { rules: Record<string, Record<string, unknown>> } }, md = (rule: Record<string, unknown>, more = {}) => multiDayFrom({ multi_day: { ...d.multi_day, rules: { trend_momentum: { ...d.multi_day.rules.trend_momentum, ...rule }, ...more } } });

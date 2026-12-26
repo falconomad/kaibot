@@ -1,14 +1,15 @@
 // Audit loop, round 18 on the phones: the same rows of the engine as the web's (apps/web/src/auditloop18.dom.test.tsx).
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { homeFacts } from "@kaibot/shared/statusrows";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { type Raw17, both, runOf } from "../../../web/src/testkit.auditloop17";
-import { LONG, raw18, without } from "../../../web/src/testkit.auditloop18";
+import { type Raw17, both, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
+import { LONG, OVER, PASSED, THEN, going, raw18, without } from "../../../web/src/testkit.auditloop18";
 import { SinceLastLook } from "../home/Notes";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -43,4 +44,11 @@ test.each(both(LONG))("R18-APP-1: what the owner accepted is no alarm: %s (%s %s
   look(); await draw(<SinceLastLook run={x.run} />, { frame: x.frame, seeds }); expect(said()).toContain("by what you accepted");
   look(); await draw(<SinceLastLook run={x.run} />, { frame: { ...x.frame, ctx: { ...x.frame.ctx, close: undefined, filling: true } }, seeds }); expect(said()).not.toContain("differ");
   if (name === "accepted-long") expect(facts(without(r)).f.red.some((t) => DISAGREE.test(t))).toBe(true);  // a database without 0129: as before
+});
+test.each(both(OVER))("R18-APP-2: a run whose book ended buys again only in a new run: %s (%s %s %s)", async (_what, name, retired, engine) => {
+  const r = going(raw18(name, engine)), x = facts(r);
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: x.seeds }); expect(said()).toContain(PASSED(retired)); expect(said()).not.toContain("Close to the pot's end line");
+  if (retired) { await fireEvent.press(screen.getByText("This run buys nothing")); expect(said()).toContain(reenableOf(r)); expect(said()).toContain(THEN); }
+  await draw(<CurrentRuleScreen />, { frame: x.frame, seeds: x.seeds });
+  expect(said()).toContain(retired ? `Safety has the line to add. ${THEN}` : "Start a new paper run in Settings"); expect(said()).toContain("Ended at its end line");
 });

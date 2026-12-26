@@ -89,7 +89,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   else if (retired) {
     const r = parseRetired(retired.note ?? ""), none = retiredRun(md);
     rows.push({ key: "ended", tone: "warn", icon: "flask", title: ruleName(retired.rule), head: "Experiment ended", text: `${ruleName(retired.rule)} retired`,
-      ...(none ? { more: "no run buys until you switch it back on" } : {}), body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(none ? backOn(none).map((p) => ({ p })) : []), ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
+      ...(none ? { more: `no run buys until you switch it back on${none.over ? ", then start a new one" : ""}` } : {}), body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(none ? backOn(none).map((p) => ({ p })) : []), ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
   } else if (exps.length)
     // #1289: from 7 Berlin days before the experiment's end date, one line under its label (heartbeat ends_on)
     rows.push({ key: "exp", tone: "exp", icon: "flask", title: ruleName(exps[0].strategy), head: "Experiment", text: expLine(exps[0]), review: reviewLine(exps[0].endsOn, new Date()) ?? undefined, body: [{ experiment: exps[0], md }] });

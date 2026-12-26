@@ -15,3 +15,13 @@ export function without(r: Raw17, difference?: unknown): Raw17 {
 /** R18-APP-1: a cash difference accepted on 16 Dec that never heals: the accept is no longer among kb_health's 80 newest events. */
 export const LONG: [string, string][] = [["the evening, five weeks after the accept", "accepted-long"], ["the day after", "accepted-long-day"]];
 export const TOOK = /^warn Books differ from the broker by what you accepted( \(\d times\))?$/, OPEN = /^red Books differ from the broker( \(\d times\))?$/;
+
+/** R18-APP-2: the run whose book fell to its end line: [what, the rows, the rule is retired still]. After a restart the
+ *  engine's check-in says only that the book ended; before it, it has the book's line too. */
+export const OVER: [string, string, boolean][] = [
+  ["the owner switched the rule back on and started kaibo again", "reenabled", false], ["eight days after that", "reenabled-later", false],
+  ["kaibo was started again without it", "restarted", true]];
+export const PASSED = (retired: boolean) => `The pot passed its end line (21% below its peak): kaibo buys ${retired ? "nothing more in this run" : "again only in a new run"}`;
+export const THEN = "Then start a new paper run: this one buys nothing more.";
+/** main's engine paused these runs once more; the words of a running one are asked */
+export const going = (r: Raw17): Raw17 => ({ ...r, status: "running", beat: { ...r.beat, detail: { ...r.beat.detail, entry_block: null, entry_block_why: null, trading_state: "active" } } });

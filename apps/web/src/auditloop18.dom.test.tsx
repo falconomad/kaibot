@@ -14,10 +14,11 @@ import { tradingState } from "./lib/tradingstate";
 import SinceLastLook from "./components/SinceLastLook";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
+import { Rule } from "./pages/Rule";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { type Raw17, bookLines, both, runOf } from "./testkit.auditloop17";
-import { LONG, OPEN, TOOK, raw18, without } from "./testkit.auditloop18";
+import { type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
+import { LONG, OPEN, OVER, PASSED, THEN, TOOK, going, raw18, without } from "./testkit.auditloop18";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -37,6 +38,7 @@ function facts(r: Raw17) {
   return { run, h, o, f, book, home, ts: tradingState(run, o, h.events, serverNow()), ctx: ctxFor(run, { overview: o, red: f.red, risk: f.risk, close: f.close, stops: f.stops, link }) };
 }
 const draw = async (x: ReturnType<typeof facts>, page = <Safety />) => { await mount(page, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["book", x.run.id], data: x.book }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle(); };
+const press = async (name: RegExp) => { await act(async () => { ([...document.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "")) as HTMLElement).click(); }); await settle(); };
 const DISAGREE = /books and the broker disagree/;
 
 it.each(both(LONG))("R18-APP-1: what the owner accepted is no alarm: %s (%s %s)", async (_what, name, engine) => {
@@ -76,4 +78,23 @@ it("R18-APP-1: an accept speaks only for its own amount, stock and time", () => 
   expect(says({})).toEqual([expect.stringMatching(TOOK)]);
   for (const e of [{ payload: { ...close.payload, cash_diff: -900 } }, { payload: { ...close.payload, positions: { KO: { ledger: 5, broker: 4 } } } }, { ts: "2026-12-16T15:00:00+00:00" }, { ts: "2027-01-22T21:00:07+00:00" }]) expect(says(e)).toEqual([expect.stringMatching(OPEN)]);
   expect(parseTold({ ts: told.ts, at: told.at, left: null, known: false, accepted: [null, 3, { kind: "cash", symbol: null, offset: "x", since: told.at }, { kind: "cash", offset: 1 }] })).toEqual({ ts: told.ts, at: told.at, clear: true, accepted: [] });
+});
+it.each(both(OVER))("R18-APP-2: a run whose book ended buys again only in a new run: %s (%s %s %s)", async (_what, name, retired, engine) => {
+  const r = going(raw18(name, engine)), md = r.beat.detail.multi_day as Record<string, unknown>, x = facts(r);
+  expect(md.book).toBe("ended"); expect(md.book_line).toBeUndefined();  // what the engine says after a start
+  expect(x.f.risk).toMatchObject({ severity: "warn", items: [PASSED(retired)], red: [] }); expect(x.f.limits).toMatchObject({ over: true, runDd: 21 });
+  // the same check-in while another run is on the screen says nothing of that one
+  const other = facts({ ...r, run: r.run + 1, beat: { ...r.beat, detail: { ...r.beat.detail, run_id: r.run } } }); expect(other.f.risk.items).not.toContain(PASSED(retired)); at(r.now);
+  await draw(x); expect(page()).toContain(PASSED(retired)); expect(page()).not.toContain("Close to the pot's end line");
+  if (retired) {
+    await press(/^\s*This run buys nothing/); expect(page()).toContain(`${reenableOf(r)}${THEN}Take the line out again afterwards.`);
+    const ended = x.home.find((h) => h.key === "ended")!; expect(ended.more).toBe("no run buys until you switch it back on, then start a new one"); expect(JSON.stringify(ended.body)).toContain(THEN);
+  }
+  await unmount(); await draw(x, <Rule />);
+  expect(page()).toContain(retired ? `Safety has the line to add. ${THEN}` : "Start a new paper run in Settings"); expect(page()).toContain("Ended at its end line");
+});
+it.each(both([["the run whose book ended", "retired-old", true], ["a new run on the retired rule: the line alone is enough", "retired-new", false]] as const))("R18-APP-2: only the ended run needs the last step: %s (%s %s %s)", async (_what, name, step, engine) => {
+  const r = going(raw17(name, engine)), x = facts(r);
+  await draw(x); await press(/^\s*This run buys nothing/); expect(page()).toContain(reenableOf(r)); expect(page().includes(THEN)).toBe(step); await unmount();
+  await draw(x, <Rule />); expect(page()).toContain("Safety has the line to add."); expect(page().includes(THEN)).toBe(step);
 });
