@@ -1,4 +1,4 @@
-"""DEV ONLY: the agreements at sign-up (docs/legal/, migration 0122) for shoot.py, with made-up names in the texts."""
+"""DEV ONLY: the agreements at sign-up (docs/legal/, migration 0123) for shoot.py, with made-up names in the texts."""
 import pathlib
 import re
 

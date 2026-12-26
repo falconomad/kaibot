@@ -1,5 +1,5 @@
 // The published texts on the phone (the web's components/AgreementText.tsx and LegalLinks.tsx; docs/legal/, migration
-// 0122): the words come from the database, letter for letter, and are drawn as plain text.
+// 0123): the words come from the database, letter for letter, and are drawn as plain text.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { type AgreementDoc, type AgreementDocs, legalNotice, legalTexts, longDay, sections } from "@kaibot/shared/agreement";
