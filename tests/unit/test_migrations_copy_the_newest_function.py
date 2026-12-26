@@ -54,6 +54,8 @@ COPIED = {
              "kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0074", "fc0f9cad6302"),
              "kaibot.notify_due(timestamptz)": ("0074", "081d68080064"),
              "public.kb_multiday_plan(bigint)": ("0121", "ce46546663b5")},
+    "0125": {"public.kb_book_closed(bigint, int)": ("0122", "1fcb199870ee"),
+             "public.kb_results(bigint, date, date)": ("0122", "26d87e57be77")},
 }
 
 
