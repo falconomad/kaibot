@@ -4,6 +4,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
+import { stateDetail } from "@kaibot/shared/blockdetail";
 import { haltText } from "@kaibot/shared/derive";
 import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "@kaibot/shared/controlwords";
 import { readDeadmanState } from "@kaibot/shared/deadman";
@@ -123,7 +124,7 @@ function Status({ p }: PartProps) {
       <StatusCard tone={hero.tone} icon={hero.icon} title={hero.title} line={hero.line} facts={p.facts} onPress={() => setOpen(true)} testID="status" />
       <Sheet open={open} onClose={() => setOpen(false)} title={NAME}>
         {line && <T weight="600">{`${line.label} — ${engineWords(line.reason)}`}</T>}
-        {ts?.detail ? <T tone="text2">{ts.detail}</T> : null}
+        {stateDetail(ts) ? <T tone="text2">{stateDetail(ts)}</T> : null}
         {self?.text.map((x) => <T key={x.t}>{x.t}</T>)}
         {self && <KvRows rows={self.rows} />}
         {!chip.live && chip.host ? <T size="sm" tone="text2">{`Last seen on ${chip.host}${v.beatTs ? `, ${timeBoth(v.beatTs)}` : ""}`}</T> : null}

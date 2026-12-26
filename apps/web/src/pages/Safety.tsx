@@ -8,6 +8,7 @@ import { SkLines } from "../components/PageShapes";
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import { FoldsEager } from "../components/Accordion";
 import { FactBody, allRed } from "../components/StatusRows";
+import { stateDetail } from "../lib/blockdetail";
 import { noDecisionFacts } from "../lib/statusrows";
 import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
@@ -179,7 +180,7 @@ export function Health() {
         {self && <Sheet open={sheet === "engine"} onClose={() => setSheet(null)} title={NAME}>
           {line && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={line} /></p>}
           {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-          {ts?.detail && <p className="muted trading-detail">{ts.detail}</p>}
+          {stateDetail(ts) && <p className="muted trading-detail">{stateDetail(ts)}</p>}
           {self.text.map((x) => <p key={x.t}>{x.t}</p>)}<div className="kv"><Rows rows={self.rows} /></div>
           {/* N6 (#724): which machine to look at */}
           {chip && !chip.live && chip.host && <p className="muted last-seen">Last seen on <span className="num">{chip.host}</span>{view?.beatTs ? `, ${timeBoth(view.beatTs)}` : ""}</p>}

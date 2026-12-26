@@ -9,7 +9,21 @@ import re
 from pathlib import Path
 
 import pytest
-from test_notifications_run_0124_sql import AFTER, DAY, NEW_RUN, REMIND, RULE, beat, decided, ev, fill, sent, status, tick, told
+from test_notifications_run_0124_sql import (
+    AFTER,
+    DAY,
+    NEW_RUN,
+    REMIND,
+    RULE,
+    beat,
+    decided,
+    ev,
+    fill,
+    sent,
+    status,
+    tick,
+    told,
+)
 from test_push_notifications_sql import needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
 
 FILE = Path(__file__).resolve().parents[1] / "migrations" / "0126_why_nothing_was_bought.sql"
