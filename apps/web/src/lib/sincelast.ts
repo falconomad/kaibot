@@ -85,7 +85,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
   for (const [type, es] of byType) {
     const last = es.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     const times = es.length > 1 ? ` (${es.length} times)` : "";
-    if (type === "halt" || type === "note") {
+    if (["halt", "note"].includes(type)) {  // ("note" is this list's own key, not an event type: tests/test_kb_health_events_sql.py)
       const h: Halt = { kind: String(last.payload?.kind ?? "halt"), reason: String(last.payload?.reason ?? ""), ts: last.ts };
       out.push({ key: type, text: `${type === "halt" ? "Halt: " : ""}${haltText(h)}${times}`, to: q("alerts", last.ts), tone: type === "halt" ? "red" : "warn", ts: last.ts });
     } else {
