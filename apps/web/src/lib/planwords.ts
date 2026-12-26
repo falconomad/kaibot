@@ -36,7 +36,7 @@ const WHY: [RegExp, string][] = [
 ];
 /** The engine's reason in plain words; null for one these words do not know: then only "not sent" is said, which is true. */
 export const heldWhy = (held: string) => { const t = held.replace(/^(entries blocked|withheld|held): /, ""); return WHY.find(([is]) => is.test(t))?.[1] ?? null; };
-export const notSent = (held: string, over = true) => { const w = heldWhy(held); return `not sent${over ? "" : " so far"}${w ? `: ${over ? w : w.replace(/\bwas\b/, "is").replace(/\bwere\b/, "are")}` : ""}`; };
+export const notSent = (held: string, over = true) => { const w = heldWhy(held); return `not sent${over ? "" : " so far"}${w ? `: ${over ? w : w.replace(/\bwas\b/, "is").replace(/\bwere\b/, "are").replace(/\bhad\b/, "has")}` : ""}`; };
 export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now: Date = new Date()): string {
   const over = closeOver(fillsAt, now);
   if (o.held && ["planned", "deferred"].includes(o.state)) return notSent(o.held, over);

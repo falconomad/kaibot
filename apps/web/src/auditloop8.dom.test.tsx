@@ -166,8 +166,9 @@ describe("R9-APP-1: every reason the engine writes, whole, as its own functions 
   ])("%s", (held, words) => {
     expect(words.length).toBeLessThan(36); // it stands at the end of a stock's row, also on a phone
     expect(notSent(held.slice(0, 160))).toBe(`not sent: ${words}`);
-    const now = notSent(held.slice(0, 160), false); expect(now).toMatch(/^not sent so far: .*\b(is|are)\b/); expect(now).not.toMatch(/\b(was|were)\b(?! paused or had ended)/);
+    const now = notSent(held.slice(0, 160), false); expect(now).toMatch(/^not sent so far: .*\b(is|are)\b/); expect(now).not.toMatch(/\b(was|were|had)\b/);
   });
+  it("two verbs in one reason: both change (review of 0124)", () => { expect(notSent("the run was paused or had ended", false)).toBe("not sent so far: the run is paused or has ended"); });
   it("a reason nobody knows yet: only what is true", () => { for (const t of ["a new reason of 2027", "entries blocked: something new", ""]) { expect(notSent(t)).toBe("not sent"); expect(notSent(t, false)).toBe("not sent so far"); } });
 });
 
