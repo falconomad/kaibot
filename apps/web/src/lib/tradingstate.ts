@@ -30,7 +30,7 @@
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
 //     live engine -> Selling only, lease not verified
 //  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt on a
-//     paused run is rule 9's own reason, not this one)
+//     paused run is rule 9's own reason, not this one; a row that holds nothing, R15-APP-2, is none)
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
 //  7. `reconcile.ok: false` -> Selling only, books and broker disagree
 //     6 and 7 only where something wrong was found. When the account just could not be read (R15-APP-1), 8b says so in
@@ -67,6 +67,7 @@ import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { MAYBE_PAUSED } from "./pausewords";
 import { endedByRestart } from "./haltend";
+import { holdsNothing } from "./experiment";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
@@ -183,7 +184,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // lib/explain, which is not in the first load); a watchdog halt ends with a newer heartbeat (derive.haltResolved).
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
-  const open = halts.filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
+  const open = halts.filter((h) => !holdsNothing(h.kind) && !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
   if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", open[0].kind !== "daily_stop"), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red");

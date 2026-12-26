@@ -5,7 +5,7 @@ import type { Halt, TapeItem } from "./api";
 import type { CaEvent } from "./corpactions";
 import { fmtR, haltText } from "./derive";
 import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./engineevents";
-import { haltTone } from "./experiment";
+import { haltTone, holdsNothing } from "./experiment";
 import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
 import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
@@ -176,7 +176,7 @@ const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Fill
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };
 
 export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
-  if (r.kind === "halt") return blank("Halt");
+  if (r.kind === "halt") return blank(holdsNothing(r.h.kind) ? "Note" : "Halt");
   if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
     { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],

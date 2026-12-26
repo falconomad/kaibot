@@ -29,3 +29,14 @@ export const UNREAD: Said[] = [
   { name: "the same on a paused run", status: "paused", detail: { account_clean: false, ...block("paused", "the run is paused") }, events: [tried("2026-12-16T15:00:00Z"), dirty()], line: "account holds positions or orders kaibo didn't place", tone: "red", needsYou: true, red: true, page: ["Not clean"] },
   { name: "an unread account hides no real difference", detail: { account_clean: false, reconcile: differs, ...block("account_unread", unread) }, events: [tried()], line: "books and broker disagree", tone: "red", needsYou: true, page: ["They differ"], sheet: ["books", "don't agree"] },
 ];
+const halt = (kind: string, reason: string) => ({ kind, reason, ts: "2026-12-16T14:40:00Z" });
+/** R15-APP-2: a row of the halt list that holds nothing (engine/__main__.py report_conflicts writes these two), beside one that does. */
+export const COPY: Said[] = [
+  { name: "the dashboard's copy differs", detail: {}, halts: [halt("replica_conflict", "the dashboard's copy of md_book differs from the engine's record; the engine's record stays")], line: "nothing blocks new buys", tone: "calm", needsYou: false,
+    page: ["The dashboard's copy differs from kaibo's record: trading goes on"], never: /Halted|safety halt|Why it halted|no new buys/ },
+  { name: "the dashboard's copy lacks a record", detail: {}, halts: [halt("replica_poison", "event 4711 was refused by the dashboard's database (22P02) and skipped")], line: "nothing blocks new buys", tone: "calm", needsYou: false,
+    page: ["The dashboard's copy lacks a record it refused: trading goes on"], never: /Halted|safety halt|Why it halted|no new buys/ },
+  { name: "a real halt beside it is still named", detail: { ...block("halted", "halted: drift") }, halts: [halt("replica_conflict", "x"), halt("drift", "position differs")], line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true, page: ["Halted", "Why it halted"] },
+];
+/** Activity's line for each kind. */
+export const HALT_LINE: [string, string, string][] = [["replica_conflict", "Note", "Note"], ["replica_poison", "Note", "Note"], ["drift", "Limit or safety halt", "Halt"]];

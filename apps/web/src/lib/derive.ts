@@ -5,7 +5,7 @@ import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
-import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
+import { experimentHaltText, haltTone, holdsNothing, retirementUndone } from "./experiment";
 import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
 import { accountUnread } from "./accountread";
@@ -72,7 +72,7 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   for (const h of halts.filter((x) => !(fresh && haltResolved(x, beat?.ts)) && !retirementUndone(x, halts))) {
     const t = haltTone(h.kind);
     if (t === "info") continue;
-    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || t === "note");
+    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || (t === "note" && !holdsNothing(h.kind)));
   }
   const lim = limits === undefined ? runLimits(lv, null, ddPct) : limits;
   const stop = lim?.dayStop ?? null;

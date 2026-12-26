@@ -4,12 +4,15 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
+import { sheetOf, viewOf } from "./lib/activityview";
+import { eventText } from "./lib/safetyview";
 import { serverNow } from "./lib/serverclock";
+import { digest } from "./lib/sincelast";
 import { shellFacts } from "./lib/shellstate";
 import { tradingState } from "./lib/tradingstate";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { NOW, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
+import { COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -35,3 +38,14 @@ async function says(s: Said) {
   if (s.sheet) { await press(ROW[s.sheet[0]]); expect(page()).toContain(s.sheet[1]); if (s.sheet[2]) expect(page()).not.toMatch(s.sheet[2]); }
 }
 it.each(UNREAD)("R15-APP-1: $name", says);
+it.each(COPY)("R15-APP-2: $name", says);
+it.each(HALT_LINE)("R15-APP-2: Activity and the log about %s", (kind, line, title) => {
+  const h = { kind, reason: "x", ts: NOW }, r = { kind: "halt", h, ts: NOW } as never;
+  expect(viewOf(r).line).toBe(line); expect(sheetOf(r).title).toBe(title);
+  expect(eventText({ type: "halt", ts: NOW, run_id: 7, payload: { kind, reason: "x" } } as never).startsWith("Halt: ")).toBe(line !== "Note");
+});
+it("R15-APP-2: since your last visit: the note is one line of its own and takes no halt's place", () => {
+  const e = (kind: string, ts: string) => ({ type: "halt", ts, run_id: 7, payload: { kind, reason: "x" } });
+  const { lines } = digest(Date.parse("2026-12-16T10:00:00Z"), [e("drift", "2026-12-16T14:00:00Z"), e("replica_conflict", "2026-12-16T15:00:00Z")] as never, [], 7);
+  expect(lines.map((l) => [l.text, l.tone])).toEqual([["Halt: Positions differ from the broker: buying halted", "red"], ["The dashboard's copy differs from kaibo's record: trading goes on", "warn"]]);
+});

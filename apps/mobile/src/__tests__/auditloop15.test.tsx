@@ -1,7 +1,8 @@
 // Audit loop, round 15 on the phones: the same tables as the web's (apps/web/src/auditloop15.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
-import { NOW, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
+import { COPY, HALT_LINE, NOW, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
+import { HaltBody } from "../safety/HaltSheet";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -27,3 +28,8 @@ async function says(s: Said) {
   if (s.sheet) { await fireEvent.press(screen.getByTestId(`check-${s.sheet[0]}`)); expect(said()).toContain(s.sheet[1]); if (s.sheet[2]) expect(said()).not.toMatch(s.sheet[2]); }
 }
 test.each(UNREAD)("R15-APP-1: $name", says);
+test.each(COPY)("R15-APP-2: $name", says);
+test.each(HALT_LINE)("R15-APP-2: the phone's halt sheet about %s", async (kind, line) => {
+  at(NOW); await draw(<HaltBody h={{ kind, reason: "x", ts: NOW }} />, { frame: makeFrame() });
+  expect(said().includes("in force")).toBe(line !== "Note");
+});

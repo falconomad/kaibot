@@ -10,7 +10,7 @@ import { engineVersion } from "./engine";
 import { type ShadowReview, shadowReviews } from "./shadowreview";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
-import { multiDayFrom } from "./experiment";
+import { holdsNothing, multiDayFrom } from "./experiment";
 import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
@@ -73,7 +73,7 @@ const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unkn
 
 /** One event in plain words. Halts name their kind; commands say what was asked. */
 export function eventText(e: Health["events"][number], labels: Record<string, string> = EV): string {
-  if (e.type === "halt" && typeof e.payload?.kind === "string") return `Halt: ${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
+  if (e.type === "halt" && typeof e.payload?.kind === "string") return `${holdsNothing(e.payload.kind) ? "" : "Halt: "}${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
   if (e.type === "clock_skew") return clockSkewText(e.payload);

@@ -9,6 +9,7 @@
 // "since", so a reload or a tab change does not wipe the digest the owner is reading.
 import type { Halt, TapeItem } from "./api";
 import { haltText } from "./derive";
+import { holdsNothing } from "./experiment";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
 import { plainWords } from "./plain";
 import { NAME } from "../brand/brand";
@@ -75,14 +76,15 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const sev = EVENT_SEVERITY[e.type];
     if (SKIP.has(e.type) || !(ALSO.has(e.type) || sev === "critical" || sev === "warn")) continue;
     if (e.type === "clock_skew" && e.payload?.state === "ok") continue;
-    byType.set(e.type, [...(byType.get(e.type) ?? []), e]);
+    const key = e.type === "halt" && holdsNothing(String(e.payload?.kind)) ? "note" : e.type;
+    byType.set(key, [...(byType.get(key) ?? []), e]);
   }
   for (const [type, es] of byType) {
     const last = es.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     const times = es.length > 1 ? ` (${es.length} times)` : "";
-    if (type === "halt") {
+    if (type === "halt" || type === "note") {
       const h: Halt = { kind: String(last.payload?.kind ?? "halt"), reason: String(last.payload?.reason ?? ""), ts: last.ts };
-      out.push({ key: "halt", text: `Halt: ${haltText(h)}${times}`, to: q("alerts", last.ts), tone: "red", ts: last.ts });
+      out.push({ key: type, text: `${type === "halt" ? "Halt: " : ""}${haltText(h)}${times}`, to: q("alerts", last.ts), tone: type === "halt" ? "red" : "warn", ts: last.ts });
     } else {
       const label = plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
       out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[type] === "critical" ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
