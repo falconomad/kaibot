@@ -416,7 +416,7 @@ begin
     d := kaibot.notify_session_in(p->>'session', null, e.ts);
     select n.sells into sells from kaibot.notify_send n where n.strategy = rule and n.session = d;
     for x in select * from jsonb_array_elements(case when jsonb_typeof(p->'sent') = 'array' then p->'sent' else '[]'::jsonb end) loop
-      continue when x->>'symbol' is null or x->>'side' not in ('buy', 'sell');
+      continue when x->>'symbol' is null or coalesce(x->>'side', '') not in ('buy', 'sell');  -- 0128: also without a side
       insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, ordered, coids, state, reason)
         values (rule, d, x->>'symbol', x->>'side', e.run_id, x->>'side', kaibot.notify_num(x->'qty'),
                 array_remove(array[x->>'coid'], null), x->>'state', x->>'reason')
@@ -482,7 +482,7 @@ begin
     return 'fill';
 
   elsif e.type = 'multi_day_unfilled' then
-    if p->>'symbol' is null or p->>'side' not in ('buy', 'sell') then
+    if p->>'symbol' is null or coalesce(p->>'side', '') not in ('buy', 'sell') then  -- 0128: also without a side
       return 'not an order';
     end if;
     d := kaibot.notify_session_in(p->>'session', p->>'coid', e.ts);

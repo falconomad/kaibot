@@ -17,6 +17,10 @@ describe("why a halt ended (#483)", () => {
     expect(haltClearedText({ kind: "drift", day: "2026-11-23", why: "a late corporate action was adopted" }))
       .toBe("Halt cleared: the books agree with the broker again");
   });
+  it("a drift halt ended by the owner's accept does not say that the books agree (R17-QA-4)", () => {
+    expect(haltClearedText({ kind: "drift", day: "2026-12-28", why: "the owner accepted the share difference", accepted: ["KO"] }))
+      .toBe("Halt cleared: you accepted the difference");
+  });
   it("a reason this page does not know claims nothing", () => {
     expect(haltClearedText({ kind: "llm_budget", why: "something new" })).toBe("Halt cleared");
   });

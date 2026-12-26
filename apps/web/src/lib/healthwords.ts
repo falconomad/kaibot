@@ -22,6 +22,7 @@ export function haltClearedText(p: Payload): string {
   const kind = str(p?.kind), ticks = num(p?.clean_ticks), why = str(p?.why, 200);
   if (kind === "engine_errors" && ticks !== null && ticks > 0)
     return `Halt cleared after ${ticks} check${ticks === 1 ? "" : "s"} in a row without an error: buys are allowed again`;
+  if (kind === "drift" && Array.isArray(p?.accepted)) return "Halt cleared: you accepted the difference";
   if (kind === "drift" && why) return "Halt cleared: the books agree with the broker again";
   if (why) return "Halt cleared"; // a reason this page does not know: the detail column shows it as the engine wrote it
   return "Halt cleared at the new session";

@@ -334,6 +334,17 @@ def test_no_event_loses_its_notification_to_a_value_that_cannot_be_read():
     for (typ, path, v), (got, errors) in zip(cases, failed(*(each([event(typ, put(evs[typ], path, v))]) for typ, path, v in cases)), strict=True):
         assert not errors, (typ, path, v, errors)
         assert len(got) >= (typ in alone) and all(re.search(r"\w", b) for _, b in got), (typ, path, v, got)
+    # a value that is missing or null: the row of one order without a side does not cost the others theirs
+    def without(p, path):
+        q = json.loads(json.dumps(p))
+        at = q
+        for k in path[:-1]:
+            at = at[k]
+        at.pop(path[-1])
+        return q
+    gone = [(typ, path, q) for typ, p in evs.items() for path in paths(p) if path for q in (without(p, path), put(p, path, None))]
+    for (typ, path, q), (_, errors) in zip(gone, failed(*(each([event(typ, q)]) for typ, _, q in gone)), strict=True):
+        assert not errors, (typ, path, q, errors)
     # a trade whose shares or price cannot be read is said, and a day that cannot be read is the next session
     trade = event("multi_day_fill", {**evs["multi_day_fill"], "qty": "x"})
     assert failed(each([trade])) == [([("A trade was reported that cannot be read", "kaibo traded KO. How many shares or at what price is not known here. The summary of the day may leave it out.")], [])]
