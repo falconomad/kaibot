@@ -3,7 +3,10 @@
 
 R18-ENGINE-1: a spin-off's shares come on its process date, weeks after the ex-date (LEN to MRP: ex 21 Jan 2025, paid
 7 Feb; J to AMTM: 16 and 30 May 2025). The alarm came before they were due, and on the day they came the record was
-dropped as too old. A ticker change that Alpaca support applied weeks late was dropped the same way."""
+dropped as too old. A ticker change that Alpaca support applied weeks late was dropped the same way.
+
+R18-ENGINE-2: a stock dividend's row is documented as `DIV` with the sub-type `SDIV`, not `SPLIT`: it was
+read as cash."""
 
 from __future__ import annotations
 
@@ -13,10 +16,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from test_corporate_actions_engine import Held
-from test_failsafe_drills import DAY1, DAY2, QTY
-from test_r17_stock_dividend_paid_later import agree, fill
+from test_failsafe_drills import DAY1, DAY2, MD, QTY
+from test_r17_stock_dividend_paid_later import KEY, agree, between, fill, splits
 
 from kaibot.engine.corp_guard import RecentActions, parse_links
+from kaibot.engine.ledger import actions_from_activities
 from kaibot.engine.live_daily import StoreActions
 from kaibot.ingest import daily_bars
 
@@ -177,3 +181,48 @@ def test_an_old_record_the_engine_did_not_report_is_not_looked_for(tmp_path, mon
     assert shares(a)["B"] == QTY and a.eng.entry_block() == "account not clean"
     assert "record of the last 10 days names no action" in said(a)[0]["why"]
     assert min(feed.starts) >= str(date.fromisoformat(DAY1) - timedelta(days=RecentActions.LOOKBACK_DAYS))
+
+
+# ---------------------------------------------------------------- R18-ENGINE-2: a stock dividend's row is DIV / SDIV
+
+def pay_as_documented(a, extra, net="0"):
+    """docs.alpaca.markets: account activities, `DIV` with sub-type `SDIV` "Stock Dividend"; the activity stream: "For
+    SDIV, add qty shares to the position", net_amount 0. (No real row was seen on the paper account.)"""
+    a.broker.pos["B"]["qty"] = float(a.broker.pos["B"]["qty"]) + extra
+    a.broker.non_trade.append({"activity_type": "DIV", "activity_sub_type": "SDIV", "id": "row1", "date": DAY2,
+                               "created_at": f"{DAY2}T09:00:00Z", "net_amount": net, "qty": str(extra),
+                               "per_share_amount": "1.05", "status": "executed", "currency": "USD", "symbol": "B"})
+
+
+@pytest.mark.parametrize("sold", [0, 20])
+def test_a_stock_dividend_paid_as_alpaca_documents_it_is_booked_as_shares(tmp_path, monkeypatch, sold):
+    a = between(tmp_path, monkeypatch, *([("sell", sold)] if sold else []))
+    pay_as_documented(a, 2)
+    a.ticks(a.open2, 0, 30)
+    (s,) = splits(a)
+    assert (s["ref"], s["ratio"]) == (KEY, 1.05) and shares(a)["B"] == QTY + 2 - sold and agree(a)
+    assert a.eng.ledger.book(a.rid).dividends_total == 0
+    a.ticks(a.open2, 30, 390)
+    assert len(splits(a)) == 1 and agree(a)
+
+
+def test_it_does_not_close_the_stocks_open_cash_dividend(tmp_path, monkeypatch):
+    """CBSH: cash 0.275 and 5% in shares went ex together on 2 Dec 2025."""
+    a = between(tmp_path, monkeypatch)
+    a.eng._book_dividend_by(a.eng.ledger.book(a.rid), "B", EX, 0.275 * QTY, {MD: 1.0}, "exdiv:B:x:0.275:0")
+    a.eng.journal.append("div_accrual", {"ref": "exdiv:B:x:0.275:0", "symbol": "B", "ex_date": EX, "pay_date": DAY2,
+                                         "per_share": 0.275, "amount": 0.275 * QTY, "run_id": a.rid, "by": {MD: 1.0}})
+    pay_as_documented(a, 2)
+    a.ticks(a.open2, 0, 5)
+    assert not splits(a, "div_paid") and said(a, "dividend_difference") == [] and len(splits(a)) == 1
+    assert a.eng.ledger.book(a.rid).dividends_total == pytest.approx(11.0) and agree(a)
+
+
+def test_a_share_row_without_a_record_is_said_and_is_never_cash():
+    row = {"activity_type": "DIV", "activity_sub_type": "SDIV", "id": "r", "symbol": "B", "date": DAY2, "qty": "2",
+           "net_amount": "63.5"}
+    unbooked = []
+    assert actions_from_activities([row], {"B": 40.0}, {"B": 42.0}, announced={}, unbooked=unbooked) == []
+    assert [x[0] for x in unbooked] == ["B"]
+    cash = {**row, "activity_sub_type": "CDIV"}
+    assert [(x.kind, x.amount) for x in actions_from_activities([cash], {}, {}, announced={})] == [("dividend", 63.5)]

@@ -323,7 +323,8 @@ enough outage still lets them act on their own rules.
 - Research: `python -m kaibot.engine.research --strategy <rule> --corporate-actions data/daily` books the daily
   store's splits and cash dividends on their ex-date (`kaibot.replay.corporate_actions`).
 - Live: at the open, when the run holds a position, the engine reads Alpaca's non-trade activities (`DIV*` with
-  `net_amount`; `SPLIT` splits). Alpaca does not document the fields of a split row, so the ratio is the broker's
+  `net_amount`; `SPLIT` splits; `DIV` with the sub-type `SDIV`, a stock dividend, booked as shares at the announced
+  ratio like a split and never as cash, R18-ENGINE-2). Alpaca does not document the fields of a split row, so the ratio is the broker's
   share count over the ledger's; without both the split is not booked and the drift check stops entries.
   The codes asked for must be in the API reference's `ActivityType` enum (a test pins them): one unknown code makes
   Alpaca refuse the whole request (#392: `SSP`, the older guide's name for a split, gave 422 "invalid activity type"

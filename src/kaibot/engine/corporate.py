@@ -26,11 +26,11 @@ from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
     FEE_ACTIVITIES,
-    SPLIT_ROW_TYPES,
     Action,
     actions_from_activities,
     fees_from_activities,
     fill_trade_day,
+    share_row,
     split_key,
 )
 
@@ -141,10 +141,10 @@ class CorporateActions:
         wait: dict[str, str] = {}
         if self.corporate_actions is None:
             wait.update({str(sym): str(why)[:120] for sym, _, why in unbooked})
-            if self.recent_actions is not None and any(r.get("activity_type") in SPLIT_ROW_TYPES for r in rows) \
+            if self.recent_actions is not None and any(share_row(r) for r in rows) \
                     and not getattr(self, "_ca_record_read", True):
                 wait.update({str(r.get("symbol")): "Alpaca's corporate-actions record unreadable" for r in rows
-                             if r.get("activity_type") in SPLIT_ROW_TYPES and r.get("symbol")})
+                             if share_row(r) and r.get("symbol")})
         for a in acts:
             if self.corporate_actions is None and self._split_before_buys(b, a):
                 continue
@@ -194,8 +194,7 @@ class CorporateActions:
         this time (the drift check holds buys), and the next read books it."""
         if self.recent_actions is None:
             return None
-        syms = sorted({str(r.get("symbol")) for r in rows if r.get("activity_type") in SPLIT_ROW_TYPES
-                       and r.get("symbol")})
+        syms = sorted({str(r.get("symbol")) for r in rows if share_row(r) and r.get("symbol")})
         if not syms:
             return {}
         try:
@@ -1252,7 +1251,7 @@ class CorporateActions:
         try:
             rows = self._match_dividend_payments(self._corporate_activities(today))
             self._say_overdue_dividends(today)
-            acts = actions_from_activities([r for r in rows if r.get("activity_type") not in SPLIT_ROW_TYPES],
+            acts = actions_from_activities([r for r in rows if not share_row(r)],
                                            {}, {})
         except Exception as e:
             log.exception("dividend activities unavailable (flat book)")
@@ -1335,7 +1334,7 @@ class CorporateActions:
         seen: set[str] = set()  # #1394: a DIV row the read lists twice (one id) is matched or passed on once
         for r in rows:
             aid = f"alpaca:{r.get('id')}"
-            if r.get("activity_type") != "DIV":
+            if r.get("activity_type") != "DIV" or share_row(r):
                 out.append(r)
                 continue
             if aid in paid or aid in seen:
@@ -1419,7 +1418,7 @@ class CorporateActions:
         blind = venue is None or abs(float(venue)) <= 1e-9 or abs(float(venue) - now) <= 1e-6
         cil = 0.0
         for row in rows:
-            if row.get("symbol") == a.symbol and row.get("activity_type") in (*SPLIT_ROW_TYPES, "CIL"):
+            if row.get("symbol") == a.symbol and (share_row(row) or row.get("activity_type") == "CIL"):
                 try:
                     cil += max(float(row.get("net_amount") or 0.0), 0.0)
                 except (TypeError, ValueError):

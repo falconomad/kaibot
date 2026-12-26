@@ -961,6 +961,13 @@ CORPORATE_ACTIVITY_GROUPS = (("dividends", DIVIDEND_ACTIVITIES), ("splits", SPLI
 SPLIT_ROW_TYPES = ("SPLIT", "SSP")
 
 
+def share_row(r: Mapping) -> bool:
+    """Is this activity one of shares: a split's row, or (R18-ENGINE-2) a stock dividend's, which Alpaca documents as
+    `DIV` with the sub-type `SDIV` ("add qty shares to the position", net_amount 0)? Never a cash dividend."""
+    return r.get("activity_type") in SPLIT_ROW_TYPES or (
+        r.get("activity_type") == "DIV" and str(r.get("activity_sub_type") or "").upper() == "SDIV")
+
+
 FEE_ACTIVITIES = ("FEE",)  # #238: Alpaca's fees charged apart from the fills (activity_sub_type TAF, SEC, CAT, ...)
 
 
@@ -1058,14 +1065,15 @@ def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float
         if not sym:
             continue
         ref, day = f"alpaca:{r.get('id')}", str(r.get("date") or "")[:10]
-        if t in DIVIDEND_ACTIVITIES and r.get("net_amount") is not None:
+        shares = share_row(r)
+        if t in DIVIDEND_ACTIVITIES and not shares and r.get("net_amount") is not None:
             try:  # #545: a net_amount that is not a finite number is not booked (as fees_from_activities)
                 amount = payloads.dividend_amount(r)
             except PayloadError as e:
                 log.error("dividend activity %s of %s not booked: %s", r.get("id"), sym, e)
                 continue
             out.append(Action(sym, day, "dividend", amount=amount, ref=ref))
-        elif t in SPLIT_ROW_TYPES and announced is not None:
+        elif shares and announced is not None:
             hit = announced_split_on(announced, sym, day)
             if hit is None:
                 if unbooked is not None:
@@ -1074,7 +1082,7 @@ def actions_from_activities(rows: Iterable[dict], ledger_qty: Mapping[str, float
             elif float(ledger_qty.get(sym) or 0) > 0 and hit[1] != 1.0:
                 # audit v1 #2: keyed by the split, not the row: two rows of one split book it once
                 out.append(Action(sym, day, "split", ratio=hit[1], ref=split_key(sym, *hit), row_ref=ref))
-        elif t in SPLIT_ROW_TYPES:
+        elif shares:
             before, after = float(ledger_qty.get(sym) or 0), float(broker_qty.get(sym) or 0)
             if before > 0 and after > 0 and after != before:
                 out.append(Action(sym, day, "split", ratio=after / before, ref=ref))
