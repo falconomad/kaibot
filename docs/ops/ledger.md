@@ -444,10 +444,7 @@ with the broker (`engine/reconcile.py`):
   difference"): at once for the dashboard and the engine command, at the next check (15 minutes at most) for the command
   line. It stays when anything else differs, when the account is not clean, or when it was raised after the accept;
   another halt asked for meanwhile (refused orders, loop errors) then holds on its own.
-  **Sales with an accepted share difference** take the run's own shares and never more than the venue holds: with shares
-  too many at the venue the books' count goes out and the others stay; with shares missing the sale is cut to what is
-  there (one `multi_day_waiting` event says so), and the missing ones stay in the books. (Not while an order of an
-  earlier day in the stock is unread: the sale then goes as decided, and its alarm comes.) The accept speaks for the
+  The accept speaks for the
   difference only: shares of a stock the run does not hold still make the account "not clean", which holds every buy.
   An accept whose difference is gone or changed at a start or a session start ends there: one `reconcile_expired` event
   names what ended (`offsets`: kind, stock, amount as accepted), the journal's entry of the same name says the same.
