@@ -38,6 +38,7 @@ Safety:
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import json
 import math
@@ -926,7 +927,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         `light` (R16-APP-1, the beat before each sale of a sell-everything, which has a time budget): only what the
         engine holds in memory. No read of the store (`closes_provisional`), no label is built and the book line is
         not computed (that can journal a peak): what the last tick left is reported, the next tick's beat does the
-        rest."""
+        rest. `LiveDaily.status` is not asked either (with the daily-data checks on it reads the daily store, and a
+        new block is a journal line and an event): `multi_day` is the block of the last full beat of this run and
+        day, a copy, with `as_of` (when that beat built it); left out when there is none yet."""
         if self.recon.checked:
             st["reconcile"] = self._recon_status()
         if self.official_closes is not None and not light:  # W-5: absent unless a booked close waits for its bars
@@ -944,9 +947,18 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 st["experiments"] = self.experiments
         if self.daily is not None:
             try:
-                st["multi_day"] = self.daily.status(self.now().astimezone(_et()).date())
-                if not light and (self.book_line is None or self.book_line.get("run_id") != self._rid()):
-                    self._book_line_marked()  # a start with the market closed: the line at the close marks
+                now, seen = self.now(), getattr(self, "_md_seen", None)
+                today = now.astimezone(_et()).date()
+                if not light:
+                    st["multi_day"] = self.daily.status(today)
+                    self._md_seen = (self._rid(), today, now.isoformat(), st["multi_day"])
+                    if self.book_line is None or self.book_line.get("run_id") != self._rid():
+                        self._book_line_marked()  # a start with the market closed: the line at the close marks
+                elif seen is None or seen[:2] != (self._rid(), today):
+                    return st
+                else:
+                    st["multi_day"] = {**copy.deepcopy({k: v for k, v in seen[3].items() if k != "book_line"}),
+                                       "as_of": seen[2]}
                 if self.book_line is not None and self.book_line.get("run_id") == self._rid():
                     st["multi_day"]["book_line"] = dict(self.book_line)  # #229
             except Exception:

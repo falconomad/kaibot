@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import replace
+from datetime import timedelta
 
 import pytest
 from test_failsafe_drills import DAY2, MD, daily_account
@@ -285,3 +286,126 @@ def test_a_sell_everything_is_the_same_with_and_without_the_fuller_beat(tmp_path
     assert [{k: v for k, v in x.items() if k not in CARRIED} for x in new] == old
     assert a.sells("B") and "B" not in a.broker.pos
     assert _wrote(a) == _wrote(b)
+
+
+# ------------------------------------------------------------------ the second person's faults in a63975cf
+
+
+class Checked(DailyAccount):
+    """The daily account with the daily-data checks as the live engine builds them (`daily_entry_checks`, the switch
+    unset: the default), over a daily store of its own (empty) and a change log the test can age."""
+
+    def __init__(self, tmp_path, monkeypatch, **kw):
+        from kaibot.ingest.sp500_pit import CHANGES
+
+        self.log = tmp_path / "changes.csv"
+        self.log.write_text(CHANGES.read_text())  # the committed change log: fresh on the test's days
+        super().__init__(tmp_path, monkeypatch, view=False, **kw)
+
+    def engine(self, journal=None) -> Engine:
+        from kaibot.engine.__main__ import daily_entry_checks
+
+        eng = super().engine(journal)
+        self.checks = daily_entry_checks(self.tmp / "data", env={})
+        self.checks.changes = self.log
+        eng.daily = ld.for_engine(eng, self.load, rules=[self.rule], entry_checks=self.checks)
+        return eng
+
+
+SLOW = 28  # seconds one write of a data-check event takes (a slow store), on the engine's clock
+
+
+def _watched(a):
+    """Every call of the broker with the clock time it was made at, and a store whose data-check event is slow."""
+    a.calls = []
+
+    def timed(name, call):
+        def f(*x, **k):
+            a.calls.append([name, str(a.clock())])
+            return call(*x, **k)
+        return f
+
+    for name in [n for n in dir(a.broker) if not n.startswith("_") and callable(getattr(a.broker, n))
+                 and n not in ("advance", "clk")]:
+        setattr(a.broker, name, timed(name, getattr(a.broker, name)))
+    event = a.store.event
+
+    def slow(kind, detail, run_id=None):
+        if kind.startswith("data_entry_"):
+            a.clock.t += timedelta(seconds=SLOW)
+        return event(kind, detail, run_id)
+
+    a.store.event = slow
+    return a
+
+
+def _sale_as_the_checks_change(a, kind):
+    """A sell-everything right after the daily store changed under the checks: the next ask of them finds a new block
+    (the change log is too old now), journals it and writes its event."""
+    a.day1()
+    a.ticks(a.open2, 0, 10)
+    a.seen = a.eng._status(9)["multi_day"]["data_checks"]
+    a.log.write_text("".join(x for x in a.log.read_text().splitlines(True) if not "2026-03" <= x[:10] < "2100"))
+    payload = {"amount_usd": 8000, "level": "balanced"} if kind == "new_run" else {}
+    a.store.insert("command", {"kind": kind, "payload": payload, "idempotency_key": "k9", "applied_at": None})
+    a.eng.apply_commands()
+    a.ticks(a.open2, 10, 13)
+    a.eng.apply_commands()
+    a.ticks(a.open2, 13, 20)
+
+
+def _stale(rows) -> list:
+    return [r for r in rows if "universe_stale" in json.dumps(r, default=str)]
+
+
+@pytest.mark.parametrize("kind", ["flatten_and_stop", "new_run"])
+def test_the_beat_between_two_sales_does_not_ask_the_daily_data_checks(tmp_path, monkeypatch, kind):
+    """Second person, fault 1. With the checks on (the live default) the beat between two sales asked them: a read of
+    the daily store, a journal line and an event for a new block, inside the sale's time budget. It reports the
+    checks as the last full beat saw them; the run is the one without the fuller beat (c224f23a), to the second of
+    every broker call."""
+    a = _watched(_account(tmp_path, monkeypatch, "with", Checked))
+    _sale_as_the_checks_change(a, kind)
+    _as_before(monkeypatch)
+    b = _watched(_account(tmp_path, monkeypatch, "without", Checked))
+    _sale_as_the_checks_change(b, kind)
+    assert a.sells("B") and "B" not in a.broker.pos
+    for s in (a, b):  # the new block is real: the next tick's own beat says it, in both runs
+        assert _stale(s.store.tables["event"]) and _stale(s.eng.journal.entries(kinds=("md_data_block",)))
+    assert a.calls == b.calls
+    assert _wrote(a) == _wrote(b)
+    new = [x for x in a.beats if x["state"] == "flattening"]
+    assert new and all(x["multi_day"]["data_checks"] == a.seen for x in new)  # as the last full beat saw them
+    assert not _stale(a.seen) and all(x["multi_day"]["as_of"] for x in new)
+
+
+def test_the_beat_between_two_sales_asks_nothing_of_the_checks_or_the_journal(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "light", Checked)
+    a.day1()
+    a.ticks(a.open2, 0, 5)
+    seen = a.eng._status(4)["multi_day"]
+
+    def never(*x, **k):
+        raise AssertionError("not from the beat between two sales")
+
+    for name in ("data_block", "status", "_entries", "standing", "event"):
+        monkeypatch.setattr(a.eng.daily, name, never)
+    for name in ("market_blocks", "market_findings", "stock_blocks", "status", "_bars"):
+        monkeypatch.setattr(a.checks, name, never)
+    for name in ("append", "entries"):
+        monkeypatch.setattr(a.eng.journal, name, never)
+    for name in [n for n in dir(a.store) if not n.startswith("_") and callable(getattr(a.store, n))]:
+        monkeypatch.setattr(a.store, name, never)
+    st = a.eng._beat_status({"state": "flattening"}, light=True)
+    assert st["multi_day"].pop("as_of") and st["multi_day"] == seen and st["multi_day"] is not seen
+    assert st["reconcile"]["ok"] is True and st["halted"] is False
+
+
+def test_a_beat_between_two_sales_before_any_full_beat_has_no_multi_day_block(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "first", Checked)
+    a.day1()
+    a.ticks(a.open2, 0, 5)
+    a.restart()
+    st = a.eng._beat_status({"state": "flattening"}, light=True)
+    assert "multi_day" not in st and st["account_clean"] is True
+
