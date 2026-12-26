@@ -34,7 +34,7 @@ export interface HomeFactsInput { run: Run; overview: Overview; risk: { severity
   /** kb_health's events when a page already fetched them (a `multi_day_data_late` while the engine is not live) */
   events?: LateEvents;
   /** The header chip's state (lib/shellstate engineChip): off outside market hours is a calm row, not the warning. */
-  engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean; /** this screen's own connection is lost: whether the engine runs is not known here */ lost?: boolean } }
+  engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean; text?: string; /** only stored figures are on screen and no answer has come yet */ checking?: boolean; /** this screen's own connection is lost: whether the engine runs is not known here */ lost?: boolean } }
 
 /** "Experiment: failed the ten-year test" under the row's name "Experiment": "Failed the ten-year test · paper only". */
 const expLine = (e: Experiment) => { const t = experimentTag(e).replace(/^Experiment\s*[:·]\s*/i, ""); return `${t.charAt(0).toUpperCase()}${t.slice(1)}${/paper only/i.test(t) ? "" : " · paper only"}`; };
@@ -61,10 +61,11 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   if (active && engine?.journal)
     rows.push({ key: "off", tone: "breach", dup: true, title: "Stopped: its journal is damaged", text: engine.note, body: [{ journal: stops }, safety] });
   else if (active && !engineLive && engine?.lost) {  // R13-APP-1: not known here is not "off", and nobody is sent to the Mac
-    const why = engine.note.replace(/^Connection lost: /, "");
-    rows.push({ key: "off", tone: "neutral", icon: "info", title: "Connection lost", text: `${why.charAt(0).toUpperCase()}${why.slice(1)}`, body: [
-      { p: `${NAME} works on the Mac and does not need this device. The figures here are the last ones that arrived; they refresh by themselves once the connection is back.` }] });
-  } else if (active && !engineLive && engine?.asleep)
+    const title = engine.text ?? "Connection lost", why = engine.note.replace(`${title}: `, "");
+    rows.push({ key: "off", tone: "neutral", icon: "info", title, text: why.startsWith(NAME) ? why : `${why.charAt(0).toUpperCase()}${why.slice(1)}`, body: [
+      { p: `${NAME} works on the Mac and does not need this device. The figures here are the last ones that arrived; they refresh by themselves as soon as an answer comes.` }] });
+  } else if (active && !engineLive && engine?.checking) { /* the first answer says whether it runs */ }
+  else if (active && !engineLive && engine?.asleep)
     rows.push({ key: "off", tone: "neutral", icon: "moon", title: `${NAME} is not running`, text: engine.note, body: [
       { p: "The market is closed, so nothing would trade now anyway. But the engine is meant to run day and night, so something stopped it: the Mac may be off or without a connection. It must run before the next open: look at the Mac before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
       { p: `The stocks held overnight stay as they are. The multi-day rule sells only at a close${stops.prices ? "" : ", by its own list"}.`, muted: true }] });

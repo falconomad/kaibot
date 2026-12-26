@@ -23,7 +23,7 @@ export interface EngineBlock {
   reported: boolean;
   /** the block's code; "unknown" for a block whose code this page has no words for; null when nothing blocks */
   code: BlockCode | "unknown" | null;
-  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it */
+  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it; PRICE for `positions_unread` when a price is meant */
   check: string | null;
 }
 
@@ -65,6 +65,9 @@ const CHECKS: Record<string, string> = {
   checks_failed: "the checks themselves could not run",
 };
 const CHECK_PREFIX = "data check ";
+/** R14-APP-1: the engine gives `positions_unread` also when a holding has no fresh price, or its split is not booked yet
+ *  (engine/bookkeeping.py `_md_blind_check`); its words say which. */
+const PRICE = "price";
 
 const isCode = (c: string): c is BlockCode => c !== "unknown" && Object.prototype.hasOwnProperty.call(WORDS, c);
 
@@ -82,17 +85,17 @@ export function engineBlock(detail: unknown): EngineBlock {
   const blocked = first !== null || state === "reducing_only" || state === "halted";
   const code = !blocked ? null : first !== null && isCode(first) ? first : why.startsWith(CHECK_PREFIX) ? "data_check" : "unknown";
   const sub = code === "data_check" && why.startsWith(CHECK_PREFIX) ? why.slice(CHECK_PREFIX.length).split(/[\s:]/, 1)[0] : "";
-  return { state, reported, code, check: sub in CHECKS ? sub : null };
+  return { state, reported, code, check: sub in CHECKS ? sub : code === "positions_unread" && /^(no fresh|the) price /.test(why) ? PRICE : null };
 }
 
 /** The reason in a few plain words, or null when nothing blocks. Never an engine code. */
 export function blockWords(b: EngineBlock): string | null {
-  return b.code === null ? null : WORDS[b.code][0];
+  return b.code === null ? null : b.check === PRICE ? "a held stock's price or split is in doubt" : WORDS[b.code][0];
 }
 
 /** One or two plain sentences for the tooltip and the Engine page; null when the short words say it all. */
 export function blockDetail(b: EngineBlock): string | null {
-  if (b.code === null) return null;
+  if (b.code === null || b.check === PRICE) return null;
   const w: readonly string[] = WORDS[b.code];
   const more = w[1] ?? null;
   if (b.code === "data_check" && b.check) return `The check that failed: ${CHECKS[b.check]}. ${more}`;

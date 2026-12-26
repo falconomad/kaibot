@@ -55,6 +55,7 @@ export const RECON_WORDS = {
   stopped: [`${NAME}'s books and the broker don't agree, so new buys are stopped.`, " Sales and \"sell everything\" still work."],
   book: "Book the broker's fill", accept: "Accept it without booking", compared: "I compared these numbers with the broker's account.",
   off: "The engine isn't running, so it can't do anything now. Start it, then come back.",
+  lost: `This page gets no news of ${NAME} now, so nothing can be accepted from here. Come back in a few minutes.`,
   sent: "Sent. The engine reads the broker once more and acts only if the numbers are still the same. This takes about 10 seconds; this page updates by itself.",
   decide: `For each one: book it puts the shares the broker filled into ${NAME}'s books, at the broker's average price for that order (the rule can then sell them, and buys in the stock resume), or accept it leaves the books as they are and stops waiting for the report. Nothing is bought or sold. The other gaps on this page are looked at again afterwards.`,
   /** before "starts buying again", and after it */

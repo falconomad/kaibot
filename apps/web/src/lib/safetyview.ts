@@ -125,7 +125,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const stop = stopsCheck(stops);
   // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
   const feed = haltFeedFrom(engine?.detail);
-  const feedView = feed ? haltFeedView(feed, chip.live) : null;
+  const feedView = feed ? haltFeedView(feed, chip.live, o.lost) : null;
   const recon = reconcileFrom(engine?.detail);
   const checks: SafetyCheck[] = [
     // W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the

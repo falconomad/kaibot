@@ -165,7 +165,7 @@ function Checks({ h, p }: PartProps) {
         {filling && !rows.some((x) => x.key === "stops") && <RowWait />}</ListCard>
       <Sheet open={open && !!r} onClose={() => setOpen(false)} title={r?.name ?? ""}>
         {r?.state.word === "Switched off" && <T tone="amber">{NET_OFF}</T>}
-        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
+        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} lost={p.lost} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
           : c && <>{c.text.map((x) => <T key={x.t} tone={x.muted ? "text2" : "text"}>{x.t}</T>)}{c.rows.length > 0 && <KvRows rows={c.rows} />}</>}
       </Sheet>
     </>
@@ -201,7 +201,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
       </Sheet>}
       {tech && part && v && <Technical h={part.h} v={v} openBooks={() => setSheet("books")} />}
       {part && v && <Sheet open={sheet === "books"} onClose={close} title="Records and broker">
-        {v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={part.p.chip.live} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
+        {v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={part.p.chip.live} lost={part.p.lost} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
     </>
   );
 }

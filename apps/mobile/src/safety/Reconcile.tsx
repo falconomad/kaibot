@@ -10,7 +10,7 @@ import { Field } from "../ui/Field";
 import { KV } from "../ui/KV";
 import { T } from "../ui/Text";
 
-export function Reconcile({ state, unread = [], engineLive, waiting }: { state: ReconState; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
+export function Reconcile({ state, unread = [], engineLive, lost = false, waiting }: { state: ReconState; /** this page has lost sight of the engine: not known, not off */ lost?: boolean; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
   const t = useTheme(), r = useReconcile(state, engineLive, waiting);
   if (state.ok) return <><T>{RECON_WORDS.agree(state.ts)}</T><T tone="text2">{RECON_WORDS.how}</T></>;
   return (
@@ -45,7 +45,7 @@ export function Reconcile({ state, unread = [], engineLive, waiting }: { state: 
           <Field label={r.unbooked.length ? RECON_WORDS.whyBook : RECON_WORDS.whyDiffer} value={r.reason} onChangeText={r.setReason} maxLength={REASON_MAX} editable={!r.sent}
             placeholder={r.unbooked.length ? RECON_WORDS.egBook : RECON_WORDS.egDiffer} />
           <TickLine on={r.checked} disabled={r.sent} onChange={r.tick}>{RECON_WORDS.compared}</TickLine>
-          {!engineLive && <T tone="text2">{RECON_WORDS.off}</T>}
+          {!engineLive && <T tone="text2">{lost ? RECON_WORDS.lost : RECON_WORDS.off}</T>}
           <Button full primary label={r.busy ? RECON_WORDS.sending : r.unbooked.length ? RECON_WORDS.sendBook : RECON_WORDS.sendAccept} disabled={!r.ready} busy={r.busy} onPress={r.send} />
           {r.error && <T tone="down" accessibilityRole="alert">{r.error}</T>}
           {r.sent && <T accessibilityLiveRegion="polite">{RECON_WORDS.sent}</T>}

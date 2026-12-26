@@ -9,7 +9,7 @@ import { NAME } from "../brand/brand";
 import { RECON_WORDS, useReconcile } from "../lib/useReconcile";
 import { REASON_MAX, type ReconState, unreadText } from "../lib/reconcile";
 
-export function ReconcileAccept({ state, unread = [], engineLive, waiting }: { state: ReconState; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
+export function ReconcileAccept({ state, unread = [], engineLive, lost = false, waiting }: { state: ReconState; /** this page has lost sight of the engine: not known, not off */ lost?: boolean; /** stocks with an order not read yet (lib/reconcile unreadIn) */ unread?: string[]; engineLive: boolean; waiting: boolean }) {
   const rid = useId(), cid = useId();
   const r = useReconcile(state, engineLive, waiting);
   if (state.ok) {
@@ -58,7 +58,7 @@ export function ReconcileAccept({ state, unread = [], engineLive, waiting }: { s
             <input id={cid} type="checkbox" checked={checked} onChange={(e) => tick(e.target.checked)} disabled={sent} style={{ flex: "none", marginTop: "var(--sp-hair)" }} />
             <span>{RECON_WORDS.compared}</span>
           </label>
-          {!engineLive && <p className="muted">{RECON_WORDS.off}</p>}
+          {!engineLive && <p className="muted">{lost ? RECON_WORDS.lost : RECON_WORDS.off}</p>}
           <button type="submit" className="primary" style={{ width: "100%" }} disabled={!ready} aria-disabled={!ready}>
             {r.busy ? RECON_WORDS.sending : RECON_WORDS.sendBook}</button>
           {r.error && <p role="alert" className="loss" style={{ marginTop: "var(--sp-3)" }}>{r.error}</p>}
@@ -77,7 +77,7 @@ export function ReconcileAccept({ state, unread = [], engineLive, waiting }: { s
             <input id={cid} type="checkbox" checked={checked} onChange={(e) => tick(e.target.checked)} disabled={sent} style={{ flex: "none", marginTop: "var(--sp-hair)" }} />
             <span>{RECON_WORDS.compared}</span>
           </label>
-          {!engineLive && <p className="muted">The engine isn't running, so it can't accept anything now. Start it, then come back.</p>}
+          {!engineLive && <p className="muted">{lost ? RECON_WORDS.lost : "The engine isn't running, so it can't accept anything now. Start it, then come back."}</p>}
           <button type="submit" className="primary" style={{ width: "100%" }} disabled={!ready} aria-disabled={!ready}>
             {r.busy ? RECON_WORDS.sending : RECON_WORDS.sendAccept}</button>
           {r.error && <p role="alert" className="loss" style={{ marginTop: "var(--sp-3)" }}>{r.error}</p>}
