@@ -2054,7 +2054,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.day = Day(self.run["id"], today, open_utc, n_min, start_eq, started=False)
         if prev is not None:
             self.day.adjust = prev.adjust
-        elif (b := self.ledger.book(self.run["id"])) is not None and b.closes:
+        elif (b := self.ledger.book(self.run["id"])) is not None:
             # R10-ENGINE-1: dividends booked since the last close (before a restart, or in the evening) are in the
             # book's P&L and not in the start equity: without them here the run would show a loss that is none
             self.day.adjust = b.day_dividends
@@ -2154,6 +2154,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 log.exception("market alarm error event failed")
 
     def _start_equity(self) -> float:
+        b = self.ledger.book(self.run["id"])
+        if b is not None and not b.closes and b.first is not None:
+            # R11-ENGINE-1: a restart before the first close: as the run began, for what was booked since is counted on
+            # top of it (`equity_now`), as after a close
+            return b.first[0]
         se = self.ledger.start_equity(self.run["id"])
         return se if se is not None else float(self.run["amount_usd"]) + self.store.run_realized(self.run["id"])
 
@@ -2273,9 +2278,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
             last = self._md_live(sym, base, now)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
             unreal += (last - base) * sl.qty
-        # audit 6, E46-1: the multi-day sales since the last close, against its marks, from the ledger (not the Day)
+        # audit 6, E46-1 and R11-ENGINE-1: what the multi-day fills and corporate actions since the last close changed
+        # at its marks, and the venue's own fees since then, from the ledger (not the Day)
         rid = self._rid() or d.run_id
-        md = self._md_day(self.ledger.book(rid) if rid is not None else None)[2]
+        b = self.ledger.book(rid) if rid is not None else None
+        md = self._md_day(b)[2] + (b.day_fees if b is not None else 0.0)
         return d.start_equity + d.realized_reported + unreal + d.adjust + md, unreal
 
     def _risk_halts(self, m: int, eq: float, now: datetime | None = None) -> None:

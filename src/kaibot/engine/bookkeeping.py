@@ -221,14 +221,15 @@ class Bookkeeping:
     def _md_day(self, b) -> tuple[list[str], float, float]:
         """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:
         every sale and corporate-action result booked since, whenever it was booked: before the close, after it, at
-        start-up or before a restart), that result against cost (what the close reports) and its part against the
-        last close mark (what the session's equity gained since its start equity). The session's Day no longer
-        carries it: a fill booked with no day, into a finalised day or before a restart was lost there."""
+        start-up or before a restart), that result against cost (what the close reports) and what every entry since
+        changed at the last close marks (`Book.day_mark_by`: what the session's equity gained since its start equity,
+        besides the open sleeves' move). The session's Day no longer carries it: a
+        fill booked with no day, into a finalised day or before a restart was lost there."""
         if b is None:
             return [], 0.0, 0.0
-        names = sorted(s for s in set(b.day_by) | set(b.day_mark_by) if not flatten_at_close(_holding(s)))
-        return (names, sum(float(b.day_by.get(s, 0.0)) for s in names),
-                sum(float(b.day_mark_by.get(s, 0.0)) for s in names))
+        names = sorted(s for s in b.day_by if not flatten_at_close(_holding(s)))
+        return (names, sum(float(b.day_by[s]) for s in names),
+                sum(float(v) for s, v in sorted(b.day_mark_by.items()) if not flatten_at_close(_holding(s))))
 
     def _attach_ledger(self) -> None:
         """A run the ledger has not seen (it began before the ledger, or the journal is new) is imported from the
@@ -404,7 +405,6 @@ class Bookkeeping:
                 "last": self.market.last_close(s),
                 "trade_id": p.trade_id,
             }
-        unreal = eq - d.start_equity - d.realized_reported
         try:
             md = self._md_minute(now)
         except Exception:  # QA-Ops on #384: the block is a report; it must never fail the minute (and its retry)
@@ -417,10 +417,10 @@ class Bookkeeping:
         row = {
             "run_id": d.run_id,
             "ts": self.now().replace(microsecond=0),
-            "cash": (round(100 * eq) - listed) / 100,
+            "cash": (round(100 * round(eq, 2)) - listed) / 100,
             "positions": pos,  # day positions only: a multi-day sleeve never goes here (#384 contract)
-            "equity_venue": round(d.start_equity + d.realized_venue + unreal, 2),
-            "equity_shadow": round(d.start_equity + d.realized_shadow + unreal, 2),
+            "equity_venue": round(eq + (d.realized_venue - d.realized_reported), 2),
+            "equity_shadow": round(eq + (d.realized_shadow - d.realized_reported), 2),
         }
         if md is not None:
             row["multi_day"] = md
