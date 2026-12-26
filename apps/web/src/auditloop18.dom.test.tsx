@@ -15,10 +15,11 @@ import SinceLastLook from "./components/SinceLastLook";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
 import { Rule } from "./pages/Rule";
+import { closeState, reconcileFrom } from "./lib/reconcile";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
 import { type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
-import { LONG, OPEN, OVER, PASSED, THEN, TOOK, going, raw18, without } from "./testkit.auditloop18";
+import { CLOSE_ROW, CLOSE_SHEET, LONG, OPEN, OVER, PASSED, THEN, TOOK, going, raw18, without } from "./testkit.auditloop18";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -97,4 +98,27 @@ it.each(both([["the run whose book ended", "retired-old", true], ["a new run on 
   const r = going(raw17(name, engine)), x = facts(r);
   await draw(x); await press(/^\s*This run buys nothing/); expect(page()).toContain(reenableOf(r)); expect(page().includes(THEN)).toBe(step); await unmount();
   await draw(x, <Rule />); expect(page()).toContain("Safety has the line to add."); expect(page().includes(THEN)).toBe(step);
+});
+const NIGHT = ["first-evening"].map((n) => ["the evening", n] as const), RECORDS = /^\s*Records and broker/;
+it.each(both(NIGHT).flatMap((c) => [[...c, "0129"], [...c, "0128"]] as const))("R18-APP-3: until kaibo compares again, the close's difference is what Safety says: %s (%s %s, database %s)", async (_what, name, engine, db) => {
+  const r = db === "0129" ? raw18(name, engine) : without(raw18(name, engine)), x = facts(r);
+  expect(reconcileFrom(r.beat.detail)).toMatchObject({ ok: true }); expect(x.f.red.some((t) => DISAGREE.test(t))).toBe(true);
+  await draw(x); expect(page()).toContain(CLOSE_ROW); expect(page()).toContain("They differ"); expect(page()).not.toContain("They match");
+  await press(RECORDS); for (const t of CLOSE_SHEET) expect(page()).toContain(t);
+  expect(page()).not.toMatch(/account agree|Nothing to do|new buys are stopped|Accept the difference|within the hour|If you accept now/);
+  const body = JSON.stringify(x.home.find((h) => h.key === "book")!.body); expect(body).toContain("compares them again at the next session start"); expect(body).not.toContain("Buying stops until");
+});
+it.each(both([["the next day", "first-evening-day"]] as const))("R18-APP-3: the engine's own comparison is the newer one: %s (%s %s)", async (_what, name, engine) => {
+  const x = facts(raw18(name, engine)); await draw(x); expect(page()).toContain("1 difference · new buys stopped"); expect(page()).not.toContain("at the last close · compared");
+  await press(RECORDS); expect(page()).toContain("Accept the difference"); expect(JSON.stringify(x.home.find((h) => h.key === "book")!.body)).toContain("Buying stops until the two match again");
+});
+it("R18-APP-3: which of the close's differences are named", () => {
+  const own = reconcileFrom({ reconcile: { ok: true, ts: "2026-12-17T14:31:07Z" } })!, ts = "2026-12-17T21:00:07Z", told = (left: unknown) => ({ ts, at: ts, clear: false, left, accepted: [] });
+  const rec = { ok: false, ts, cashDiff: -40 as number | null, diffs: [{ symbol: "KO", ledger: 5, broker: 4 }, { symbol: "PG", ledger: 2, broker: null }] }, of = (r: object, more = {}) => closeState({ ...own, ...more }, { rec: { ...rec, ...r }, stands: true })?.diffs.map((d) => [d.kind, d.symbol, d.offset]);
+  expect(of({})).toEqual([["quantity", "KO", -1], ["quantity", "PG", null], ["cash", null, -40]]);
+  expect(of({ told: told({ cash_diff: null, positions: { KO: {} } }) })).toEqual([["quantity", "KO", -1]]);  // the cash was accepted
+  expect(of({ cashDiff: 0.4 })).toEqual([["quantity", "KO", -1], ["quantity", "PG", null]]);
+  expect(of({ cashDiff: null, diffs: [] })).toEqual([["unknown", null, null]]);  // never a match, and no number that is not there
+  expect(of({}, { ok: false })).toBeUndefined(); expect(of({}, { ts: "2026-12-18T14:31:07Z" })).toBeUndefined();
+  expect(closeState(own, { rec, stands: false })).toBeNull(); expect(closeState(null, { rec, stands: true })).toBeNull(); expect(closeState(own, null)).toBeNull();
 });

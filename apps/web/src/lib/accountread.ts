@@ -57,12 +57,12 @@ const back = (d: string): string => (isTradingDay(d) ? d : back(addDays(d, -1)))
 export const cashBand = (e: Ev) => (typeof e.payload?.tolerance === "number" ? e.payload.tolerance : 1);
 /** R18-APP-1: what the database says of the run's newest comparison of a close that found a difference (kb_book `reconciled.difference`, migration
  *  0129): `clear`: the owner accepted all of it; `accepted`: what he accepted and what still counted there, `at`. It counts only when
- *  every close since `since` found the same, so it serves each of those. Absent before 0129 and when the database could not work it out. */
-export interface Told { ts: string; at: string; clear: boolean; accepted: { key: string; offset: number; since: string }[] }
+ *  every close since `since` found the same, so it serves each of those; `left`: the comparison without what is explained. Absent before 0129 and when the database could not work it out. */
+export interface Told { ts: string; at: string; clear: boolean; left?: unknown; accepted: { key: string; offset: number; since: string }[] }
 export function parseTold(v: unknown): Told | null {
   const d = obj(v), text = (x: unknown): x is string => typeof x === "string" && !Number.isNaN(Date.parse(x));
   if (!d || !text(d.ts) || !text(d.at)) return null;
-  return { ts: d.ts, at: d.at, clear: d.left === null && d.known === false, accepted: (Array.isArray(d.accepted) ? d.accepted : []).map(obj)
+  return { ts: d.ts, at: d.at, clear: d.left === null && d.known === false, ...(d.left ? { left: d.left } : {}), accepted: (Array.isArray(d.accepted) ? d.accepted : []).map(obj)
     .flatMap((x) => (x && typeof x.offset === "number" && text(x.since) ? [{ key: `${x.kind} ${x.symbol ?? ""}`, offset: x.offset, since: x.since }] : [])) };
 }
 /** What the owner accepted (`command_accept_reconcile`) and what still counts at `e`, the comparison of a close: is `gap` (broker minus

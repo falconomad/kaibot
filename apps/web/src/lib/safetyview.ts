@@ -19,9 +19,9 @@ import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
 import { date, nextAction, obj, rhythmOf } from "./nextaction";
-import { oneStock, reconLine, reconcileFrom, unreadIn } from "./reconcile";
+import { closeState, oneStock, reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
-import { accountUnread, booksUnread } from "./accountread";
+import { type Close, accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, holdingsLine } from "./stopfacts";
 import { endLine } from "./stopwords";
@@ -115,6 +115,7 @@ export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" |
 interface Chip { live: boolean; asleep: boolean; text: string; sub: string }
 
 export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean;
+  /** the run's last comparison of a close (lib/shellstate.ts) */ close?: Close | null;
   /** the commands not carried out yet, as the status card has them (lib/safetypage.ts); without them the health answer's own */ pending?: readonly { kind: string }[] }) {
   const { h, run, stops, chip } = o, pending = o.pending ?? h.pending_commands;
   const engine = h.heartbeat.find((b) => b.process === "engine");
@@ -133,7 +134,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
   const feed = haltFeedFrom(engine?.detail);
   const feedView = feed ? haltFeedView(feed, chip.live, o.lost) : null;
-  const recon = reconcileFrom(engine?.detail);
+  const own = reconcileFrom(engine?.detail), recon = closeState(own, o.close, h.events) ?? own;
   const checks: SafetyCheck[] = [
     // W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
     // retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word.
@@ -155,7 +156,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
     ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
-    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : booksUnread(d) || oneStock(recon) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
+    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : !recon.close && (booksUnread(d) || oneStock(recon)) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
@@ -173,7 +174,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);
   const cleared = clearedFrom(h.events); // #483: a halt row stays on record after its halt was cleared
   return {
-    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon ? unreadIn(recon, h.events, run.id) : [], dead,
+    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon && !recon.close ? unreadIn(recon, h.events, run.id) : [], dead,
     shadow: shadowReviews(md, mine) as ShadowReview[], failing: shadowFailing(mine) as ShadowFailing[],
     pending: pending.length ? `Waiting for ${NAME}: ${pending.map((c) => commandText(c.kind)).join(", ")}` : null,
     halts: h.halts.slice(0, 12).map((x: Halt) => ({ x, at: `${dateEt(x.ts)} ${clock(x.ts)}`, why: x.reason ? engineWords(x.reason) : null,

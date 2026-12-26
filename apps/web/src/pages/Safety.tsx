@@ -144,7 +144,7 @@ export function Health() {
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
   // W6-3 / B6-1 (#1577, #1517): the last-resort stop's readiness from migration 0093 (null until it is applied)
   const dm = useQuery({ queryKey: ["deadman_state"], queryFn: () => api.deadmanState().then(readDeadmanState), retry: false, ...poll(60_000) });
-  const { run, viewed, runsUnread, overview, risk: found, red, link, stops = UNKNOWN_STOPS, filling, overviewError, retryOverview } = useRunCtx();
+  const { run, viewed, runsUnread, overview, risk: found, red, close, link, stops = UNKNOWN_STOPS, filling, overviewError, retryOverview } = useRunCtx();
   const paper = run.kind === "paper", rp = useRunProfile(run.id, paper), profile = runFacts(run, rp.data);
   useTick(5_000);
   // one sheet at a time, by its row; N3: a refused broker answer links to the books' one
@@ -155,7 +155,7 @@ export function Health() {
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
   const seen = healthLink(link, q.isError, q.error, !!overview), h0 = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h0 ? pageFacts({ unsure, h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, viewed, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
+  const p = h0 ? pageFacts({ unsure, h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, viewed, overview, risk, red, close, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
   const { hero, chip, view, ts, line, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;

@@ -6,7 +6,7 @@ import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
 import { type Raw17, both, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
-import { LONG, OVER, PASSED, THEN, going, raw18, without } from "../../../web/src/testkit.auditloop18";
+import { CLOSE_ROW, CLOSE_SHEET, LONG, OVER, PASSED, THEN, going, raw18, without } from "../../../web/src/testkit.auditloop18";
 import { SinceLastLook } from "../home/Notes";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
@@ -51,4 +51,11 @@ test.each(both(OVER))("R18-APP-2: a run whose book ended buys again only in a ne
   if (retired) { await fireEvent.press(screen.getByText("This run buys nothing")); expect(said()).toContain(reenableOf(r)); expect(said()).toContain(THEN); }
   await draw(<CurrentRuleScreen />, { frame: x.frame, seeds: x.seeds });
   expect(said()).toContain(retired ? `Safety has the line to add. ${THEN}` : "Start a new paper run in Settings"); expect(said()).toContain("Ended at its end line");
+});
+test.each(both([["the evening", "first-evening"], ["the next day", "first-evening-day"]] as const))("R18-APP-3: until kaibo compares again, the close's difference is what Safety says: %s (%s %s)", async (_what, name, engine) => {
+  const x = facts(raw18(name, engine)), night = name === "first-evening";
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: x.seeds }); expect(said()).toContain(night ? CLOSE_ROW : "1 difference · new buys stopped"); expect(said()).not.toContain("They match");
+  await fireEvent.press(screen.getByText("Records and broker"));
+  if (night) { for (const t of CLOSE_SHEET) expect(said()).toContain(t); expect(said()).not.toMatch(/account agree|new buys are stopped|Accept the difference/); }
+  else { expect(said()).toContain("Accept the difference"); expect(said()).not.toContain("At the last close"); }
 });

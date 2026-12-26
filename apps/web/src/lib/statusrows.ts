@@ -81,7 +81,8 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
     rows.push({ key: "book", tone: "breach", dup: true, title: "The multi-day book needs attention",
       text: unprotected.length ? `${unprotected.length} stock${unprotected.length === 1 ? " has" : "s have"} no safety stop` : `${NAME}'s books and the broker disagree`,
       body: [...(unprotected.length ? [{ p: `No safety stop at the broker for ${unprotected.join(", ")}. ${NAME} places it again.` }] : []),
-        ...(offBooks ? [{ p: `${NAME}'s books and the broker disagree. Buying stops until the two match again.` }] : []), { to: "/positions", label: "Positions" }] });
+        ...(offBooks ? [{ p: (engineDetail(overview.heartbeat) as { reconcile?: { ok?: unknown } } | null)?.reconcile?.ok === true
+          ? `${NAME}'s books and the broker differed at the last close. ${NAME} compares them again at the next session start and stops new buys if they still differ.` : `${NAME}'s books and the broker disagree. Buying stops until the two match again.` }] : []), { to: "/positions", label: "Positions" }] });
   rows.push(...noDecisionFacts(md, engineLive ? null : events, stops));
   if (run.kind === "replay")
     rows.push({ key: "replay", tone: "neutral", icon: "info", title: "Replay, not live trading", text: "Played on past market data",

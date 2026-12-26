@@ -25,3 +25,6 @@ export const PASSED = (retired: boolean) => `The pot passed its end line (21% be
 export const THEN = "Then start a new paper run: this one buys nothing more.";
 /** main's engine paused these runs once more; the words of a running one are asked */
 export const going = (r: Raw17): Raw17 => ({ ...r, status: "running", beat: { ...r.beat, detail: { ...r.beat.detail, entry_block: null, entry_block_why: null, trading_state: "active" } } });
+/** R18-APP-3: what the row and the sheet say from the close that found a difference until the engine compares again */
+export const CLOSE_ROW = "1 difference at the last close · compared again at the next session start";
+export const CLOSE_SHEET = ["At the last close kaibo's books and the broker differed.", "kaibo compares them again at the next session start and stops new buys if they still differ.", "$40.00 less at the broker", "16:00 ET"];
