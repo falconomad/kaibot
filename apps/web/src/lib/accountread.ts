@@ -44,10 +44,11 @@ export function oneStockWords(x: { stocks: string[]; split: boolean; decide?: st
   const names = x.stocks.join(", ");
   return `${x.split ? `${names}: a split is not applied in the paper account` : x.decide?.length ? `${x.decide.join(", ")}: a fill was never reported, book it or accept it` : `books and broker differ in ${names} only`} · no buys of ${names}, other buys go on`;
 }
-/** The book's own comparison at the close (kb_book `reconciled`) says "not ok" of nothing but those stocks: no problem of the whole book. */
-export const bookOneStock = (rec: { ok: boolean; cashDiff: number | null; diffs: { symbol: string }[] } | null | undefined, detail: unknown): boolean => {
+/** The book's own comparison at the close (kb_book `reconciled`) says "not ok" of nothing but those stocks: no problem of the whole book.
+ *  Cash beside them counts, unless the database says that all of that very close is explained (`told.known`: accepted, or within what the engine lets pass). */
+export const bookOneStock = (rec: { ok: boolean; ts?: string | null; cashDiff: number | null; diffs: { symbol: string }[]; told?: Told | null } | null | undefined, detail: unknown): boolean => {
   const one = booksOneStock(detail);
-  return !!one && !!rec && !rec.ok && !rec.cashDiff && rec.diffs.length > 0 && rec.diffs.every((d) => one.stocks.includes(d.symbol));
+  return !!one && !!rec && !rec.ok && (!rec.cashDiff || (!!rec.told?.known && rec.told.ts === rec.ts)) && rec.diffs.length > 0 && rec.diffs.every((d) => one.stocks.includes(d.symbol));
 };
 
 /** The session an event stands in: the last one that had opened (before 09:30 ET it is still the one before). */
@@ -58,11 +59,11 @@ export const cashBand = (e: Ev) => (typeof e.payload?.tolerance === "number" ? e
 /** R18-APP-1: what the database says of the run's newest comparison of a close that found a difference (kb_book `reconciled.difference`, migration
  *  0129): `clear`: the owner accepted all of it; `accepted`: what he accepted and what still counted there, `at`. It counts only when
  *  every close since `since` found the same, so it serves each of those; `left`: the comparison without what is explained. Absent before 0129 and when the database could not work it out. */
-export interface Told { ts: string; at: string; clear: boolean; left?: unknown; accepted: { key: string; offset: number; since: string }[] }
+export interface Told { ts: string; at: string; clear: boolean; /** nothing is left, some of it by the engine's own comparison (a split) */ known?: true; left?: unknown; accepted: { key: string; offset: number; since: string }[] }
 export function parseTold(v: unknown): Told | null {
   const d = obj(v), text = (x: unknown): x is string => typeof x === "string" && !Number.isNaN(Date.parse(x));
   if (!d || !text(d.ts) || !text(d.at)) return null;
-  return { ts: d.ts, at: d.at, clear: d.left === null && d.known === false, ...(d.left ? { left: d.left } : {}), accepted: (Array.isArray(d.accepted) ? d.accepted : []).map(obj)
+  return { ts: d.ts, at: d.at, clear: d.left === null && d.known === false, ...(d.left === null && d.known === true ? { known: true as const } : {}), ...(d.left ? { left: d.left } : {}), accepted: (Array.isArray(d.accepted) ? d.accepted : []).map(obj)
     .flatMap((x) => (x && typeof x.offset === "number" && text(x.since) ? [{ key: `${x.kind} ${x.symbol ?? ""}`, offset: x.offset, since: x.since }] : [])) };
 }
 /** What the owner accepted (`command_accept_reconcile`) and what still counts at `e`, the comparison of a close: is `gap` (broker minus

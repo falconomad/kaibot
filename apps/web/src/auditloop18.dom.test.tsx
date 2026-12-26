@@ -22,7 +22,7 @@ import { weekSentence } from "./lib/results";
 import { RECON_WORDS } from "./lib/useReconcile";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
+import { ENGINES, type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
 import { CLOSE_ROW, CLOSE_SHEET, LONG, OPEN, OVER, PASSED, THEN, TOOK, going, raw18, without } from "./testkit.auditloop18";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
@@ -150,6 +150,15 @@ it("R18-APP-3: a difference of a close is never offered to accept: the engine ta
   const s = closeState(reconcileFrom({ reconcile: { ok: true, ts: "2026-12-17T14:31:07Z" } }), { stands: true, rec: { ok: false, ts: "2026-12-17T21:00:07Z", cashDiff: 0, diffs: [{ symbol: "KO", ledger: 5, broker: 4 }] } })!;
   expect(shownOf(s)).toEqual([{ kind: "quantity", symbol: "KO", offset: -1 }]);  // its numbers are complete
   expect(acceptable(s)).toBe(false); expect(acceptable({ ...s, close: undefined })).toBe(true);
+});
+it.each(ENGINES)("R18 second person: cash that is explained beside a split the paper account has not applied stops no other buy (%s)", async (engine) => {
+  // the engine's rows of a split; the cash of the close and what 0129 says of it are set by hand
+  const r = raw17("split-night", engine), rec = (r.kb_book as { reconciled: { ts: string } }).reconciled, d = { ts: rec.ts, at: rec.ts, left: null, known: true, accepted: [] };
+  const of = (cash_diff: number, difference?: unknown) => facts({ ...r, kb_book: { ...(r.kb_book as object), reconciled: { ...rec, cash_diff, ...(difference ? { difference } : {}) } } });
+  for (const cash of [0.4, -300]) { const x = of(cash, d); expect(x.f.red).toEqual([]); expect(x.home.some((h) => h.key === "book")).toBe(false); }
+  // another close, something left, or no such answer: as before
+  for (const x of [undefined, { ...d, ts: "2026-12-08T21:00:07+00:00" }, { ...d, left: { cash_diff: -300 } }, { ...d, left: undefined }, { ...d, known: false }]) expect(of(-300, x).f.red.some((t) => DISAGREE.test(t))).toBe(true);
+  await draw(of(-300, d)); expect(page()).toContain("One stock waits"); expect(page()).not.toMatch(/^\s*Safety\s*Halted|disagree/);
 });
 it("R18 remarks: a day, a stock and a wait are named as what they are", () => {
   const order = (symbol: string, side = "buy") => ({ symbol, side, pnl: null, stop: false }) as never;
