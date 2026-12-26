@@ -9,6 +9,7 @@ import { flattenState } from "./lib/enginebeat";
 import { experimentsFrom } from "./lib/experiment";
 import { tenYearRow } from "./lib/rulesview";
 import { busyBeat } from "./lib/safetychecks";
+import { digest } from "./lib/sincelast";
 import { serverNow } from "./lib/serverclock";
 import { homeFacts } from "./lib/statusrows";
 import { shellFacts } from "./lib/shellstate";
@@ -16,7 +17,7 @@ import { tradingState } from "./lib/tradingstate";
 import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { BUSY, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf, raw } from "./testkit.auditloop16";
+import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, healthOf, raw } from "./testkit.auditloop16";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -68,4 +69,10 @@ it("R16-APP-1: the Rule page's ten-year test while such a check-in is the newest
   expect(experimentsFrom(d("fix")).length).toBe(1); expect(experimentsFrom(d("main"))).toEqual([]);
   expect(tenYearRow(null, false, busyBeat(d("main")))).toMatchObject({ tone: "grey", title: "Ten-year test: not reported in this minute", sub: "The engine sends it again after this (now kaibo sells)" });
   expect(tenYearRow(null, false, busyBeat(raw("ga-short-drift", "main").beat.detail)).title).toBe("Ten-year test: not available yet");
+});
+it.each(CAUSES.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] as const)))("R16-APP-2: since you last looked and Safety's log name the cause: %s (%s %o %o %o %s)", async (_what, name, lines, log, never, engine) => {
+  const r = raw(name, engine), { lines: got } = digest(SINCE, healthOf(r).events as never, [], r.run);
+  expect(got.map((l) => [l.text, l.tone])).toEqual(lines);
+  await draw(r); for (const t of log) expect(page().split("Operations log")[1]).toContain(t);
+  expect(`${got.map((l) => l.text).join(" ")} ${page().split("Operations log")[1]}`).not.toMatch(never);
 });

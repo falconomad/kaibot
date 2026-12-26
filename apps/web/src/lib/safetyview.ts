@@ -12,6 +12,7 @@ import { blockDetail } from "./blockdetail";
 import { engineBlock } from "./entryblock";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
+import { causeText } from "./eventcause";
 import { holdsNothing, multiDayFrom } from "./experiment";
 import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
@@ -86,6 +87,8 @@ export function eventText(e: Health["events"][number], labels: Record<string, st
     if (closed) return closed.length ? `Backup guard sold ${closed.join(", ")}` : `${NAME} was silent at the close: the backup guard sold nothing`;
   }
   if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
+  const cause = causeText(e.type, e.payload); // R16-APP-2
+  if (cause) return cause.text;
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;
   if (e.type.startsWith("command_")) return `You asked to ${commandText(e.type.slice("command_".length))}`;

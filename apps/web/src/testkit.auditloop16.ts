@@ -63,3 +63,13 @@ export const BUSY: Said[] = [
   ...busy("beat-flat", "everything is sold, as asked", "selling everything, as you asked", "calm", [...SELLS, "Sell everything is waiting: the sale is not complete yet"], [...WELL, "Sell everything is waiting: the sale is not complete yet"]),
   ...busy("beat-newrun", "the old run is sold for a new one", "selling the old run for the new one", "calm", SELLS, WELL),
 ];
+/** R16-APP-2: three faults, each as the engine logged it: the broker unreadable from before the open (Wed 12:31), a send that ran over its
+ *  window (Wed 16:30), the account unreadable at the send (Thu 12:31). [what, rows, the lines of "Since you last looked" from 13:00 UTC of
+ *  Wed with their tone, what Safety's log says, what neither may say]. */
+const UNREAD_LINE = "The broker could not be read: new buys wait";
+export const CAUSES: [string, string, [string, string][], string[], RegExp][] = [
+  ["the broker could not be read", "since-unall", [[`${UNREAD_LINE} (14 times)`, "warn"], ["Couldn't read today's dividends and splits", "warn"]], [UNREAD_LINE], /Books differ/],
+  ["the send window ran over", "since-late", [["The send window ended before every order went out", "red"], ["Order not filled: expired at the close (2 times)", "warn"]], ["The send window ended before every order went out"], /no orders sent/],
+  ["the account could not be read at the send", "since-unacc", [[`${UNREAD_LINE} (9 times)`, "warn"], ["The paper account could not be read at the send: buys held back", "warn"]], ["The paper account could not be read at the send: buys held back", UNREAD_LINE], /Shorting is on|Books differ/],
+];
+export const SINCE = Date.parse("2026-12-16T13:00:00Z");

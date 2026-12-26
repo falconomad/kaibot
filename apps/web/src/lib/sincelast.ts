@@ -11,6 +11,7 @@ import type { Halt, TapeItem } from "./api";
 import { haltText } from "./derive";
 import { holdsNothing } from "./experiment";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
+import { causeText } from "./eventcause";
 import { plainWords } from "./plain";
 import { NAME } from "../brand/brand";
 
@@ -76,7 +77,9 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const sev = EVENT_SEVERITY[e.type];
     if (SKIP.has(e.type) || !(ALSO.has(e.type) || sev === "critical" || sev === "warn")) continue;
     if (e.type === "clock_skew" && e.payload?.state === "ok") continue;
-    const key = e.type === "halt" && holdsNothing(String(e.payload?.kind)) ? "note" : e.type;
+    // R16-APP-2: an event that says another cause than its type's label is a line of its own
+    const cause = causeText(e.type, e.payload);
+    const key = e.type === "halt" && holdsNothing(String(e.payload?.kind)) ? "note" : cause ? `${e.type}:${cause.text}` : e.type;
     byType.set(key, [...(byType.get(key) ?? []), e]);
   }
   for (const [type, es] of byType) {
@@ -86,8 +89,8 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
       const h: Halt = { kind: String(last.payload?.kind ?? "halt"), reason: String(last.payload?.reason ?? ""), ts: last.ts };
       out.push({ key: type, text: `${type === "halt" ? "Halt: " : ""}${haltText(h)}${times}`, to: q("alerts", last.ts), tone: type === "halt" ? "red" : "warn", ts: last.ts });
     } else {
-      const label = plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
-      out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[type] === "critical" ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
+      const cause = causeText(last.type, last.payload), label = cause?.text ?? plainWords(EVENT_LABELS[type] ?? type.replace(/_/g, " "));
+      out.push({ key: type, text: `${label}${times}`, to: "/safety", tone: EVENT_SEVERITY[last.type] === "critical" && cause?.found !== false ? "red" : ALSO.has(type) ? "calm" : "warn", ts: last.ts });
     }
   }
 

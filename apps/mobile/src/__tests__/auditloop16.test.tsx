@@ -1,9 +1,11 @@
 // Audit loop, round 16 on the phones: the same rows of the engine as the web's (apps/web/src/auditloop16.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
+import { eventText } from "@kaibot/shared/safetyview";
 import { shellFacts } from "@kaibot/shared/shellstate";
+import { digest } from "@kaibot/shared/sincelast";
 import { tradingState } from "@kaibot/shared/tradingstate";
-import { BUSY, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf } from "../../../web/src/testkit.auditloop16";
+import { BUSY, CAUSES, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, SINCE, healthOf, raw } from "../../../web/src/testkit.auditloop16";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -46,3 +48,9 @@ test.each(OVER)("must fix 2: Activity names the buys the rule's limit of orders 
 });
 test.each(ONE_STOCK)("R16-APP-5: $name", says);
 test.each(BUSY)("R16-APP-1: $name", says);
+test.each(CAUSES.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] as const)))("R16-APP-2: Home's notes and Safety's log name the cause: %s (%s %o %o %o %s)", (_what, name, lines, log, never, engine) => {
+  const r = raw(name, engine), ev = healthOf(r).events, { lines: got } = digest(SINCE, ev as never, [], r.run), said = ev.map((e) => eventText(e as never));
+  expect(got.map((l) => [l.text, l.tone])).toEqual(lines);
+  for (const t of log) expect(said).toContain(t);
+  expect([...got.map((l) => l.text), ...said].join(" ")).not.toMatch(never);
+});
