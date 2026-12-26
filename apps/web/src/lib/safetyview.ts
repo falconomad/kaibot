@@ -18,7 +18,7 @@ import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
 import { date, nextAction, obj, rhythmOf } from "./nextaction";
-import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
+import { oneStock, reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
 import { accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
@@ -152,7 +152,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
     ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
-    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : booksUnread(d) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
+    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : booksUnread(d) || oneStock(recon) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;

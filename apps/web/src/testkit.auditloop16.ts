@@ -6,13 +6,14 @@ import ROWS from "./testkit.auditloop16.rows.json";
 type Json = Record<string, unknown>;
 interface Ev { type: string; ts: string; payload: Json; run_id?: number | null }
 /** One moment of a run: the engine's check-in, its events and its halt rows. */
-export interface Raw { now: string; run: number; beat: { process: string; ts: string; detail: Json }; events: Ev[]; halts: { kind: string; reason: string; ts: string; run_id?: number | null }[] }
+export interface Raw { now: string; run: number; beat: { process: string; ts: string; detail: Json }; events: Ev[]; halts: { kind: string; reason: string; ts: string; run_id?: number | null }[]; /** kb_book's answer over the same rows */ kb_book?: unknown }
 export type Engine = "main" | "fix";
 export const rows = (name: string, engine: Engine) => (ROWS as unknown as Record<string, Partial<Record<Engine, Json>>>)[name][engine] as Json;
 const raw = (name: string, engine: Engine) => rows(name, engine) as unknown as Raw;
 export interface Said { name: string; raw: Raw; status?: "running" | "paused";
   /** the trading-state line */ line: string; tone: "ok" | "calm" | "warn" | "red"; needsYou: boolean;
-  /** Safety shows it */ page: string[]; never?: RegExp; /** a red strip or the red dot of the header */ red?: boolean }
+  /** Safety shows it */ page: string[]; never?: RegExp; /** a red strip or the red dot of the header */ red?: boolean;
+  /** a row of Safety's list, and what its sheet says */ sheet?: [key: string, says: string[], never?: RegExp] }
 /** kb_health's answer at that moment (newest event first, as the database gives them). */
 export const healthOf = (r: Raw) => ({ now: r.now, events: [...r.events].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), heartbeat: [r.beat], halts: r.halts, pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } });
 
@@ -40,3 +41,12 @@ export const OVER: [string, unknown, string, string[], RegExp | null][] = [
     ["Not bought: AMZN, XOM, NEE, JPM: your rule's limit of orders a day.", "Not bought: MSFT. One share costs more than the rule puts in a stock with this pot."], null],
   ["the engine of main, which does not report it", rows("gb-after", "main").kb_multiday_plan, ORDERS, [], /Not bought|limit of orders/],
 ];
+/** R16-APP-5: a held stock split 3 for 2 and the paper account kept the old count (the day after; Alpaca's paper accounts do not apply
+ *  splits). The engine holds the buys of that stock only and buys the rest. Beside it: a share difference, which stops every buy. */
+const ONE = "NEE: a split is not applied in the paper account · no buys of NEE, other buys go on";
+const split = (engine: Engine): Said => ({ name: `a split the paper account has not applied (${engine === "main" ? "the engine of main" : "Monday's engine"})`, raw: raw("split-next", engine), line: ONE, tone: "warn", needsYou: true,
+  page: ["Heads up", `${ONE}.`, "One stock waits"], never: /Halted|No new buys|disagree|They differ|new buys stopped|needs attention|All good/,
+  sheet: ["books", ["differ in one stock only", "Buys of that stock wait; every other buy", "4.5 shares", "3 shares", "Ask Alpaca support to apply it"], /can't be shown in full|within the hour|new buys are stopped/] });
+const differs = (engine: Engine): Said => ({ name: `a share difference stops every buy (${engine === "main" ? "the engine of main" : "Monday's engine"})`, raw: raw("ga-none-differs", engine), line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true,
+  page: ["Halted", "They differ", "1 difference · new buys stopped"], sheet: ["books", ["don't agree, so new buys are stopped", "3 shares more at the broker"]] });
+export const ONE_STOCK: Said[] = [split("fix"), split("main"), differs("fix"), differs("main")];

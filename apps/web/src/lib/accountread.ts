@@ -26,3 +26,23 @@ export function accountHolds(detail: unknown): string | null {
   const c = obj(detail)?.entry_block;
   return c === "account_restricted" ? "Alpaca restricts the paper account: no new buys" : c === "shorting_on" ? "Shorting is on in the paper account: no new buys" : null;
 }
+
+/** R16-APP-5: the last comparison found only differences that hold buys of their own stock (engine/reconcile.py SYMBOL_ONLY: a split
+ *  the paper account has not applied, a fill not in the books, a fill of an order kaibo does not know). The engine stays active and
+ *  buys the rest. Null: no such state (a share or cash difference, a failed read and a list cut short stop every buy). */
+export function booksOneStock(detail: unknown): { stocks: string[]; split: boolean } | null {
+  const r = obj(obj(detail)?.reconcile), diffs = (Array.isArray(r?.diffs) ? r.diffs : []).map(obj);
+  const own = (d: Record<string, unknown> | null) => ["split_not_applied_at_venue", "foreign_fill", "unbooked"].includes(d?.kind as string) && typeof d?.symbol === "string" && !!d.symbol;
+  if (r?.ok !== false || r.more || !diffs.length || !diffs.every(own)) return null;
+  return { stocks: [...new Set(diffs.map((d) => d!.symbol as string))], split: diffs.every((d) => d!.kind === "split_not_applied_at_venue") };
+}
+/** The same in a few words, for the state line and Safety's top. */
+export function oneStockWords(x: { stocks: string[]; split: boolean }): string {
+  const names = x.stocks.join(", ");
+  return `${x.split ? `${names}: a split is not applied in the paper account` : `books and broker differ in ${names} only`} · no buys of ${names}, other buys go on`;
+}
+/** The book's own comparison at the close (kb_book `reconciled`) says "not ok" of nothing but those stocks: no problem of the whole book. */
+export const bookOneStock = (rec: { ok: boolean; cashDiff: number | null; diffs: { symbol: string }[] } | null | undefined, detail: unknown): boolean => {
+  const one = booksOneStock(detail);
+  return !!one && !!rec && !rec.ok && !rec.cashDiff && rec.diffs.length > 0 && rec.diffs.every((d) => one.stocks.includes(d.symbol));
+};

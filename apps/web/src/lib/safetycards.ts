@@ -12,7 +12,7 @@ import { dateWord } from "./fmt";
 import { noDecision, nextDecisionShort } from "./nextdecision";
 import { DB_ERROR } from "./ownernotes";
 import { PAUSED_OR_ON } from "./pausewords";
-import { type ReconState, reconLine, unreadBroker } from "./reconcile";
+import { type ReconState, oneStock, reconLine, unreadBroker } from "./reconcile";
 import { FRESH_S } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
 import type { TradingState } from "./tradingstate";
@@ -134,6 +134,7 @@ export function checkRows(o: RowsInput): CheckRow[] {
   const r = o.recon, at = hhmm(r?.ts, o.tz);
   out.push(o.lost ? gone("books", at) : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
     : unreadBroker(r) ? row("books", { tone: "amber", word: "Not compared", time: at }, reconLine(r))
+    : oneStock(r) ? row("books", { tone: "amber", word: "One stock waits", time: at }, reconLine(r))
     : !r.ok ? row("books", { tone: "red", word: "They differ", time: at }, reconLine(r))
     : fresh ? row("books", { tone: "green", word: "They match", time: at }) : row("books", { tone: "grey", word: "Matched", time: at }));
   const feed = by.get("feed"), read = hhmm(o.lastRead, o.tz);

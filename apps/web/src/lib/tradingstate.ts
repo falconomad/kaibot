@@ -32,7 +32,9 @@
 //  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt on a
 //     paused run is rule 9's own reason, not this one; a row that holds nothing, R15-APP-2, is none)
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
-//  7. `reconcile.ok: false` -> Selling only, books and broker disagree
+//  7. `reconcile.ok: false` -> Selling only, books and broker disagree. Not for differences that hold the buys of their own stock
+//     only (R16-APP-5: a split the paper account has not applied, a fill not booked yet): the engine buys the rest, and a state
+//     that would be calm is "Heads up", amber, with the stock
 //     6 and 7 only where something wrong was found. When the account just could not be read (R15-APP-1), 8b says so in
 //     amber, with nothing for the owner to do: kaibo reads it again by itself
 //  8. the latest `clock_skew` event is not `ok` -> Selling only, clocks disagree
@@ -61,18 +63,18 @@ import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
 import { isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
 import { type EngineBlock, blockWords, engineBlock } from "./entryblock";
-import { accountUnread, booksUnread } from "./accountread";
+import { accountUnread, booksOneStock, booksUnread, oneStockWords } from "./accountread";
 import { atClock } from "./fmt";
 import { dataLate, decisionAhead } from "./nextaction";
 import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { MAYBE_PAUSED } from "./pausewords";
-import { endedByRestart } from "./haltend";
+import { endedByRestart, haltCleared } from "./haltend";
 import { holdsNothing } from "./experiment";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
-export { JOURNAL_REASON, journalDamaged };
+export { JOURNAL_REASON, haltCleared, journalDamaged };
 
 export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "heads_up" | "offline" | "unknown" | "unsure";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
@@ -110,9 +112,6 @@ export const NOT_REPORTED = "the engine did not report whether buys are blocked"
 const FRESH_S = 90; // the engine chip's limit (Shell.engineChip, startstate.ENGINE_FRESH_S)
 const t = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : NaN);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
-/** A later `halt_cleared` of the halt's kind ended it (lib/healthwords.clearedAt says the same of a row there). */
-export const haltCleared = (h: Halt, events: HealthEvent[] | null | undefined) =>
-  (events ?? []).some((e) => e.type === "halt_cleared" && obj(e.payload)?.kind === h.kind && t(e.ts) > t(h.ts));
 const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = false): TradingState =>
   ({ kind, label: LABEL[kind], reason, tone, needsYou });
 
@@ -121,6 +120,9 @@ const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = f
 export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   const s = stateNow(...a), [run, o, events] = a;
   if (run.status !== "running" || (s.tone !== "ok" && s.tone !== "calm") || !["buying", "running", "holding", "not_running"].includes(s.kind)) return s;
+  // R16-APP-5: one stock's buys wait for the broker, and only the owner can ask Alpaca; nothing else is held
+  const one = s.kind === "running" || s.kind === "holding" ? booksOneStock(o?.heartbeat.find((h) => h.process === "engine")?.detail) : null;
+  if (one) return { ...make("heads_up", oneStockWords(one), "warn", one.split), waits: oneStockWords(one) };
   const md = obj((o?.heartbeat.find((h) => h.process === "engine")?.detail as Record<string, unknown> | null | undefined)?.multi_day);
   if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
   const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
@@ -192,7 +194,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
     return make("selling_only", "halt: daily stop reached", "red");
   const unread = accountUnread(d, events);
   if (d.account_clean === false && !unread) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
-  if (obj(d.reconcile)?.ok === false && !booksUnread(d)) return make("selling_only", "books and broker disagree", "red", true);
+  if (obj(d.reconcile)?.ok === false && !booksUnread(d) && !booksOneStock(d)) return make("selling_only", "books and broker disagree", "red", true);
   const skew = [...(events ?? [])].filter((e) => e.type === "clock_skew").sort((a, b) => t(b.ts) - t(a.ts))[0];
   if (skew && obj(skew.payload)?.state !== "ok") return make("selling_only", "the engine's clock and the broker's disagree", "warn", true);
   // rule 8b: said as the engine's own block says it

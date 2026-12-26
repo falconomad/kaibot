@@ -5,6 +5,7 @@ import type { Overview, Run } from "./api";
 import { type Book, bookChecks } from "./book";
 import { TEST_PHASE, ruleName } from "./explain";
 import { runEnd } from "./endline";
+import { bookOneStock } from "./accountread";
 import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText, reviewLine } from "./experiment";
 import { money, timeBoth } from "./fmt";
 import { LEVELS } from "./model";
@@ -49,7 +50,7 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   const stops = stopFacts(run.kind === "paper" ? book : null, exitKinds(md), (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
     runEnd(overview, run)?.pct ?? null, md?.raw);
   const unprotected = checks ? checks.missing : [];
-  const offBooks = checks?.reconciled && !checks.reconciled.ok;
+  const offBooks = checks?.reconciled && !checks.reconciled.ok && !bookOneStock(checks.reconciled, engineDetail(overview.heartbeat)); // R16-APP-5
   const safety: Say = { to: "/safety", label: "Safety" };
   const rows: StatusFact[] = [];
   if (risk && risk.severity !== "ok") {
