@@ -65,7 +65,8 @@ COPIED = {
              "kaibot.plan_left_out(bigint, text, date)": ("0126", "9a0a942450b2"),
              "public.kb_multiday_plan(bigint)": ("0126", "139caed7cc01")},
     "0128": {"kaibot.notify_handle(bigint, timestamptz)": ("0127", "81d904619f13"),
-             "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0126", "55765da929bc")},
+             "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0126", "55765da929bc"),
+             "public.kb_health()": ("0112", "008700d130e2")},
 }
 
 

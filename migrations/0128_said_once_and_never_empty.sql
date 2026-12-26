@@ -3,7 +3,7 @@
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0127 (refused without it). Before or after the website, the apps and the engine: it reads only what the engine writes today.
 --
--- What changes. The notifier only; every signature and right stays. No table, index or row changes.
+-- What changes. The notifier, and one name in `kb_health`'s list; every signature and right stays. No table, index or row changes.
 -- 1) A run whose rule is retired (decisions 15 and 17: only the line in the Mac's `.env` brings it back) gets one notification
 --    (category safety) at its first `multi_day_no_decision` with `reenable`. The engine writes that event each morning; the
 --    trigger on `kaibot.event` now queues it. No other cause of "no decision" is queued.
@@ -12,6 +12,8 @@
 --    and cash at most 35 minutes earlier. What the owner accepted is not said again while it goes on
 --    (the engine lets an accept end once the difference has healed: a new one of the same amount is said). Anything else at the close is said, with
 --    the stocks, the shares and the cash (it had an empty body), and only that.
+--    `public.kb_health` lists one more event, `reconcile_expired` (the engine from 28 Dec 2026 on: an accept has ended), so that the
+--    pages know it too: 0112's body with that one name.
 -- 3) No safety notification has an empty body: an event that carries no words of its own points to Safety.
 --
 -- On a database with rows of today: nothing old is said, and what was said under 0127's keys counts as said. Only events written after applying are queued; a run that is on a
@@ -22,6 +24,7 @@
 -- Check after applying (read-only):
 --   select count(*) from pg_proc where prosrc like '%0128%' and proname in ('notify_handle', 'notify_safety_text');  -- 2
 --   select has_function_privilege('authenticated', 'kaibot.notify_close_left(bigint)', 'execute');  -- false
+--   select prosrc like '%''reconcile_expired''%' from pg_proc where oid = 'public.kb_health()'::regprocedure;  -- true
 --   select pg_get_triggerdef(oid) like '%multi_day_no_decision%' from pg_trigger where tgname = 'event_notify_outbox';  -- true
 
 begin;
@@ -486,6 +489,58 @@ begin
     return 'safety';
   end if;
 end $$;
+
+-- 0112's body: one more event, an accepted difference that ended (lib/accountread.ts acceptedAt)
+create or replace function public.kb_health() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'now', now(),
+    'heartbeat', coalesce((select jsonb_agg(to_jsonb(h) order by h.process) from kaibot.heartbeat h), '[]'::jsonb),
+    'halts', coalesce((select jsonb_agg(jsonb_build_object('run_id', h.run_id, 'kind', h.kind, 'reason', h.reason,
+        'ts', h.ts, 'session', h.session) order by h.ts desc)
+      from (select * from kaibot.halt order by ts desc limit 50) h), '[]'::jsonb),
+    'events', coalesce((select jsonb_agg(jsonb_build_object('type', e.type, 'ts', e.ts, 'run_id', e.run_id,
+        'payload', e.payload) order by e.ts desc)
+      from (select * from kaibot.event where type in (
+          'engine_start', 'engine_stop', 'halt', 'halt_cleared', 'account_not_clean', 'calendar_stale', 'run_paused',
+          'moc_refused', 'watchdog_flatten', 'watchdog_recovered', 'engine_error', 'shadow_error', 'session_start',
+          'session_end', 'shadow_session_end', 'command_pause', 'command_resume', 'command_flatten_and_stop',
+          'command_set_level', 'command_new_run', 'multi_day_book_ended', 'multi_day_retired', 'multi_day_reenabled',
+          'multi_day_reenable_refused', 'multi_day_no_decision', 'multi_day_waiting', 'multi_day_error',
+          'multi_day_overnight_off', 'multi_day_ca_skip', 'multi_day_ca_unread', 'spin_off_adopted',
+          'symbol_change_adopted', 'corporate_action_not_adopted', 'multi_day_unfilled', 'daily_note',
+          'multi_day_review_shadow', 'news_feed_unhealthy', 'news_feed_ok', 'multi_day_carry',
+          'corporate_actions_error', 'ledger_mismatch', 'reconcile_blocked', 'dividend_difference',
+          'venue_fee_unread', 'replica_conflict', 'stop_state_fallback', 'engine_lease_takeover', 'journal_adopted',
+          'order_adopted', 'session_finalized_late', 'watchdog_protect', 'multi_day_exit_recovered',
+          'multi_day_shorting_on', 'multi_day_column_missing', 'multi_day_review', 'command_accept_reconcile',
+          'replica_poison', 'replica_backlog', 'clock_skew', 'calendar_expiring', 'command_waiting',
+          'command_rejected', 'multi_day_book_unchecked', 'multi_day_book_unconfirmed', 'multi_day_unbooked_aged',
+          'unregistered_event', 'journal_snapshot_mismatch', 'journal_snapshot_unused', 'engine_degraded_start',
+          'engine_lease_confirmed', 'daily_fetch_failed', 'multi_day_data_late', 'data_entry_block',
+          'data_entry_unblocked', 'engine_gap', 'multi_day_close_unknown', 'multi_day_sale_refused',
+          'multi_day_decision_lost', 'multi_day_no_daily_bar', 'calendar_local', 'watchdog_close_booked',
+          'multi_day_not_tradable', 'multi_day_not_a_ticker', 'account_restricted', 'daily_bars_off_session',
+          'buy_skipped_halted', 'sale_held_halted', 'halt_feed_unknown', 'halt_feed_ok', 'preopen_shadow_failing',
+          'mac_alarms_off', 'daily_job_failed', 'reconcile_expired')
+        order by ts desc limit 80) e), '[]'::jsonb),
+    'deadman', jsonb_build_object(
+      'armed', (select count(*) = 2 from vault.secrets
+                where name in ('kaibot_alpaca_paper_key_id', 'kaibot_alpaca_paper_secret')),
+      'jobs', coalesce((select jsonb_agg(jsonb_build_object('job', j.jobname, 'schedule', j.schedule, 'active', j.active))
+        from cron.job j where j.jobname like 'kaibot_deadman%'), '[]'::jsonb),
+      'runs', coalesce((select jsonb_agg(jsonb_build_object('status', d.status, 'message', left(d.return_message, 200),
+          'start', d.start_time) order by d.start_time desc)
+        from (select r.* from cron.job_run_details r join cron.job j on j.jobid = r.jobid
+              where j.jobname like 'kaibot_deadman%' order by r.start_time desc limit 5) d), '[]'::jsonb)),
+    'pending_commands', coalesce((select jsonb_agg(jsonb_build_object('kind', c.kind, 'ts', c.ts) order by c.ts)
+      from kaibot.command c where c.applied_at is null), '[]'::jsonb)
+  );
+end $$;
+revoke all on function public.kb_health() from public, anon;
+grant execute on function public.kb_health() to authenticated;
 
 -- 0112's list, and a retired rule
 create or replace trigger event_notify_outbox after insert on kaibot.event for each row

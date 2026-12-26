@@ -85,6 +85,7 @@ export const EVENT_LABELS: Record<string, string> = {
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
   mac_alarms_off: "Alarms of the Mac are off: a failure there may reach nobody",
   daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
+  reconcile_expired: "A difference you accepted is gone or has changed: what you accepted no longer counts",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -181,6 +182,7 @@ export const HEALTH_EVENTS: readonly string[] = [
   "preopen_shadow_failing",
   "mac_alarms_off",
   "daily_job_failed",
+  "reconcile_expired",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.
@@ -281,6 +283,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   preopen_shadow_failing: "warn",
   mac_alarms_off: "warn",
   daily_job_failed: "warn",
+  reconcile_expired: "info",
   run_ended_unchecked: "critical",
   stop_not_judged: "critical",
   cash_merger_booked: "info",

@@ -205,6 +205,9 @@ HEALTH: tuple[Event, ...] = (
     # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
     Event("mac_alarms_off", "warn", "Alarms of the Mac are off: a failure there may reach nobody"),
     Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
+    # 0128 (R17-APP-4): written by the engine of 28 Dec 2026 on (engine/reconcile.py): an accept of the owner has ended
+    Event("reconcile_expired", "info",
+          "A difference you accepted is gone or has changed: what you accepted no longer counts"),
 )
 
 PENDING: tuple[Event, ...] = (
