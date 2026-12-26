@@ -408,9 +408,11 @@ class Flatten:
 
     def _flatten_beat(self, reason: str, symbol: str, left: int) -> None:
         """S74: the heartbeat between the closes of a flatten (the main loop writes it only after the tick).
-        R16-APP-1: with what the tick's own beat carries, from memory (`Engine._beat_status`, light)."""
+        R16-APP-1: with what the tick's own beat carries, from memory (`Engine._beat_status`, light); the bare beat
+        where there is no such function (a duck-typed engine of the unit tests)."""
         try:
-            self.on_progress(self._beat_status({"state": "flattening", "reason": reason, "closing": symbol,
-                                                "left": left}, light=True))
+            st = {"state": "flattening", "reason": reason, "closing": symbol, "left": left}
+            fuller = getattr(self, "_beat_status", None)
+            self.on_progress(fuller(st, light=True) if fuller is not None else st)
         except Exception:  # a heartbeat that fails must not stop the flatten
             log.exception("flatten heartbeat failed")
