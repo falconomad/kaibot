@@ -18,7 +18,7 @@ import pytest
 from test_live_daily_engine import SEND, DailyAccount
 
 from kaibot.broker.protocol import BrokerError
-from kaibot.engine import core
+from kaibot.engine import core, session_hours
 from kaibot.engine import live_daily as ld
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "dst"))
@@ -77,7 +77,8 @@ def test_the_clock_back_ends_the_mark(tmp_path, monkeypatch):
 
 def test_outside_the_local_calendar_a_failed_clock_read_still_raises(tmp_path, monkeypatch):
     a = _decided(tmp_path, monkeypatch)
-    monkeypatch.setattr(ld, "local_session", lambda d: None)
+    for module in (session_hours, ld):  # its own calls, and the names re-exported to the engine's
+        monkeypatch.setattr(module, "local_session", lambda d: None)
     clock_down(a, 0)
     errors = a.ticks(a.open2, SEND, SEND + 3, catch=True)
     assert len(errors) == 3 and all(isinstance(e, BrokerError) for e in errors)

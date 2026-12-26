@@ -141,6 +141,10 @@ a copied stale journal is refused at start (exit 4).
 3. **Stop the Mac cleanly** and unload its service so launchd does not start it again: `./scripts/service.sh hold`,
    then `./scripts/uninstall_service.sh`. The clean stop gives the lease back. Check:
    `select * from kaibot.engine_lease;` returns no row.
+   **Then stop the Mac's watchdog too: neither command does it.** It is a process of its own that knows only its own
+   machine; left running, it can take the VM's engine for a dead one and cancel its open buys. In the engine's folder:
+   `kill "$(cat data/live/watchdog.pid)"` (Docker mode: `docker stop kaibot-watchdog`). Check that
+   `pgrep -fl kaibot.engine.watchdog` and `docker ps -q -f name=kaibot-watchdog` print nothing. Go on only then.
 4. **Move the data folder.** On the Mac: `sqlite3 data/live/journal.sqlite ".backup /tmp/journal.sqlite"`, plus the
    watchdog's records (`watchdog_cancels.jsonl`, `watchdog_closes.jsonl`) and the daily store. Copy them to the VM's
    `/data/live` and `/data/daily` (`gcloud compute scp --tunnel-through-iap`). **Do not copy `engine_holder_id`**: the
@@ -150,13 +154,15 @@ a copied stale journal is refused at start (exit 4).
    <vm>, ...)`, and the journal is verified as the newest. The dashboard's heartbeat shows the VM's host and the
    promoted `code_sha`. `./scripts/run_engine.sh --check` (on the VM: the `--check` entry) shows the lease on the VM.
 6. **Watch one session.** The next send window's orders come from the VM only (the dashboard's orders, the VM's log).
-   No order comes from the Mac. The Mac is stopped, and if it were started its start would exit 3.
+   No order comes from the Mac. The Mac is stopped, and if it were started its start would exit 3. Its watchdog is
+   still off (the check of step 3 again).
 7. **Retire the Mac's engine.** Keep the Mac's last journal copy as a backup. Set the Mac's `.env` aside, so that no
    accidental start can reach the paper account (move it out of `~/Projects/kaibot-secrets/`).
 
 ## 7. Roll-back to the Mac
 
-1. Stop the VM's engine cleanly (`sudo systemctl stop kaibot-engine`): the lease is given back.
+1. Stop the VM's engine cleanly (`sudo systemctl stop kaibot-engine`): the lease is given back. Then its watchdog
+   (`sudo systemctl stop kaibot-watchdog`), for the reason in section 6, step 3.
 2. Copy the VM's journal back (`sqlite3 /data/live/journal.sqlite ".backup ..."`, then to the Mac's `data/live/`).
    **Not the Mac's old journal**: the VM's copy ran on after it, so the old one is stale and every start on it exits
    4 (simulated in `tests/dst/test_dst_two_hosts.py`, the roll-back case).

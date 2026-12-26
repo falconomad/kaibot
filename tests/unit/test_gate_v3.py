@@ -26,7 +26,7 @@ MOMENTUM = len(GATE.families["cross_sectional_momentum"]["rules"])  # grows with
 IDX = pd.bdate_range("2017-05-01", "2026-11-06")  # reaches into the hold-out on purpose
 RESEARCH = IDX[IDX <= "2024-12-31"]
 FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
-         "fill": "at_1550"}  # #876: decision 19 option B
+         "fill": "at_1550", "run_at": "2026-11-26T21:00:00Z"}  # #876: decision 19 option B
 RNG = np.random.default_rng(16)
 SPY = pd.Series(RNG.normal(0.0005, 0.011, len(IDX)), index=IDX)
 BILLS = pd.Series(4.0, index=pd.bdate_range("2017-01-02", "2026-11-06"))
@@ -338,7 +338,8 @@ def test_s3_the_step_down_uses_the_other_families():
 
 def test_s3_an_event_rule_scored_against_the_whole_universe_is_unknown():
     rep = g3.evaluate_sleeve(GATE, rule="news_gap_week", account=sleeve(0.03, control={
-        "kind": "exposure_matched", "runs": 2000, "matched": True, "sharpe_percentile": 99.95}), tbill=BILLS)
+        "kind": "exposure_matched", "runs": 2000, "matched": True, "sharpe_percentile": 99.95}), tbill=BILLS,
+                             source={"run_at": FINAL["run_at"]})
     m = rep["marks"]["s3"]
     assert m["met"] is None and "drew from universe" in m["why"] and rep["verdict"] == "incomplete"
 
@@ -386,7 +387,7 @@ def test_a_sleeve_needs_its_exposure():
 
 def test_the_harness_and_an_unlisted_rule_cannot_pass():
     rep = judge(source={"engine": "research_harness", "cost_model": "v1", "data_repairs": False,
-                        "benchmark": "spy_price_only"})
+                        "benchmark": "spy_price_only", "run_at": FINAL["run_at"]})
     assert rep["verdict"] == "provisional" and len(rep["provisional_reasons"]) >= 5
     new = g3.evaluate_sleeve(GATE, rule="brand_new_rule", account=sleeve(0.03), tbill=BILLS)
     assert new["marks"]["s3"]["met"] is None and new["gate_a"]["in_a_family"] is False

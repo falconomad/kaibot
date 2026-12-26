@@ -98,11 +98,12 @@ def test_invariant_17_sees_a_setting_the_book_did_not_take(monkeypatch):
 
 
 def test_invariant_17_sees_a_book_checked_against_the_hard_set(monkeypatch):
-    import kaibot.engine.live_daily as ld
+    from kaibot.engine import daily_engine, live_daily, profile_rules
 
-    real = ld.live_builder
-    monkeypatch.setattr(ld, "live_builder", lambda rule, lim, ceilings=None: replace(real(rule, lim, ceilings),
-                                                                                     ceilings=None)
-                        if ceilings is not None else real(rule, lim))
+    real = daily_engine.live_builder
+    # everywhere a book is built: `rules_for`, a Custom profile's rules, and world.py's (by live_daily's re-export)
+    for module in (daily_engine, profile_rules, live_daily):
+        monkeypatch.setattr(module, "live_builder", lambda rule, lim, ceilings=None: replace(
+            real(rule, lim, ceilings), ceilings=None) if ceilings is not None else real(rule, lim))
     res = run_scenario(small(custom=(("max_name_pct", 5.0),)))  # tighter: valid under either set
     assert not res.ok and any("invariant 17a" in v for v in res.violations)

@@ -30,6 +30,13 @@ Gate v3 (decision 16) reads three more numbers from the same runs:
   that session before its own selection signal (for a headline rule: companies with a headline; for an earnings
   rule: companies that reported); "universe" = every name that passes the price and volume filter. The caller
   says which it supplied as `eligible`; gate v3 accepts only a control from the rule's candidate pool.
+
+The second control (engine audit A1-D2; decision 33, 24 Dec 2026). The control above copies each slot's
+WEIGHT. A rule that sizes by volatility holds weights that fit its own names, and a random portfolio puts a calm
+stock's large weight on a wild one, so the rule looks steadier for a reason that is not stock picking. With
+`simulate_own_volatility` every random portfolio is played a second time, the same names sized by their OWN
+volatility (`own_volatility_weights`), and the rule is ranked against those too. Both are reported and the LOWER
+percentile is judged, so the second control can only lower the rule's rank.
 """
 
 from __future__ import annotations
@@ -72,6 +79,31 @@ def schedule_profile(schedule: Sequence[Slot], n_sessions: int) -> dict:
         names[a:b] += 1
         exposure[a:b] += s.weight
     return {"names_held": names, "exposure": exposure, "holds": np.sort([s.hold for s in schedule])}
+
+
+def own_volatility_weights(weights: Sequence[float], volatility: Sequence[float], cap: float = math.inf
+                           ) -> np.ndarray:
+    """The weights of one session's orders rebuilt from each drawn name's own volatility: proportional to
+    1 / volatility (one risk unit a name, as the rule's `k / ATR` sizing), scaled to the same total, none above
+    `cap` (what the cap cuts goes to the others in proportion). A name without a positive finite volatility keeps
+    its weight. When every name is at the cap the rest is not invested."""
+    w, v = np.asarray(weights, dtype=float), np.asarray(volatility, dtype=float)
+    if w.shape != v.shape:
+        raise ValueError("weights and volatility must have one value per name")
+    out = w.copy()
+    free = np.flatnonzero(np.isfinite(v) & (v > 0) & (w > 0))
+    left = float(w[free].sum())
+    while free.size:
+        inv = 1.0 / v[free]
+        want = left * inv / inv.sum()
+        over = want > cap + 1e-12
+        if not over.any():
+            out[free] = want
+            break
+        out[free[over]] = cap
+        left -= cap * int(over.sum())
+        free = free[~over]
+    return out
 
 
 class _Eligible:
@@ -178,6 +210,11 @@ class ControlResult:
     strategy_max_drawdown: float | None = None
     random_median_max_drawdown: float | None = None
     pool: str = "universe"  # "candidate_pool" | "universe": what `eligible` held (the caller's statement)
+    # A1-D2: the same draws with each name sized by its own volatility; the lower of the rule's own percentile and
+    # that of its replayed names, as the control above. None: not run
+    own_volatility_percentile: float | None = None
+    own_volatility_p_value: float | None = None
+    own_volatility_median: float | None = None
 
     def to_dict(self) -> dict:
         return dict(self.__dict__)
@@ -186,7 +223,9 @@ class ControlResult:
 def matched_random_control(strategy_returns, schedule: Sequence[Slot], eligible,
                            simulate: Callable[[np.ndarray], Sequence[float]], *, runs: int = 500, seed: int = 0,
                            periods: int = PERIODS, strategy_selection: Sequence[int] | None = None,
-                           pool: str = "universe") -> ControlResult:
+                           pool: str = "universe",
+                           simulate_own_volatility: Callable[[np.ndarray], Sequence[float]] | None = None
+                           ) -> ControlResult:
     """Percentile of the rule's net Sharpe among `runs` random portfolios with the same schedule.
 
     strategy_returns: the rule's own daily net mark-to-market returns (from its real run).
@@ -195,6 +234,8 @@ def matched_random_control(strategy_returns, schedule: Sequence[Slot], eligible,
     strategy_selection: the names the rule really held, one per slot. When given, they are run through
     `simulate` too: `simulated_strategy_sharpe` should be close to `strategy_sharpe`, otherwise the control
     simulator is not the rule's simulator and the percentile compares two different things.
+    simulate_own_volatility: the same selection with each name sized by its own volatility (see the top); its
+    percentile and p-value are stored beside the first control's.
     pool: "candidate_pool" when `eligible` holds the rule's own candidate pool, else "universe" (see the top)."""
     if pool not in POOLS:
         raise ValueError(f"pool must be one of {POOLS}, not {pool!r}")
@@ -205,7 +246,7 @@ def matched_random_control(strategy_returns, schedule: Sequence[Slot], eligible,
         raise ValueError("the schedule is empty: a rule that never traded has nothing to match")
     own = annual_sharpe(r, periods)
     own_dd = max_drawdown(r)
-    sharpes, drawdowns = np.empty(runs), np.empty(runs)
+    sharpes, drawdowns, resized = np.empty(runs), np.empty(runs), np.empty(runs)
     unfilled = 0
     order, elig = _order(schedule), _Eligible(eligible)
     for k in range(runs):
@@ -217,12 +258,22 @@ def matched_random_control(strategy_returns, schedule: Sequence[Slot], eligible,
                              f"{r.size}: both must cover the same sessions")
         sharpes[k] = annual_sharpe(sim, periods)
         drawdowns[k] = max_drawdown(sim)
+        if simulate_own_volatility is not None:
+            again = np.asarray(simulate_own_volatility(sel), dtype=float)
+            if again.shape != r.shape:
+                raise ValueError("simulate_own_volatility must cover the rule's own sessions")
+            resized[k] = annual_sharpe(again, periods)
     sim_own = pct_sim = None
     if strategy_selection is not None:
         sim_own = annual_sharpe(simulate(np.asarray(strategy_selection, dtype=int)), periods)
         pct_sim = float((sharpes < sim_own).mean() * 100.0)
+    pct_vol = p_vol = med_vol = None
+    if simulate_own_volatility is not None:
+        judged = own if sim_own is None else min(own, sim_own)
+        pct_vol, p_vol = float((resized < judged).mean() * 100.0), p_value(resized, judged)
+        med_vol = float(np.median(resized))
     q = np.quantile(sharpes, [0.05, 0.5, 0.9, 0.95])
     return ControlResult(float((sharpes < own).mean() * 100.0), own, runs, seed, len(schedule), unfilled,
                          unfilled == 0, float(q[0]), float(q[1]), float(q[2]), float(q[3]), sim_own, pct_sim,
                          p_value(sharpes, own), float((drawdowns > own_dd).mean() * 100.0), own_dd,
-                         float(np.median(drawdowns)), pool)
+                         float(np.median(drawdowns)), pool, pct_vol, p_vol, med_vol)

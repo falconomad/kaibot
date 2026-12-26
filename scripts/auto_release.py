@@ -61,6 +61,7 @@ or a step failed; 2 a setup error (the checkout).
 from __future__ import annotations
 
 import argparse
+import contextlib
 import fcntl
 import json
 import math
@@ -165,7 +166,9 @@ def run(args: list[str], cwd: Path, timeout: float = 120, env: dict | None = Non
         return subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                               env={**os.environ, **(env or {})})
     except subprocess.TimeoutExpired as e:
-        return subprocess.CompletedProcess(args, 124, e.stdout or "", f"timed out after {timeout:.0f} s")
+        got = e.stdout or ""  # bytes here, also with text=True
+        got = got.decode(errors="replace") if isinstance(got, bytes) else got
+        return subprocess.CompletedProcess(args, 124, got, f"timed out after {timeout:.0f} s")
     except OSError as e:
         return subprocess.CompletedProcess(args, 127, "", str(e))
 
@@ -965,6 +968,15 @@ def refresh_install(repo: Path, home: Path, min_age_s: float | None = None) -> t
 
 
 # ---------------------------------------------------------------------------------------------- the job
+PIN_TIMEOUT_S = 180
+PIN_NOT_ASKED = 3  # release.sh's exit code for "GitHub could not be read": nothing changed, no verdict on the tag
+NOT_ASKED_ALARM = 3  # runs in a row that could not ask, before the one alarm
+
+
+class CannotAsk(Exception):
+    """A pin that was not made for a reason outside the release: try again at the next run."""
+
+
 @dataclass
 class Job:
     repo: Path
@@ -987,20 +999,34 @@ class Job:
         if self.dry:
             print(text, flush=True)
 
-    def log(self, text: str) -> None:
-        """One line in auto_release.log (not in a dry run)."""
+    def log(self, text: str) -> bool:
+        """One line in auto_release.log (not in a dry run); False: it could not be written."""
         if self.dry:
-            return
-        self.log_dir.mkdir(parents=True, exist_ok=True)
-        with open(self.log_dir / "auto_release.log", "a", encoding="utf-8") as f:
-            f.write(f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
+            return True
+        return self._append(self.log_dir / "auto_release.log",
+                     f"{datetime.now().strftime('%Y-%m-%d %H:%M:%S')} auto-release {text}\n")
 
-    def action(self, text: str) -> None:
-        """An action: one line in data/release_history.log and in auto_release.log."""
-        print(text, flush=True)
+    def action(self, text: str) -> bool:
+        """An action: one line in data/release_history.log and in auto_release.log; False: not in the history."""
+        with contextlib.suppress(OSError):  # launchd's output is a file on the same disk
+            print(text, flush=True)
         self.log(text)
-        with open(self.repo / HISTORY, "a", encoding="utf-8") as f:
-            f.write(f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} auto-release: {text}\n")
+        return self._append(self.repo / HISTORY,
+                            f"{datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} auto-release: {text}\n")
+
+    @staticmethod
+    def _append(path: Path, line: str) -> bool:
+        """`line` at the end of `path`; False when it cannot be written (a full disk): a log line never stops a
+        roll-back half way."""
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line)
+        except OSError as e:
+            with contextlib.suppress(OSError):
+                print(f"{path.name} could not be written: {e}", file=sys.stderr, flush=True)
+            return False
+        return True
 
     def note(self, text: str) -> None:
         """A reason for doing nothing: logged once, again only when it changes."""
@@ -1008,8 +1034,7 @@ class Job:
             return
         state = self.repo / STATE
         state.mkdir(parents=True, exist_ok=True)
-        if read(state / "note") != text:
-            self.log(text)
+        if read(state / "note") != text and self.log(text):
             (state / "note").write_text(text + "\n")
 
     def ping(self, kind: str, text: str) -> None:
@@ -1172,9 +1197,12 @@ class Job:
             time.sleep(self.poll_s)
 
     def switch_to(self, tag: str, commit: str) -> tuple[bool, str, bool]:
-        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start."""
-        p = run(["bash", "scripts/release.sh", tag], self.repo, 180)
-        if p.returncode != 0:
+        """(healthy, why, restarted): pin `tag`, restart, wait for its healthy start. `CannotAsk`: not pinned, and
+        that says nothing about `tag` (GitHub could not be read, or release.sh took too long)."""
+        p = run(["bash", "scripts/release.sh", tag], self.repo, PIN_TIMEOUT_S)
+        if p.returncode in (PIN_NOT_ASKED, 124) and pinned(self.repo) != tag:  # 124: it may have pinned just in time
+            raise CannotAsk(last_line(p.stderr if p.returncode == 124 else p.stdout) or "GitHub could not be read")
+        if p.returncode not in (0, 124) and pinned(self.repo) != tag:  # pinned all the same: go on, it must be watched
             return False, f"release.sh {tag} refused: {last_line(p.stdout + p.stderr)}", False
         self.action(f"pinned {tag} ({commit[:7]})")
         log = self.log_dir / "engine.log"
@@ -1186,10 +1214,39 @@ class Job:
             return False, f"service.sh restart failed: {last_line(r.stdout + r.stderr)}", True
         return (*self.wait_healthy(tag, commit, offset), True)
 
+    def not_asked(self, tag: str, why: str) -> None:
+        """Count the runs in a row that could not pin `tag` for a reason outside it; one alarm at NOT_ASKED_ALARM."""
+        f = self.repo / STATE / "not_asked"
+        try:
+            last, _, k = (f.read_text(encoding="utf-8") if f.exists() else "").strip().rpartition(" ")
+            n = int(k) + 1 if last == tag else 1
+        except (OSError, ValueError):  # damaged: counted anew
+            n = 1
+        try:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(f"{tag} {n}\n", encoding="utf-8")
+        except OSError as e:  # no count, so no third run to wait for
+            self.alarm(f"{tag} could not be pinned ({why}), and the runs cannot be counted ({e}): nothing was changed")
+            return
+        if n == NOT_ASKED_ALARM:
+            self.alarm(f"{tag} could not be pinned in {n} runs in a row ({why}): nothing was changed, the job keeps "
+                       "trying; look at release_history.log")
+
     def promote(self, choice: Verdict, previous: str) -> int:
         prev_commit = out(git(self.repo, "rev-parse", f"refs/tags/{previous}^{{commit}}"))
-        self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})")
-        ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        if not self.action(f"promoting {choice.tag} ({choice.commit[:7]}), from {previous} ({prev_commit[:7]})"):
+            self.alarm(f"{choice.tag} was not installed: {HISTORY} cannot be written (is the disk full?); nothing was "
+                       f"changed, the engine stays on {previous}")
+            return 1
+        try:
+            ok, why, restarted = self.switch_to(choice.tag, choice.commit)
+        except CannotAsk as e:  # not the release's fault: no `refused` line, the next run asks again
+            self.action(f"{choice.tag} was not pinned: {e}; nothing was changed, the engine stays on {previous}; "
+                        "the next run tries again")
+            self.not_asked(choice.tag, str(e))
+            return 0
+        with contextlib.suppress(OSError):  # only a counter: never in the way of the roll-back below
+            (self.repo / STATE / "not_asked").unlink(missing_ok=True)
         if ok:
             self.action(f"{choice.tag} is healthy: {why}")
             self.ping("log", f"now on {choice.tag}")
@@ -1198,19 +1255,26 @@ class Job:
             return 0
         cause = failure_cause(why, self.start_text, choice.tag, choice.commit) if restarted else "code"
         tries = len(refusals(self.repo).get(choice.tag, (False, []))[1]) + 1
-        (self.repo / STATE).mkdir(parents=True, exist_ok=True)
-        with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
-            f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
-                    f"{why[:160]}\n")
+        unsaved = ""
+        try:
+            (self.repo / STATE).mkdir(parents=True, exist_ok=True)
+            with open(self.repo / STATE / "refused", "a", encoding="utf-8") as f:
+                f.write(f"{choice.tag} {self.now.astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')} cause={cause} "
+                        f"{why[:160]}\n")
+        except OSError as e:  # the roll-back below comes first; the next run would try this release again
+            unsaved = f"; the refusal could NOT be saved ({e}), so the next run tries it again"
         then = ("an outside cause (not the new code): " + (f"tried again at the next window (try {tries + 1} of "
                 f"{MAX_TRIES})" if tries < MAX_TRIES else f"refused for good after {tries} tries")
-                if cause == "outside" else "refused for good")
+                if cause == "outside" else "refused for good") + unsaved
         if not restarted:  # the pin was refused: nothing changed, the engine runs on
             self.action(f"{choice.tag} FAILED: {why}; nothing was changed, the engine stays on {previous}")
             self.alarm(f"{choice.tag} was not pinned ({why}); the engine stays on {previous}")
             return 1
         self.action(f"{choice.tag} FAILED: {why}; {then}; rolling back to {previous}")
-        back, bwhy, _ = self.switch_to(previous, prev_commit)
+        try:
+            back, bwhy, _ = self.switch_to(previous, prev_commit)
+        except CannotAsk as e:
+            back, bwhy = False, f"{previous} was not pinned: {e}"
         self.action(f"rollback to {previous}: " + ("healthy" if back else f"ALSO FAILED: {bwhy}"))
         self.alarm(f"{choice.tag} did not start healthy ({why}; {then}); rolled back to {previous}: "
                    + ("healthy" if back else f"ALSO FAILED ({bwhy}): look now, ./scripts/service.sh status"))

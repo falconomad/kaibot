@@ -21,7 +21,9 @@ A missed target is an incident (below), not a page by itself; the pages come fro
 - **Primary: the owner**, for every page (Healthchecks: the dead-man, the engine's own check, the outside watcher).
 - **When the owner is away** (travel, no phone): there is no second person. The rule until there is one: before going
   away, `./scripts/service.sh hold` outside market hours if the absence is longer than one trading day, or accept that
-  pages wait. Open positions keep their broker-side stops and the watchdog either way ([failsafe.md](failsafe.md)).
+  pages wait. Held shares then move with the market: today's rule has no stop, so none rests at Alpaca, and the watchdog
+  runs on the same Mac and sells no multi-day position. With the Mac off only the database's dead-man is left: it cancels
+  open buys and raises the alarm, and sells nothing of today's rule ([failsafe.md](failsafe.md)).
 - Agents never act on a page by themselves: they may read, diagnose and open an issue; the owner restarts, holds or
   flattens.
 
