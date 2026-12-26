@@ -42,8 +42,8 @@ export function RolePick({ role, setRole, sideLive }: { role: RunRole | null; se
     </View>
   );
 }
-export function StartFooter({ s, intent, disabled = false, note }: { s: ProfileStart; intent: Omit<StartIntent, "amount" | "role">; disabled?: boolean; note?: string | null }) {
-  const t = useTheme(), [role, setRole] = useRole(s), v = startView(s, role, disabled, intent.settings.market_filter === false), once = useOnce(), small = smallPot(s.amount, intent);
+export function StartFooter({ s, intent, disabled = false, note, rule = null }: { s: ProfileStart; intent: Omit<StartIntent, "amount" | "role">; disabled?: boolean; note?: string | null; /** a Custom profile's rule */ rule?: string | null }) {
+  const t = useTheme(), [role, setRole] = useRole(s), v = startView(s, role, disabled, intent.settings.market_filter === false, intent.kind === "custom" ? rule : "trend_momentum"), once = useOnce(), small = smallPot(s.amount, intent);
   // no way back while the start is on its way: the owner would leave without knowing whether a run began
   useBackCloses(s.start.isPending, () => {}, true);
   return (
@@ -56,6 +56,7 @@ export function StartFooter({ s, intent, disabled = false, note }: { s: ProfileS
       {v.unsure && <T size="cap" tone="text3" accessibilityLiveRegion="polite">{v.unsure.text}</T>}
       {v.unsure?.again && <Button full label="Try again" onPress={() => { void s.runs.refetch(); }} />}
       {v.warn && <NoteBox tone="loss"><T weight="600" size="sm">{v.warn[0]}</T>{v.warn[1]}</NoteBox>}
+      {v.retired && <NoteBox tone="warn">{v.retired}</NoteBox>}
       {v.waiting && <NoteBox tone="warn"><T weight="600" size="sm">{v.waiting[0]}</T>{v.waiting[1]}</NoteBox>}
       {v.error && <T size="sm" tone="down" accessibilityRole="alert">{v.error}</T>}
       <Button full kind={v.replacing ? "destructive" : "primary"} label={v.button} disabled={v.blocked} busy={s.start.isPending} testID="start-run"

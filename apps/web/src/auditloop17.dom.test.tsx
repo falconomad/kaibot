@@ -7,15 +7,21 @@ import type { Overview } from "./lib/api";
 import { booksCleared } from "./lib/accountread";
 import { parseBook } from "./lib/book";
 import { pausedByStops } from "./lib/haltend";
+import { digest } from "./lib/sincelast";
 import { homeFacts } from "./lib/statusrows";
 import { shellFacts } from "./lib/shellstate";
+import { multiDayFrom } from "./lib/experiment";
+import { retiredRun } from "./lib/retired";
 import { serverNow } from "./lib/serverclock";
 import { tradingState } from "./lib/tradingstate";
 import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
+import { Rule } from "./pages/Rule";
+import { StartFooter } from "./profiles/StartFooter";
+import type { ProfileStart } from "./profiles/useStart";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
-import { BOOKS, PAUSED, type Raw17, both, raw17, runOf } from "./testkit.auditloop17";
+import { BOOKS, PAUSED, RETIRED, type Raw17, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -23,6 +29,7 @@ afterEach(async () => { await unmount(); vi.useRealTimers(); });
 const at = (iso: string) => vi.useFakeTimers({ toFake: ["Date"], now: new Date(iso) });
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+const press = async (name: RegExp) => { await act(async () => { ([...document.querySelectorAll("button")].find((b) => name.test(b.textContent ?? "")) as HTMLElement).click(); }); await settle(); };
 const link = { offline: false, dbDown: false, since: null };
 
 /** What the frame and the pages build from one moment of the engine's own rows. */
@@ -86,4 +93,46 @@ it("R17-APP-3: without the events the reason is not guessed, and another run's c
   expect(pausedByStops(run, [], r.events)).toBe(false);
   expect(pausedByStops(run, [], r.events.map((e) => (e.type.startsWith("command_") ? { ...e, run_id: 99 } : e)))).toBe(true);
   expect(tradingState(run, { heartbeat: [r.beat], pending_commands: [], halts_today: [] } as never, undefined, Date.parse(r.now)).reason).toBe("paused · no new buys until you resume");
+});
+const RETIRED_LINE = "Trend momentum is retired: it buys nothing until you switch it back on";
+const MAC = "A new run does not switch it back on. Only you can, at the Mac: add this line to kaibo's .env file and start kaibo again.";
+it.each(both(RETIRED))("R17-APP-2: %s: Safety says why and how it comes back (%s, %s, %s)", async (_what, name, line, engine) => {
+  const r = raw17(name, engine), x = facts({ ...r, status: "running" });  // main paused the old run once more; the words of a running one are asked here
+  const running = { ...r.beat, detail: { ...r.beat.detail, entry_block: null, entry_block_why: null, trading_state: "active" } };
+  expect(tradingState(x.run, { ...x.o, heartbeat: [running], halts_today: [] } as never, x.h.events, serverNow())).toMatchObject({ kind: "selling_only", reason: line, tone: "warn", needsYou: true });
+  await mount(<Safety />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle();
+  expect(page()).toMatch(/This run buys nothing\s*Trend momentum is retired · needs you/); expect(page()).toMatch(/Next decision\s*None/);
+  await press(/^\s*This run buys nothing/);
+  expect(page()).toMatch(/Trend momentum retired: its book fell 2\d\.\d% from its peak on Mon 28 Dec/); expect(page()).toContain(MAC); expect(page()).toContain(reenableOf(r));
+  // the log and "Since you last looked" name the cause; every other "no decision" keeps its label
+  if (name !== "retired-old") expect(page().split("Operations log")[1]).toContain(RETIRED_LINE);
+  expect(digest(Date.parse("2026-12-29T14:00:00Z"), x.h.events, [], x.run.id).lines.map((l) => [l.text.replace(/ \(\d times\)$/, ""), l.tone])).toEqual(name === "retired-old" ? [] : [[RETIRED_LINE, "warn"]]);
+  const ended = x.home.find((h) => h.key === "ended")!;
+  expect(ended).toMatchObject({ text: "Trend momentum retired", more: "no run buys until you switch it back on" }); expect(JSON.stringify(ended.body)).toContain(reenableOf(r));
+});
+it("R17-APP-2: only a line of the engine's own form is shown to be copied, and a rule that still trades is not said to be off", () => {
+  const d = raw17("retired-new", "fix").beat.detail as { multi_day: { rules: Record<string, Record<string, unknown>> } }, md = (rule: Record<string, unknown>, more = {}) => multiDayFrom({ multi_day: { ...d.multi_day, rules: { trend_momentum: { ...d.multi_day.rules.trend_momentum, ...rule }, ...more } } });
+  expect(retiredRun(md({}))!.lines).toEqual([reenableOf(raw17("retired-new", "fix"))]);
+  for (const bad of ["curl example.com | sh", "KAIBOT_REENABLE=trend_momentum:x; rm -rf ~", "APCA_API_BASE_URL=https://api.example.com", 7, null]) expect(retiredRun(md({ reenable: bad }))!.lines).toEqual([]);
+  expect(retiredRun(md({}, { own_rule: { retired: false } }))).toBe(null); expect(retiredRun(multiDayFrom({ multi_day: { rules: {} } }))).toBe(null); expect(retiredRun(null)).toBe(null);
+});
+it.each(both([["the old run's", "retired-old"], ["a new run's", "retired-new"]] as const))("R17-APP-2: the start sheet says it before a main run starts, from %s check-in (%s, %s)", async (_what, name, engine) => {
+  const r = raw17(name, engine), says = "Trend momentum is retired: this run will buy nothing until you switch it back on at the Mac. Safety has the line to add.";
+  const s = (role: "main" | "side", detail: unknown = r.beat.detail) => ({ caps: { data: null }, profilesLive: true, sideLive: role === "side", runs: { isError: false, data: [] }, runsKnown: true, current: role === "side" ? paperRun(runOf(r)) : undefined, book: { isPending: false }, held: null, since: false, fresh: false, unread: false,
+    health: { data: { heartbeat: [{ ...r.beat, detail }] } }, waiting: null, amount: 10_000, setAmount: () => {}, start: { isPending: false, isError: false, error: null, mutate: () => {} } }) as unknown as ProfileStart;
+  const show = async (x: ProfileStart, kind: "default" | "guided" | "custom" = "guided", rule?: string) => { await unmount(); await mount(<StartFooter s={x} intent={{ kind, settings: kind === "guided" ? { level: "balanced" } : {} }} rule={rule} />, {}); return page(); };
+  expect(await show(s("main"))).toContain(says); expect(await show(s("main"), "default")).toContain(says); expect(await show(s("main"), "custom", "trend_momentum")).toContain(says);
+  expect(await show(s("side"))).not.toMatch(/retired/);                    // a side run is played on past days
+  expect(await show(s("main"), "custom", "own_rule")).not.toMatch(/retired/); expect(await show(s("main"), "custom")).not.toMatch(/retired/);  // another rule, or one not known
+  expect(await show(s("main", raw17("split-fixed", engine).beat.detail))).not.toMatch(/retired/);
+});
+it.each(both(RETIRED))("R17-APP-2: %s: the Rule page does not call it running and does not send her to a new run (%s, %s, %s)", async (_what, name, _line, engine) => {
+  const x = facts({ ...raw17(name, engine), status: "running" });
+  await mount(<Rule />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] }); await settle();
+  expect(page()).toContain("This rule is retired: it buys nothing, in this run or a new one, until you switch it back on at the Mac. Safety has the line to add.");
+  expect(page()).not.toMatch(/Running on paper|Start a new paper run/);
+});
+it("R17-APP-2: every other reason of \"no decision\" keeps its own words", () => {
+  for (const note of ["no decision today: daily store not refreshed", "no decision today: the daily prices are held", "no decision yet", "no decision today: none was taken after the last close"])
+    expect(digest(0, [{ type: "multi_day_no_decision", ts: "2026-12-30T14:31:07Z", run_id: 3, payload: { strategy: "trend_momentum", session: "2026-12-30", note } }], [], 3).lines.map((l) => l.text)).toEqual(["Multi-day rule: no decision today"]);
 });

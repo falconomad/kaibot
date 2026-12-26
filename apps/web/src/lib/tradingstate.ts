@@ -45,7 +45,8 @@
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
 // never hide a halt or a broker problem behind a calm line (#607 QA; false reassurance, ui_after_engine_v3 section 4).
 // 10b. `state: flattening` -> Selling only: everything, or (the daily stop, the end of the day) only what the retired day rules hold
-// 11. the multi-day book ended, or every rule is retired -> Selling only, the book reached its end
+// 11. the multi-day book ended, or every rule is retired -> Selling only, the book reached its end; "needs you" with every
+//     rule retired: no run buys until the owner switches it back on (R17-APP-2)
 // 12. the engine names a block (`entry_block`), or says `reducing_only` -> its plain words (lib/entryblock.ts):
 //     Holding for the market filter (carried buys wait, nothing else is blocked) and for an engine without a run;
 //     Selling only for every other block, an unknown one included
@@ -227,8 +228,9 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // rule 11: the book's end (the heartbeat's multi_day block): nothing new is bought in this run
   const md = obj(d.multi_day);
   const rules = Object.values(obj(md?.rules) ?? {}).map((r) => obj(r) ?? {});
-  if (md?.book === "ended") return make("selling_only", "the book reached its end · no new buys in this run", "warn");
-  if (rules.length && rules.every((r) => r.retired === true)) return make("selling_only", "the rule is retired · no new buys until you switch it back on", "warn");
+  const none = rules.length > 0 && rules.every((r) => r.retired === true);
+  if (md?.book === "ended") return make("selling_only", "the book reached its end · no new buys in this run", "warn", none);
+  if (none) return make("selling_only", "the rule is retired · no new buys until you switch it back on", "warn", true);
 
   // rule 12: the engine's own block, in plain words, whatever `state` says
   const words = blockWords(eb);

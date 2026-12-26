@@ -14,6 +14,7 @@ import { CA_REASON, caNotes, onDay } from "./corpactions";
 import { exitKinds } from "./engineevents";
 import { type Late, dataLate, dayText, decisionAhead } from "./nextaction";
 import { lateText } from "./nextdecision";
+import { backOn, retiredRun } from "./retired";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine, salesLine, stopFacts } from "./stopfacts";
 import { NAME, REPO_DIR } from "../brand/brand";
 
@@ -86,15 +87,21 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
     rows.push({ key: "replay", tone: "neutral", icon: "info", title: "Replay, not live trading", text: "Played on past market data",
       body: [{ p: "This run was played on past market data with the Balanced rules and the shadow cost model." }] });
   else if (retired) {
-    const r = parseRetired(retired.note ?? "");
+    const r = parseRetired(retired.note ?? ""), none = retiredRun(md);
     rows.push({ key: "ended", tone: "warn", icon: "flask", title: ruleName(retired.rule), head: "Experiment ended", text: `${ruleName(retired.rule)} retired`,
-      body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
+      ...(none ? { more: "no run buys until you switch it back on" } : {}), body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(none ? backOn(none).map((p) => ({ p })) : []), ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
   } else if (exps.length)
     // #1289: from 7 Berlin days before the experiment's end date, one line under its label (heartbeat ends_on)
     rows.push({ key: "exp", tone: "exp", icon: "flask", title: ruleName(exps[0].strategy), head: "Experiment", text: expLine(exps[0]), review: reviewLine(exps[0].endsOn, new Date()) ?? undefined, body: [{ experiment: exps[0], md }] });
   else if (run.kind === "paper")
     rows.push({ key: "phase", tone: "info", icon: "info", title: "Paper only", text: `${NAME} is testing its systems`, body: [{ p: TEST_PHASE.text }, { href: TEST_PHASE.url, label: TEST_PHASE.link }] });
   return rows;
+}
+
+/** R17-APP-2: Safety's row while no rule of the run in progress trades any more: why, and the line that brings the rule back. */
+export function retiredFacts(md: ReturnType<typeof multiDayFrom>): StatusFact[] {
+  const r = retiredRun(md);
+  return r ? [{ key: "retired", tone: "warn", icon: "flask", title: "This run buys nothing", text: `${r.rule} is retired`, more: "needs you", body: [r.why, ...backOn(r)].map((p) => ({ p })) }] : [];
 }
 
 /** #645 (M12 3.11): the daily prices of a session missed their deadline (03:30 ET the night after it): the heartbeat's

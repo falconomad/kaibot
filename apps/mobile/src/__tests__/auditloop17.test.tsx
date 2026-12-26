@@ -1,12 +1,16 @@
 // Audit loop, round 17 on the phones: the same rows of the engine as the web's (apps/web/src/auditloop17.dom.test.tsx).
-import { screen } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { homeFacts } from "@kaibot/shared/statusrows";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
 import { healthOf } from "../../../web/src/testkit.auditloop16";
-import { BOOKS, PAUSED, type Raw17, both, raw17, runOf } from "../../../web/src/testkit.auditloop17";
+import { BOOKS, PAUSED, RETIRED, type Raw17, both, raw17, reenableOf, runOf } from "../../../web/src/testkit.auditloop17";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
+import type { ProfileStart } from "@kaibot/shared/profiles/useStart";
+import { eventText } from "@kaibot/shared/safetyview";
+import { StartFooter } from "../profiles/StartFooter";
+import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -45,4 +49,22 @@ test.each(both(PAUSED))("R17-APP-3: %s (%s, %s, %s, %s)", async (_what, name, li
   await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }] });
   if (name !== "three-same") expect(/Buying paused\s+Paused after three daily stops/i.test(said())).toBe(needsYou);  // on the day itself the halt stands first, as before
   else expect(said()).toMatch(/Halted\s+3 daily stops/);
+});
+test.each(both(RETIRED))("R17-APP-2: %s (%s, %s, %s)", async (_what, name, line, engine) => {
+  const r = raw17(name, engine), x = facts({ ...r, status: "running", beat: { ...r.beat, detail: { ...r.beat.detail, entry_block: null, entry_block_why: null, trading_state: "active" } } });
+  if (name !== "retired-old") expect(x.ts).toMatchObject({ kind: "selling_only", reason: line, tone: "warn", needsYou: true });
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] });
+  expect(said()).toContain("Trend momentum is retired · needs you");
+  await fireEvent.press(screen.getByText("This run buys nothing"));
+  for (const t of ["A new run does not switch it back on.", reenableOf(r)]) expect(said()).toContain(t);
+  await draw(<CurrentRuleScreen />, { frame: x.frame, seeds: [{ key: ["health"], data: x.h }, { key: ["runProfile", x.run.id], data: { run_id: x.run.id, profile: null } }] });
+  expect(said()).toContain("This rule is retired: it buys nothing, in this run or a new one"); expect(said()).not.toMatch(/Running on paper|Start a new paper run/);
+  if (name !== "retired-old") expect(x.h.events.filter((e) => e.type === "multi_day_no_decision").map((e) => eventText(e as never))[0]).toBe("Trend momentum is retired: it buys nothing until you switch it back on");
+});
+test.each(both([["before any run", "retired-old"], ["over a new run", "retired-new"]] as const))("R17-APP-2: the start sheet says it before a main run starts: %s (%s, %s)", async (_what, name, engine) => {
+  const s = (beat: Raw17["beat"]) => ({ caps: { data: null }, profilesLive: true, sideLive: false, runs: { isError: false, data: [] }, runsKnown: true, current: undefined, book: { isPending: false }, held: null, since: false, fresh: false, unread: false,
+    health: { data: { heartbeat: [beat] } }, waiting: null, amount: 10_000, setAmount: () => {}, start: { isPending: false, isError: false, error: null, mutateAsync: async () => {} } }) as unknown as ProfileStart;
+  await draw(<StartFooter s={s(raw17(name, engine).beat)} intent={{ kind: "default", settings: {} }} />);
+  expect(said()).toContain("Trend momentum is retired: this run will buy nothing until you switch it back on at the Mac. Safety has the line to add.");
+  await draw(<StartFooter s={s(raw17("split-fixed", engine).beat)} intent={{ kind: "default", settings: {} }} />); expect(said()).not.toMatch(/retired/);
 });

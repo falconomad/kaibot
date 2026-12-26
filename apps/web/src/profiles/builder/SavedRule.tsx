@@ -93,7 +93,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
         <div><PastTest caps={caps} id={p.id} version={p.version} eff={eff} /><TestCurve caps={caps} id={p.id} version={p.version} /><Card title="What this rule does"><StepRows words={words} /></Card></div>
         <div><Would eff={eff} lists={lists} wide={wide} hold />{versions}{remove}</div>
       </div>
-      <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} /></Sheet>
+      <Sheet open={start} onClose={() => setStart(false)} title="Start on paper"><StartCustom id={p.id} version={p.version} dirty={!!draft} rule={String(eff.rule)} /></Sheet>
       <Sheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)}>
         <p style={{ marginTop: 0 }}>{GO_BACK.text}</p>
         <div className="bld-acts"><button type="button" onClick={() => setAsk(null)}>{GO_BACK.keep}</button><button type="button" className="destructive" onClick={() => { if (ask) open(ask.settings, "review", false); }}>{GO_BACK.go}</button></div>

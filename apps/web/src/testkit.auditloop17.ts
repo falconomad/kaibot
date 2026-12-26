@@ -28,3 +28,11 @@ export const PAUSED: [string, string, string, boolean][] = [
   ["paused by the owner while kaibo's own pause stood", "three-pause-again", "paused by you", false],
   ["resumed the day after", "three-resumed", "nothing blocks new buys", false],
 ];
+
+/** R17-APP-2: [what, rows, the state line] */
+export const RETIRED: [string, string, string][] = [
+  ["a new run started after the rule was retired", "retired-new", "the rule is retired · no new buys until you switch it back on"],
+  ["a second new run", "retired-later", "the rule is retired · no new buys until you switch it back on"],
+  ["the run whose book fell to its end line", "retired-old", "the book reached its end · no new buys in this run"],
+];
+export const reenableOf = (r: Raw17) => (r.beat.detail as { multi_day: { rules: Record<string, { reenable: string }> } }).multi_day.rules.trend_momentum.reenable;

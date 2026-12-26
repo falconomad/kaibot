@@ -66,7 +66,7 @@ export function NetsConfirm({ c }: { c: Custom }) {
   );
 }
 /** "Start on paper" on a saved rule's page: the pot, Side run or Main run, the button. While it is being sent the sheet stays. */
-export function StartSheet({ id, note, open, onClose }: { id: number; note?: string | null; open: boolean; onClose: () => void }) {
+export function StartSheet({ id, note, rule, open, onClose }: { id: number; note?: string | null; /** the saved version's rule */ rule?: string | null; open: boolean; onClose: () => void }) {
   const router = useRouter(), s = useProfileStart(useWhenShown(() => router.replace("/")));
-  return <Sheet open={open} onClose={onClose} title="Start on paper" busy={s.start.isPending}><StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }} note={note} /></Sheet>;
+  return <Sheet open={open} onClose={onClose} title="Start on paper" busy={s.start.isPending}><StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }} note={note} rule={rule} /></Sheet>;
 }

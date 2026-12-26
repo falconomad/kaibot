@@ -88,6 +88,9 @@ export function multiDayFrom(detail: unknown): MultiDay | null {
   return { bookEnded: md.book === "ended", rules, raw: md };
 }
 
+/** Every rule of the run is retired: it buys nothing (R17-APP-2). */
+export const noneActive = (md: MultiDay | null): boolean => !!md && md.rules.length > 0 && md.rules.every((r) => r.retired);
+
 export const findExperiment = (code: string, list: Experiment[]) => list.find((e) => e.strategy === baseRule(code)) ?? null;
 
 const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;

@@ -10,7 +10,8 @@ import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
 import { busyBeat } from "@kaibot/shared/safetychecks";
-import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
+import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { RETIRED_RULE } from "@kaibot/shared/retired";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
 import { dateWord } from "@kaibot/shared/fmt";
@@ -63,9 +64,9 @@ export function CurrentRuleScreen() {
   const rp = useRunProfile(run.id, paper), wait = paper && rp.isPending, unknown = paper && rp.isError && rp.data === undefined, known = !wait && !unknown;
   const own = rp.data?.profile?.kind === "custom" ? rp.data.profile : null, filterOff = runFacts(run, rp.data).filterOff, standard = known && !own;
   const next = nextOrders(now, sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open), obj(detail)?.multi_day, standard);
-  const runEnded = paper && !ACTIVE.includes(run.status), bookEnded = paper && (line?.ended === true || md?.bookEnded === true), ended = runEnded || bookEnded;
+  const runEnded = paper && !ACTIVE.includes(run.status), bookEnded = paper && (line?.ended === true || md?.bookEnded === true), ended = runEnded || bookEnded, retired = paper && noneActive(md);
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null, halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
-  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded)} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
+  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded, retired)} retired={retired} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null} level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
   const end = runEnd(overview, run), limits = own ? ownLimits(own.current.settings) : undefined;
   return (
     <Screen tabs={false} back={{ label: "Rules", to: RULES }} onRefresh={retryOverview} testID="rule">
@@ -94,7 +95,7 @@ function OwnRule({ p, children }: { p: RunRuleProfile; children: (rule: RuleFact
   return pending ? <ListLoading rows={5} label="Loading the rule" /> : rule ? children(rule) : <ErrorState what={`What ${p.name} does`} error={error} retry={retry} />;
 }
 
-function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string; ended: BookLine | null; runEnded: Run | null; level: Level | null; halted: string | null }) {
+function RuleCard({ rule, word, tag: label, ended, retired, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string; /** no rule of the run trades any more */ retired: boolean; ended: BookLine | null; runEnded: Run | null; level: Level | null; halted: string | null }) {
   const t = useTheme(), tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak` : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}` : label;
   return <>
     <View style={{ borderRadius: 20, borderWidth: 1, borderColor: t.c.line, backgroundColor: t.c.surface, overflow: "hidden" }}>
@@ -105,7 +106,7 @@ function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { 
     {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => router.navigate("/safety" as never)} /></ListCard></View>}
     <SectionHead>What it does</SectionHead>
     <ListCard label="What it does">{rule.rows.map((r) => <ListRow key={r.title} icon={r.icon} tone={r.tone} title={r.title} label={`${r.title}: ${r.sub}`} sub={<T size="sm">{r.sub}</T>} />)}</ListCard>
-    {ended && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
+    {retired ? <T tone="text2">{`${RETIRED_RULE} Safety has the line to add.`}</T> : ended && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
   </>;
 }
 
