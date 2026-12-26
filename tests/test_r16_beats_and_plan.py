@@ -261,6 +261,11 @@ def test_halted_is_left_out_while_the_day_is_not_started(tmp_path, monkeypatch):
     a.eng.day.started = False
     assert "halted" not in a.eng._beat_status({"state": "sending"})
     assert "halted" not in a.eng._beat_status({"state": "flattening"}, light=True)
+    assert "halted" not in a.eng._status(9)  # round 17: the tick's own beat says it no more than the others
+    a.eng.day.halted = True  # stopped since: that is known
+    assert a.eng._status(9)["halted"] is True
+    a.eng.day.halted, a.eng.day.started = False, True
+    assert a.eng._status(9)["halted"] is False
 
 
 @pytest.mark.parametrize("fails", ["_daily_status", "_beat_status"])

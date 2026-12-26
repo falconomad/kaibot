@@ -2483,6 +2483,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         dcs = dc() if dc is not None else None
         if isinstance(dcs, dict):  # M12 3.11: only with KAIBOT_DATA_CHECKS_BLOCK on (absent otherwise: no change)
             st["data_checks"] = dcs
+        if d is not None and not getattr(d, "started", True) and not d.halted:
+            del st["halted"]  # R17: a start that failed part-way has not read its halt row yet (as `_beat_status`)
         self._daily_status(st)
         if self.run is None and d is not None and d.run_id:
             st["run_ended"] = d.run_id  # S74b (#137): today's run has ended; the engine only winds it down

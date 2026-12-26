@@ -4397,7 +4397,8 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         ld.view_key = lambda: (p := engine.session_profile()[0]) and (p.profile_id, p.version)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
-    # R16-APP-1: with what the tick's own beat carries (`Engine._beat_status`; it never raises)
+    # R16-APP-1: with what the tick's own beat carries (`Engine._beat_status`; in this beat it can raise, on purpose:
+    # a failure of the status ends the pass as it did before R16)
     ld.progress = lambda st: engine.on_progress(
         getattr(engine, "_beat_status", engine._daily_status)(dict(st)))
     return ld
