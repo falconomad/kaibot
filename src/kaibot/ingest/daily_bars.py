@@ -114,6 +114,7 @@ ACTIONS_SCHEMA = pa.schema([
     ("special", pa.bool_()), ("foreign", pa.bool_()),
     ("process_date", pa.date32()), ("record_date", pa.date32()), ("payable_date", pa.date32()),
     ("cusip", pa.string()), ("id", pa.string()),
+    # R17-QA-1: also a reviewed false record (corporate_action_refused.csv)
     ("dup", pa.bool_()),  # same key, type, ex-date, amount and special flag as an earlier row: the reader skips it
     ("raw", pa.string()),  # the row as Alpaca returned it (JSON), so nothing is lost
 ])
@@ -1468,6 +1469,41 @@ def with_fixes(kept: Sequence[dict], spans: Iterable[Span], fixes: Sequence[dict
     return out
 
 
+REFUSED = Path(__file__).with_name("corporate_action_refused.csv")
+
+
+def load_refused(path: str | Path | None = None) -> dict[tuple[str, str, date, str], str]:
+    """R17-QA-1: (key, type, ex-date, Alpaca's id) -> the source, of the reviewed records that are not an action of
+    that share (corporate_action_refused.csv, '#' lines are comments)."""
+    p = Path(path) if path is not None else REFUSED
+    with p.open(newline="") as fh:
+        lines = [ln for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
+    out = {}
+    for n, r in enumerate(csv.DictReader(lines), 1):
+        key, kind, rid = r["key"].strip(), r["type"].strip(), r["id"].strip()
+        source, note = r["source"].strip(), (r.get("note") or "").strip()
+        if kind not in SHARE_TYPES or not key or not rid or not note or not source.startswith("https://"):
+            raise ValueError(f"{p}: line {n} is not a share action with an id, a note and an https source: {r}")
+        out[(key, kind, date.fromisoformat(r["ex_date"].strip()), rid)] = source
+    return out
+
+
+def without_refused(kept: Sequence[dict], refused: Mapping[tuple[str, str, date, str], str],
+                    log: Callable[[str], None] | None = None) -> tuple[list[dict], int]:
+    """(`kept` with each reviewed false record marked `dup`, so every reader skips it, how many). The row stays in the
+    table as Alpaca sent it, and each is said."""
+    out, n = [], 0
+    for r in kept:
+        source = refused.get((r["key"], r["type"], r["ex_date"], r["id"]))
+        if source is not None:
+            r, n = {**r, "dup": True}, n + 1
+            if log is not None:
+                log(f"corporate actions: {r['key']} {r['type']} of {r['ex_date']} (ratio {r['ratio']:g}) is not an "
+                    f"action of this share (corporate_action_refused.csv): not applied. Source: {source}")
+        out.append(r)
+    return out, n
+
+
 def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CHUNK,
                  log: Callable[[str], None] | None = None,
                  periods: Callable[[Sequence[Span]], Mapping[str, Sequence]] | None = None) -> dict:
@@ -1483,13 +1519,15 @@ def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CH
     rows, info = fetch_actions(api, symbols, start, today, chunk, log)
     kept = attribute_actions(rows, spans, per)
     info["by_company"] = len(per)
+    kept, info["refused"] = without_refused(kept, load_refused(), log)
     n_alpaca = len(kept)
     kept = with_fixes(kept, spans, load_fixes())
     by_type: dict[str, int] = {}
     for r in kept:
         by_type[r["type"]] = by_type.get(r["type"], 0) + 1
     ex = [r["ex_date"] for r in kept if r["type"] in ADJUSTING_TYPES]
-    info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type, duplicates=sum(r["dup"] for r in kept),
+    info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type,
+                duplicates=sum(r["dup"] for r in kept) - info["refused"],
                 first_ex_date=min(ex).isoformat() if ex else None, last_ex_date=max(ex).isoformat() if ex else None,
                 fetched_at=now.astimezone(UTC).isoformat(timespec="seconds"), schema=SCHEMA_VERSION)
     table = actions_table(kept)
