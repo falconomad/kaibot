@@ -1,5 +1,5 @@
 // One stock's price in its sheet (the web's components/PriceChart.tsx): the price in ink, its 100-day average thin, the
-// buy or the sale as a point with its label. The line above reads the day under the finger, or the last close.
+// first buy as a point with its label. The line above reads the day under the finger, or the last close.
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -16,7 +16,8 @@ import { T } from "./Text";
 import { Arrive } from "./arrive";
 import { useScrub } from "./useScrub";
 
-export interface PriceMark { session: string; label: "Bought" | "Sold"; price: number }
+/** The first buy's day and the holding's average cost, which is no price of that day (R19-APP-2, as on the web): the point is that day's close. */
+export interface PriceMark { session: string; price: number }
 const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${s}T00:00:00Z`));
 
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: PriceMark | null }) {
@@ -46,11 +47,12 @@ function PriceRoom({ price, says, children }: { price: number; says?: string; ch
 }
 export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark | null }) {
   const t = useTheme(), [w, setW] = useState(0), [table, setTable] = useState(false), { index, gesture } = useScrub(pts.length, w, M.l, M.r);
-  // a buy (or sale) before the first close shown has no place on the chart; its day is in the fact row above
+  // a buy before the first close shown has no place on the chart; its day is in the fact row above
   const mi = mark && mark.session >= pts[0].session ? pts.findIndex((p) => p.session >= mark.session) : -1;
-  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close])).concat(mi >= 0 && mark ? [mark.price] : []);
+  const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close]));
   const rawLo = Math.min(...vals), rawHi = Math.max(...vals), pad = (rawHi - rawLo) * 0.08 || rawHi * 0.01, lo = rawLo - pad, hi = rawHi + pad;
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (w - M.l - M.r), y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
+  const first = mi >= 0 && mark ? `First bought ${dm(pts[mi].session)} · average ${px(mark.price)}` : "";
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
   const avg = pts.map((p, i) => (p.avg === null ? "" : `${i > 0 && pts[i - 1].avg !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`)).join("");
   const last = pts[pts.length - 1], h = index !== null ? pts[index] : null;
@@ -71,17 +73,17 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
             {h && <View testID="price-read" style={{ position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4] }}>{read(h, true)}</View>}
           </View>
           <GestureDetector gesture={gesture}>
-            <View accessible accessibilityRole="image" accessibilityLabel={`Price ${px(last.close)} at the last close${last.avg !== null ? `, 100-day average ${px(last.avg)}` : ""}${mi >= 0 && mark ? `; ${mark.label.toLowerCase()} ${dm(pts[mi].session)} at ${px(mark.price)}` : ""}`}
+            <View accessible accessibilityRole="image" accessibilityLabel={`Price ${px(last.close)} at the last close${last.avg !== null ? `, 100-day average ${px(last.avg)}` : ""}${first && `; f${first.slice(1).replace(" ·", ",")}`}`}
               onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ height: H }}>
               {w > 0 && <>
                 <Svg width={w} height={H} style={{ position: "absolute" }}>
                   {avg ? <Path d={avg} fill="none" stroke={t.c.control} strokeWidth={1} /> : null}
                   <Path d={line} fill="none" stroke={t.c.ink} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                  {mi >= 0 && mark && <Circle cx={x(mi)} cy={y(mark.price)} r={4} fill={t.c.ink} stroke={t.c.surface} strokeWidth={2} />}
+                  {first !== "" && <Circle cx={x(mi)} cy={y(pts[mi].close)} r={4} fill={t.c.ink} stroke={t.c.surface} strokeWidth={2} />}
                   {h && index !== null && <><Line x1={x(index)} x2={x(index)} y1={M.t} y2={H - M.b} stroke={t.c.stale} strokeWidth={1} strokeDasharray="3 3" /><Circle cx={x(index)} cy={y(h.close)} r={4} fill={t.c.ink} stroke={t.c.surface} strokeWidth={2} /></>}
                 </Svg>
                 {[rawLo, rawHi].map((v) => <T key={v} size="cap" tone="text2" maxFontSizeMultiplier={1.1} style={{ position: "absolute", left: 0, width: M.l - 6, textAlign: "right", top: y(v) - 9 }}>{px(v)}</T>)}
-                {mi >= 0 && mark && <T size="cap" maxFontSizeMultiplier={1.1} style={[{ position: "absolute", top: Math.max(y(mark.price) - 26, 0) }, x(mi) > w - 170 ? { right: Math.max(0, w - x(mi) - 4) } : { left: x(mi) + 8 }]}>{`${mark.label} ${dm(pts[mi].session)} · ${px(mark.price)}`}</T>}
+                {first !== "" && <T size="cap" numberOfLines={1} maxFontSizeMultiplier={1.1} style={{ position: "absolute", top: Math.max(y(pts[mi].close) - 26, 0), left: Math.max(0, Math.min(x(mi) + 8, w - first.length * 7.5)) }}>{first}</T>}
               </>}
             </View>
           </GestureDetector>

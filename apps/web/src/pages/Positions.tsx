@@ -299,7 +299,7 @@ export function BookSheet({ o, b, exp, exits, prices, live }: { o: Pick<Extract<
       <div className="lc sp-card">
         <PaidNow at={paidAndNow(p.avgCost, live ? v.price : p.mark)} paid={px(p.avgCost)} now={live ? <Tick value={v.price}>{px(v.price)}</Tick> : `${px(p.mark)}${p.priced ? "" : " (last known)"}`} nowLabel={live ? "Price now" : "At the close"} />
         {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
-        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
+        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, price: p.avgCost } : null} />
       </div>
       <ListCard>
         <FactRow icon={TONE_ICON.stocks} tone="violet" k="Shares">{shares(p.qty)}</FactRow>

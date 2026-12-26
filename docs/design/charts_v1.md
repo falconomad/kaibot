@@ -124,7 +124,7 @@ In the stock sheet, between the figures and "Sells when":
 ```
 PG · Procter & Gamble
 [ 90 sessions, 160 px tall ]
-     ╱╲    ╱‾‾╲      ● Bought 1 Dec · $156.02
+     ╱╲    ╱‾‾╲      ● First bought 1 Dec · average $156.02
  ___╱  ╲__╱    ╲___╱‾‾‾‾╲___  $151.10 now
  ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾ ‾   100-day average $149.80
  2 Sep                    11 Dec
@@ -135,8 +135,8 @@ Since bought ▼ −$89.28 (−1.6%)
 - **The price**: `--ink` 2 px solid (not blue: blue is the pot).
 - **The 100-day average** (the rule sells below it): `--control` 1 px solid with its end label "100-day average
   $149.80". Not dotted: dotted belongs to the benchmark.
-- **The buy**: a 8 px point in `--ink` with a 2 px `--surface` ring at the buy session, label "Bought 1 Dec ·
-  $156.02". **A sale** (Closed tab): the same point, label "Sold 9 Dec · $301.11".
+- **The buy**: a 8 px point in `--ink` with a 2 px `--surface` ring at the first buy's session, on the price line, label
+  "First bought 1 Dec · average $156.02" (a stock bought on more than one day has no one price: R19-APP-2).
 - The area between price and the average is not filled (no colour meaning to invent).
 - Range: 90 sessions ending today, or from 10 sessions before the buy if that is longer ago.
 - Table alternative: Date · Close · 100-day average.
