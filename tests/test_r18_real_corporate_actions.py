@@ -531,3 +531,114 @@ def test_flatten_and_stop_waits_while_the_broker_shows_neither_of_two_mergers(tm
     show(a, paid=15 * QTY)
     stop(15, 30)
     assert merged(a) == (1, 0) and a.eng.run is None and said(a, "run_ended_unchecked") == []
+
+
+# ------------------------------------------------ the fail-safe's sale while the engine runs, or not booked
+
+def flatten_and_stop(a, k0, k1):
+    a.store.insert("command", {"kind": "flatten_and_stop", "payload": {}, "idempotency_key": "k9", "applied_at": None})
+    for k in range(k0, k1):
+        a.eng.apply_commands()
+        a.ticks(a.open2, k, k + 1)
+
+
+def test_a_fail_safes_sale_seen_beside_a_merger_is_booked_at_once_and_flatten_and_stop_leaves_nothing(tmp_path,
+                                                                                                      monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.ticks(a.open2, 0, 20)
+    fill(a, "sell", 10, DAY2, "A")  # B is all the run has
+    cash, rid = a.eng.ledger.book(a.rid).cash, a.rid
+    sell_at_market(a, FAILSAFE_ID)
+    flatten_and_stop(a, 20, 26)
+    b = a.eng.ledger.book(rid)
+    assert a.eng.run is None and b_sales(a) == [(QTY, 101.0, "fail-safe sale")]
+    assert b.qty_by_symbol().get("B", 0) == 0 and said(a, "run_ended_unchecked") == []
+    assert sum(x["qty"] * x["px"] for *_, x in a.eng.journal.entries(kinds=("fill",)) if x["symbol"] == "B"
+               and x["side"] == "sell") == 101 * QTY and b.cash >= cash + 101 * QTY
+
+
+def test_a_fail_safes_sale_in_the_session_is_booked_with_no_order_of_the_run_live_and_once(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.ticks(a.open2, 0, 20)
+    n = len(said(a))
+    sell_at_market(a, FAILSAFE_ID)
+    a.ticks(a.open2, 20, 23)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and len(said(a)) == n
+    a.restart()
+    a.ticks(a.open2, 23, 60)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and a.eng.account_clean and a.eng.kill is None
+
+
+def test_a_fail_safes_sale_that_cannot_be_booked_is_said_and_the_runs_end_waits(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.ticks(a.open2, 0, 20)
+    sell_at_market(a, FAILSAFE_ID)
+    n, om = len(said(a)), a.eng.daily._manager()
+    with monkeypatch.context() as m:
+        m.setattr(om, "book_failsafe_sale", lambda *args, **kw: [])
+        flatten_and_stop(a, 20, 32)
+        assert a.eng.run is not None and b_sales(a) == []
+        assert [e["why"].split(": ", 1)[1] for e in said(a)[n:]] == [
+            "the books do not have a sale of 40 B at $101.0 (order w1), which explains the missing shares. The engine "
+            "books it by itself and could not yet: tried again"], "once a session"
+    for k in range(32, 40):
+        a.eng.apply_commands()
+        a.ticks(a.open2, k, k + 1)
+    assert a.eng.run is None and b_sales(a) == [(QTY, 101.0, "fail-safe sale")]
+
+
+def test_a_smaller_sale_by_hand_does_not_explain_all_the_missing_shares(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, RECENT, reported=False)
+    sell_at_market(a, "by-hand", activity=False)
+    a.broker.fills.append({"id": f"{DAY2}::w1", "activity_type": "FILL", "order_id": "w1", "symbol": "B",
+                           "side": "sell", "qty": "5", "price": "101.0", "transaction_time": f"{DAY2}T13:00:00Z"})
+    a.ticks(a.open2, 0, 10)
+    assert b_sales(a) == [] and said(a)[-1]["why"].endswith(
+        "a sale of 5 B at $101.0 (order w1), which explains at most 5 of the 40 missing shares")
+
+
+# ------------------------------------------------ Alpaca's payment rows, older than ten days or unreadable
+
+def test_a_payment_row_older_than_ten_days_books_the_merger_once(tmp_path, monkeypatch):
+    """The engine was down, or read no answer, for the ten days after Alpaca applied it."""
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.broker.pos.pop("B")
+    show(a, paid=150 * QTY)
+    monkeypatch.setattr(a.eng, "_run_started", lambda: a.open1 - timedelta(days=30))
+    for r in a.broker.non_trade:
+        if r["activity_type"] == "MA":
+            r["date"] = OLD
+    a.ticks(a.open2, 0, 30)
+    assert b_sales(a) == [(QTY, 150.0, "cash_merger")] and len(said(a, "cash_merger_booked")) == 1
+
+
+def test_an_old_payment_row_is_not_for_shares_bought_after_it(tmp_path, monkeypatch):
+    """Booked then; the ticker is bought again, and sold by hand: the old row is not booked a second time."""
+    a = undone(tmp_path, monkeypatch, OLD)
+    monkeypatch.setattr(a.eng, "_run_started", lambda: a.open1 - timedelta(days=30))
+    b = a.eng.ledger.book(a.rid)
+    for s in b.holders("B"):
+        s.opened = "2026-07-23"
+    show(a, paid=150 * QTY)
+    for r in a.broker.non_trade:
+        if r["activity_type"] == "MA":
+            r["date"] = OLD
+    sell_at_market(a, "by-hand")
+    a.ticks(a.open2, 0, 30)
+    assert b_sales(a) == [] and said(a, "cash_merger_booked") == []
+
+
+def test_unreadable_payment_rows_are_not_called_no_payment(tmp_path, monkeypatch):
+    a = undone(tmp_path, monkeypatch, OLD)
+    a.broker.pos.pop("B")
+    real = a.broker.activities
+
+    def down(after=None, types=("FILL",)):
+        if types == ("MA",):
+            raise BrokerError(503, "down")
+        return real(after, types)
+    with monkeypatch.context() as m:
+        m.setattr(a.broker, "activities", down)
+        a.ticks(a.open2, 0, 10)
+    assert b_sales(a) == [] and said(a)[-1]["why"].endswith(
+        ": the broker's payment rows (MA) could not be read: read again")

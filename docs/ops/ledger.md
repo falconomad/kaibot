@@ -378,7 +378,8 @@ enough outage still lets them act on their own rules.
   sale (a fail-safe's) or left to you (one by hand), never at the merger's price. A merger the engine reported as not
   applied is booked only when Alpaca's payment rows (`MA`) show it; until then `corporate_action_not_adopted` says it
   waits, buys are held, and "Flatten and stop" waits one full session at most. If support applied it without such rows,
-  accept the difference on the Engine page.
+  accept the difference on the Engine page: buys go on, but the stock stays in the run's books and its cash stays missing
+  from them.
 
 ## Reconciliation with the broker (S78, #118)
 
