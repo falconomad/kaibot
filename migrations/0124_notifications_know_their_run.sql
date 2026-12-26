@@ -2,8 +2,8 @@
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0108, 0112 and 0121 (refused without them). Independent of 0120, 0122 and 0123: it replaces nothing that they replace,
--- and 0120's own message about a run's trades keeps working whichever of the two comes first. Any time, best not in the
--- half hour around the send window (10 minutes before the close). Before or after the website and the apps.
+-- and 0120's own message about a run's trades keeps working whichever of the two comes first. Any time, also inside
+-- the send window: every order of the day finds its run. Before or after the website and the apps.
 --
 -- What changes.
 -- 1) kaibot.notify_send and kaibot.notify_order keep one row per rule, RUN and session. Their key column `strategy` now
@@ -91,21 +91,40 @@ language sql stable security definer set search_path = '' as $$
      where m.key = p_what || ':' || split_part(p_key, '#', 1) || ':' || p_session
        and (e.id is null or e.run_id is not distinct from (select x.run_id from kaibot.event x where x.id = p_event)))
 $$;
--- why a buy was held back: the engine says "no running run" for a paused one (engine/core.py)
+-- why a buy was held back, in the engine's words (engine/core.py entry_reason, engine/live_daily.py _Gate.allows) without their
+-- first word; "no running run" is what engines up to 25 Dec 2026 also say of a paused run (R9-APP-1)
 create or replace function kaibot.notify_held_words(p_why text, p_status text) returns text
 language sql immutable set search_path = '' as $$
-  select case when p_why not like '%no running run%' then p_why
-              when p_status in ('stopped', 'ended') then 'the run had ended' else 'buying was paused' end
+  select case when w = 'the run is paused' then 'buying was paused'
+              when w = 'no running run' and p_status in ('stopped', 'ended') then 'the run had ended'
+              when w = 'no running run' then 'buying was paused'
+              when w = 'daily stop' then 'the daily stop had stopped buying'
+              when w like 'halted: %' then 'a safety stop had stopped buying (' || replace(substr(w, 9), '_', ' ') || ')'
+              else w end
+    from (select regexp_replace(p_why, '^(entries blocked|withheld|held): ', '') as w) x
 $$;
 revoke all on function kaibot.notify_run_key(text, bigint), kaibot.notify_run_url(text, bigint), kaibot.notify_run_state(bigint),
   kaibot.notify_said(text, text, date, bigint), kaibot.notify_held_words(text, text) from public, anon, authenticated, service_role;
 
 -- the rows of today get their run, so that an order's later fills still find it. An order without a fill has no run yet:
--- it is its decision's
+-- it is the run of the engine's own event that named it, else its decision's. (Orders go out without a decision too: a sale
+-- still due, a carried buy. Such a row would stay without a run, and its fill, after this file, would open a second one:
+-- "not filled" would be said of a filled order. So the file may also be applied inside the send window.)
 lock table kaibot.notify_send, kaibot.notify_order in share row exclusive mode;
-update kaibot.notify_order o set run_id = e.run_id
-  from kaibot.notify_send s join kaibot.event e on e.id = s.decision_event_id
- where o.run_id is null and s.strategy = o.strategy and s.session = o.session;
+with ev as materialized (
+  select e.id, e.run_id, e.payload as p from kaibot.event e
+   where e.type in ('multi_day_orders', 'multi_day_unfilled') and e.run_id is not null)
+update kaibot.notify_order o set run_id = coalesce(
+    (select ev.run_id from ev
+      where ev.p->>'strategy' = o.strategy and ev.p->>'session' = o.session::text
+        and (ev.p->'sent' @> jsonb_build_array(jsonb_build_object('symbol', o.symbol, 'side', o.side))
+             or ev.p->'skipped' @> jsonb_build_array(jsonb_build_array(o.symbol))
+             or ev.p->'withheld' @> jsonb_build_array(jsonb_build_array(o.symbol))
+             or (ev.p->>'symbol' = o.symbol and ev.p->>'side' = o.side))
+      order by ev.id desc limit 1),
+    (select e.run_id from kaibot.notify_send s join kaibot.event e on e.id = s.decision_event_id
+      where s.strategy = o.strategy and s.session = o.session))
+ where o.run_id is null;
 update kaibot.notify_order o set strategy = kaibot.notify_run_key(o.strategy, o.run_id)
  where o.run_id is not null and o.strategy not like '%#%';
 update kaibot.notify_send s set strategy = kaibot.notify_run_key(s.strategy, e.run_id)
@@ -358,7 +377,8 @@ begin
                      (o.session + time '16:00') at time zone 'America/New_York');
     if o.final_at is null and not (
          (o.purpose = 'stop' and o.last_fill_ts <= t - interval '2 minutes')
-      or (o.purpose is distinct from 'stop' and o.ordered > 0 and o.filled >= o.ordered)
+      -- 0124: a fill that is read before its order's event has no `ordered` yet: null is not "all of it is filled"
+      or (o.purpose is distinct from 'stop' and coalesce(o.ordered > 0 and o.filled >= o.ordered, false))
       or (o.purpose is distinct from 'stop' and o.ordered is null and o.filled > 0 and o.last_fill_ts <= t - interval '5 minutes')
       or (o.purpose is distinct from 'stop' and (o.unfilled_seen or t >= c_at + interval '20 minutes'))) then
       continue;
@@ -484,7 +504,10 @@ begin
               'coid', sent.x->>'coid',
               -- 0124: why an order of the plan was not sent, in the engine's words ([[symbol, why]])
               'held', case when sent.x is null then (
-                select left(h->>1, 160) from jsonb_array_elements(
+                -- "no running run": of a run that ended on or before that day nobody can tell a pause from the end
+                select left(case when h->>1 like '%no running run' and exists (select 1 from kaibot.run r where r.id = p_run
+                                   and r.status in ('stopped', 'ended') and r.ended_on <= (dec.p->>'fill_session')::date)
+                                 then 'the run was paused or had ended' else h->>1 end, 160) from jsonb_array_elements(
                     (case when jsonb_typeof(ord.p->'withheld') = 'array' then ord.p->'withheld' else '[]'::jsonb end)
                     || (case when jsonb_typeof(ord.p->'skipped') = 'array' then ord.p->'skipped' else '[]'::jsonb end)) h
                  where jsonb_typeof(h) = 'array' and h->>0 = t->>0 limit 1) end,

@@ -148,6 +148,45 @@ def test_installed_in_the_middle_of_a_send_nothing_is_said_twice_and_late_fills_
 
 
 @needs_pg
+@pytest.mark.parametrize("at", range(6))
+def test_installed_in_a_send_without_a_decision_every_order_keeps_one_row(at):
+    """R9: a sale still due and a carried buy go out without a decision of the evening before; their run is the event's."""
+    held = ev(f"{DAY} 20:50:12+00", "multi_day_orders", {"session": DAY, "sent": [], "skipped": [["XOM", "entries blocked: daily stop"]], "withheld": [["CVX", "withheld: the stock is halted"]]})
+    gone = ev(f"{DAY} 21:01:00+00", "multi_day_unfilled", {"symbol": "MRK", "side": "buy", "qty": 2, "status": "expired", "session": DAY, "coid": "c-mrk"})
+    s = [sent(("PFE",), "sell") + sent(("NEE", "KO"), "buy") + held, tick(f"{DAY} 20:50:30+00"), fill("PFE", "sell") + fill("NEE", "buy", qty=1), tick(f"{DAY} 20:52:00+00"),
+         gone + tick(f"{DAY} 21:01:30+00"), fill("NEE", "buy", qty=1) + fill("KO", "buy") + tick(f"{DAY} 21:02:00+00"), tick(AFTER)]
+    msgs = told(before(), *s[:at], update(), *s[at:])
+    last = {m["tag"]: (m["title"].removeprefix("Update: "), m["body"]) for m in msgs if m["category"] == "order"}
+    assert sorted(t for t, _ in last.values()) == ["Bought 2 KO at $10.00", "Bought 2 NEE at $10.00", "Buy of 2 MRK not filled", "Buy of CVX not sent", "Buy of XOM not sent", "Sold 2 PFE at $10.00"]
+    assert sum(m["category"] == "summary" and m["title"] == "Orders done: none filled" for m in msgs) == 0
+    if at == 0:  # the file first: one summary, once every order has its last word
+        assert of(msgs, "summary") == ["Orders done: 1 sold, 2 bought, 3 not filled"]
+        assert last[f"order-{DAY}-XOM-buy"][1] == "Held back before sending: the daily stop had stopped buying."
+        assert last[f"order-{DAY}-CVX-buy"][1] == "Held back before sending: the stock is halted."
+
+
+@needs_pg
+def test_a_fill_read_before_its_order_is_not_the_last_word():
+    """R9: such a row has no ordered shares yet, and null is not "all of it is filled"."""
+    early = [decided(), fill("NEE", "buy", ts=f"{DAY} 20:50:10+00", qty=1), tick(f"{DAY} 20:50:30+00")]
+    assert of(told(*early), "order", "summary") == []
+    msgs = told(*early, sent(("NEE",), "buy"), tick(f"{DAY} 20:51:00+00"), fill("NEE", "buy", qty=1), tick(f"{DAY} 20:52:00+00"), tick(AFTER))
+    assert of(msgs, "order", "summary") == ["Bought 2 NEE at $10.00", "Orders done: 1 bought, all filled"]
+    assert of(told(*early, tick(f"{DAY} 20:56:00+00")), "order", "summary") == ["Bought 1 NEE at $10.00", "Orders done: 1 bought, all filled"]  # no order's event came
+
+
+@needs_pg
+@pytest.mark.parametrize(("why", "st", "words"), [
+    ("entries blocked: the run is paused", "paused", "buying was paused"), ("entries blocked: no running run", "paused", "buying was paused"),
+    ("entries blocked: no running run", "ended", "the run had ended"), ("entries blocked: daily stop", "running", "the daily stop had stopped buying"),
+    ("entries blocked: halted: engine_errors", "running", "a safety stop had stopped buying (engine errors)"),
+    ("entries blocked: account not clean", "running", "account not clean"), ("withheld: the stock is halted", "running", "the stock is halted"),
+    ("cash budget: no room for one share", "running", "cash budget: no room for one share")])
+def test_the_engines_reasons_in_plain_words(why, st, words):
+    assert psql(f"select kaibot.notify_held_words('{why}', '{st}');") == words
+
+
+@needs_pg
 def test_after_the_update_a_new_run_of_that_day_still_gets_its_own_words():
     msgs = told(before(), decided(), tick(REMIND), *[fill(s, "sell", ts=f"{DAY} 15:01:00+00") for s in ("PFE", "KO")], tick(f"{DAY} 15:07:00+00"),
                 status(":r1", "ended"), update(), NEW_RUN, decided(("NVDA",), run=":r2"), tick(f"{DAY} 20:41:00+00"), sent(("NVDA",), "buy", ":r2"), fill("NVDA", "buy", ":r2"), tick(AFTER))
@@ -238,6 +277,12 @@ def test_an_order_that_was_not_sent_says_why():
         [got] = tape(events, ["public.kb_multiday_plan(:r1)"])
         assert {o["symbol"]: o["held"] for o in got["rules"][0]["orders"]} == want
         assert {o["symbol"]: o["state"] for o in got["rules"][0]["orders"]}["NEE"] == "planned"
+    # R9-APP-1: "no running run" is what engines up to 25 Dec 2026 say of a pause too. Of a run that ended later it was a pause; of one that ended that day nobody can tell
+    old = e(f"{DAY} 20:50:12+00", "multi_day_orders", session=DAY, sent=[], skipped=[["NEE", "entries blocked: no running run"], ["KO", "entries blocked: the run is paused"]])
+    for end, want in (("2026-12-31", "entries blocked: no running run"), (DAY, "the run was paused or had ended")):
+        [got] = tape([dec, plan, old + f"; update kaibot.run set status = 'ended', ended_on = '{end}' where id = :r1"], ["public.kb_multiday_plan(:r1)"])
+        held = {o["symbol"]: o["held"] for o in got["rules"][0]["orders"]}
+        assert (held["NEE"], held["KO"]) == (want, "entries blocked: the run is paused")
 
 
 @needs_pg

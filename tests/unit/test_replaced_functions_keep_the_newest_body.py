@@ -34,7 +34,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # each of these lines is back with the run in the key and the address (R8-APP-1)
     ("0124", "kaibot.notify_handle"): (10, "the run of an event, in the keys and the address"),
     ("0124", "kaibot.notify_order_text"): (1, "the rule is read out of the key"),
-    ("0124", "kaibot.notify_due"): (14, "the reminder in the run's state, the run in the address"),
+    ("0124", "kaibot.notify_due"): (15, "the reminder in the run's state, its address; null is not 'all filled' (R9)"),
 }
 
 
