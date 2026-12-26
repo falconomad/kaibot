@@ -78,7 +78,7 @@ test("R8-APP-2: a run newer than the phone's list: the list is read again, then 
 // ---------------------------------------------------------------- R8-APP-3
 test("R8-APP-3: a buy a pause held back says so once its close is over; never 'planned'", async () => {
   const o = { rule: "trend_momentum", fillsAt: "2026-12-23", symbol: "NEE", action: "buy" as const, sharesNow: 0, sharesTarget: 6, why: "rank", state: "planned" as const };
-  await draw(<NextClose orders={[{ ...o, held: "no running run" }]} extra={[]} today="2026-12-23" />);
+  await draw(<NextClose orders={[{ ...o, held: "entries blocked: the run is paused" }]} extra={[]} today="2026-12-23" />);
   expect(screen.getByText("not sent: buying was paused")).toBeTruthy(); expect(screen.queryByText("planned")).toBeNull();
 });
 

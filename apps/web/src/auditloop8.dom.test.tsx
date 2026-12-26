@@ -8,6 +8,7 @@ import { useLiveRun } from "./lib/commandstore";
 import { labelNow, levelPlan, runAsked } from "./lib/derive";
 import { parsePlan } from "./lib/multiday";
 import { lastPlan } from "./lib/plantoday";
+import { notSent } from "./lib/planwords";
 import { nextClose, noTrades } from "./lib/portfolioview";
 import { runSentence } from "./lib/settingsview";
 import { weekTicks } from "./lib/weekticks";
@@ -103,7 +104,7 @@ describe("R8-APP-3: a buy that was not sent says why, and a day that is over pla
     const n = nextClose(p.orders.map((x) => ({ ...x, rule: p.rule, fillsAt: p.fillsAt })), [], "2026-12-30", at);
     return { sheet: s.list!.items[0][2], tag: n.rows[0].tag, text: s.text[0].t };
   };
-  const DURING = "2026-12-30T20:52:00Z", CLOSED = "2026-12-30T21:05:00Z", NEXT = "2026-12-31T15:00:00Z", PAUSE = { held: "no running run" };
+  const DURING = "2026-12-30T20:52:00Z", CLOSED = "2026-12-30T21:05:00Z", NEXT = "2026-12-31T15:00:00Z", PAUSE = { held: "entries blocked: the run is paused" };
   it("held back by a pause", () => {
     expect(said(PAUSE, DURING)).toMatchObject({ sheet: "not sent so far: buying is paused", tag: "not sent so far: buying is paused" });
     for (const t of [CLOSED, NEXT]) expect(said(PAUSE, t)).toMatchObject({ sheet: "not sent: buying was paused", tag: "not sent: buying was paused" });
@@ -111,7 +112,7 @@ describe("R8-APP-3: a buy that was not sent says why, and a day that is over pla
     expect(said(PAUSE, DURING).text).toContain("its orders go out at the close of Wed 30 Dec");
   });
   it("a halt, another reason, and an older database without one", () => {
-    expect(said({ held: "halted: data" }, NEXT).sheet).toBe("not sent: buying was stopped"); expect(said({ held: "sector cap" }, NEXT).sheet).toBe("not sent");
+    expect(said({ held: "entries blocked: halted: drift" }, NEXT).sheet).toBe("not sent: buying was stopped"); expect(said({ held: "sector cap" }, NEXT).sheet).toBe("not sent");
     expect(said({}, DURING).sheet).toBe("planned"); expect(said({}, CLOSED).sheet).toBe("not filled"); expect(said({ state: "working" }, NEXT).tag).toBe("not filled");
     expect(said({ state: "working" }, CLOSED).tag).toBe("waiting for the close"); expect(said({ ...PAUSE, state: "filled" }, NEXT).sheet).toBe("filled");
   });
@@ -120,6 +121,54 @@ describe("R8-APP-3: a buy that was not sent says why, and a day that is over pla
     expect(line(PAUSE)).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, 1 not sent: buying was paused");
     expect(line({})).toBe("Last plan (Wed 30 Dec): 0 of 1 buy filled, rest not filled");
   });
+});
+
+// ---------------------------------------------------------------- R9-APP-1
+describe("R9-APP-1: every reason the engine writes, whole, as its own functions gave it", () => {
+  it.each([
+    ["entries blocked: the run is paused", "buying was paused"],
+    ["entries blocked: no running run", "buying was paused"], // engines up to 56f27e22, for a pause (0124 tells an ended run apart)
+    ["the run was paused or had ended", "the run was paused or had ended"], // 0124's words for that one
+    ["entries blocked: halted: drift", "buying was stopped"], ["entries blocked: halted: engine_errors", "buying was stopped"], ["entries blocked: daily stop", "buying was stopped"],
+    ["entries blocked: flatten and stop pending", "the holdings were being sold"], ["entries blocked: new run pending: the old book is being sold", "the holdings were being sold"],
+    ["entries blocked: new run pending: an earlier flatten waits", "the holdings were being sold"], ["entries blocked: flatten and stop failed and is tried again", "the holdings were being sold"],
+    ["entries blocked: config refused: max_names 40 is above 20", "a saved setting was refused"],
+    ["entries blocked: lease unverified", "an engine check was not passed"], ["entries blocked: session start incomplete: tried again every minute", "an engine check was not passed"],
+    ["entries blocked: clock skew: this machine's clock is 7 s behind the broker's", "an engine check was not passed"], ["entries blocked: clock skew: the broker's clock gave no timestamp to compare with", "an engine check was not passed"],
+    ["withheld: the book's equity or limits cannot be read (ValueError: the equity read is nan): no value cap and no cash floor, so no buy this pass", "an engine check was not passed"],
+    ["entries blocked: data check benchmark_bar_missing SPY: no daily bar for 2026-12-29 after its deadline 2026-12-29 20:15 ET", "a data check was not passed"], ["entries blocked: data checks failed (TimeoutError)", "a data check was not passed"],
+    ["entries blocked: market data: NEE stale (no bar for 9 minutes)", "a data check was not passed"], ["entries blocked: no fresh price for KO: the daily loss stop cannot see them, no new buys", "a data check was not passed"],
+    ["entries blocked: the price of KO moved by a split's factor and no split is booked: the daily loss stop does not count it, no new buys", "a data check was not passed"],
+    ["entries blocked: the corporate actions of 2026-12-30 are unread (BrokerError): no add to a held stock until a read succeeds", "a split or dividend was not booked"], ["entries blocked: a split of NEE is not booked (2:1)", "a split or dividend was not booked"], ["entries blocked: Alpaca has not credited the new shares yet: NEE", "a split or dividend was not booked"],
+    ["entries blocked: a corporate action could not be booked: BrokerError: 503", "a split or dividend was not booked"],
+    ["entries blocked: account could not be read: BrokerError: 503", "the account was not confirmed"], ["entries blocked: account not clean", "the account was not confirmed"],
+    ["entries blocked: broker positions unreadable (TimeoutError: x): no new buys", "the account was not confirmed"], ["entries blocked: the paper account is restricted (status INACTIVE)", "the account was not confirmed"],
+    ["open orders unreadable: buys wait (sales go out)", "the account was not confirmed"], ["shorting is on at the paper account (or unread): run ./scripts/alpaca_no_shorting.sh", "the account was not confirmed"],
+    ["entries blocked: ledger and broker differ (reconciliation)", "the books were not confirmed"], ["ledger and broker differ (reconciliation)", "the books were not confirmed"],
+    ["not reconciled yet", "the books were not confirmed"], ["unresolved unbooked difference in NEE", "the books were not confirmed"], ["an open share difference caps sales of NEE at 4: this pass already sold them", "the books were not confirmed"],
+    ["a fill the venue reported is not booked yet: waiting", "another order was not settled"], ["order kb1-t-NEE-20261230-buy-1 is unknown: look it up by its client order id first", "another order was not settled"],
+    ["order kb1-t-NEE-20261230-buy-1 was called lost today and may still be at the venue: no second buy on its day", "another order was not settled"], ["unconfirmed order", "another order was not settled"],
+    ["order kb1-t-NEE-20261230-buy-1 is unconfirmed (a restart): waiting for its lookup by client order id", "another order was not settled"],
+    ["an unread buy and an unread sale of NEE from an earlier session: waiting until one is read", "another order was not settled"],
+    ["an order of an earlier session in NEE is still unread: the accepted difference may be its fill: waiting until the order is read", "another order was not settled"],
+    ["an open sell market or stop order in NEE (Alpaca refuses a wash trade): waiting", "another order was not settled"],
+    ["NEE: only a fraction of a share (-0.4) to sell: its split_fraction sale sells it", "only part of a share was left"],
+    ["withheld: the send window is over (16:00:00 ET, the window ended at 15:59:00 ET)", "the send time was over"], ["NEE: near-close orders go in from 15:50 until the close (16:00 ET)", "the send time was over"],
+    ["withheld: the pass cap is reached: 1 orders sent this pass (cap 1)", "the order limit was reached"], ["withheld: the pass cap is reached: $480 of orders this pass (cap $10)", "the order limit was reached"],
+    ["withheld: the stock is halted", "trading in the stock was halted"], ["held: the stock is halted (the sale goes out once it trades again; never forced)", "trading in the stock was halted"],
+    ["withheld: no price quote: the feed has no ask for the stock", "there was no fresh price"], ["withheld: no price: no quote and no sizing close to check the buy against", "there was no fresh price"],
+    ["withheld: no fresh quote (900 s old, limit 300 s): halted or not trading", "there was no fresh price"], ["withheld: cash: no price to value the buy against the cash", "there was no fresh price"], ["withheld: cash: a working buy has no price, so the room is unknown", "there was no fresh price"],
+    ["withheld: moved +18.8% since the sizing close (80.00 -> 95.00; collar 10%)", "its price was too far off"],
+    ["withheld: cash: 6 shares at 80.00 cost $480, the certain room is $40; waiting until the working sales fill ($9,000 unfilled)", "the sales were not filled yet"],
+    ["withheld: cash: 6 shares at 80.00 cost $480, the room is $40 (cash $50 with the working orders, less the floor $10)", "the cash was not enough"],
+    ["withheld: order value $480 is above the cap $100", "a holding limit was reached"], ["withheld: name ceiling: 6 shares at 80.00 would take the name past the book's limit (room $10)", "a holding limit was reached"],
+    ["withheld: name ceiling: 6 shares at 80.00 would take the name past the hard ceiling (room $10)", "a holding limit was reached"], ["withheld: sector limit: no room for 6 shares until the working sales fill (room $0 now)", "a holding limit was reached"],
+  ])("%s", (held, words) => {
+    expect(words.length).toBeLessThan(36); // it stands at the end of a stock's row, also on a phone
+    expect(notSent(held.slice(0, 160))).toBe(`not sent: ${words}`);
+    const now = notSent(held.slice(0, 160), false); expect(now).toMatch(/^not sent so far: .*\b(is|are)\b/); expect(now).not.toMatch(/\b(was|were)\b(?! paused or had ended)/);
+  });
+  it("a reason nobody knows yet: only what is true", () => { for (const t of ["a new reason of 2027", "entries blocked: something new", ""]) { expect(notSent(t)).toBe("not sent"); expect(notSent(t, false)).toBe("not sent so far"); } });
 });
 
 // ---------------------------------------------------------------- R8-APP-7
