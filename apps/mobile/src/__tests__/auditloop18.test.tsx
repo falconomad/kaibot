@@ -45,6 +45,12 @@ test.each(both(LONG))("R18-APP-1: what the owner accepted is no alarm: %s (%s %s
   look(); await draw(<SinceLastLook run={x.run} />, { frame: { ...x.frame, ctx: { ...x.frame.ctx, close: undefined, filling: true } }, seeds }); expect(said()).not.toContain("differ");
   if (name === "accepted-long") expect(facts(without(r)).f.red.some((t) => DISAGREE.test(t))).toBe(true);  // a database without 0129: as before
 });
+test.each(both([["the Mac asleep that night", "2027-01-22T03:00:00+00:00"], ["off while the market is open", "2027-01-22T17:00:00+00:00"]] as const))("R18-APP-1: what the owner accepted is no alarm while kaibo is not running either: %s (%s %s)", async (_what, now, engine) => {
+  const x = facts({ ...raw18("accepted-long", engine), now });
+  expect(x.f.red.some((t) => DISAGREE.test(t))).toBe(false); expect(x.home.some((h) => h.key === "book")).toBe(false); expect(x.home.some((h) => h.key === "off")).toBe(true);
+  await draw(<SafetyScreen />, { frame: x.frame, seeds: x.seeds }); expect(said()).not.toMatch(/disagree|difference at the last close|They differ/);
+  await draw(<PortfolioScreen />, { frame: x.frame, seeds: x.seeds }); expect(screen.queryAllByTestId("book-checks")).toHaveLength(0);
+});
 test.each(both(OVER))("R18-APP-2: a run whose book ended buys again only in a new run: %s (%s %s %s)", async (_what, name, retired, engine) => {
   const r = going(raw18(name, engine)), x = facts(r);
   await draw(<SafetyScreen />, { frame: x.frame, seeds: x.seeds }); expect(said()).toContain(PASSED(retired)); expect(said()).not.toContain("Close to the pot's end line");

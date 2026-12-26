@@ -109,12 +109,14 @@ export interface Close { rec: Rec; stands: boolean }
 /** R17-APP-1: that comparison is of the last close, and the engine compares again at every start, at every session start and while they
  *  differ. It no longer stands when the engine's own newer comparison agrees, or when it holds nothing but what the owner accepted and
  *  what still counts (acceptedAt): the engine sets that aside, but the comparison at the close does not know of it. `beat`: the engine's
- *  check-in; an old one, one without a comparison and one that disagrees clear nothing. */
+ *  check-in; an old one, one without a comparison and one that disagrees clear nothing. Only the database's word that the owner accepted all
+ *  of that very close (`told.clear`) needs no fresh one: that stays true while the engine is off, unless its last word was that they differ. */
 export function booksCleared(rec: Rec | null | undefined, beat: { ts: string; detail: unknown } | null | undefined, events: readonly Ev[] | null | undefined, now: number, runId?: number): boolean {
   const r = obj(obj(beat?.detail)?.reconcile), age = now - Date.parse(beat?.ts ?? "");
-  if (!rec || rec.ok || r?.ok !== true || !(age <= 90_000 && age >= -30_000)) return false;
-  if (Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
+  if (!rec || rec.ok || r?.ok !== true) return false;
   if (rec.told?.clear && rec.told.ts === rec.ts) return true;
+  if (!(age <= 90_000 && age >= -30_000)) return false;
+  if (Date.parse(String(r.ts)) > Date.parse(rec.ts ?? "")) return true;
   const e = (events ?? []).find((x) => x.type === "ledger_mismatch" && x.payload?.ts === rec.ts && (runId === undefined || x.run_id === runId));
   if (!e || closeUnread(e.payload)) return false;
   const ok = acceptedAt(e, events ?? []), cash = Math.abs(rec.cashDiff ?? 0) > cashBand(e);

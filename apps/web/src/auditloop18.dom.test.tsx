@@ -63,6 +63,18 @@ it.each(both(LONG))("R18-APP-1: what the owner accepted is no alarm: %s (%s %s)"
   localStorage.setItem(`kb.lastLook.${r.run}`, JSON.stringify({ at: since, prev: null }));
   await mount(<SinceLastLook run={x.run} />, { ctx: { ...x.ctx, close: undefined, filling: true }, seeds }); await settle(); expect(page()).not.toContain("differ");
 });
+it.each(both([["the Mac asleep that night", "2027-01-22T03:00:00+00:00"], ["off while the market is open", "2027-01-22T17:00:00+00:00"]] as const))("R18-APP-1: what the owner accepted is no alarm while kaibo is not running either: %s (%s %s)", async (_what, now, engine) => {
+  const r = { ...raw18("accepted-long", engine), now }, x = facts(r), open = now.includes("T17"), text = () => JSON.stringify([x.f.red, x.home]);
+  expect(x.f.close?.stands).toBe(false); expect(text()).not.toMatch(DISAGREE); expect(x.home.some((h) => h.key === "book")).toBe(false);
+  // that it does not run is said all the same
+  expect(x.f.chip.live).toBe(false); expect(x.f.dot).toBe(open ? "offline" : null); expect(x.home.find((h) => h.key === "off")).toMatchObject({ tone: open ? "warn" : "neutral" });
+  await draw(x); expect(page()).not.toMatch(/disagree|difference at the last close|They differ|^\s*Safety\s*(Running|Halted)/); await unmount();
+  await draw(x, <Positions />); expect(page()).not.toContain("Cash differs");
+  // the engine's last word was that they differ, or it said nothing; or something is left: still an alarm
+  const word = (reconcile: unknown) => facts({ ...r, beat: { ...r.beat, detail: { ...r.beat.detail, reconcile } } }).f.close?.stands;
+  expect([{ ok: false, ts: r.beat.ts, diffs: [{ kind: "cash", symbol: null, offset: -900 }] }, undefined, null].map(word)).toEqual([true, true, true]);
+  expect(facts(without(r, { ts: x.book.reconciled!.ts, at: r.beat.ts, left: { cash_diff: -300 }, known: false, accepted: [] })).f.close?.stands).toBe(true);
+});
 it.each(both(LONG))("R18-APP-1: a week away: every close since the accept is told the same: %s (%s %s)", (_what, name, engine) => {
   const r = raw18(name, engine), lines = (x: Raw17) => bookLines(digest(Date.parse(r.now) - 8 * 86_400_000, r.events as never, [], r.run, [], r.beat.detail, parseBook(x.kb_book, r.run).reconciled?.told).lines).filter((l) => /Books/.test(l));
   expect(lines(r)).toEqual([expect.stringMatching(TOOK)]); expect(lines(r)[0]).toMatch(/\([5-7] times\)/);
