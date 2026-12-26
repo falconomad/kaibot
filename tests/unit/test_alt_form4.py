@@ -67,6 +67,10 @@ def test_submissions_candidates_filter_form_and_dates():
     assert c[0].doc == "form4.xml" and c[0].accepted == datetime(2026, 11, 5, 23, 30, 13, tzinfo=UTC)
     with pytest.raises(ValueError):
         form4.candidates_from_submissions(doc, "MSFT", "0000789019", date(2026, 1, 1), date(2026, 12, 1))
+    for junk in ("<html>busy</html>", ["recent"], 7):  # round 8: said as an unexpected answer, not a crash
+        with pytest.raises(ValueError, match="unexpected schema"):
+            form4.candidates_from_submissions({**doc, "filings": junk}, "AAPL", AAPL, date(2026, 1, 1),
+                                              date(2026, 12, 1))
     doc["filings"]["recent"]["form"].pop()
     with pytest.raises(ValueError, match="ragged"):
         form4.candidates_from_submissions(doc, "AAPL", AAPL, date(2026, 1, 1), date(2026, 12, 1))

@@ -165,7 +165,8 @@ def _parse_utc(s: str) -> datetime | None:
 def candidates_from_submissions(doc: object, symbol: str, cik: str, start: date, end: date) -> list[Candidate]:
     if not isinstance(doc, dict) or str(doc.get("cik", "")).zfill(10) != cik:
         raise ValueError(f"submissions for {symbol}: wrong or missing cik")
-    recent = (doc.get("filings") or {}).get("recent")
+    filings = doc.get("filings")
+    recent = filings.get("recent") if isinstance(filings, dict) else None
     cols = ("accessionNumber", "filingDate", "acceptanceDateTime", "form", "primaryDocument")
     if not isinstance(recent, dict) or not all(isinstance(recent.get(c), list) for c in cols):
         raise ValueError(f"submissions for {symbol}: unexpected schema")

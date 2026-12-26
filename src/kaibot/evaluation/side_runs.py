@@ -19,7 +19,8 @@ One session of one side run:
    one continuous run), with the paper account's fill model: near-close orders at 15:50 ET filled at the closing
    print, cost model v1, the replay scripts/tracking_report.py sets against the paper record;
 4. the decision for the next session (`decide_after_close`), with the live path's two adjustments: a held name outside
-   the view is sold, one whose prices failed the check tonight is kept;
+   the view is sold, one whose prices failed the check tonight, or whose split is in dispute, is kept (the owner's own
+   exits still judge the second);
 5. the run end (`gate.book_run_ended`) on the close: the book is sold at the next session's close and the run ends.
    (The live engine checks it each minute and sells at once: a side run's exit is a session later.)
 The session is recorded once, in order (0108 refuses anything else); a repeat changes nothing.
@@ -101,7 +102,8 @@ SIMULATED = frozenset({"level", "market_filter", "rule", "daily_loss_pct", *CUST
 NO_VENUE = frozenset({"pass_cap", "net_auto_halts", "net_failsafe_stops", "net_watchdog", "net_deadman",
                       "preopen_review"})
 NOT_TRADING = rp.NOT_TRADING  # Custom: whether and how a saved version is tested, and the messages; no trade changes
-MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on
+MAX_SESSIONS = 10  # catch-up a job plays at most (about a minute each); the next evening goes on. Only sessions that
+# a run played count: a run that waits every evening keeps its old ones and must not use up the others' (R12-APP-1)
 CLOSE_BEFORE, CLOSE_AFTER = timedelta(minutes=60), timedelta(minutes=30)  # winter: 20:00 to 21:30 UTC
 STATE_VERSION = 1
 NOT_IN_VIEW = "not_in_daily_view"
@@ -309,7 +311,7 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     """Session `day` of one side run: {"day", "ledger", "state", "end", "note"}, the first four as
     `kb_helper_side_run_record` takes them.
     `data`: the view of that evening, its last row is `day`. Pure: no network, no file, no clock."""
-    from kaibot.engine.live_daily import kept_held, sold_outside
+    from kaibot.engine.live_daily import held_in_doubt, kept_held, sold_outside
     from kaibot.ingest.nyse_sessions import open_utc
 
     i = data.index_of(day)
@@ -395,10 +397,12 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     if ending:  # every holding is sold at the next close, nothing is bought; what finds no bar is tried again
         st = replace(st, target=None, plan=None, pending={s: RUN_END for s in held})
     else:
-        kept = {s: data.dropped[s] for s in held if s in data.dropped}
+        doubt = held_in_doubt(data, held)
+        kept = {**{s: data.dropped[s] for s in held if s in data.dropped}, **doubt}
         outside = {s: NOT_IN_VIEW for s in held if s not in known and s not in kept}
         mine = {s: p.qty for s, p in held.items() if s not in kept and s not in outside}
-        lots = {s: (held[s].cost / held[s].qty, held[s].entry, held[s].parts) for s in mine if held[s].qty > 0}
+        lots = {s: (held[s].cost / held[s].qty, held[s].entry, held[s].parts) for s in held
+                if (s in mine or s in doubt) and held[s].qty > 0}
         tl = decide_after_close(rule.strategy, view, i, nxt, mine, lots, st.past)
         exits, part = split_exits(rule.strategy, price_exits(rule.strategy, view, i, lots), lots)
         st = replace(st, target=kept_held(sold_outside(tl, outside), kept), pending={**st.pending, **exits},
@@ -500,22 +504,27 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         log(f"side runs: WARNING: {left} more evenings are allowed ({OPENING} in config/holdout.yaml), then every side "
             "run stands still until Product commits a new opening")
     load = loader or default_loader(root)
-    for day in days[:MAX_SESSIONS]:
+    sessions_played, before = 0, 0
+    for day in days:
+        sessions_played, before = sessions_played + (out["played"] > before), out["played"]
         if around_close(datetime.now(UTC)):
             log("side runs: stopped before the close; the next run goes on from here")
             break
         now_playing = [r for r in runs if day in todo[r["id"]] and r["id"] not in out["waiting"]]
         if not now_playing:
             continue
+        if sessions_played >= MAX_SESSIONS:
+            log(f"side runs: {MAX_SESSIONS} sessions played, the next evening goes on from {day}")
+            break
         if hasattr(load, "view_from"):
             load.view_from = view_since(day, [p["entry"] for r in now_playing if own_exits(r)
                                           for p in (r.get("state") or {}).get("positions") or []])
         try:
             data = load(day, now)
-        except DataNotReady as e:  # in order: no later session before this one
+        except DataNotReady as e:  # these runs wait, so none plays a later session before this one; the others go on
             for r in now_playing:
                 wait(r["id"], str(e) if isinstance(e, StoreHeld) else f"the prices of {day} are not ready: {e}")
-            break
+            continue
         nxt = first_session_opening_after(open_utc(day))
         for r in now_playing:
             try:

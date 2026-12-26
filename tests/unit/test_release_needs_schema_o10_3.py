@@ -19,6 +19,11 @@ def pinned(repo):  # noqa: F811
     r, env, _ = repo
     for n in ("auto_release.py", "healthcheck.py"):
         shutil.copy(SCRIPTS / n, r / "scripts" / n)
+    # the real script for the schema level; GitHub's word on the tag is not this test's matter: always yes
+    (r / "scripts/auto_release.py").rename(r / "scripts/auto_release_real.py")
+    (r / "scripts/auto_release.py").write_text(
+        "import runpy, sys\nif '--verify-origin' in sys.argv: sys.exit(0)\n"
+        "runpy.run_path(__file__.replace('auto_release.py', 'auto_release_real.py'), run_name='__main__')\n")
     shutil.copy(ROOT / "src/kaibot/ingest/nyse_sessions.py", r / "scripts")  # as in the installed copy
     (r / NEEDS).parent.mkdir(parents=True)
     (r / NEEDS).write_text("# the run profiles\n")

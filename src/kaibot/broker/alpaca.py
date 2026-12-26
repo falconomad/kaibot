@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import http.client
 import json
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
 
-from kaibot.broker import keepalive, payloads
+from kaibot.broker import authority, keepalive, payloads
 from kaibot.broker.protocol import (  # noqa: F401 (ALPACA_ACTIVITY_TYPES: re-exported)
     ALPACA_ACTIVITY_TYPES,
     BrokerBase,
@@ -45,16 +46,29 @@ class AlpacaNotSent(AlpacaError, NotSent):
 # The market-data client keeps the long retries (30 s a try, 5 tries) and no deadline: it is not on the order path.
 ORDER_TIMEOUT_S, ORDER_DEADLINE_S = 6.0, 20.0
 MIN_ATTEMPT_S = 1.0  # no attempt is started with less than this left
+# Engine audit A6 (D1): asking the lease's fence again before a write takes time of its own (Supabase unreachable: two
+# tries of 10 s, 21 s). Up to this much of it is not taken from the call's deadline, so one hanging read never costs a
+# sale its repeat: after a first try that timed out (6 s) at least 3 s are left for it. A repeat's question is not begun
+# after the call's own deadline (the extra not counted). Worst case: a beat 10 s old, 21 s of the fence before the call,
+# 19 s, 21 s of a last question: 71 s of the watchdog's 90 (tests/test_stale_authority_in_call.py).
+AUTHORITY_EXTRA_S = 12.0
 
 
 class _Http:
     """Paced by the process-wide budget of `source` (config/sources.yaml), shared by every client of that source.
     A 429 holds the whole source for the backoff; 5xx and network errors back off this caller only.
     With `deadline_s` the whole call, budget waits, attempts and back-off included, ends by then: an attempt's
-    timeout is cut to what is left, and no wait is started that would end past it (AlpacaError 0, "deadline")."""
+    timeout is cut to what is left, and no wait is started that would end past it (AlpacaError 0, "deadline").
+
+    Engine audit A6 (D1): the monotonic clock stops while the machine sleeps, so for a WRITE (every method but GET) the
+    deadline counts the larger of the monotonic and the wall-clock time (`wall`; one stepping back changes nothing),
+    and before every write the caller's authority is asked (broker/authority.py: the lease's fence, the send window). A
+    first write that may not leave raises that refusal; a repeat that may not is not made and the call ends as any
+    write without an answer does (status 0: looked up, never assumed unsent). Reads are retried as before."""
 
     def __init__(self, key: str, secret: str, source: str = "alpaca", budget: Budget | None = None,
-                 opener=None, sleep=None, timeout_s: float = 30.0, deadline_s: float | None = None):
+                 opener=None, sleep=None, timeout_s: float = 30.0, deadline_s: float | None = None,
+                 wall=time.time):
         self.h = {
             "APCA-API-KEY-ID": key,
             "APCA-API-SECRET-KEY": secret,
@@ -64,10 +78,11 @@ class _Http:
         self.budget = budget or get_budget(source)
         self._open = opener or keepalive.open_url  # E-7 (#1196): one kept-alive HTTPS connection per host and thread
         self._sleep = sleep or self.budget.clock.sleep
-        self.timeout_s, self.deadline_s = timeout_s, deadline_s
+        self.timeout_s, self.deadline_s, self._wall = timeout_s, deadline_s, wall
 
-    def _left(self, end: float | None) -> float:
-        return float("inf") if end is None else end - self.budget.clock.monotonic()
+    def _left(self, end: float | None, wall_end: float | None = None) -> float:
+        left = float("inf") if end is None else end - self.budget.clock.monotonic()
+        return left if wall_end is None else min(left, wall_end - self._wall())
 
     def _acquire(self, end: float | None) -> bool:
         """The budget's slot; with a deadline, False instead of waiting for a slot that comes too late. That slot
@@ -88,37 +103,73 @@ class _Http:
         """One request, retried on no answer, a 5xx or a 429 within the deadline. Every failure is an
         `AlpacaError` (a `BrokerError`): #1595 R6-10, a 2xx body that is not JSON (a proxy or captive-portal page),
         a raw `OSError` (a reset connection) and an `http.client` read error are "no answer" (status 0), retried as
-        a timeout is. #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
+        a timeout is. R5-ENGINE-1: so is a GET answered 200 with a blank body or `null` (an empty list or object is an
+        answer), and R5-ENGINE-2: an error whose body is cut (a cut "this order exists" would read as a refusal). A
+        repeated order carries the same client order id, so the venue never takes two.
+        R6-ORDER-1: an order (POST) with a try that got no answer may be taken, so a repeat's refusal (a 401, 403 or
+        422 that does not name the client order id) says nothing of it: status 0 (looked up), never "refused".
+        #1595 R6-11: a position's DELETE (`close_position`) is sent once: a retry after a lost answer
         reads 404, which would say "nothing held" for a close that happened."""
         retry = not (method == "DELETE" and "/v2/positions/" in url)
         if params:
             url = f"{url}?{urllib.parse.urlencode(params)}"
         refuse_if_no_network(url)  # T6-11 (#1688): a test process never reaches the paper account
         data = json.dumps(body).encode() if body is not None else None
+        write = method != "GET"
         end = None if self.deadline_s is None else self.budget.clock.monotonic() + self.deadline_s
+        wall_end = None if end is None or not write else self._wall() + self.deadline_s
+        ask_end, extra = end, AUTHORITY_EXTRA_S
         # soak of 30 Nov 2026 (audit 3, T-5): while every attempt was answered 429, the venue's rate limit refused the
         # call before processing it, so giving up says 429 (an order then never reached the venue: the engine sends
         # a new attempt). One attempt without an answer or with a 5xx makes it ambiguous: 0, as before
         only_429 = False
         sent = False  # #1561 (R6-3): did any attempt leave this process?
         for attempt in range(5 if retry else 1):
-            if self._left(end) < MIN_ATTEMPT_S or not self._acquire(end):
+            if self._left(end, wall_end) < MIN_ATTEMPT_S or not self._acquire(end):
                 break
+            if write and sent and self._left(ask_end) < MIN_ATTEMPT_S:
+                break
+            if write:
+                t0 = self.budget.clock.monotonic()
+                try:
+                    authority.before_write()
+                except BrokerError as e:
+                    if not sent:
+                        raise
+                    # an attempt went out and got no answer: its order may exist, whatever the refusal says
+                    raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: not repeated, the write "
+                                                              f"may not leave any more ({type(e).__name__})") from None
+                if end is not None:
+                    took = min(self.budget.clock.monotonic() - t0, extra)
+                    extra, end, wall_end = extra - took, end + took, wall_end + took
+                    if self._left(end, wall_end) <= 0:  # the machine slept in the budget wait or in the question
+                        break
             delay = min(2**attempt, 20)
             try:
                 req = urllib.request.Request(url, data=data, headers=self.h, method=method)
                 sent = True
-                with self._open(req, timeout=min(self.timeout_s, self._left(end))) as r:
+                with self._open(req, timeout=min(self.timeout_s, self._left(end, wall_end))) as r:
                     raw = r.read()
-                    return json.loads(raw) if raw else None
+                    ans = json.loads(raw) if raw else None
+                    if ans is None and not write:
+                        raise ValueError("a blank answer")
+                    return ans
             except urllib.error.HTTPError as e:
-                text = e.read().decode(errors="replace")
-                if (e.code < 500 and e.code != 429) or (e.code == 429 and names_client_order_id(text)):
+                try:
+                    text = e.read().decode(errors="replace")
+                except (OSError, http.client.HTTPException):
+                    text = None
+                if text is not None and (e.code < 500 and e.code != 429
+                                         or e.code == 429 and names_client_order_id(text)):
                     # fuzz 49018996752: a 429 whose body names the client order id is the venue's word that the
                     # order exists: raised with its body at once, never retried into "giving up ... 429" (not taken)
+                    if method == "POST" and attempt and not only_429 and not names_client_order_id(text):
+                        doubt = AlpacaError(0, f"a try had no answer, its repeat {e.code}: {text}")
+                        doubt.repeat = AlpacaError(e.code, text)
+                        raise doubt from None
                     raise AlpacaError(e.code, text) from None
-                only_429 = e.code == 429 and (attempt == 0 or only_429)
-                if self._left(end) - delay < MIN_ATTEMPT_S:
+                only_429 = text is not None and e.code == 429 and (attempt == 0 or only_429)
+                if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
                     break
                 if e.code == 429:
                     self.budget.backoff(delay)
@@ -126,14 +177,14 @@ class _Http:
                     self._sleep(delay)
             except (OSError, ValueError, http.client.HTTPException):  # URLError, timeouts, resets, bad bodies
                 only_429 = False
-                if self._left(end) - delay < MIN_ATTEMPT_S:
+                if self._left(end, wall_end) - delay < MIN_ATTEMPT_S:
                     break
                 self._sleep(delay)
         else:
             raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}")
         if not sent:  # #1561 (audit 6, R6-3): no slot of the local budget before the deadline: nothing went out
             raise AlpacaNotSent(0, f"not sent: {method} {url}: no request slot of the local rate budget before the "
-                                   f"{self.deadline_s:g} s deadline")
+                                   f"{self.deadline_s:g} s deadline, or the machine slept")
         raise AlpacaError(429 if only_429 else 0, f"giving up on {method} {url}: deadline {self.deadline_s:g} s")
 
 
@@ -148,6 +199,9 @@ class AlpacaPaper(BrokerBase):
     """Trading endpoints (paper account): the `Broker` protocol over Alpaca's REST API."""
 
     name = "alpaca_paper"
+    # R8-ENGINE-1: "Paper trading account does NOT simulate dividends." (docs.alpaca.markets/us/docs/paper-trading, read
+    # 25 Dec 2026). A venue that says nothing pays them (`engine/dividends.venue_pays`)
+    pays_dividends = False
 
     def __init__(self, key: str, secret: str):
         self.http = _Http(key, secret, source="alpaca_trading", timeout_s=ORDER_TIMEOUT_S, deadline_s=ORDER_DEADLINE_S)
@@ -156,8 +210,21 @@ class AlpacaPaper(BrokerBase):
     def _t(self, method, path, params=None, body=None):
         return self.http.call(method, f"{self.base}{path}", params, body)
 
+    def _get(self, path: str, params: dict | None, kind: type):
+        """R5-ENGINE-1: a GET whose 200 answer is not what the path gives (an error object for a list or an account)
+        is no answer: status 0, as a lost one. One blank account was read as restricted: a page to the owner and no
+        buy for the whole session (seed 607). `_answer`: the same for an order placed or replaced or a position
+        closed: not sent again, looked up as after a lost answer."""
+        return self._answer(self._t("GET", path, params), f"GET {path}", kind)
+
+    @staticmethod
+    def _answer(ans, what: str, kind: type):
+        if not isinstance(ans, kind) or (kind is dict and (not ans or "message" in ans)):  # `message`: Alpaca's errors
+            raise AlpacaError(0, f"no usable answer on {what}: {json.dumps(ans)[:200]}")
+        return ans
+
     def account(self) -> dict:
-        return self._t("GET", "/v2/account")
+        return self._get("/v2/account", None, dict)
 
     def activities(self, after: datetime | None = None, types: tuple[str, ...] = ("FILL",)) -> list[dict]:
         """Account activities, oldest first (GET /v2/account/activities, 100 a page). Fills: the order manager
@@ -172,7 +239,7 @@ class AlpacaPaper(BrokerBase):
         if after is not None:
             params["after"] = after.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         for _ in range(ACTIVITY_MAX_PAGES):
-            rows = self._t("GET", "/v2/account/activities", dict(params)) or []
+            rows = self._get("/v2/account/activities", dict(params), list)
             out.extend(rows)
             if len(rows) < ACTIVITY_PAGE:
                 break
@@ -184,33 +251,33 @@ class AlpacaPaper(BrokerBase):
         return out
 
     def clock(self) -> dict:
-        return self._t("GET", "/v2/clock")
+        return self._get("/v2/clock", None, dict)
 
     def calendar(self, day: str) -> dict | None:
-        rows = self._t("GET", "/v2/calendar", {"start": day, "end": day})
+        rows = self._get("/v2/calendar", {"start": day, "end": day}, list)
         return rows[0] if rows else None
 
     def asset(self, symbol: str) -> dict | None:
         """Read-only asset record (S68): is this ticker listed and tradable at the broker? None when unknown."""
         try:
-            return self._t("GET", f"/v2/assets/{symbol}")
+            return self._get(f"/v2/assets/{symbol}", None, dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None
             raise
 
     def positions(self) -> dict[str, dict]:
-        return {p["symbol"]: p for p in self._t("GET", "/v2/positions")}
+        return {p["symbol"]: p for p in self._get("/v2/positions", None, list)}
 
     def open_orders(self) -> list[dict]:
-        return self._t("GET", "/v2/orders", {"status": "open", "nested": "true", "limit": 500})
+        return self._get("/v2/orders", {"status": "open", "nested": "true", "limit": 500}, list)
 
     def order(self, order_id: str) -> dict:
-        return self._t("GET", f"/v2/orders/{order_id}", {"nested": "true"})
+        return self._get(f"/v2/orders/{order_id}", {"nested": "true"}, dict)
 
     def order_by_client_id(self, coid: str) -> dict | None:
         try:
-            return self._t("GET", "/v2/orders:by_client_order_id", {"client_order_id": coid, "nested": "true"})
+            return self._get("/v2/orders:by_client_order_id", {"client_order_id": coid, "nested": "true"}, dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None
@@ -227,10 +294,13 @@ class AlpacaPaper(BrokerBase):
         if why:
             raise AlpacaError(422, json.dumps({"message": why, "source": "kaibot: refused before sending"}))
         try:
-            return self._t("POST", "/v2/orders", body=order.body())
+            return self._answer(self._t("POST", "/v2/orders", body=order.body()), "POST /v2/orders", dict)
         except AlpacaError as e:
             if names_client_order_id(e.body):  # the duplicate, under any status (fuzz 49018996752; was 422 only)
-                existing = self.order_by_client_id(order.client_order_id)
+                try:
+                    existing = self.order_by_client_id(order.client_order_id)
+                except BrokerError:  # R6-ORDER-1: the lookup's own 401 or 403 is not the order's: `e` stands (unknown)
+                    existing = None
                 if existing:
                     return existing
             raise
@@ -251,7 +321,7 @@ class AlpacaPaper(BrokerBase):
             body["stop_price"] = f"{stop_price:.2f}"
         if client_order_id:
             body["client_order_id"] = client_order_id
-        return self._t("PATCH", f"/v2/orders/{order_id}", body=body)
+        return self._answer(self._t("PATCH", f"/v2/orders/{order_id}", body=body), f"PATCH /v2/orders/{order_id}", dict)
 
     def cancel(self, order_id: str) -> None:
         try:
@@ -269,7 +339,9 @@ class AlpacaPaper(BrokerBase):
         still are, the position is NOT deleted: AlpacaError(409) is raised, a refusal that Engine.flatten_all
         reports and the next loop pass retries. An order already `pending_cancel` (asked on an earlier attempt)
         is only waited for, not asked again. With nothing to cancel the calls are the same two as before
-        (S74, #114, audit D7). The extra arguments are optional: the `Broker` protocol call is close_position(s)."""
+        (S74, #114, audit D7). Each cancel and the close asks the caller's authority again where it leaves
+        (`_Http.call`; engine audit A6, D5). The extra arguments are optional: the `Broker` protocol call is
+        close_position(s)."""
         asked: set[str] = set()
         for left in range(polls, -1, -1):
             mine = [o for o in self.open_orders() if o["symbol"] == symbol]
@@ -284,7 +356,7 @@ class AlpacaPaper(BrokerBase):
                 raise AlpacaError(409, f"close {symbol}: cancel not confirmed after {polls * poll_s:g} s ({ids})")
             self.http._sleep(poll_s)
         try:  # #1595 R6-11: sent once; a lost answer is status 0 (the caller reads orders and positions)
-            return self._t("DELETE", f"/v2/positions/{symbol}")
+            return self._answer(self._t("DELETE", f"/v2/positions/{symbol}"), f"DELETE /v2/positions/{symbol}", dict)
         except AlpacaError as e:
             if e.status == 404:
                 return None

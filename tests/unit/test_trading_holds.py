@@ -25,7 +25,9 @@ def _before(e) -> tuple[str, str] | None:
     d = e.day
     if e.run is None or e.run.get("status") != "running":
         st_ = (e.run or {}).get("status")
-        return ("no_run" if e.run is None else "paused" if st_ == "paused" else "run_not_running", "no running run")
+        if st_ == "paused":  # R8-APP-1: the words say so since then (before: "no running run")
+            return "paused", "the run is paused"
+        return "no_run" if e.run is None else "run_not_running", "no running run"
     if e._cmd_waiting:
         return "command_selling", next(iter(e._cmd_waiting.values()))
     if not e.account_clean:
@@ -193,7 +195,7 @@ def test_a_duck_typed_engine_still_works():
 def test_pause_daily_stop_and_data_check_are_holds_and_let_go():
     e = _engine()
     e.run = {"status": "paused"}
-    assert e.entry_reason() == ("paused", "no running run") and e.trading.held("run") == "no running run"
+    assert e.entry_reason() == ("paused", "the run is paused") and e.trading.held("run") == "the run is paused"
     e.run = {"status": "running"}
     e.day = SimpleNamespace(halted=True, refused=None)
     assert e.entry_reason() == ("daily_stop", "daily stop") and e.trading.held("run") is None

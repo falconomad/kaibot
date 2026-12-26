@@ -283,7 +283,7 @@ class FakeStore:
             return [r for r in rows if r["spent_usd"] > 0]
         rows = list(self.tables.get(table, []))
         for k, v in params.items():
-            if k in ("order", "limit", "select"):
+            if k in ("order", "limit", "select", "offset"):
                 continue
             op, _, val = v.partition(".")
             if op == "eq":
@@ -301,6 +301,8 @@ class FakeStore:
             rows.sort(key=lambda r: str(r.get("session")), reverse=True)
         if params.get("order", "").startswith("id.desc"):
             rows.sort(key=lambda r: r["id"], reverse=True)
+        if "offset" in params:
+            rows = rows[int(params["offset"]):]
         if "limit" in params:
             rows = rows[: int(params["limit"])]
         return rows

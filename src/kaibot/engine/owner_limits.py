@@ -127,6 +127,14 @@ def paused(strategy, past: Past, fill: date) -> str | None:
     return None
 
 
+def pause_words(strategy, why: str) -> str:
+    """`paused`'s answer for the heartbeat: the limit's name, then the rule's own numbers."""
+    if why == "losing_sales":
+        return f"losing sales: {strategy.losing_sales} in a row, no buys for {PAUSE_SESSIONS} sessions"
+    kind = why.removesuffix("_loss")
+    return f"{kind} loss: {getattr(strategy, why) * 100:g}% or more, no buys for the rest of the {kind}"
+
+
 def _lost(past: Past, closes, share: float, same) -> bool:
     inside = [v for d, v in closes if same(d)]
     before = [v for d, v in closes if not same(d)]

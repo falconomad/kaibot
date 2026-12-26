@@ -287,20 +287,21 @@ def _search_failing_for(bad_sym: str, broken, asked: list[str]):
     return lambda sym: mod.search_logo(sym, opener=opener, budget=budget)
 
 
-@pytest.mark.parametrize("broken, logged", [
-    (_incomplete_read, "IncompleteRead"),  # the connection is cut in the middle of the body
-    (_tls_eof, "SSLEOFError"),             # the TLS session ends during the read
-    (_nested_json, "RecursionError"),      # a body nested too deeply to parse
+@pytest.mark.parametrize("broken, tries, logged", [
+    # R5-ENGINE-2: the first two are asked again by kaibot.common.http, as any network error, and end as HttpError
+    (_incomplete_read, 3, "giving up after 3 attempts (IncompleteRead)"),  # cut in the middle of the body
+    (_tls_eof, 3, "giving up after 3 attempts (SSLEOFError)"),             # the TLS session ends during the read
+    (_nested_json, 1, "search failed (RecursionError"),                    # a body nested too deeply to parse
 ], ids=["incomplete-read", "tls-eof", "nested-json"])
 def test_a_lookup_that_dies_below_http_error_keeps_null_and_the_file_is_still_written(tmp_path, capsys, broken,
-                                                                                      logged):
+                                                                                      tries, logged):
     dest = tmp_path / "symbols.json"
     existing = {s: {**EXISTING[s], "domain": None} for s in ("AAPL", "DIS", "SPY")}
     dest.write_text(json.dumps(existing, indent=1) + "\n")
     fresh = {s: dict(FRESH[s]) for s in ("AAPL", "DIS", "SPY")}
     asked: list[str] = []
     out = mod.write_symbols(dest, fresh, _search_failing_for("DIS", broken, asked), sleep=lambda s: None)
-    assert asked == ["AAPL", "DIS", "SPY"]  # one try for DIS, then the run carries on to SPY
+    assert asked == ["AAPL", *["DIS"] * tries, "SPY"]  # DIS's own tries, then the run carries on to SPY
     assert out["DIS"]["domain"] is None  # the failed lookup keeps null
     assert out["AAPL"]["domain"] == "apple.com" and out["SPY"]["domain"] == "ssga.com"
     written = json.loads(dest.read_text())
@@ -308,7 +309,7 @@ def test_a_lookup_that_dies_below_http_error_keeps_null_and_the_file_is_still_wr
     assert written["DIS"]["logo"] == "https://new/DIS.png"  # with this run's Finnhub refresh, for the failed row too
     assert written["AAPL"]["name"] == "Apple Inc." and written["AAPL"]["industry"] == "Technology"
     err = capsys.readouterr().err
-    assert f"DIS: search failed ({logged}" in err and "domain stays null" in err  # says what was caught
+    assert "DIS: search failed (" in err and logged in err and "domain stays null" in err  # says what was caught
 
 
 @pytest.mark.parametrize("exc", [KeyboardInterrupt(), SystemExit(1), TypeError("a bug in the script"),

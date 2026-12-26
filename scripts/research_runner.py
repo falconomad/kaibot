@@ -56,10 +56,11 @@ starts it only while the opening has reads left in data/holdout_access.jsonl; on
 `engine_journal: true` appends `--journal <engine checkout>/data/live/journal.sqlite`, which such a script copies
 read-only (SQLite's backup API); the runner never opens it.
 #837 (audit 3 O-1, second half): the runner runs only a commit whose checks passed. Before the first job of a tick it
-reads the GitHub check runs of the checked-out commit (`commit_checks`; with gh and the runner's credentials, else
-anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still running, or no
-`python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that cannot be
-read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued.
+reads the GitHub check runs of the checked-out commit's push to main (`commit_checks`; with gh and the runner's
+credentials, else anonymously: the repository is public). Any red check: no job runs (`_checks`). A check still
+running, or no `python` check yet (CI has not reported): no job runs this tick, the next one looks again. Checks that
+cannot be read: no job runs and the tick is an alarm (`_unchecked`). Jobs that did not run stay queued. R3-OPS-1: the
+nightly runs GitHub hangs on the same commit do not count, and jobs held longer than a day are an alarm (`_held`).
 """
 
 from __future__ import annotations
@@ -139,6 +140,8 @@ MIRROR_NAME = "the trial registry mirror (scripts/trial_registry.py mirror)"
 WAITS_RC = 75                    # kaibot.common.helper_session.TRY_AGAIN_RC
 WAIT_ALARM = timedelta(days=3)
 WAIT_ALARM_DAYS = 3
+HELD = "held.json"               # R3-OPS-1, in data/runner: since when main's checks have let no job start
+HELD_ALARM = timedelta(days=1)   # longer than this is an alarm: with nobody merging, the stop has no end
 PAUSED = "paused.json"           # in data/runner: set while the checkout holds changes the runner will not commit
 GIT_USER = ("Kaibot research runner", "research-runner@users.noreply.github.com")  # never the owner's own email
 
@@ -161,6 +164,10 @@ FINE_GRAINED_RE = re.compile(r"github_pat_[A-Za-z0-9_]{20,250}")
 # later goes missing. A token file that exists but is not valid (a link, wrong owner or mode, a classic or gh-login
 # token) is refused and never falls back.
 TOKEN_SEEN = "runner_token_in_use"
+TOKEN_REFUSED = "token_refused.json"   # R3-OPS-5, in data/runner: since when nothing can be sent, and why
+TOKEN_ALARM = timedelta(hours=1)       # GitHub may be away for some minutes: a token it refuses stays refused
+UNSENT = "unsent.json"                 # R3-OPS-5, in data/runner: comments kept in out/ because the token failed
+UNSENT_TRIES = 3
 ENGINE_SERVICE_PLIST = "~/Library/LaunchAgents/com.kaibot.engine.plist"
 # Folders of the engine's data/ a link in the runner's data/ may never point into (the engine's state, the old runner's)
 ENGINE_DATA_PRIVATE = ("live", "runner")
@@ -477,12 +484,20 @@ _REDACTIONS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"\b[a-z][a-z0-9+.-]*://[^\s/@:]*:[^\s@]*@\S*", re.I), "[REDACTED url]"),           # user:pass@
     (re.compile(r"(?i)\b(bearer|token|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [REDACTED]"),
     (re.compile(r"(?i)\b([A-Z0-9_.-]*(?:key|token|secret|passw(?:or)?d|pwd|auth|cookie|dsn|credentials?|"
-                r"user_agent|database_url))(\"?\s*[:=]\s*\"?)[^\s\"',]+"), r"\1\2[REDACTED]"),
+                r"user_agent|database_url))([\"']?\s*[:=]\s*[\"']?)[^\s\"',]+"), r"\1\2[REDACTED]"),
     (re.compile(r"\b(?:sk-ant-|sk-|ghp_|gho_|ghu_|ghs_|ghr_|github_pat_|xox[abprs]-|AKIA|ASIA|AIza|"
-                r"sbp_|pk_live_|sk_live_|rk_live_)[A-Za-z0-9_\-]{8,}"), "[REDACTED token]"),
+                r"sbp_|sb_secret_|vcp_|pk_live_|sk_live_|rk_live_)[A-Za-z0-9_\-]{8,}"), "[REDACTED token]"),
+    (re.compile(r"AGE-SECRET-KEY-[A-Z0-9-]{8,}", re.I), "[REDACTED age key]"),  # the backup's private key (also -PQ-)
+    # an address that is itself the key: whoever has it can report for the engine
+    (re.compile(r"\bhc-ping\.com/[A-Za-z0-9_-]{8,}\S*", re.I), "hc-ping.com/[REDACTED]"),
+    (re.compile(r"\bdb-[A-Za-z0-9]{20,}\b"), "[REDACTED token]"),  # Databento
+    (re.compile(r"\bExpo(?:nent)?PushToken\[[^\]\s]+\]?"), "[REDACTED push token]"),
     (re.compile(r"\b[PA]K[A-Z0-9]{16,}\b"), "[REDACTED key id]"),                                     # Alpaca
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), "[REDACTED jwt]"),
     (re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}"), "[REDACTED email]"),
+    # a key without a prefix (32 letters and digits, mixed case, as the market-data services give)
+    (re.compile(r"\b(?=[A-Za-z0-9]*[A-Z])(?=[A-Za-z0-9]*[a-z])(?=[A-Za-z0-9]*[0-9])[A-Za-z0-9]{32,}\b"),
+     "[REDACTED]"),
     # long high-entropy runs (mixed case and digits); plain hex such as git shas is kept
     (re.compile(r"(?<![A-Za-z0-9+/-])(?=[A-Za-z0-9+-]*[A-Z])(?=[A-Za-z0-9+-]*[a-z])(?=[A-Za-z0-9+-]*[0-9])"
                 r"[A-Za-z0-9+-]{36,}={0,2}"), "[REDACTED]"),
@@ -744,7 +759,8 @@ def tick_problem(res: dict, free: int | None) -> str | None:
     tick by hand beside launchd's); everything else that kept jobs from running is. #1251: so is the tracking
     drift alarm (`tracking_alarm`)."""
     for key, what in (("_refused", "refused"), ("_paused", "paused"), ("_error", "cannot read queue or allow-list"),
-                      ("_unchecked", "ran nothing"), ("_failing", "alarm, a job keeps failing"),
+                      ("_unchecked", "ran nothing"), ("_held", "held for more than a day"),
+                      ("_token", "cannot send its results"), ("_failing", "alarm, a job keeps failing"),
                       ("_tracking", "drift alarm")):
         if key in res:
             return f"runner {what}: {redact(str(res[key]))[:300]}"
@@ -1000,29 +1016,52 @@ def _anonymous_get(url: str, timeout: float = 30) -> str:
 
 
 def commit_checks(repo: str, sha: str, state: Path, run=subprocess.run, get=_anonymous_get) -> list[dict] | str:
-    """The latest check run of each name on `sha` ({name, status, conclusion}), or why they could not be read. gh with
-    the runner's credentials (`gh_credentials`) when it can sign in; otherwise an anonymous GET (no credentials of any
-    kind: the repository is public). Fails closed: anything unexpected is a reason, never an empty list."""
+    """The latest check runs of `sha`'s own push to main ({name, status, conclusion}), or why they could not be read.
+    R3-OPS-1: GitHub hangs every nightly run on main's newest commit too, more each night; only the runs of the event
+    `push` are read (the same jobs as on the pull request), so a red nightly run stops no job. A push run that is red or
+    unfinished while none of its checks says so (a job not created yet) is an entry of its own. gh with the runner's
+    credentials (`gh_credentials`) when it can sign in; otherwise anonymous GETs (no credentials of any kind: the
+    repository is public). Fails closed: anything unexpected is a reason, never an empty list."""
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         return f"no commit to check ({sha!r})"
-    endpoint = f"repos/{repo}/commits/{sha}/check-runs?per_page={CHECKS_PER_PAGE}"
     _, env, _ = gh_credentials(state)
-    try:
-        if gh_ready(run, env):
+    signed_in = gh_ready(run, env)
+
+    def ask(endpoint: str, key: str) -> list[dict]:
+        endpoint = f"repos/{repo}/{endpoint}per_page={CHECKS_PER_PAGE}"
+        if signed_in:
             r = run(["gh", "api", endpoint], capture_output=True, text=True, timeout=60, env=env)
             if r.returncode != 0:
-                return f"gh api failed ({redact(r.stderr.strip())[:200]})"
+                raise RuntimeError(f"gh api failed ({redact(r.stderr.strip())[:200]})")
             text = r.stdout
         else:
             text = get(f"{GITHUB_API}/{endpoint}")
         doc = json.loads(text)
-        runs = doc["check_runs"]
-        if not isinstance(runs, list) or int(doc["total_count"]) > len(runs):
-            return f"{doc.get('total_count')} check runs, more than one page of {CHECKS_PER_PAGE}"
-        return [{"name": str(c["name"]), "status": str(c["status"]), "conclusion": str(c.get("conclusion"))}
-                for c in runs]
+        if not isinstance(doc[key], list) or int(doc["total_count"]) > len(doc[key]):
+            raise RuntimeError(f"{doc.get('total_count')} {key}, more than one page of {CHECKS_PER_PAGE}")
+        return doc[key]
+
+    def entry(c: dict) -> dict:
+        return {"name": str(c["name"]), "status": str(c["status"]), "conclusion": str(c.get("conclusion"))}
+
+    try:
+        found: list[dict] = []
+        for w in ask(f"actions/runs?event=push&head_sha={sha}&", "workflow_runs"):
+            if w["event"] != "push" or w["head_sha"] != sha:
+                raise RuntimeError("GitHub answered with another commit's runs")
+            its = [entry(c) for c in ask(f"check-suites/{int(w['check_suite_id'])}/check-runs?", "check_runs")]
+            if not _passed(entry(w)) and all(_passed(c) for c in its):
+                its.append(entry({**w, "name": f"workflow {w['name']}"}))
+            found += its
+        return found
+    except RuntimeError as e:
+        return str(e)
     except (OSError, subprocess.SubprocessError, urllib.error.URLError, ValueError, KeyError, TypeError) as e:
         return f"{type(e).__name__}: {redact(str(e))[:200]}"
+
+
+def _passed(c: dict) -> bool:
+    return c["status"] == "completed" and c["conclusion"] in CHECK_OK
 
 
 def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
@@ -1040,6 +1079,22 @@ def checks_verdict(checks: list[dict] | str) -> tuple[str, str] | None:
     if not any(c["name"] == REQUIRED_CHECK for c in checks):
         return "waiting", f"no {REQUIRED_CHECK!r} check on the commit yet"
     return None
+
+
+def note_held(state: Path, why: str | None) -> str | None:
+    """R3-OPS-1: keep since when main's checks have let no job start (`why`; None: they do, or no job is due), and
+    return the alarm's text once that has lasted longer than HELD_ALARM."""
+    f = state / HELD
+    if why is None:
+        f.unlink(missing_ok=True)
+        return None
+    since = _load_json(f).get("since")
+    try:
+        long = wall_now() - datetime.fromisoformat(since) > HELD_ALARM
+    except (TypeError, ValueError):
+        since, long = wall_now().isoformat(timespec="seconds"), False
+        _save_json(f, {"since": since})
+    return f"no job has started since {since}: {why}" if long else None
 
 
 def git_pull(root: Path, run=subprocess.run) -> str:
@@ -1622,6 +1677,7 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
         python = python or str(root / ".venv" / "bin" / "python")
         sha = head_sha(root, run)
         done = load_done(state)
+        send_kept(cfg, state, done, run)
         for jid in recover_interrupted(cfg, state, done, jobs, run):
             did[jid] = INTERRUPTED
         blocked_seen = _load_json(state / BLOCKED)
@@ -1684,6 +1740,8 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
                 kind, why = gate
                 did[job.id] = "held"
                 did["_unchecked" if kind == "unreadable" else "_checks"] = why
+                if kind != "unreadable" and (long := note_held(state, why)):
+                    did["_held"] = long
                 log(state, f"no job runs on {sha[:12]}: {why}" + ("" if kind == "unreadable" else
                                                                    "; the next tick looks again"))
                 break
@@ -1701,6 +1759,9 @@ def tick(*, root: Path = ROOT, state: Path = STATE, queue: Path = QUEUE, allowed
             if held:
                 log(state, f"paused after {job.id}: the checkout holds changes the runner will not commit")
                 break
+        # a job that waits for the quiet window or for prices was not asked about: the time goes on
+        if gate is None or (gate is False and "deferred" not in did.values()):
+            note_held(state, None)
     return did
 
 
@@ -1717,6 +1778,35 @@ def add_tracking_alarm(res: dict, root: Path = ROOT, state: Path = STATE, today=
         with contextlib.suppress(OSError):
             log(state, f"WARNING: the tracking alarm could not be read ({type(e).__name__})")
     return res
+
+
+def add_token_alarm(res: dict, state: Path = STATE, run=subprocess.run) -> dict:
+    """R3-OPS-5: after a tick that ran, a runner token that is there but does not work joins its result, so `report`
+    pings /fail until it does: a bad file at once, one GitHub does not take after TOKEN_ALARM."""
+    if "_refused" in res or "_locked" in res:
+        return res
+    f = state / TOKEN_REFUSED
+    mode, env, why = gh_credentials(state)
+    if mode == "owner" or (mode == "token" and gh_ready(run, env)):
+        f.unlink(missing_ok=True)
+        return res
+    since = str(_load_json(f).get("since") or wall_now().isoformat(timespec="seconds"))
+    what = (f"the runner's token cannot be used ({why})" if mode == "refused" else
+            f"{'GitHub does not take the token' if shutil.which('gh') else 'the gh command is missing'} since {since}")
+    _save_json(f, {"since": since, "now": mode == "refused"})
+    if token_red(state):
+        res["_token"] = f"{what}; results stay on this Mac: see scripts/runner_token.sh --check"
+        log(state, f"ALARM: {res['_token']}")
+    return res
+
+
+def token_red(state: Path) -> bool:
+    """The alarm of `add_token_alarm` is on."""
+    e = _load_json(state / TOKEN_REFUSED)
+    try:
+        return bool(e) and (bool(e.get("now")) or wall_now() - datetime.fromisoformat(e["since"]) >= TOKEN_ALARM)
+    except (KeyError, TypeError, ValueError):
+        return True
 
 
 # ---------------------------------------------------------------- a job that keeps failing (#1966)
@@ -1870,7 +1960,35 @@ def _save_json(path: Path, d: dict) -> None:
 def _deliver(cfg, state, jid, issue, body, run) -> bool:
     (state / "out" / f"{jid}.md").write_text(body)
     ok_issue = isinstance(issue, int) and not isinstance(issue, bool) and 0 < issue < 10**7
-    return ok_issue and post(cfg.repo, issue, body, state, run)
+    if not ok_issue:
+        return False
+    sent = post(cfg.repo, issue, body, state, run)
+    mode, env, _ = gh_credentials(state)
+    if not sent and mode != "owner" and not gh_ready(run, env):  # R3-OPS-5: the token's fault: sent once it works
+        _save_json(state / UNSENT, {**_load_json(state / UNSENT), jid: {"issue": issue, "tries": 0}})
+    return sent
+
+
+def send_kept(cfg, state: Path, done: dict, run=subprocess.run) -> None:
+    """R3-OPS-5: post the comments that waited for a working token, each once (at most UNSENT_TRIES tries)."""
+    kept = _load_json(state / UNSENT)
+    if not kept or not gh_ready(run, gh_env(state)):
+        return
+    for jid, e in list(kept.items()):
+        try:
+            body = (state / "out" / f"{jid}.md").read_text()
+        except OSError:
+            body = ""
+        sent = bool(body) and post(cfg.repo, e["issue"], body, state, run)
+        e["tries"] += 1
+        if sent or not body or e["tries"] >= UNSENT_TRIES:
+            del kept[jid]
+        _save_json(state / UNSENT, kept)
+        log(state, f"{jid}: kept comment " + (f"sent on #{e['issue']}" if sent else
+                                              f"not sent (try {e['tries']} of {UNSENT_TRIES}); see out/{jid}.md"))
+        if sent and isinstance(done.get(jid), dict):
+            done[jid]["posted"] = True
+            save_done(state, done)
 
 
 def main(argv_: list[str] | None = None) -> int:
@@ -1905,8 +2023,8 @@ def main(argv_: list[str] | None = None) -> int:
         return 1 if bad else 0
     url = ping_url(STATE)
     pinger = Pinger(url) if url else _NoPing()
-    with keepalive(pinger, red=lambda: bool(failing(STATE))):
-        res = add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull)))
+    with keepalive(pinger, red=lambda: bool(failing(STATE)) or token_red(STATE)):
+        res = add_token_alarm(add_failing_alarm(add_tracking_alarm(tick(pull=not a.no_pull))))
     if why := report(pinger, res, disk_free(str(ROOT))):
         with contextlib.suppress(OSError):
             log(STATE, f"alarm: {why}")

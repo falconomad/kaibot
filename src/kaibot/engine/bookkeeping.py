@@ -11,7 +11,9 @@ Third audit, W-1 and W-5: the close `_finalize_day` books is provisional (the la
 
 from __future__ import annotations
 
+import contextlib
 import math
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 
 from kaibot.broker import payloads
@@ -22,6 +24,10 @@ from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (
     CASH_TOLERANCE_PCT,
     CASH_TOLERANCE_USD,
+    MD_BAR_DEAD_MIN,
+    MD_BLIND_HOLD_PCT,
+    MD_BROKER_MAX_AGE_S,
+    MD_SPLIT_TOL_PCT,
     Day,
     Pos,
     _close_ts,
@@ -31,11 +37,15 @@ from kaibot.engine.core_common import (
     _iso,
     log,
 )
-from kaibot.engine.dividends import receivable
+from kaibot.engine.dividends import receivable, receivable_date
 from kaibot.engine.execution import flatten_at_close
+from kaibot.engine.failsafe import SPLIT_RATIOS, split_like
 from kaibot.engine.journal import canon
-from kaibot.engine.ledger import price_key
+from kaibot.engine.ledger import LEDGER_KINDS, Ledger, fill_trade_day, price_key
 from kaibot.evaluation import gate_report
+
+ENDED_OFFICIAL_DAYS = 10  # R3-ENGINE-1: how long the official close of an ended run's last session is asked for
+OFFICIAL_STATE = ("_official_synced", "_official_next", "_official_rebase", "_official_error")  # one run's
 
 
 def _price(x) -> float | None:
@@ -69,17 +79,157 @@ class Bookkeeping:
             return px
         return _price((self._bpos.get(symbol) or {}).get("current_price"))
 
+    def _md_live(self, symbol: str, base: float,
+                 now: datetime | None = None) -> tuple[float, str, datetime | None, bool]:
+        """Engine audit A3, D2: the price a multi-day holding counts at in this minute's equity (the daily loss stop,
+        the book's P&L beside it, the minute row): (price, source, when it is from, fresh). `base`: its last close
+        mark, else its cost.
+
+        A minute bar that ended at most MD_BAR_DEAD_MIN minutes ago is used, as always. An older one is no price any
+        more (the market data is down, or the stock is silent on IEX): the broker's own price, read at most
+        MD_BROKER_MAX_AGE_S ago, is used instead, as the book's run-end check does. With neither, the holding is
+        not priced now (`fresh` False) and counts at the LOWEST of the old bar, the old broker price and `base`: a
+        doubtful price can show a loss, never hide one behind a gain nobody can confirm.
+
+        A broker price that a split explains is not fresh (`_split_doubt`): with the split booked today it is not used
+        at all; without one it can only show a loss.
+
+        R1-ENGINE-2: a minute bar a split's factor away from `base`, with no split booked today (`_split_unbooked`), is
+        most likely a split whose row is late: old share count, new price. It is no price then, and neither is a broker
+        price that says the same: the holding counts at `base`, not fresh, and `_md_blind_check` holds new buys until
+        it is clear, whatever the holding's size (a real fall of just that size is held the same way). A broker price
+        that no split explains still shows its loss.
+
+        `now`: the tick's one time, so that the equity, the book's P&L and the minute row judge the same bar and
+        broker price alike (a bar crossed the 15 minutes between two of them). None: this moment."""
+        now, end = now or self.now(), getattr(self.market, "last_bar_end", None)
+        bar = _price(self.market.last_close(symbol))
+        t = end(symbol) if bar is not None and end is not None else None
+        live = bar is not None and t is not None and (now - t).total_seconds() <= MD_BAR_DEAD_MIN * 60
+        split = Bookkeeping._split_unbooked(self, symbol, float(base), now)
+        if live and not split:
+            return bar, "minute_bar", t, True
+        cp = _price((self._bpos.get(symbol) or {}).get("current_price"))
+        off = Bookkeeping._split_doubt(self, symbol, float(base), cp, now) if cp is not None else None
+        if off == "booked" or (off == "like" and split):
+            cp = None  # the price of the old shares: neither a loss nor a gain
+        if cp is not None and off is None and not (live and split) and self._bpos_ts is not None \
+                and abs((now - self._bpos_ts).total_seconds()) <= MD_BROKER_MAX_AGE_S:
+            return cp, "broker", self._bpos_ts, True
+        old = [(float(base), "base", None)]
+        old += [(bar, "minute_bar", t)] if bar is not None and not split else []
+        old += [(cp, "broker", self._bpos_ts)] if cp is not None else []
+        return (*min(old, key=lambda x: x[0]), False)
+
+    def _split_doubt(self, symbol: str, base: float, cp: float, now: datetime) -> str | None:
+        """Is the broker's price `cp` of a holding the price before (or after) a split, against `base`, the ledger's?
+        "booked": a split of it was booked today (`_splits_booked`; after a restart, the ledger's split of today) and
+        `cp` is nearer to the other side of it than to `base`: the broker has not adjusted its price yet. "like": none
+        is booked, but the two are a split's factor apart (failsafe.SPLIT_RATIOS or the inverse, within
+        MD_SPLIT_TOL_PCT %). None: neither."""
+        move = math.log(cp / base) if base > 0 else 0.0
+        ratios = Bookkeeping._splits_today(self, symbol, now)
+        if any(move * math.log(r) > math.log(r) ** 2 / 2 for r in ratios if r > 0):  # the unadjusted one is at base * r
+            return "booked"
+        near = math.log(1 + MD_SPLIT_TOL_PCT / 100)
+        return "like" if any(abs(abs(move) - math.log(r)) <= near for r in SPLIT_RATIOS) else None
+
+    def _splits_today(self, symbol: str, now: datetime) -> list[float]:
+        """The ratios of the symbol's splits booked today: in this process, or in the ledger (after a restart)."""
+        today = str(now.astimezone(_et()).date())
+        ledger, booked = getattr(self, "ledger", None), getattr(self, "_splits_booked", ("", ()))
+        b = ledger.book(self._rid()) if ledger is not None else None
+        rows = b.splits.get(symbol, ()) if b is not None else ()
+        here = booked[0] == today and symbol in booked[1]
+        rows = [x for x in rows if str(x["on"]) == today] or (list(rows[-1:]) if here else [])
+        return [float(x["ratio"]) for x in rows]
+
+    def _split_unbooked(self, symbol: str, base: float, now: datetime) -> bool:
+        """R1-ENGINE-2: does a split that is not booked yet explain today's price of this holding? Its last minute bar
+        is a split's factor away from `base`; or there is no such bar, the broker's price is, and the broker's shares
+        differ from the ledger's by that same split (the price alone is taken for a loss there, as before). Never
+        once a split of it is booked today: the bars and the mark are in the same shares then, and any fall counts."""
+        market = getattr(self, "market", None)
+        if market is None or base <= 0 or Bookkeeping._splits_today(self, symbol, now):
+            return False
+        bar = _price(market.last_close(symbol))
+        if bar is not None:
+            return Bookkeeping._split_doubt(self, symbol, base, bar, now) == "like"
+        at = self._bpos.get(symbol) or {}
+        cp, have = _price(at.get("current_price")), _price(at.get("qty"))
+        ledger = getattr(self, "ledger", None)
+        b = ledger.book(self._rid()) if ledger is not None else None
+        if cp is None or have is None or b is None:
+            return False
+        ratio = split_like(have, float(b.qty_by_symbol().get(symbol, 0.0)))
+        return ratio is not None and abs(math.log(cp / base * ratio)) <= math.log(1 + MD_SPLIT_TOL_PCT / 100)
+
+    def _md_blind_check(self, eq: float, now: datetime | None = None) -> None:
+        """Engine audit A3, D2: when holdings worth MD_BLIND_HOLD_PCT % of equity or more have no fresh price (no bar
+        that counts, no broker price of this tick), the daily loss stop cannot see their loss: new buys are held
+        (`_md_blind`, the `positions` hold of `entry_reason`) until the next risk step that can price them. Sales
+        and stops go on. One `multi_day_book_unchecked` event per run, day and kind. An equity that is no number holds
+        too. Read at every risk step (`_risk_halts`).
+
+        R1-ENGINE-2: a holding whose price a split that is not booked explains (`_split_unbooked`) holds buys whatever
+        it is worth: its loss is not counted, so nothing else would."""
+        now = now or self.now()
+        blind: dict[str, float] = {}
+        split: set[str] = set()
+        for (_, sym), sl in self._md_sleeves().items():
+            base = sl.mark if sl.mark is not None else sl.avg_cost
+            px, _, _, fresh = self._md_live(sym, base, now)
+            if not fresh:
+                blind[sym] = blind.get(sym, 0.0) + px * sl.qty
+                if Bookkeeping._split_unbooked(self, sym, float(base), now):
+                    split.add(sym)
+        worth = sum(blind.values())
+        if not blind or (not split and math.isfinite(eq) and eq > 0 and worth < eq * MD_BLIND_HOLD_PCT / 100):
+            if self._md_blind is not None:
+                log.warning("daily stop: the holdings have a fresh price again: buys allowed")
+            self._md_blind = None
+            return
+        names = sorted(blind)
+        shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+        self._md_blind = f"no fresh price for {shown}: the daily loss stop cannot see them, no new buys"
+        if split:
+            self._md_blind = (f"the price of {', '.join(sorted(split)[:5])} moved by a split's factor and no split is "
+                              f"booked: the daily loss stop does not count it, no new buys")
+        rid = self._rid()
+        key = (rid, str(now.astimezone(_et()).date()), bool(split))
+        if self._md_blind_said == key:
+            return
+        self._md_blind_said = key
+        log.error("daily stop: %s (sales go on)", self._md_blind)
+        if split and set(names) <= self._said_by_book_end(rid):
+            return  # the book's run end says the same holdings are in doubt, in this same step: one alarm, not two
+        self.store.event("multi_day_book_unchecked", {
+            "run_id": rid, "why": self._md_blind, "symbols": names, "ts": now.isoformat(),
+            "value": round(worth, 2), "equity": round(eq, 2) if math.isfinite(eq) else None,
+            "action": "until the split is booked, or the price is no longer a split's factor away, these holdings "
+                      "count at their last close and new buys wait; sales go on" if split else
+                      f"no minute bar of the last {MD_BAR_DEAD_MIN:g} minutes and no price from the broker: these "
+                      "holdings count at the lowest price known. New buys wait until a fresh price is read; sales "
+                      "go on"}, rid)
+
+    def _said_by_book_end(self, rid) -> set[str]:
+        """The holdings the book's run-end check sets aside now and says so (`_book_doubt`); empty when not known."""
+        doubt, ledger = getattr(self, "_book_doubt", None), getattr(self, "ledger", None)
+        b = ledger.book(rid) if doubt is not None and ledger is not None else None
+        return set(doubt(b)[1]) if b is not None else set()
+
     def _md_day(self, b) -> tuple[list[str], float, float]:
         """Audit 6, E46-1: the multi-day rules with a realised result since the last close in the ledger (`Book.day_by`:
         every sale and corporate-action result booked since, whenever it was booked: before the close, after it, at
-        start-up or before a restart), that result against cost (what the close reports) and its part against the
-        last close mark (what the session's equity gained since its start equity). The session's Day no longer
-        carries it: a fill booked with no day, into a finalised day or before a restart was lost there."""
+        start-up or before a restart), that result against cost (what the close reports) and what every entry since
+        changed at the last close marks (`Book.day_mark_by`: what the session's equity gained since its start equity,
+        besides the open sleeves' move). The session's Day no longer carries it: a
+        fill booked with no day, into a finalised day or before a restart was lost there."""
         if b is None:
             return [], 0.0, 0.0
-        names = sorted(s for s in set(b.day_by) | set(b.day_mark_by) if not flatten_at_close(_holding(s)))
-        return (names, sum(float(b.day_by.get(s, 0.0)) for s in names),
-                sum(float(b.day_mark_by.get(s, 0.0)) for s in names))
+        names = sorted(s for s in b.day_by if not flatten_at_close(_holding(s)))
+        return (names, sum(float(b.day_by[s]) for s in names),
+                sum(float(v) for s, v in sorted(b.day_mark_by.items()) if not flatten_at_close(_holding(s))))
 
     def _attach_ledger(self) -> None:
         """A run the ledger has not seen (it began before the ledger, or the journal is new) is imported from the
@@ -116,7 +266,8 @@ class Bookkeeping:
         q = {"run_id": f"eq.{rid}"}
         imp = takeover.plan(self.run, self.store.select("ledger_day", dict(q)),
                             self.store.select("ledger_position", dict(q)), self.store.select("halt", dict(q)),
-                            self._takeover_book_line(), skip=set(self.pos))
+                            self._takeover_book_line(), skip=set(self.pos),
+                            events=self.store.select("event", {**q, "type": takeover.EVENTS}))
         if imp is None:
             return False
         try:
@@ -145,6 +296,8 @@ class Bookkeeping:
         self.journal.append("takeover_import", rec)
         (log.info if not diff else log.error)("takeover: run %s imported as of %s (%d sleeves); broker %s", rid,
                                               imp.session, len(imp.positions), diff or "matches")
+        for line in imp.notes():
+            log.warning("takeover: %s", line)
         return True
 
     def _takeover_book_line(self) -> dict | None:
@@ -237,7 +390,7 @@ class Bookkeeping:
         return total
 
     # ================= bookkeeping =================
-    def _ledger(self, eq: float) -> None:
+    def _ledger(self, eq: float, now: datetime | None = None) -> None:
         d = self.day
         if self.run is None:
             return
@@ -252,9 +405,8 @@ class Bookkeeping:
                 "last": self.market.last_close(s),
                 "trade_id": p.trade_id,
             }
-        unreal = eq - d.start_equity - d.realized_reported
         try:
-            md = self._md_minute()
+            md = self._md_minute(now)
         except Exception:  # QA-Ops on #384: the block is a report; it must never fail the minute (and its retry)
             log.exception("minute row: multi_day block unreadable, row written without it")
             md = None
@@ -265,10 +417,10 @@ class Bookkeeping:
         row = {
             "run_id": d.run_id,
             "ts": self.now().replace(microsecond=0),
-            "cash": (round(100 * eq) - listed) / 100,
+            "cash": (round(100 * round(eq, 2)) - listed) / 100,
             "positions": pos,  # day positions only: a multi-day sleeve never goes here (#384 contract)
-            "equity_venue": round(d.start_equity + d.realized_venue + unreal, 2),
-            "equity_shadow": round(d.start_equity + d.realized_shadow + unreal, 2),
+            "equity_venue": round(eq + (d.realized_venue - d.realized_reported), 2),
+            "equity_shadow": round(eq + (d.realized_shadow - d.realized_reported), 2),
         }
         if md is not None:
             row["multi_day"] = md
@@ -277,23 +429,18 @@ class Bookkeeping:
             self.store.update("run", {"id": self.run["id"]}, {"peak_equity": round(self.peak, 2)})
             self.run["peak_equity"] = round(self.peak, 2)
 
-    def _md_mark(self, symbol: str, sl, b) -> tuple[float, str | None, str]:
+    def _md_mark(self, symbol: str, sl, b, now: datetime | None = None) -> tuple[float, str | None, str]:
         """#384: the price a multi-day sleeve is counted at in this minute's equity (`equity_now`: the same order),
         when that price is from, and where it comes from."""
-        px = self.market.last_close(symbol)
-        if px:
-            end = getattr(self.market, "last_bar_end", None)
-            t = end(symbol) if end is not None else None
-            return float(px), _iso(t), "minute_bar"
-        cp = (self._bpos.get(symbol) or {}).get("current_price")
-        if cp and float(cp):
-            return float(cp), _iso(self._bpos_ts), "broker"
+        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost, now)
+        if src != "base":
+            return px, _iso(t), src
         if sl.mark is not None:
             last = b.closes[-1].session if b.closes else None
-            return float(sl.mark), _close_ts(last), "last_close"
-        return float(sl.avg_cost), None, "cost"
+            return px, _close_ts(last), "last_close"
+        return px, None, "cost"
 
-    def _md_minute(self) -> dict | None:
+    def _md_minute(self, now: datetime | None = None) -> dict | None:
         """#384: the minute row's `multi_day` block: the ledger's cash and every multi-day sleeve with its shares and
         the mark this row's equity counts it at. None (no key in the row) for an engine without the daily path that
         holds no multi-day sleeve: its rows stay exactly what they were. Contract: issue #384, docs/ops/ledger.md."""
@@ -306,7 +453,7 @@ class Bookkeeping:
             return None
         out = []
         for (rule, sym), sl in sorted(sleeves.items()):
-            mark, ts, src = self._md_mark(sym, sl, b)
+            mark, ts, src = self._md_mark(sym, sl, b, now)
             out.append({"rule": rule, "symbol": sym, "qty": sl.qty, "avg_cost": round(sl.avg_cost, 4),
                         "mark": round(mark, 4), "mark_ts": ts, "mark_from": src, "value": round(sl.qty * mark, 2)})
         settling = {k[1] for x in self._md_exits.values() for k, _ in x["keys"]}
@@ -410,18 +557,19 @@ class Bookkeeping:
             open_utc, n_min = self._session_hours(session, "official_close")
         return official_close.due(open_utc + timedelta(minutes=n_min), now)
 
-    def _official_closes(self, now: datetime) -> None:
+    def _official_closes(self, now: datetime, rid=None) -> None:
         """Third audit, W-1 and W-5. Every tick with the market closed: the sessions of the run whose close is still
         provisional and whose daily bars can be read are marked again at their official closes, oldest first, one
         `official_close` journal entry each (`_official_book`); then the rows follow the journal (`_official_rows`).
         A read that fails, or that does not have the bar yet, is tried again after official_close.RETRY; nothing is
         booked from anything but a daily bar. Not while the host's clock and the broker's disagree (M9 1.10: "the
         session closed half an hour ago" is read off that clock). Without the source (None: replays, tests, SimBroker
-        research) nothing runs and nothing changes. Never raises: a failure is logged, one `engine_error` event per
+        research) nothing runs and nothing changes. `rid`: a run that ended (`_official_ended`); None: the run of the
+        moment. Never raises: a failure is logged, one `engine_error` event per
         distinct failure (step `official_close`), and the closes stay provisional."""
         if self.official_closes is None:
             return
-        rid = self._rid() or (self.day.run_id if self.day else None)
+        rid = rid or self._rid() or (self.day.run_id if self.day else None)
         if rid is None:
             return
         try:
@@ -621,8 +769,12 @@ class Bookkeeping:
                   if p.status == "open" and p.fill is not None}
         self._md_plan = (None, {})  # QA-Ops on #342: the day's rows below replace the planned buys
         md = self._md_sleeves()
-        for (strategy, sym) in md:  # S80: multi-day sleeves are marked at the close too (unpriced: last mark)
-            px = self._md_price(sym)
+        at = min(self.now(), d.open_utc + timedelta(minutes=d.n_min))  # a bar's age is judged at the close
+        for (strategy, sym), sl in md.items():  # S80: multi-day sleeves are marked at the close too (unpriced: last
+            # mark), at the price the last minutes counted (R1-ENGINE-3: not a bar that stopped long before the close
+            # while the broker's price went on); without a fresh one at the last price known, as before
+            live, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, at)
+            px = live if fresh else self._md_price(sym)
             if px:
                 prices[price_key(strategy, sym)] = px
         b = self.ledger.book(d.run_id)
@@ -639,16 +791,23 @@ class Bookkeeping:
         except Exception:
             log.exception("open orders unreadable at the ledger close: rows written without their stops")
             md_stops = {}
-        c = b.closes[-1]
-        rec = self._reconcile(b)
+        self._close_rows(b, b.closes[-1], self._reconcile(b), md_stops)
+
+    def _close_rows(self, b, c, rec: dict, md_stops: Mapping, late: bool = False) -> None:
+        """The rows of close `c` of book `b`: the record of what a takeover needs with it, the positions, the day. The
+        day's row comes last: with it, all rows are there (R10-ENGINE-2: `_missing_close_rows` writes them `late`
+        when it is not)."""
+        rid, session = b.run_id, c.session
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
-        self.store.upsert("ledger_day", {
-            "run_id": d.run_id, "session": str(d.day), "start_equity": round(c.start_equity, 2),
-            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
-            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
-            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
-            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
-            "reconciled": rec, "ts": self.now()}, "run_id,session")
+        from kaibot.engine import takeover
+
+        # R2-ENGINE-2: before the day's row, so Supabase never has the close without what a takeover needs with it.
+        # A book that never held a multi-day stock has nothing to say
+        state = takeover.close_state(b, session)
+        said = late and any((e.get("payload") or {}).get("session") == session for e in self.store.select(
+            "event", {"run_id": f"eq.{rid}", "type": f"eq.{takeover.STATE_EVENT}"}))
+        if (state["holdings"] or state["sales"]) and not said:
+            self.store.event("multi_day_close_state", state, rid)
         held = {p.key: p for p in self.pos.values()}
         for r in c.positions:
             p = held.get((r["strategy"], r["symbol"]))
@@ -656,7 +815,7 @@ class Bookkeeping:
 
             ms = md_stops.get((clean(r["strategy"]), clean(r["symbol"])))
             self._position_row({
-                "run_id": d.run_id, "session": str(d.day), "strategy": r["strategy"], "symbol": r["symbol"],
+                "run_id": rid, "session": session, "strategy": r["strategy"], "symbol": r["symbol"],
                 "qty": r["qty"], "avg_cost": round(r["avg_cost"], 4), "mark": round(r["mark"], 4),
                 "priced": r["priced"], "opened_session": r["opened"], "dividends": round(r["dividends"], 2),
                 "stop_px": round(p.stop, 2) if p is not None else (round(ms, 2) if ms is not None else None),
@@ -665,9 +824,73 @@ class Bookkeeping:
         # #266: a row written at this session's open (`_write_positions`) for a sleeve sold since is zeroed
         held_now = {(r["strategy"], r["symbol"]) for r in c.positions}
         if self.daily is not None:
-            for r in self.store.select("ledger_position", {"run_id": f"eq.{d.run_id}", "session": f"eq.{d.day}"}):
+            for r in self.store.select("ledger_position", {"run_id": f"eq.{rid}", "session": f"eq.{session}"}):
                 if (r["strategy"], r["symbol"]) not in held_now and float(r.get("qty") or 0) != 0:
                     self._position_row({**r, "qty": 0.0, "priced": False})
+        self.store.upsert("ledger_day", {
+            "run_id": rid, "session": session, "start_equity": round(c.start_equity, 2),
+            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
+            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
+            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
+            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
+            "reconciled": rec, "ts": self.now()}, "run_id,session")
+
+    def _missing_close_rows(self) -> None:
+        """R10-ENGINE-2: a close is journalled first and its rows are written after three reads of the broker. An
+        engine that was gone in between, or a write that failed once, left that session out of the results for good.
+        Its rows are written here, at the next session start or closed tick, from the journal as it stood at that
+        close (so sales, dividends and splits booked since change nothing in them). A session that has its row is not
+        touched. A run that ended: `_close_ended_run`. Never raises: said once per failure, tried again."""
+        try:
+            rid = self._rid() or (self.day.run_id if self.day else None)
+            b = self.ledger.book(rid)
+            done = self.__dict__.setdefault("_rows_seen", {})  # run -> its last close whose rows are all there
+            if b is None or not b.closes or done.get(rid) == b.closes[-1].session:
+                return
+            for c in self._closes_without_rows(rid, b):
+                then = self._book_at_close(rid, c.session)
+                same = then.cash == b.cash and then.qty_by_symbol() == b.qty_by_symbol()  # nothing booked since
+                rec = self._reconcile(b) if same else {
+                    "ok": None, "note": "not compared: the day's rows were written later", "ts": self.now().isoformat()}
+                try:
+                    stops = self._md_stops() if self._md_sleeves(rid) else {}
+                except Exception:
+                    log.exception("open orders unreadable: the late rows of %s say no stop", c.session)
+                    stops = {}
+                self._close_rows(then, c, rec, stops, late=True)
+                self.store.event("session_finalized_late", {
+                    "day": c.session, "positions": sorted({p["symbol"] for p in c.positions}), "only": "rows"}, rid)
+                log.warning("the close of %s had no rows (the engine stopped, or the write failed): written now",
+                            c.session)
+            done[rid] = b.closes[-1].session
+        except Exception as e:
+            self._journal_intact(cause=e)
+            why = f"{type(e).__name__}: {e}"[:200]
+            if getattr(self, "_rows_error", None) == why:
+                log.warning("a close's rows are still not written: %s", why)
+                return
+            self._rows_error = why
+            log.exception("a close's rows are not written (tried again)")
+            with contextlib.suppress(Exception):
+                self.store.event("engine_error", {"step": "close_rows", "error": why}, self._rid())
+
+    def _closes_without_rows(self, rid: int, b) -> list:
+        have = {str(r["session"])[:10] for r in self.store.select("ledger_day", {"run_id": f"eq.{rid}"})}
+        missing = [c for c in b.closes if c.session not in have]
+        if not missing:
+            return []
+        mine = {str(e["session"]) for *_, e in self.journal.entries(kinds=("mark",)) if e.get("run_id") == rid}
+        return [c for c in missing if c.session in mine]  # not a takeover's: its closes came from their rows
+
+    def _book_at_close(self, rid: int, session: str):
+        """Run `rid`'s book as it stood when `session` was closed: the journal's entries up to that `mark`."""
+        lg = Ledger()  # one that is asked for has it (`_closes_without_rows`)
+        for _, _, kind, e in self.journal.entries(kinds=LEDGER_KINDS):
+            if int(e["run_id"]) == rid:
+                lg.apply(kind, e)
+                if kind == "mark" and str(e["session"]) == session:
+                    return lg.book(rid)
+        return None
 
     def _stop_state(self, strategy: str, resting: bool) -> str:
         """`ledger_position.stop_state` (Product, 19 Nov 2026): "resting" with a stop at the broker; without one,
@@ -720,10 +943,11 @@ class Bookkeeping:
         pos = {s: {"ledger": mine.get(s, 0), "broker": theirs.get(s, 0)} for s in sorted(set(mine) | set(theirs))
                if abs(mine.get(s, 0) - theirs.get(s, 0)) > 1e-9}
         cash_diff = None
-        # S78: accrued, not yet paid; #1593 (E46-7): an overdue one is not; E46-2 (#1546): this run's, less other
+        # S78: accrued, not yet paid; #1593 (E46-7): an overdue one is not, but at a venue that never pays
+        # (R8-ENGINE-1); E46-2 (#1546): this run's, less other
         # runs' paid since this run began
         due = receivable(self.journal.entries(kinds=("run", "div_accrual", "div_paid")),
-                         as_of=self.now().astimezone(_et()).date(), run_id=b.run_id)
+                         as_of=receivable_date(self.broker, self.now().astimezone(_et()).date()), run_id=b.run_id)
         if b.broker_cash0 is not None and acct.get("cash") is not None:
             cash_diff = round((float(acct["cash"]) - float(b.broker_cash0)) - (b.cash - due - b.amount), 2)
         tol = max(CASH_TOLERANCE_USD, CASH_TOLERANCE_PCT / 100 * b.amount)
@@ -743,11 +967,11 @@ class Bookkeeping:
         day = self._last_closed_session(now)
         if day is None or day == self._finalize_checked or str(day) < str(run["started_on"]):
             return
-        self._finalize_checked = day
         results = self.store.select("daily_result", {"run_id": f"eq.{run['id']}"})
         result = any(str(r.get("session")) == str(day) for r in results)
         b = self.ledger.book(run["id"])
         if b is not None and b.closes and b.closes[-1].session >= str(day):
+            self._finalize_checked = day
             return
         if result:
             # #1590 E16-5: the day's result is written but the ledger has no close for it (a kill or an exception
@@ -755,11 +979,13 @@ class Bookkeeping:
             # for good. Not for a run whose earlier sessions have results and the ledger no close at all (rows from
             # before the ledger: nothing to repair there)
             if b is None or (not b.closes and any(str(r.get("session")) < str(day) for r in results)):
+                self._finalize_checked = day
                 return
             self._late_ledger_close(run, day)
             return
-        open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
+        open_utc, n_min = self._session_hours(day, "finalize")
         d = Day(run["id"], day, open_utc, n_min, self._start_equity())
+        self._finalize_checked = day  # R6-ENGINE-1: not before the reads above: a failed one is tried again
         d.last_m = d.done_m = n_min - 1
         d.flattened = True
         self.day = d
@@ -770,8 +996,9 @@ class Bookkeeping:
 
     def _late_ledger_close(self, run: dict, day: date) -> None:
         """#1590 E16-5: the ledger's close of a finalised session whose close was lost (`_finalize_missed`)."""
-        open_utc, n_min = session_minutes(self.broker.calendar(str(day)), day)
+        open_utc, n_min = self._session_hours(day, "finalize")
         d = Day(run["id"], day, open_utc, n_min, self._start_equity())
+        self._finalize_checked = day  # R6-ENGINE-1: not before the reads above: a failed one is tried again
         d.last_m = d.done_m = n_min - 1
         d.flattened = True
         self.day = d
@@ -782,6 +1009,122 @@ class Bookkeeping:
         self._close_ledger(d)
         self._book_line_marked()
         d.finalized = True
+
+    # ================= an ended run's last session (R3-ENGINE-1) =================
+    def _close_ended_runs(self, now: datetime) -> None:
+        """R3-ENGINE-1: a run that was replaced during a session, or stopped with a restart or a new run before that
+        day's close, has no Day any more, so nobody closed its last session. Its close is written here, after the
+        bell, from its own book. Which run and which session comes from the journal (`_unclosed_session`), so a
+        restart loses nothing and runs that ended this way before the fix are closed too. The running run, its Day and
+        its book are not touched. Then the official close of the runs that ended (`_official_ended`). Never raises:
+        said once per failure, tried again at the next closed tick."""
+        try:
+            current = self._rid() or (self.day.run_id if self.day else None)
+            for rid, b in sorted(self.ledger.books.items()):
+                if rid != current:
+                    self._close_ended_run(rid, b, now)
+            self._official_ended(current, now)
+        except Exception as e:
+            self._journal_intact(cause=e)
+            why = f"{type(e).__name__}: {e}"[:200]
+            if getattr(self, "_ended_error", None) == why:
+                log.warning("the last session of an ended run is still not closed: %s", why)
+                return
+            self._ended_error = why
+            log.exception("the last session of an ended run is not closed (tried again)")
+            try:
+                self.store.event("engine_error", {"step": "ended_run_close", "error": why}, self._rid())
+            except Exception:  # the event must never be what stops the tick
+                log.exception("ended run's close: the engine_error event was not written")
+
+    def _unclosed_session(self, rid: int, b) -> str | None:
+        """The last session run `rid` traded in after its last ledger close (its fills' trade day), or None. A late
+        fill of a session that is already closed opens none."""
+        last = ""
+        for _, _, kind, e in self.journal.entries(kinds=("fill", "mark")):
+            if e.get("run_id") == rid:
+                last = "" if kind == "mark" else max(last, fill_trade_day(e))
+        return last if last and (not b.closes or last > b.closes[-1].session) else None
+
+    def _close_ended_run(self, rid: int, b, now: datetime) -> None:
+        seen = self.__dict__.setdefault("_ended_seen", {})  # run -> its cash when nothing was left to close
+        if seen.get(rid) == b.cash or self._run_over(rid) is not True:
+            return
+        session = self._unclosed_session(rid, b)
+        if session is None:
+            for c in self._closes_without_rows(rid, b):
+                self._ended_rows(rid, c)  # a kill between the close's journal entry and its rows
+            seen[rid] = b.cash
+            return
+        day, closed = date.fromisoformat(session), self._last_closed_session(now)
+        if closed is None or day > closed:
+            return  # before the bell
+        results = [str(r.get("session")) for r in self.store.select("daily_result", {"run_id": f"eq.{rid}"})]
+        if not b.closes and any(s < session for s in results):
+            seen[rid] = b.cash  # a run from before the ledger, as `_finalize_missed`
+            return
+        open_utc, n_min = self._session_hours(day, "ended_run_close")
+        d = Day(rid, day, open_utc, n_min, float(self.ledger.start_equity(rid)))
+        self._restore_session(d)
+        rules, md_pnl, _ = self._md_day(b)
+        if session not in results:
+            self.store.upsert("daily_result", {
+                "run_id": rid, "session": session, "pnl_venue": round(d.realized_venue + md_pnl, 2),
+                "pnl_shadow": round(d.realized_shadow + md_pnl, 2),
+                "spy_ret": self.market.spy_return() if self.market.day == day else None,
+                "trades": d.trades_closed, "config_version": 0}, "run_id,session")
+        # what the run still holds (it ended on an alarm: `run_ended_unchecked`): at today's price for today's close
+        prices = {price_key(*k): px for k in b.sleeves if day == closed and (px := self._md_price(k[1]))}
+        self._book("mark", {"run_id": rid, "session": session, "prices": prices, "ts": now,
+                            "pnl_venue": round(d.realized_venue, 2), "pnl_shadow": round(d.realized_shadow, 2),
+                            "md": rules})
+        self._ended_rows(rid, b.closes[-1])
+        self.store.event("session_finalized_late", {"day": session, "positions": sorted({k[1] for k in b.sleeves}),
+                                                    "only": "ended_run"}, rid)
+        seen[rid] = b.cash
+        log.warning("run %s ended before the close of %s: that session is closed now", rid, session)
+
+    def _ended_rows(self, rid: int, c) -> None:
+        """The rows of an ended run's last close `c`. Its shares and cash are not compared with the broker: the
+        account may hold another run's stocks by now. The day's row comes last: with it, all rows are there."""
+        held = {(p["strategy"], p["symbol"]): p for p in c.positions}
+        for r in self.store.select("ledger_position", {"run_id": f"eq.{rid}", "session": f"eq.{c.session}"}):
+            if (r["strategy"], r["symbol"]) not in held and float(r.get("qty") or 0) != 0:
+                self._position_row({**r, "qty": 0.0, "priced": False})  # written at the open, sold since
+        for (strategy, sym), p in held.items():
+            self._position_row({
+                "run_id": rid, "session": c.session, "strategy": strategy, "symbol": sym, "qty": p["qty"],
+                "avg_cost": round(p["avg_cost"], 4), "mark": round(p["mark"], 4), "priced": p["priced"],
+                "opened_session": p["opened"], "dividends": round(p["dividends"], 2), "stop_px": None,
+                "stop_state": self._stop_state(strategy, False)})
+        gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
+        self.store.upsert("ledger_day", {
+            "run_id": rid, "session": c.session, "start_equity": round(c.start_equity, 2),
+            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
+            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
+            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
+            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
+            "reconciled": {"ok": None, "note": "not compared: the run had ended", "ts": self.now().isoformat()},
+            "ts": self.now()}, "run_id,session")
+
+    def _official_ended(self, current, now: datetime) -> None:
+        """The official close of a run that ended within the last ENDED_OFFICIAL_DAYS days and whose last close is
+        still provisional: `_official_closes` follows only the run of the moment. Each run has its own state."""
+        if self.official_closes is None:
+            return
+        first = str((now - timedelta(days=ENDED_OFFICIAL_DAYS)).astimezone(_et()).date())
+        states = self.__dict__.setdefault("_official_of", {})
+        for rid, b in sorted(self.ledger.books.items()):
+            if rid == current or not b.closes or b.closes[-1].official or b.closes[-1].session < first \
+                    or self._run_over(rid) is not True:
+                continue
+            mine = {k: self.__dict__.pop(k, None) for k in OFFICIAL_STATE}
+            self.__dict__.update(states.get(rid, {}))
+            try:
+                self._official_closes(now, rid)
+            finally:
+                states[rid] = {k: self.__dict__.get(k) for k in OFFICIAL_STATE}
+                self.__dict__.update(mine)
 
     def _last_closed_session(self, now: datetime) -> date | None:
         today = now.astimezone(_et()).date()

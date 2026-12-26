@@ -12,6 +12,7 @@ from test_live_daily import data as _data
 from test_price_exits import builder
 
 from kaibot.engine import live_daily as ld
+from kaibot.engine import session_hours
 from kaibot.strategies import momentum as mom
 
 data = _data
@@ -52,7 +53,7 @@ def test_the_heartbeat_has_them_works_them_out_once_and_never_fails_on_them(data
     row = lambda: h.live.status()["rules"][s.name]  # noqa: E731
     assert (row()["rhythm"], row()["price_exits"]) == (W, True) and "next_fill" not in row()  # nothing decided yet
     h.run()
-    monkeypatch.setattr(ld, "LOCAL_CLOSE_YEARS", range(2016, 2029))
+    monkeypatch.setattr(session_hours, "LOCAL_CLOSE_YEARS", range(2016, 2029))
     fill = date.fromisoformat(row()["standing"]["fill_session"])
     assert row()["next_fill"] == str(ld.next_fill(s, fill)) > str(fill)
     monkeypatch.setattr(ld, "next_fill", lambda *a: 1 / 0)

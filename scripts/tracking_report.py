@@ -19,8 +19,10 @@ What it does:
    (#837 decision 2: `install_runner.sh --daemon` prints a WARNING), the copy the owner's daily job writes for it,
    `data/journal_share/journal.sqlite` (scripts/share_journal.py: group kaibot-trials, mode 640). Reading the paper
    record needs no hold-out opening: it is the experiment itself. Nothing found (no readable journal, no run, no
-   `ledger_day` row, a record that does not start at the run's first session): the job stops BEFORE its hold-out
-   read, so no read of the 13 is spent and no page is written;
+   `ledger_day` row, a record that does not start at the run's first session): the job FAILS before its hold-out read,
+   so no read of the 13 is spent and no page is written. A run the standard rule at one level does not describe
+   (R2-QUANT-4: a Custom profile, the market filter off, a level change) is no fault (R3-OPS-4): the job stops at the
+   same place, says "NOT COMPARED" and why, and ends well (exit 0);
 2. replays the same sessions through the engine's daily path with `SimBroker` (`engine.daily.run_daily`, the one
    decision core), from the run's first session, with its pot, level and the rule's exposure cap at that level, on
    the universe each session had (D-19: the 288 plain keys before the universe break, every point-in-time member
@@ -109,14 +111,79 @@ def copy_journal(sources: list[Path], dst: Path) -> tuple[Path | None, list[str]
     return None, why
 
 
+def of_run(j, rule: str, run: dict, kind: str) -> list[dict]:
+    """R2-QUANT-4: the rule's entries of `kind` that belong to `run`. An entry with a `run_id` and no order names its
+    run. An order's client id holds only the first 12 characters of the run id, which the runs of one journal share, so
+    an order is also placed by the ledger's `run` entries (journalled when a run begins), else by its session."""
+    from kaibot.engine.orders import run_of, run_tag
+
+    begun = [(seq, str(b.get("run_id"))) for seq, _, _, b in j.entries(kinds=("run",))]
+    first = next((seq for seq, rid in begun if rid == str(run["id"])), None)
+    after = next((seq for seq, rid in begun if first is not None and seq > first and rid != str(run["id"])), None)
+
+    def ours(seq: int, b: dict) -> bool:
+        tag = run_of(b.get("coid"))
+        if tag is None and b.get("run_id") is not None:
+            return str(b["run_id"]) == str(run["id"])
+        if tag is not None and tag != run_tag(run["id"]):
+            return False
+        if first is not None:
+            return seq > first and (after is None or seq < after)
+        day = str(b.get("session") or "")[:10]
+        return not day or (str(run.get("started_on") or "") <= day <= str(run.get("ended_on") or "9999"))
+
+    return [b for seq, _, _, b in j.entries(kinds=(kind,)) if b.get("strategy") == rule and ours(seq, b)]
+
+
+def not_the_standard_rule(store, run: dict, days: list[dict]) -> str | None:
+    """R2-QUANT-4: why the replay (the standard rule at one level, `replay`) does not describe this run, or None. The
+    profile is read from the run's own `session_start` events, the levels from its `segment` rows. A journal that does
+    not say what the profile is raises LookupError: a fault, not a run with its own rules (R3-OPS-4)."""
+    if run.get("profile_id") is not None:
+        starts = [e.get("payload") or {} for e in store.select("event", {"run_id": f"eq.{run['id']}",
+                                                                         "type": "eq.session_start"})]
+        starts = [b for b in starts if b.get("profile")]
+        kinds = {str(b["profile"].get("kind")) for b in starts}
+        if not kinds:
+            raise LookupError(f"the journal does not say what its profile {run['profile_id']} is")
+        if own := sorted(kinds - {"default", "guided", "flexible"}):
+            return f"it follows its own rules ({', '.join(own)} profile {run['profile_id']}), not the standard rule"
+        if any(b.get("market_filter") != "on" for b in starts):
+            return f"its profile {run['profile_id']} trades without the market filter, the standard rule has it"
+    segs = sorted(store.select("segment", {"run_id": f"eq.{run['id']}"}),
+                  key=lambda x: (str(x.get("from_session")), int(x.get("id") or x.get("jseq") or 0)))
+    held = []
+    for d in days:
+        at = [x["level"] for x in segs if str(x.get("from_session")) <= str(d["session"])]
+        if at and at[-1] not in held:
+            held.append(at[-1])
+    if len(held) > 1:
+        return f"its level changed ({' to '.join(held)}), and the replay has one level for all its sessions"
+    if held and held[0] != run.get("level"):
+        return f"its sessions were at the level {held[0]} and it is now at {run.get('level')}"
+    return None
+
+
+def execution_summary(j, rule: str, run: dict) -> dict:
+    """Engine audit A2 E2: the run's orders measured (`evaluation.execution_quality`), from the open journal copy."""
+    from kaibot.evaluation import execution_quality as eq
+
+    intents, sends, decisions = (of_run(j, rule, run, k) for k in ("om_intent", "md_send", "md_decision"))
+    mine = {str(b.get("coid")) for b in intents}
+    states = [b for *_, b in j.entries(kinds=("om_state",)) if str(b.get("coid")) in mine]
+    return eq.summarise(eq.order_records(intents, states, j.find("fill", strategy=rule), sends, decisions,
+                                         of_run(j, rule, run, "md_sale_quotes")), sends, decisions)
+
+
 def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
     """The paper record and the decisions, from ONE read-only copy of the engine journal (#1104):
-    {"source", "run", "days", "decisions", "problem"}. `problem` is None when the record can be tracked, else why it
-    cannot (then the caller stops before its hold-out read). The engine's file is never written."""
+    {"source", "run", "days", "decisions", "problem", "not_compared"}. `problem` is None when the record can be read,
+    else the fault; `not_compared` says why a readable run cannot be set against the test, else None (R3-OPS-4: no
+    fault). With either the caller stops before its hold-out read. The engine's file is never written."""
     from kaibot.engine.journal import Journal, live_store
 
     out: dict = {"source": None, "run": None, "days": [], "decisions": {}, "unfilled": [], "orders": [], "fills": [],
-                 "unfilled_orders": [], "problem": None}
+                 "unfilled_orders": [], "problem": None, "not_compared": None}
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "journal.sqlite"
         used, why = copy_journal(journal_sources(journal), copy)
@@ -138,27 +205,47 @@ def journal_record(journal: Path, rule: str, run_id: int | None = None) -> dict:
             days = [{k: d.get(k) for k in ("session", "start_equity", "close_equity")}
                     for d in store.select("ledger_day", {"run_id": f"eq.{run['id']}", "order": "session.asc"})]
             out["run"], out["days"] = run, days
-            out["decisions"] = {b["session"]: b for b in j.find("md_decision", strategy=rule)
+            unknown = None
+            try:
+                why_not = not_the_standard_rule(store, runs[0], days)
+            except LookupError as e:
+                why_not, unknown = None, str(e)
+            out["decisions"] = {b["session"]: b for b in of_run(j, rule, runs[0], "md_decision")
                                 if b.get("target") is not None}
             # #1241: the sessions an order of the rule expired unfilled (one of the gap's causes)
-            gone = j.find("md_unfilled", strategy=rule)
+            sent = of_run(j, rule, runs[0], "om_intent")
+            # an order is its own run's, also when it was found expired after the next run began
+            ids = {str(b.get("coid")) for b in sent}
+            others = {str(b.get("coid")) for b in j.find("om_intent", strategy=rule)} - ids
+            here = of_run(j, rule, runs[0], "md_unfilled")
+            gone = [b for b in j.find("md_unfilled", strategy=rule)
+                    if str(b.get("coid")) in ids or (str(b.get("coid")) not in others and b in here)]
             out["unfilled"] = sorted({str(b.get("session"))[:10] for b in gone if b.get("session")})
             # #1249 (R-10): the rule's orders and their fills, for the fill-quality table (no minute bars)
             out["unfilled_orders"] = gone
             out["orders"] = [{k: b.get(k) for k in ("coid", "symbol", "side", "qty", "session", "created", "purpose")}
-                             for b in j.find("om_intent", strategy=rule)]
+                             for b in sent]
             mine = {str(o["coid"]) for o in out["orders"]}
             out["fills"] = [{k: b.get(k) for k in ("coid", "qty", "px", "ts")}
                             for b in j.find("fill", strategy=rule) if str(b.get("coid")) in mine]
+            try:
+                out["execution"] = execution_summary(j, rule, runs[0])
+            except Exception as e:  # a measurement for one line of the page: never the reason the page is missing
+                print(f"the orders' execution could not be measured: {type(e).__name__}: {str(e)[:160]}",
+                      file=sys.stderr)
         finally:
             j.db.close()
     if not days:
         out["problem"] = f"run {run['id']}: no ledger_day row yet in {used}"
+    elif why_not:
+        out["not_compared"] = f"run {run['id']} cannot be set against the test: {why_not}"
     elif run.get("started_on") and str(days[0]["session"]) > str(run["started_on"]):
         # a journal begun after the run (a take-over copies no ledger_day rows): the replay would start from an
         # empty book against a live book that holds positions, which measures something else
         out["problem"] = (f"run {run['id']} started on {run['started_on']} but {used} holds its ledger_day rows "
                           f"only from {days[0]['session']}")
+    elif unknown:
+        out["problem"] = f"run {run['id']} cannot be set against the test: {unknown}"
     return out
 
 
@@ -299,12 +386,16 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
     difference and not the decision. Call it after `replay` on the same `data`, so the same universe masks apply.
 
     A held name the live engine itself found outside its view (`outside_view`, audit 3 E-2) is left out of the
-    holdings and sold, as the live path does (`sold_outside`). S6-30 (#1573): a held name the replay's view has no
+    holdings and sold, as the live path does (`sold_outside`). A held name the live engine kept as it is
+    (`features.kept_as_is`: a split in dispute, prices that failed the check) is out of the holdings and of the ranking
+    while the rule decides, and kept after it, as the live path does (`kept_held`).
+
+    S6-30 (#1573): a held name the replay's view has no
     column for, where the live view had one, is not looked up (it raised KeyError and stopped the job before any
     page was written): that session is not compared and is named in `skipped` (session -> why)."""
     from datetime import date as _date
 
-    from kaibot.engine.live_daily import sold_outside, target_to_json
+    from kaibot.engine.live_daily import kept_held, sold_outside, target_to_json
 
     strategy = mom.VERSIONS[rule]
     out: dict[str, dict | None] = {}
@@ -315,14 +406,24 @@ def decide_on_live_holdings(data: DailyData, rule: str, decisions: dict[str, dic
         except (KeyError, ValueError):
             continue  # a session the view does not hold, or a record without its fill session: not compared
         outside = {str(s): str(w) for s, w in (body.get("outside_view") or {}).items()}
-        held = {str(s): float(q) for s, q in (body.get("held") or {}).items() if str(s) not in outside}
+        kept = {str(s): str(w) for s, w in
+                (((body.get("target") or {}).get("features") or {}).get("kept_as_is") or {}).items()}
+        held = {str(s): float(q) for s, q in (body.get("held") or {}).items()
+                if str(s) not in outside and str(s) not in kept}
         missing = sorted(s for s in held if s not in data._col)
         if missing:
             if skipped is not None:
                 skipped[session] = ("the live book held " + ", ".join(missing) + ", which the replay's view has no "
                                     "column for")
             continue
-        out[session] = target_to_json(sold_outside(decide_after_close(strategy, data, k, fill, held), outside))
+        cols = [data.col(s) for s in kept if s in data._col]
+        was = data.ok[k, cols].copy()
+        data.ok[k, cols] = False
+        try:
+            tl = decide_after_close(strategy, data, k, fill, held)
+        finally:
+            data.ok[k, cols] = was
+        out[session] = target_to_json(kept_held(sold_outside(tl, outside), kept))
     return out
 
 
@@ -407,7 +508,7 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
            decisions: dict | None = None, unfilled: list[str] | None = None,
            written: str | None = None, gaps: list[dict] | None = None, fills: list[dict] | None = None,
            spy: pd.Series | None = None, slippage: dict | None = None, send_minute: dict | None = None,
-           at: datetime | None = None) -> dict:
+           at: datetime | None = None, execution: dict | None = None) -> dict:
     """`checked_targets` (#874): the replay's decisions on the journal's holdings (`decide_on_live_holdings`), the
     acceptance check; the free-running replay's lists (`rep_targets`) are shown beside it. Without it (the fixture)
     the free-running lists are the check."""
@@ -440,12 +541,13 @@ def report(run: dict, live: pd.Series, rep: pd.Series, live_targets: dict, rep_t
                        "session_causes": causes},
             "breaks": [b.date().isoformat() for b in breaks],
             "segments": parts, "targets": targets, "ledger_gaps": gaps or [],
-            "fill_quality": fills, "fill_slippage": slippage, "send_minute": send_minute, "active_vs_spy": active,
+            "fill_quality": fills, "execution": execution, "fill_slippage": slippage,
+            "send_minute": send_minute, "active_vs_spy": active,
             "targets_free_run": free if checked_targets is not None else [], "notes": notes,
             "page": tracking.render(RULE, run, parts, targets, as_of, notes,
                                     free_run=free if checked_targets is not None else (), decided=decided,
                                     pooled=pooled, gaps=gaps or (), fills=fills, active=active,
-                                    slippage=slippage, send_minute=send_minute)}
+                                    slippage=slippage, send_minute=send_minute, execution=execution)}
 
 
 def utc_now() -> datetime:
@@ -465,6 +567,7 @@ def main(argv: list[str] | None = None) -> dict:
     a = ap.parse_args(argv)
     data_dir = Path(a.data)
     notes: list[str] = []
+    execution = None
     if a.fixture:
         market, _ = dr.load_fixture()
         data = DailyData.from_market(market)
@@ -486,6 +589,11 @@ def main(argv: list[str] | None = None) -> dict:
         if rec["problem"]:
             sys.exit(f"the paper record cannot be read: {rec['problem']}. No hold-out read was spent; no page "
                      "was written")
+        if rec.get("not_compared"):  # R3-OPS-4: nothing is wrong, so the job is not a failed one
+            print(f"NOT COMPARED: {rec['not_compared']}. This is no fault: the next run on the standard rule is "
+                  "compared again. No hold-out read was spent; no page was written, the last page stays as it is")
+            return {"not_compared": rec["not_compared"]}
+        execution = rec.get("execution")
         run, days, decisions, unfilled = rec["run"], rec["days"], rec["decisions"], rec.get("unfilled") or []
         live = tracking.live_returns(days)  # #1250: a session after a missing ledger row is NaN, never differenced
         gaps = tracking.ledger_gaps(days)
@@ -535,7 +643,7 @@ def main(argv: list[str] | None = None) -> dict:
     res = report(run, live, rep, live_targets, rep_targets, breaks, universe_of, as_of, notes, checked_targets=checked,
                  decided={s: decided_note(b) for s, b in decisions.items()}, decisions=decisions,
                  unfilled=unfilled, gaps=gaps, fills=fills, spy=spy_returns(data), slippage=slippage,
-                 send_minute=send_minute)
+                 send_minute=send_minute, execution=execution)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / f"{RULE}.md").write_text(res["page"])

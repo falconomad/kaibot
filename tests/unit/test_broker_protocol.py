@@ -126,7 +126,8 @@ def test_alpaca_error_is_a_broker_error_with_the_same_message():
 def test_alpaca_submit_sends_any_order_request(monkeypatch):
     sent = []
     monkeypatch.setattr(broker_alpaca._Http, "call",
-                        lambda self, method, url, params=None, body=None: sent.append((method, url, body)) or {})
+                        lambda self, method, url, params=None, body=None: sent.append((method, url, body))
+                        or {"id": "v1"})
     AlpacaPaper("k", "s").submit(OrderRequest("SPY", "sell", 5, "stop", "gtc", "kb-9", stop_price=480.0))
     assert sent == [("POST", "https://paper-api.alpaca.markets/v2/orders",
                      {"symbol": "SPY", "qty": "5", "side": "sell", "type": "stop", "time_in_force": "gtc",

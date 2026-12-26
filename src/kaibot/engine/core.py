@@ -38,6 +38,7 @@ Safety:
 from __future__ import annotations
 
 import contextlib
+import copy
 import hashlib
 import json
 import math
@@ -52,7 +53,11 @@ from kaibot.engine import book_loop
 from kaibot.engine.book_risk import BookRisk
 from kaibot.engine.bookkeeping import Bookkeeping
 from kaibot.engine.clock import session_minutes
-from kaibot.engine.commands import Commands, run_refusal  # noqa: F401  (run_refusal: `core.run_refusal`)
+from kaibot.engine.commands import (  # noqa: F401  (run_refusal: `core.run_refusal`)
+    Commands,
+    run_refusal,
+    sent_at,
+)
 from kaibot.engine.config import ROOT
 from kaibot.engine.core_common import (  # noqa: F401  (#694: moved there; imported back for `core.<name>`)
     BREACH_CONFIRM_S,
@@ -108,7 +113,7 @@ from kaibot.engine.core_common import (  # noqa: F401  (#694: moved there; impor
     new_idempotency_key,
 )
 from kaibot.engine.corporate import CorporateActions
-from kaibot.engine.dividends import receivable
+from kaibot.engine.dividends import receivable, receivable_date
 from kaibot.engine.events import from_fomc_dates, in_blackout
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.flatten import Flatten
@@ -283,6 +288,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.clean_ticks = 0  # M9 1.7: ticks in a row that did not raise while the `engine_errors` kill is set
         self._drift_seen: dict = {}
         self._positions_unread: str | None = None  # audit 2 5.10: why the drift check's last read failed
+        self._md_blind: str | None = None  # audit A3 D2: holdings without a fresh price hold new buys (why)
+        self._md_blind_said: tuple | None = None
         self.run: dict | None = None
         self.day: Day | None = None
         self.pos = Positions()
@@ -537,7 +544,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 "broker_cash": float(cash) if cash is not None and b.broker_cash0 is not None else None,
                 "broker_cash0": b.broker_cash0,
                 "receivable": receivable(self.journal.entries(kinds=("run", "div_accrual", "div_paid")),
-                                         as_of=self.now().astimezone(_et()).date(),  # #1593: overdue out
+                                         # #1593: an overdue one is out; R8-ENGINE-1: not where none is ever paid
+                                         as_of=receivable_date(self.broker, self.now().astimezone(_et()).date()),
                                          run_id=b.run_id),  # E46-2 (#1546): this run's
                 "equity": b.amount, "now": self.now(),
                 # #868 follow-up: a paper venue that kept the pre-split count is named as such (reconcile.py)
@@ -897,14 +905,47 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return set()
         return {sym for _, sym in self._md_sleeves()} | self.daily.working_symbols()
 
-    def _daily_status(self, st: dict) -> dict:
+    def _beat_status(self, st: dict, light: bool = False) -> dict:
+        """R16-APP-1: the status of a beat written inside a tick (during a send, between the sales of a
+        sell-everything): `st` with what the tick's own beat carries, `halted` and `account_clean` as `_status` says
+        them and `_daily_status`'s blocks (`reconcile`, `experiments`, `multi_day`). The pages read those as "not
+        known" when a beat lacks them. A report only: no broker call. The light beat never raises (on any failure it
+        goes out as `st`, as it did before); in the send's beat a failure of `_daily_status` is passed on exactly as
+        before R16, so the pass ends as it always did. `light`: see `_daily_status`.
+        `halted` is said only of today's session once it is started here (`self.day`): before that (a restart and a
+        sell-everything before the first tick, or yesterday's day before today's start) the day's stop is not
+        restored yet, and "not halted" could be untrue, so the key is left out."""
+        out = st
+        try:
+            d, out = self.day, {**st, "account_clean": self.account_clean}
+            # `started`: a day whose restore failed (#1532) has not read its halt row yet
+            if d is not None and getattr(d, "started", True) and d.day == self.now().astimezone(_et()).date():
+                out["halted"] = bool(d.halted)
+        except Exception:
+            log.exception("the beat's status is unavailable: the beat goes out without it")
+            out = st
+        if not light:  # the send beat: exactly as before R16, a failure of it ends the pass as it did
+            return self._daily_status(out, light=False)
+        try:
+            return self._daily_status(out, light=True)
+        except Exception:
+            log.exception("the beat's status is unavailable: the beat goes out without it")
+            return st
+
+    def _daily_status(self, st: dict, light: bool = False) -> dict:
         """#206: the heartbeat's `multi_day` block (`LiveDaily.status`), e.g. "no decision today: daily store not
         refreshed". Absent without the daily path. #211: with KAIBOT_MULTIDAY=on every heartbeat (closed, idle,
         preparing, after the close) also carries `experiments`, so the dashboard's label and limits never vanish.
-        #439: every heartbeat also carries `reconcile` (the last ledger/broker check) once a check has run."""
+        #439: every heartbeat also carries `reconcile` (the last ledger/broker check) once a check has run.
+        `light` (R16-APP-1, the beat before each sale of a sell-everything, which has a time budget): only what the
+        engine holds in memory. No read of the store (`closes_provisional`), no label is built and the book line is
+        not computed (that can journal a peak): what the last tick left is reported, the next tick's beat does the
+        rest. `LiveDaily.status` is not asked either (with the daily-data checks on it reads the daily store, and a
+        new block is a journal line and an event): `multi_day` is the block of the last full beat of this run and
+        day, a copy, with `as_of` (when that beat built it); left out when there is none yet."""
         if self.recon.checked:
             st["reconcile"] = self._recon_status()
-        if self.official_closes is not None:  # W-5: absent unless a booked close still waits for its daily bars
+        if self.official_closes is not None and not light:  # W-5: absent unless a booked close waits for its bars
             try:
                 prov = self.closes_provisional()
             except Exception:  # a note in the heartbeat: it must never cost the heartbeat
@@ -913,15 +954,24 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             if prov:
                 st["closes_provisional"] = prov
         if registry.multi_day_enabled() and "experiments" not in st:
-            if not self.experiments:  # e.g. a start with the market closed: no session start yet
+            if not self.experiments and not light:  # e.g. a start with the market closed: no session start yet
                 self.experiments = self._experiments()
             if self.experiments:
                 st["experiments"] = self.experiments
         if self.daily is not None:
             try:
-                st["multi_day"] = self.daily.status(self.now().astimezone(_et()).date())
-                if self.book_line is None or self.book_line.get("run_id") != self._rid():
-                    self._book_line_marked()  # a start with the market closed: the line at the close marks
+                now, seen = self.now(), getattr(self, "_md_seen", None)
+                today = now.astimezone(_et()).date()
+                if not light:
+                    st["multi_day"] = self.daily.status(today)
+                    self._md_seen = (self._rid(), today, now.isoformat(), st["multi_day"])
+                    if self.book_line is None or self.book_line.get("run_id") != self._rid():
+                        self._book_line_marked()  # a start with the market closed: the line at the close marks
+                elif seen is None or seen[:2] != (self._rid(), today):
+                    return st
+                else:
+                    st["multi_day"] = {**copy.deepcopy({k: v for k, v in seen[3].items() if k != "book_line"}),
+                                       "as_of": seen[2]}
                 if self.book_line is not None and self.book_line.get("run_id") == self._rid():
                     st["multi_day"]["book_line"] = dict(self.book_line)  # #229
             except Exception:
@@ -1010,9 +1060,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
 
         def run():
             if self.run is None or self.run.get("status") != "running":
-                st = (self.run or {}).get("status")
-                return ("no_run" if self.run is None else "paused" if st == "paused" else "run_not_running",
-                        "no running run")
+                if (self.run or {}).get("status") == "paused":
+                    return "paused", "the run is paused"  # R8-APP-1: the owner reads these words
+                return "no_run" if self.run is None else "run_not_running", "no running run"
             return None
 
         def command():  # M9 1.2: "Flatten and stop" (or a new run) is selling the book
@@ -1066,8 +1116,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                     return "data_check", why
             return None
 
-        def positions():  # audit 2 5.10: the drift check could not read the broker's positions
-            why = getattr(self, "_positions_unread", None)
+        def positions():  # audit 2 5.10: the drift check could not read the broker's positions; audit A3 D2: or no
+            # fresh price for a real part of the book (`_md_blind_check`): the daily loss stop does not see it
+            why = getattr(self, "_positions_unread", None) or getattr(self, "_md_blind", None)
             return ("positions_unread", why) if why else None
 
         checks = {"run": run, "command": command, "account": account, "reconcile": reconcile, HALT: halt,
@@ -1142,13 +1193,17 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         """#446 (E1 of docs/design/ui_after_engine_v3.md; #604, #626's follow-up): what the heartbeat's detail
         carries about trading, on every beat. `trading_state`: active, reducing_only or halted. `entry_block`: why
         no new position may be opened now as a short code (engine/state.py `BLOCK_CODES`), or None, with its words
-        in `entry_block_why`. Only when nothing in the engine blocks: `market_filter_off` when the latest send of a
-        multi-day rule of this run found the market filter off (its carried buys held back; the daily path's
-        `market_filter_off`). Reads only; a part that cannot be read is left out, never guessed."""
+        in `entry_block_why`. Only when nothing in the engine blocks: a hold of every buy that the daily path keeps
+        itself (`LiveDaily.reported_hold`, engine/state.py `REPORTED_HOLDS`; the state stays active), else
+        `market_filter_off` when the latest send of a multi-day rule of this run found the market filter off (its
+        carried buys held back; the daily path's `market_filter_off`). Reads only; a part that cannot be read is left
+        out, never guessed."""
         out: dict = {}
         try:
             out["trading_state"] = self.trading_state().state.value
             r = self.entry_reason()
+            if r is None and (held := getattr(self.daily, "reported_hold", None)) is not None:
+                r = held()  # R15-APP-3, R15-APP-4: said here only, never by `entry_reason`
             if r is None and self.daily is not None:
                 off = getattr(self.daily, "market_filter_off", None)
                 hit = off() if off is not None else None
@@ -1194,7 +1249,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if d.entries or closed or d.halted:
             self.store.event("session_restored", {"day": str(d.day), "entries": d.entries, "closed": len(closed),
                                                   "realized": round(d.realized_reported, 2), "halted": d.halted},
-                             self._rid())
+                             d.run_id)
 
     def _payload_refused(self, key: str, why: str) -> None:
         """QA-Ops on #545: a broker payload a path of this engine did not book (broker/payloads.py): an ERROR log
@@ -1776,7 +1831,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._finalize_day()
         elif self.day is None:
             self._finalize_missed(now)  # S77 (audit D8): a restart after the close still closes the day
+        self._missing_close_rows()  # R10-ENGINE-2: a close in the journal whose rows were never written
         self._official_closes(now)  # W-1 / W-5: the provisional close marked again at the official closes
+        self._close_ended_runs(now)  # R3-ENGINE-1: the last session of a run that ended before its close
         self._late_actions_closed(now)  # #822: a late split or spin-off is booked after the close too
         self._daily_step("after_close", lambda: self._daily_after_close(now))  # #206: decide for the next session
         if getattr(self.daily, "review", None) is not None:  # #131: off by default (review None)
@@ -2035,7 +2092,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self.store.update("run", {"id": self.run["id"]}, {"level": segs[0]["level"]})
             self.run["level"] = segs[0]["level"]
         start_eq = self._start_equity()  # S77: yesterday's mark-to-market close (audit B1 item 5)
-        base = intraday_equity(start_eq, self._book_pnl(live=False))  # #206: without the multi-day book's P&L
+        base = intraday_equity(start_eq, self._book_pnl_at_start())  # #206: without the multi-day book's P&L
         self.peak = max(float(self.run.get("peak_equity") or base), base)
         # #1532 (audit 6, E16-3): a start of today that failed part-way is run again from the top on a fresh Day
         # (`_restore_session` adds onto it). What the failed attempt booked once is kept: a dividend booked then is
@@ -2044,6 +2101,10 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         self.day = Day(self.run["id"], today, open_utc, n_min, start_eq, started=False)
         if prev is not None:
             self.day.adjust = prev.adjust
+        elif (b := self.ledger.book(self.run["id"])) is not None:
+            # R10-ENGINE-1: dividends booked since the last close (before a restart, or in the evening) are in the
+            # book's P&L and not in the start equity: without them here the run would show a loss that is none
+            self.day.adjust = b.day_dividends
         self._start_tried = self.now()
         try:
             self._start_steps(today, open_utc, n_min, start_eq)
@@ -2061,6 +2122,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                   "every minute"}, self._rid())
             return
         self.day.started = True
+        self._missing_close_rows()  # R10-ENGINE-2: an earlier close's, after a start in an open session
 
     def retry_start_day(self, now: datetime) -> None:
         """#1532 (audit 6, E16-3): today's session start failed part-way: run it again, at most once a minute."""
@@ -2139,6 +2201,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 log.exception("market alarm error event failed")
 
     def _start_equity(self) -> float:
+        b = self.ledger.book(self.run["id"])
+        if b is not None and not b.closes and b.first is not None:
+            # R11-ENGINE-1: a restart before the first close: as the run began, for what was booked since is counted on
+            # top of it (`equity_now`), as after a close
+            return b.first[0]
         se = self.ledger.start_equity(self.run["id"])
         return se if se is not None else float(self.run["amount_usd"]) + self.store.run_realized(self.run["id"])
 
@@ -2211,20 +2278,43 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 self._position_row({**r, "qty": 0.0, "priced": False})  # #1117: and its stop cleared
 
     def _check_recent_stops(self, today: date) -> None:
-        rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "eq.daily_stop"})
+        """Three daily stops within STOPS_WINDOW_DAYS pause the run until the owner resumes it.
+
+        R1-ENGINE-1: the stops a pause already named were answered by the Resume after it: they alone never pause the
+        run again, at a restart, a later session start or on another machine (the `halt` rows are copied there). One
+        new daily stop with three or more still inside the window does. New: of a later session than the last pause,
+        or of its session and written after it."""
+        rows = self.store.select("halt", {"run_id": f"eq.{self.run['id']}", "kind": "in.(daily_stop,three_stops)"})
         if self.daily_loss_cap() is None:  # #1909: switched off, so stops of earlier days do not pause the run
             return
         lo = today - timedelta(days=STOPS_WINDOW_DAYS)
-        recent = sorted({r["session"] for r in rows if r.get("session") and lo <= date.fromisoformat(r["session"])})
-        if len(recent) >= STOPS_TO_PAUSE and self.run["status"] == "running":
-            reason = f"{len(recent)} daily stops since {lo}: paused until you resume"
+        first: dict[str, tuple] = {}
+        paused = ("",)
+        for i, r in enumerate(rows):
+            if not r.get("session"):
+                continue
+            ts = sent_at(r.get("ts"))
+            at = (str(r["session"]), ts.timestamp() if ts else 0.0, i)
+            if r["kind"] == "three_stops":
+                paused = max(paused, at)
+            else:
+                first[at[0]] = min(first.get(at[0], at), at)
+        recent = sorted(s for s in first if lo <= date.fromisoformat(s))
+        if len(recent) < STOPS_TO_PAUSE or not any(first[s] > paused for s in recent):
+            return
+        reason = f"{len(recent)} daily stops since {lo}: paused until you resume"
+        # the pause before its record: a crash in between leaves the run paused, never a record that reads as a pause
+        # the owner has ended; the next start (the same reason) then writes the record
+        if self.run["status"] == "running" or (self.run["status"] == "paused"
+                                               and self.run.get("end_reason") == reason):
+            self._set_run_status("paused", reason)
             self.store.insert("halt", {"run_id": self._rid(), "kind": "three_stops", "reason": reason,
                                        "session": str(today)}, returning=False)
-            self._set_run_status("paused", reason)
             self.store.event("run_paused", {"reason": reason, "sessions": recent}, self._rid())
 
-    def equity_now(self) -> tuple[float, float]:
-        d = self.day
+    def equity_now(self, now: datetime | None = None) -> tuple[float, float]:
+        """(the equity, its unrealised part) at `now`, the tick's one time for every price's age."""
+        d, now = self.day, now or self.now()
         unreal = 0.0
         for p in self.pos.values():
             if p.status == "open" and p.fill is not None:
@@ -2233,19 +2323,22 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 unreal += (last - base) * p.qty
         for (_, sym), sl in self._md_sleeves().items():  # S80: multi-day sleeves, from the last close mark (the gap
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
-            last = self._md_price(sym) or base
+            last = self._md_live(sym, base, now)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
             unreal += (last - base) * sl.qty
-        # audit 6, E46-1: the multi-day sales since the last close, against its marks, from the ledger (not the Day)
+        # audit 6, E46-1 and R11-ENGINE-1: what the multi-day fills and corporate actions since the last close changed
+        # at its marks, and the venue's own fees since then, from the ledger (not the Day)
         rid = self._rid() or d.run_id
-        md = self._md_day(self.ledger.book(rid) if rid is not None else None)[2]
+        b = self.ledger.book(rid) if rid is not None else None
+        md = self._md_day(b)[2] + (b.day_fees if b is not None else 0.0)
         return d.start_equity + d.realized_reported + unreal + d.adjust + md, unreal
 
-    def _risk_halts(self, m: int, eq: float) -> None:
+    def _risk_halts(self, m: int, eq: float, now: datetime | None = None) -> None:
         if self.run is None:
             # S74b (#137): the run has ended (run drawdown) and its flatten is out; until the closes are booked the
             # engine only manages them. Nothing to halt any more: a second pass wrote the halt again and raised.
             return
         d, pol = self.day, self.policy()
+        self._md_blind_check(eq, now)  # A3 D2: holdings nobody can price now hold new buys
         cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
         if cap is not None and not d.halted and eq <= d.start_equity * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
@@ -2265,7 +2358,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #206: with the live daily path the multi-day book has its own run end (`_book_end_check`), and the run's
         # intraday end (unchanged: RiskPolicy.run_drawdown_end_pct, the same formula) is measured without the book's
         # P&L. Without the daily path the book's P&L is 0 and this is exactly the check it always was.
-        book_pnl = self._book_pnl()
+        book_pnl = self._book_pnl(now=now)  # at the time `eq` was read
         checked, unconfirmed = self._book_pnl_checked()  # M9 1.1: the book's end on confirmed prices only
         self._book_end_check(checked, unconfirmed=unconfirmed)
         eq_i = intraday_equity(eq, book_pnl)

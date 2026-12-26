@@ -397,7 +397,7 @@ and read once, at the engine's start: the engine changes universe only with a re
 - `tickers` (the default until a release switches it): the members the store holds under their plain ticker, as
   since #824 (audit 3 E-1). `./scripts/check_pit_store.sh` says `OK: live path would trade N stocks; M members not
   tradable yet: store key not mapped`.
-- `full_index`: every member. At the view's boundary (`engine/live_daily.widen`) a stock column named by a store key
+- `full_index`: every member. At the view's boundary (`engine/daily_view.widen`) a stock column named by a store key
   (`APP@2026-11-05`) is renamed to the ticker that denoted the company on the view's last session
   (`Membership.ticker_on`: SKYD from 6 Oct 2026 also under a key PSKY@... the store wrote before; BNY under
   `BNY@2026-11-05`, never the dead plain file `BK`). A key of a company that is neither a member nor still trading

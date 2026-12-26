@@ -60,7 +60,7 @@ the close before its first session (or the run's amount when it starts with the 
 ## `kb_level_limits(p_run bigint default null)` (0070, #1349 H2, #1353 item 4)
 
 The one source for Settings, the Rule page, the Change level sheet and the wizard: the multi-day book's limits per
-level, as the live engine enforces them (a test compares them with `engine/live_daily.rules_for` on
+level, as the live engine enforces them (a test compares them with `engine/daily_engine.rules_for` on
 `config/profiles.yaml`). A frontend constant (`BOOK_LEVELS`, #1362) may stay as the fallback before 0070 is applied.
 
 ```jsonc

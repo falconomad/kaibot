@@ -277,10 +277,16 @@ records of one schema. They drifted twice (#686; then audit 3 O-14: 0048-0055 li
 `migration record: N differences`:
 
 ```bash
-python3 scripts/migration_record_check.py --service kaibot-prod      # the Mac: psql, read-only
+python3 scripts/migration_record_check.py --service kaibot-prod --against-main  # the Mac: psql, read-only
 python3 scripts/migration_record_check.py --json list_migrations.json # an agent: the list_migrations answer
 ```
 
+- **What it compares with.** `--against-main` fetches `origin/main` and reads its files and this page from there;
+  the Mac's folder stays on its release. The installed release's own copy of this page is old whenever a migration
+  was applied before its release, which is the normal order, and gave a false alarm (audit loop R4-OPS-2). The first
+  line of the output says what was compared: `compared with: origin/main at ...`, or the installed release's own files
+  when main could not be read. So mark an applied migration here and merge it before Saturday: production having
+  what main's record calls pending is a difference.
 - **Weekly on the Mac.** The daily job runs it on Saturdays (`scripts/service_run.sh`, log
   `logs/migration_record.log`). What Saturday's daily job does:
 
@@ -288,6 +294,8 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
   |---|---|---|
   | Set up, `0 differences` | `daily job finished` | `/log` ("kaibot daily job finished") |
   | **Not set up** (no `KAIBOT_MIGRATIONS_PGSERVICE`) | `daily job: WARNING migration record check not set up ...`, then `daily job finished; WARNING: migration record check not set up ...`; psql is not run | `/log` with the warning: a note in the check's log, **no alarm** |
+  | Set up, main **cannot be read**, and production has migrations the installed release does not know as applied (the check exits 3, `not judged: ...`) | `daily job finished; WARNING: the migration record could not be checked in full ...` | `/log` with the warning, **no alarm**: only main's record can say whether that is right |
+  | Set up, no difference in the record, but the live **function bodies could not be compared** (the check exits 3, `body check: could not run: ...`) | the same warning, never `finished` alone | `/log` with the warning, **no alarm**: nothing is known to be wrong, and the next Saturday reads them again |
   | Set up, a **difference** (the check exits 1) | `daily job FAILED: migration_record` | `/fail` ("kaibot daily job failed: migration_record"): the alarm |
   | Set up, the history **cannot be read** (psql cannot connect, a wrong `~/.pgpass`, a timeout; the check exits 2 with `FAILED to read the history`) | `daily job FAILED: migration_record` | `/fail`, the same alarm |
 
@@ -310,7 +318,8 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
   The direct host answers over IPv6 only; on an IPv4-only network use the session pooler's host, port and user
   from Supabase > Connect (user `postgres.dosdkdlxejqynbgkjhup`), in both files.
   Then `echo 'KAIBOT_MIGRATIONS_PGSERVICE=kaibot-prod' >> ~/Projects/kaibot-secrets/.env`. Check:
-  `python3 scripts/migration_record_check.py --service kaibot-prod` ends with `0 differences`. The check runs in a
+  `python3 scripts/migration_record_check.py --service kaibot-prod --against-main` ends with `body check: 0 differences`,
+  after `migration record: 0 differences`. The check runs in a
   read-only transaction (`default_transaction_read_only=on`) and reads one table.
 - **Applying a migration: the file's content, exactly (O6-9, #1557).** Production runs only the reviewed file, never
   SQL retyped from it (0085 went live with one character changed by a transcription, 16 Dec 2026). In this order:
@@ -334,8 +343,11 @@ python3 scripts/migration_record_check.py --json list_migrations.json # an agent
 - What it compares: every file has a history row (by `NNNN_` in the name, or the early unnumbered names in the
   script's `ALIASES`); every row names a file; numbered rows are in number order; this page's applied/pending
   agrees with the history; from 0090 on, every applied entry names a clean body check. With `--service` it then
-  prints the body check (`body check (report only): ...`, #1520) after its own lines; that part never changes the
-  exit code, so a difference there is read in `logs/migration_record.log`, not raised as the Saturday alarm.
+  prints the body check (#1520) after its own lines. With `--against-main` (Saturday) a live function that is not the
+  one of the applied files is a difference too, so it is the alarm; a file that is not applied yet is not counted;
+  bodies that could not be read are the warning.
+  It is a report only (`body check (report only): ...`, read in `logs/migration_record.log`) without that option, and
+  while main cannot be read and production has a migration with no file here.
 
 ## Never
 

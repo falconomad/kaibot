@@ -121,6 +121,19 @@ def overdue_accruals(entries: Iterable, as_of: date) -> list[dict]:
     return sorted((b for b in open_accruals(entries).values() if _overdue(b, as_of)), key=lambda b: b["ex_date"])
 
 
+def venue_pays(broker) -> bool:
+    """R8-ENGINE-1: whether this venue pays cash dividends at all: its own property `pays_dividends`. Alpaca's paper
+    account pays none; a venue without the property pays (the rule of E46-7 as it was)."""
+    return getattr(broker, "pays_dividends", True) is not False
+
+
+def receivable_date(broker, today: date) -> date | None:
+    """`receivable`'s `as_of` at this venue. Where dividends are never paid (R8-ENGINE-1): None, so an unpaid one stays
+    in the expected cash for good. It is no difference anybody could explain or heal, and every unrelated one still
+    shows in full."""
+    return today if venue_pays(broker) else None
+
+
 def receivable(entries: Iterable, as_of: date | None = None, *, run_id=None) -> float:
     """Dividends accrued and not yet paid. With `as_of` (#1593, E46-7), an overdue accrual is no longer counted: the
     cash it stands for never came, so the reconciliation shows the difference (the owner accepts it there, which is

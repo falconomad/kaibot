@@ -62,6 +62,9 @@ log = logging.getLogger(__name__)
 
 LEDGER_KINDS = ("run", "position", "fill", "dividend", "split", "spinoff", "symbol_change", "stock_merger", "mark",
                 "fee", "official_close", "split_credit")
+# R11-ENGINE-1: the kinds that change a sleeve or book a result after the last close. What such an entry changed at the
+# last close marks is measured (`Ledger.apply`), so no branch below can forget it
+VALUE_KINDS = ("fill", "split", "spinoff", "symbol_change", "stock_merger", "split_credit")
 
 # The purposes of the owner's part sales (addenda/sell_parts_limits.md) -> (what sold, the share of the holding).
 # They ride in the order's id and its `fill` entry, so the fold knows what a holding was already sold in part for
@@ -144,11 +147,16 @@ class Book:
     # #206: realised P&L and dividends since the run began, per strategy (the multi-day book's own P&L)
     realized_by: dict[str, float] = field(default_factory=dict)
     # audit 6, E46-1: per rule, the realised result booked since the last `mark` (against cost: what the next close
-    # adds to `days` for the rules its entry names, `md`) and the part of it against the last close mark (what the
-    # session's equity has gained since the start equity: `Engine.equity_now`). Folded from the journal, so a fill
-    # booked after a close, at start-up or before a restart is counted at the next close all the same
+    # adds to `days` for the rules its entry names, `md`) and what every entry since then changed with each sleeve at
+    # its last close mark (R11-ENGINE-1: a buy of a held stock at today's price too, not only the sales; with the open
+    # sleeves' move since that mark, the session's gain on the start equity: `Engine.equity_now`). Folded from the
+    # journal, so a fill booked after a close, at start-up or before a restart is counted all the same
     day_by: dict[str, float] = field(default_factory=dict)
     day_mark_by: dict[str, float] = field(default_factory=dict)
+    day_fees: float = 0.0  # the account fees booked since the last `mark` (negative)
+    # before the first close: the equity and each rule's open result as the run began (or was imported), taken before
+    # the first entry that changes anything
+    first: tuple[float, dict[str, float]] | None = None
     dividends_by: dict[str, float] = field(default_factory=dict)
     # T-3 (fourth audit): symbol -> the splits booked, in journal order: {"on": ex date, "ratio", "cil": the price of
     # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
@@ -188,6 +196,29 @@ class Book:
                 out += sl.qty * px - sl.cost
         return out
 
+    def pnl_at_last_close(self, strategies) -> float:
+        """R10-ENGINE-1: `strategy_pnl` as it was at the last close, the moment of `Ledger.start_equity`: without what
+        was booked since (sales, dividends, buys, corporate actions). Before the first close: as the run began."""
+        names = set(strategies)
+        if not self.closes:
+            began = self.first[1] if self.first is not None else self.open_result()
+            return (self.book_carried if names else 0.0) + sum(v for k, v in began.items() if k in names)
+        out = self.book_carried if names else 0.0
+        out += sum(v - self.day_by.get(k, 0.0) for k, v in self.realized_by.items() if k in names)
+        out += sum(v for k, v in self.dividends_by.items() if k in names)
+        return out - self.day_dividends + sum(float(p["qty"]) * (float(p["mark"]) - float(p["avg_cost"]))
+                                              for p in self.closes[-1].positions if p["strategy"] in names)
+
+    def open_result(self, symbols=None) -> dict[str, float]:
+        """Per rule: its open sleeves (of `symbols`; None: all) at their last close marks, else at cost, less their
+        cost."""
+        out: dict[str, float] = {}
+        for (strategy, sym), s in self.sleeves.items():
+            if symbols is None or sym in symbols:
+                mark = s.mark if s.mark is not None else s.avg_cost
+                out[strategy] = out.get(strategy, 0.0) + (s.qty * mark - s.cost)
+        return out
+
     def qty_by_symbol(self) -> dict[str, float]:
         out: dict[str, float] = {}
         for (_, sym), s in self.sleeves.items():
@@ -216,13 +247,11 @@ class Book:
         return reported + open_term + self.dividends_total + self.fees_total + self.carried
 
 
-def _realize(b: Book, strategy: str, pnl: float, vs_mark: float | None = None) -> None:
+def _realize(b: Book, strategy: str, pnl: float) -> None:
     """A realised result of `strategy` (against cost): since the run began (`realized_by`) and since the last close
-    (`day_by`, audit 6 E46-1). `vs_mark`: its part against the last close mark, for a sale (`day_mark_by`)."""
+    (`day_by`, audit 6 E46-1)."""
     b.realized_by[strategy] = b.realized_by.get(strategy, 0.0) + pnl
     b.day_by[strategy] = b.day_by.get(strategy, 0.0) + pnl
-    if vs_mark is not None:
-        b.day_mark_by[strategy] = b.day_mark_by.get(strategy, 0.0) + vs_mark
 
 
 class Ledger:
@@ -259,12 +288,26 @@ class Ledger:
                      broker_cash0=body.get("broker_cash0"))
             b.carried, b.book_carried = float(body.get("carry") or 0.0), float(body.get("book_carry") or 0.0)
             b.closes = [_imported_close(c) for c in body.get("closes") or ()]  # E26-2: a takeover's import
+            b.sold = [(str(st), str(sym), str(day), float(x)) for st, sym, day, x in body.get("sold") or ()]
             self.books[rid] = b
             return
         b = self.books.get(rid)
         if b is None:  # an entry for a run this ledger never opened: nothing to fold it into
             return
-        getattr(self, f"_{kind}")(b, body)
+        if not b.closes and b.first is None and kind != "position":
+            b.first = (b.equity({}), b.open_result())
+        book = getattr(self, f"_{kind}")
+        if kind not in VALUE_KINDS:
+            book(b, body)
+            return
+        # R11-ENGINE-1: what this entry changed, with every sleeve it touches at its last close mark
+        symbols = {str(body[k]) for k in ("symbol", "new_symbol") if body.get(k) is not None}
+        open0, day0 = b.open_result(symbols), dict(b.day_by)
+        book(b, body)
+        open1 = b.open_result(symbols)
+        for k in {*open0, *open1, *(x for x, v in b.day_by.items() if v != day0.get(x))}:
+            b.day_mark_by[k] = b.day_mark_by.get(k, 0.0) + (b.day_by.get(k, 0.0) - day0.get(k, 0.0)) \
+                + (open1.get(k, 0.0) - open0.get(k, 0.0))
 
     def _position(self, b: Book, e: dict) -> None:
         s = self._sleeve(b, e["strategy"], e["symbol"], e.get("session"))
@@ -276,6 +319,7 @@ class Ledger:
             s.mark = float(e["mark"])
         s.realized += float(e.get("realized") or 0.0)
         s.parts = e.get("parts") or s.parts
+        s.origin, s.moved = e.get("origin") or s.origin, e.get("moved") or s.moved  # R2-ENGINE-2: a takeover's
         if b.closes and s.known is not None:  # E26-2: a takeover's book is in the shares of its last close
             s.known = max(s.known, b.closes[-1].session)
         if e.get("dividends"):
@@ -329,8 +373,7 @@ class Ledger:
         b.cash += qty * px - fees
         b.realized_venue += qty * px - fees - basis
         b.day_realized += qty * px - fees - basis
-        _realize(b, e["strategy"], qty * px - fees - basis,
-                 qty * px - fees - (qty * s.mark if s is not None and s.mark is not None else basis))
+        _realize(b, e["strategy"], qty * px - fees - basis)
         if s is None:
             return
         s.cost -= basis
@@ -429,6 +472,7 @@ class Ledger:
         amount = float(e["amount"])
         b.cash += amount
         b.fees_total += amount
+        b.day_fees += amount
 
     def _split(self, b: Book, e: dict) -> None:
         row = e.get("row_ref")  # audit v1 #2: the SPLIT row's own id, booked under the split's key (`ref`) too
@@ -690,7 +734,7 @@ class Ledger:
                       "dividends": s.dividends} for s in b.sleeves.values()]
         b.closes.append(Close(str(e["session"]), start, b.equity({}), b.cash + invested, b.cash, invested,
                               b.day_realized, venue, shadow, b.day_dividends, positions, e.get("ts")))
-        b.day_realized = b.day_dividends = 0.0
+        b.day_realized = b.day_dividends = b.day_fees = 0.0
         b.day_by, b.day_mark_by = {}, {}
 
     def _official_close(self, b: Book, e: dict) -> None:
@@ -722,8 +766,14 @@ class Ledger:
             delta += float(p["qty"]) * (px - old)
             p["mark"], p["priced"] = px, True
             s = b.sleeves.get(key) if last else None
+            moved = 0.0
             if s is not None and s.mark is not None:
-                s.mark = px if s.mark == old or not old > 0 else s.mark * px / old
+                was = s.mark
+                s.mark = px if was == old or not old > 0 else was * px / old
+                moved = s.qty * (s.mark - was)
+            if last and (gap := moved - float(p["qty"]) * (px - old)):
+                # R11-ENGINE-1: bought or sold since that close: those shares are measured against the new mark
+                b.day_mark_by[key[0]] = b.day_mark_by.get(key[0], 0.0) + gap
         c.official = True
         if delta == 0.0:
             return

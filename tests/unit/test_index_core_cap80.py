@@ -81,9 +81,10 @@ def test_nothing_in_the_live_engine_sets_the_research_ceiling():
     assert hits == []
     from kaibot.engine import live_daily
 
-    src = (ROOT / "src/kaibot/engine/live_daily.py").read_text()
-    assert "index_core" not in src.replace("index_core.yaml", "")
-    assert "PortfolioBuilder" in src and live_daily is not None
+    # live_builder, which makes the live book's builder, is in daily_engine.py since live_daily.py was split
+    src = {m: (ROOT / f"src/kaibot/engine/{m}.py").read_text() for m in ("live_daily", "daily_engine", "daily_view")}
+    assert not [m for m, s in src.items() if "index_core" in s.replace("index_core.yaml", "")]
+    assert "PortfolioBuilder" in src["daily_engine"] and live_daily is not None
 
 
 # ---------------------------------------------------------------- the research book limits

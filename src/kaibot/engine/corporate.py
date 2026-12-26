@@ -20,7 +20,7 @@ from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
 from kaibot.engine.core_common import _et, _posted_since, log
-from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals
+from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals, venue_pays
 from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
@@ -116,6 +116,8 @@ class CorporateActions:
                 wait.update({str(r.get("symbol")): "Alpaca's corporate-actions record unreadable" for r in rows
                              if r.get("activity_type") in SPLIT_ROW_TYPES and r.get("symbol")})
         for a in acts:
+            if self.corporate_actions is None and self._split_before_buys(b, a):
+                continue
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
                 wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
                 continue
@@ -198,6 +200,38 @@ class CorporateActions:
             sign = -1.0 if f["_kind"] == "fill" and f.get("side") != "buy" else 1.0
             held[str(f.get("strategy"))] = held.get(str(f.get("strategy")), 0.0) + sign * q
         return {k: v for k, v in held.items() if v > 1e-9}
+
+    def _all_bought(self, b, symbol: str, on: str) -> bool:
+        """R4-ENGINE-2/-3: the run's fills of `symbol` tell how many shares it held over the day `on`. False for a
+        holding taken over (`position`: no purchase date), for shares a corporate action of this run brought under
+        this ticker (a ticker change, a merger, a spin-off, a late split credit: no fill of `symbol` says since when
+        they were held) and after a split booked before `on` (the fills count shares of before it)."""
+        rid, trades = int(b.run_id), self._run_trades(b, symbol)
+        if not trades or any(f["_kind"] != "fill" for f in trades):
+            return False
+        for _, _, kind, e in self.journal.entries(kinds=("symbol_change", "stock_merger", "spinoff", "split_credit",
+                                                         "split")):
+            if int(e.get("run_id", -1)) != rid:
+                continue
+            if kind == "split":
+                ref = str(e.get("ref"))  # its own ex-date when announced; `ex_date` may be the day its row came
+                day = ref.split(":")[2] if ref.startswith("split:") else str(e.get("ex_date"))[:10]
+                if e.get("symbol") == symbol and day < on:
+                    return False
+            elif e.get("symbol" if kind == "split_credit" else "new_symbol") == symbol:
+                return False
+        return True
+
+    def _split_before_buys(self, b, a: Action) -> bool:
+        """R4-ENGINE-3: the split is older than every share the run holds (the account's rows of the last days also hold
+        those of an old run): nothing to book, nothing in doubt. Not for shares bought on the ex-date, a split without
+        its announced ex-date, a trade without a day or shares its fills do not tell of (`_all_bought`):
+        `_split_after_buy`."""
+        if a.kind != "split" or not a.ref.startswith("split:"):
+            return False
+        on, trades = a.ref.split(":")[2], self._run_trades(b, a.symbol)
+        return self._all_bought(b, a.symbol, on) and not self._held_over(b, a.symbol, on) and all(
+            _trade_day(f) and _trade_day(f) != on for f in trades)
 
     def _split_after_buy(self, b, a: Action, today: date) -> bool:
         """#1181 (point-in-time): a split applies only to shares held over its ex-date. When the run bought
@@ -635,6 +669,7 @@ class CorporateActions:
           support request to make;
         - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
           guard, `LiveDaily._ca_cut`). Sales are never touched; the next decision keeps or sells it as before.
+        R4-ENGINE-2: not a spin-off that is booked, nor one the run held no share over (`_spin_off_settled`).
         Rebuilt at every corporate-action read, so it ends once the venue applies the action. Never raises."""
         held = {s for s, q in b.qty_by_symbol().items() if q > 1e-9}
         out: dict[str, str] = {}
@@ -666,6 +701,8 @@ class CorporateActions:
                 continue  # splits: #1180/#1181
             if x.symbol not in bpos or (x.kind == "spin_off" and x.new_symbol in bpos):
                 continue  # applied (or being adopted)
+            if x.kind == "spin_off" and self._spin_off_settled(b, x):
+                continue
             try:
                 waited = int(np.busday_count(date.fromisoformat(x.on), today))
             except ValueError:
@@ -688,6 +725,19 @@ class CorporateActions:
                           f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
                 self._rid())
         self._ca_unapplied = out
+
+    def _spin_off_settled(self, b, x) -> bool:
+        """R4-ENGINE-2: this run waits for no shares of the spin-off `x`: it is booked (also from the other source, with
+        another ref), or the run bought the parent on or after its date. Only a spin-off: a merger or a symbol change
+        ends the old ticker, so an old ticker at the venue is open whenever it was bought. Shares
+        whose fills do not tell what was held over it (`_all_bought`): open."""
+        if x.ref and x.ref in b.booked:
+            return True
+        if any(int(e.get("run_id", -1)) == int(b.run_id) and (e.get("symbol"), e.get("new_symbol")) == (
+                x.symbol, x.new_symbol) and str(e.get("ex_date"))[:10] == str(x.on)[:10]
+               for *_, e in self.journal.entries(kinds=("spinoff",))):
+            return True
+        return self._all_bought(b, x.symbol, x.on) and not self._held_over(b, x.symbol, x.on)
 
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
@@ -1192,13 +1242,24 @@ class CorporateActions:
         """#1593 (audit 6, E46-7): an accrual still unpaid long after its pay date (`dividends.overdue_accruals`)
         is said once, ever (journalled `div_overdue` first): a `dividend_difference` event, paid 0. From then on it
         no longer counts as receivable (`receivable(..., as_of)`), so the reconciliation shows the missing cash; the
-        owner's acceptance of that difference is its write-off. A late payment still matches the accrual."""
+        owner's acceptance of that difference is its write-off. A late payment still matches the accrual.
+
+        R8-ENGINE-1: at a venue that never pays dividends (`dividends.venue_pays`) nothing is missing: the accrual
+        stays in the expected cash and is said once as information (`dividend_unpaid`)."""
+        pays = venue_pays(self.broker)
         entries = self.journal.entries(kinds=("div_accrual", "div_paid", "div_overdue"))
         said = {e[3].get("ref") for e in entries if e[2] == "div_overdue"}
         for acc in overdue_accruals([e for e in entries if e[2] != "div_overdue"], today):
             if acc["ref"] in said:
                 continue
             self.journal.append("div_overdue", {"ref": acc["ref"], "run_id": acc.get("run_id"), "day": str(today)})
+            if not pays:
+                self.store.event("dividend_unpaid", {
+                    "ref": acc["ref"], "symbol": acc.get("symbol"), "ex_date": acc.get("ex_date"),
+                    "accrued": round(float(acc.get("amount") or 0), 2), "pay_date": acc.get("pay_date"),
+                    "note": "the paper account does not pay dividends: this one stays in the run's value and is not "
+                            "in the broker's cash. Nothing to do"}, self._rid())
+                continue
             self.store.event("dividend_difference", {
                 "ref": acc["ref"], "symbol": acc.get("symbol"), "accrued": round(float(acc.get("amount") or 0), 2),
                 "paid": 0.0, "booked": 0.0, "overdue": True, "ex_date": acc.get("ex_date"),

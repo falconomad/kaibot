@@ -12,7 +12,8 @@
 # --apply; refused when there is none); it pulls main only with KAIBOT_FOLLOW_MAIN=1, with WARNING lines at every
 # start (audit 2 5.2, #682). One-command pin: ./scripts/release.sh --latest.
 # Always-on (launchd, alarms, backups): scripts/install_service.sh, docs/ops/always_on.md.
-# Stop with Ctrl-C. Open trades keep their stop-loss at Alpaca either way.
+# Stop with Ctrl-C. Nothing sells or stops the held shares until the engine is back: today's rule has no stop at Alpaca
+# (docs/ops/failsafe.md).
 # With the always-on service running it refuses (but --check): use ./scripts/service.sh restart (#613).
 # The code in this folder changes only here, at a start or with --prepare: never `git pull` in it by hand (#832,
 # docs/ops/always_on.md, "New code reaches the engine's folder only at a start").
@@ -205,7 +206,7 @@ mac_schedule() {
   done <<<"$found"
   [ -z "$rep$one" ] && return 0
   echo "  A scheduled shutdown or sleep stops the engine with a clean engine_stop and no planned stop, and nothing"
-  echo "  starts it again until a login or the next weekday 15:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
+  echo "  starts it again until a login or the next weekday 13:00 (the 1-4 Dec and 7-8 Dec 2026 silences)."
   [ -n "$rep" ] && echo "  Fix: sudo pmset repeat cancel"
   [ -n "$one" ] && echo "  Fix: sudo pmset schedule cancelall"
   echo "  Then pmset -g sched lists nothing (docs/ops/always_on.md)."
@@ -274,7 +275,7 @@ prepared() {  # --prepare ends here: the code and its packages (or the image) ar
   exit 0
 }
 # The watchdog (separate process, own broker client) is left running when the engine stops or crashes:
-# that is its job. It cancels entries if the engine goes quiet, keeps every multi-day stop and sells the intraday
+# that is its job. It cancels entries if the engine goes quiet, keeps the stop of a multi-day rule that has one (today's has none) and sells the intraday
 # shares at 15:55 (S80). One copy at a time.
 
 if [ "$MODE" = docker ] || { [ "$MODE" = auto ] && command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; }; then

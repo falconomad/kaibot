@@ -23,6 +23,31 @@ class StoreError(RuntimeError):
     pass
 
 
+PAGE = 1000  # PostgREST on Supabase answers at most 1,000 rows a request, and does not say that it cut
+MAX_PAGES = 1000
+
+
+def read_all(remote, table: str, params: dict, key: tuple[str, ...]) -> list[dict]:
+    """R2-ENGINE-1: every row of a read that can pass the answer limit, in the order of `key` (columns that name one
+    row). Complete only when a page past the last row comes back empty (a short page is no proof: the limit may be
+    lower than `PAGE`) and no row came twice (the rows moved while they were read, or the pages were not honoured);
+    else StoreError: a state built on part of the rows is worse than none."""
+    rows: list[dict] = []
+    seen: set[tuple] = set()
+    order = ",".join(f"{k}.asc" for k in key)
+    for _ in range(MAX_PAGES):
+        got = remote.select(table, {**params, "order": order, "limit": str(PAGE), "offset": str(len(rows))})
+        if not got:
+            return rows
+        for r in got:
+            k = tuple(str(r.get(c)) for c in key)
+            if k in seen:
+                raise StoreError(f"{table}: not read completely (row {'/'.join(k)} came twice); try again")
+            seen.add(k)
+        rows += got
+    raise StoreError(f"{table}: not read completely ({len(rows)} rows and more to come)")
+
+
 def default_writer() -> str:
     """E36-8 (#1592): the event chain's name for a process that does not name itself: the script and its pid."""
     return f"{Path(sys.argv[0] or 'python').stem or 'python'}:{os.getpid()}"
@@ -229,7 +254,8 @@ class Store:
         return self.select("trade", {"run_id": f"eq.{run_id}", "exit_ts": "is.null", "order": "id.asc"})
 
     def run_realized(self, run_id: int) -> float:
-        rows = self.select("daily_result", {"run_id": f"eq.{run_id}", "select": "pnl_reported"})
+        rows = read_all(self, "daily_result", {"run_id": f"eq.{run_id}", "select": "session,pnl_reported"},
+                        ("session",))
         return float(sum(float(r["pnl_reported"]) for r in rows))
 
 

@@ -31,9 +31,10 @@ from kaibot.risk.gate import drawdown_pct
 
 
 class BookRisk:
-    def _book_pnl(self, live: bool = True) -> float:
+    def _book_pnl(self, live: bool = True, now: datetime | None = None) -> float:
         """#206: the multi-day book's P&L since the run began (realised, dividends, open sleeves at the last price,
-        or at the last close mark with `live=False`). 0 without the daily path: nothing changes then."""
+        or at the last close mark with `live=False`).
+        `now`: the tick's time, as `equity_now` had it. 0 without the daily path: nothing changes then."""
         if self.daily is None:
             return 0.0
         rid = self._rid() or (self.day.run_id if self.day else None)
@@ -44,13 +45,22 @@ class BookRisk:
 
         names = set(multi_day_names())
         prices = {}
+        now = now or self.now()
         if live:
-            for k in b.sleeves:
-                if k[0] in names:
-                    px = self._md_price(k[1])  # audit 6, R6-5: finite and above zero, or None
-                    if px is not None:
-                        prices[k] = px
+            for k, sl in b.sleeves.items():
+                if k[0] in names and sl.qty > 1e-9:  # A3 D2: the price `equity_now` counts it at
+                    prices[k] = self._md_live(k[1], sl.mark if sl.mark is not None else sl.avg_cost, now)[0]
         return b.strategy_pnl(names, prices)
+
+    def _book_pnl_at_start(self) -> float:
+        """R10-ENGINE-1: the multi-day book's P&L at the last close, the moment of the session's start equity. Taken
+        now instead (`_book_pnl`), a start after a losing sale of today added that loss to the run's peak."""
+        b = self.ledger.book(self._rid()) if self.daily is not None else None
+        if b is None:
+            return 0.0
+        from kaibot.engine.failsafe import multi_day_names
+
+        return b.pnl_at_last_close(multi_day_names())
 
     def _book_pnl_checked(self, at_mark: Sequence[str] = ()) -> tuple[float, list[str]]:
         """M9 1.1: the book's P&L for its run-end check, on confirmed prices only (`_md_price_checked`), and the
@@ -278,8 +288,12 @@ class BookRisk:
                 # stand at their last close mark; journalled and raised as an event once per run, day and reason
                 book_pnl, unconfirmed = self._book_pnl_checked(at_mark=doubt)
                 key = (rid, str(now.astimezone(_et()).date()), tuple(doubt))
-                if self._book_skip != key:
-                    self._book_skip = key
+                # do buys wait now? A holding nobody can price holds them (`_md_blind_check`, which leaves the alarm to
+                # this one): said again when that begins after this alarm
+                blind, recon = getattr(self, "_md_blind", None) is not None, self.recon
+                wait = blind or bool(self.kill) or bool(recon.last.diffs and recon.blocks_every_buy())
+                if (self._book_skip or ())[:3] != key or (blind and not self._book_skip[3]):
+                    self._book_skip = (*key, wait)
                     log.warning("the multi-day book's run end does not see today's prices of %s: %s",
                                 ", ".join(doubt), why)
                     self.journal.append("md_book_check_skipped", {"run_id": rid, "why": why, "symbols": doubt,
@@ -287,7 +301,8 @@ class BookRisk:
                     self.store.event("multi_day_book_unchecked", {
                         "run_id": rid, "why": why, "symbols": doubt, "ts": now.isoformat(),
                         "action": "these holdings are measured at their last close mark until the difference is "
-                                  "cleared; the book's run end is still checked on every other holding"}, rid)
+                                  "cleared; the book's run end is still checked on every other holding"
+                                  + ("; new buys wait too, sales go on" if wait else "")}, rid)
             self._unconfirmed_alarm(rid, now, unconfirmed)
         equity = float(b.amount) + book_pnl
         if not math.isfinite(equity) and not at_close:

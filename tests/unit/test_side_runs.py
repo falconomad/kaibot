@@ -156,6 +156,38 @@ def test_a_long_gap_is_played_over_several_evenings(fx, monkeypatch):
     assert evening(srv, data, i0 + 4)[0]["played"] == 3 and evening(srv, data, i0 + 4)[0]["played"] == 2
 
 
+def test_a_run_that_waits_every_evening_leaves_the_others_their_sessions(fx, monkeypatch):
+    """R12-APP-1: a waiting run records nothing, so its sessions stay due; after ten of them the job played nobody."""
+    data, i0 = fx
+    monkeypatch.setattr(sr, "MAX_SESSIONS", 3)
+    waits = side_run(data, i0, rid=1, versions=[version(market_filter=False)])  # no trial row: refused every evening
+    srv = Server(waits, side_run(data, i0, rid=2), trial=False)
+    for i in range(i0, i0 + 8):
+        out, views = evening(srv, data, i)
+        assert out["played"] == 1 and list(out["waiting"]) == [1] and len(views) <= 2
+    assert [d["day"]["session"] for d in srv.days[2]] == [str(data.day(i)) for i in range(i0, i0 + 8)]
+    assert 1 not in srv.days and srv.notes[1]
+    # the limit still holds for what is played, and the next evening goes on from there
+    assert [evening(srv, data, i0 + 12)[0]["played"] for _ in range(3)] == [3, 2, 0]
+
+
+def test_an_old_day_that_cannot_be_read_holds_only_the_runs_that_need_it(fx):
+    """R12-APP-1, the second person's case: run 1 still needs a day whose prices are not ready; run 2 began later."""
+    data, i0 = fx
+
+    def load(day, now):
+        if day == data.day(i0):
+            raise ld.DataNotReady("the day is damaged")
+        return ld.as_of(data, data.index_of(day))
+
+    srv = Server(side_run(data, i0, rid=1), side_run(data, i0 + 2, rid=2))
+    for i in range(i0 + 2, i0 + 6):
+        out, _ = evening(srv, data, i, loader=load)
+        assert out["played"] == 1 and out["failed"] == [1]
+    assert [d["day"]["session"] for d in srv.days[2]] == [str(data.day(i)) for i in range(i0 + 2, i0 + 6)]
+    assert 1 not in srv.days and "are not ready" in srv.notes[1]
+
+
 def test_it_never_starts_before_the_run_was_started(fx):
     data, i0 = fx
     r = side_run(data, i0)
@@ -720,3 +752,56 @@ def test_with_the_cap_off_or_a_calm_day_a_buy_is_a_buy(fx):
         v = _shift(data, i, opens=1.0, closes=closes)
         evening(srv, data, i, loader=lambda d, now, v=v: v)
         assert _buys(srv) and {x["reason"] for x in _buys(srv)} == {"buy"} and 1 not in srv.notes
+
+
+def _doubted(data, sym, how, fall_from=None):
+    """The evenings' loader with `sym` kept out of the ranking: its split is in dispute (`in_doubt`), or it failed the
+    price check (`dropped`). `fall_from`: its closes are 10% lower from this row on."""
+    def load(day, now):
+        v = copy.copy(ld.as_of(data, data.index_of(day)))
+        v.notes, v.dropped, v.ok = dict(v.notes), dict(v.dropped), v.ok.copy()
+        j = v.col(sym)
+        if fall_from is not None:
+            v.raw_c, v.px, v.sig_c = v.raw_c.copy(), v.px.copy(), v.sig_c.copy()
+            for a in (v.raw_c, v.px, v.sig_c):
+                a[fall_from:, j] *= 0.9
+        if how is not None:
+            v.ok[-1, j] = False
+            (v.notes.setdefault("in_doubt", {}) if how == "in_doubt" else v.dropped)[sym] = f"{sym}: a doubt"
+        return v
+
+    return load
+
+
+@pytest.mark.parametrize("how", ["in_doubt", "dropped"])
+def test_a_holding_in_doubt_is_kept_as_it_is_as_the_main_run_does(fx, how):
+    """NO-2 (R2-QUANT-1): the side run sold it as out of the ranking; the main run keeps it, and never resizes it."""
+    data = fx[0]
+    trades = {}
+    for mode in (None, how):
+        _, srv, i, sym = _held(fx)
+        p = next(p for p in srv.runs[1]["state"]["positions"] if p["symbol"] == sym)
+        for k in ("qty", "cost"):  # three times the size the rule would give it
+            p[k] *= 3
+        n = len(srv.days[1])
+        for x in range(i, i + 26):  # a resize week is in here
+            out, _ = evening(srv, data, x, loader=_doubted(data, sym, mode))
+            assert out["waiting"] == {}
+        trades[mode] = [x["side"] for d in srv.days[1][n:] for x in d["ledger"]
+                        if x["symbol"] == sym and x["kind"] == "fill"]
+        if mode:
+            assert [q["qty"] for q in srv.runs[1]["state"]["positions"] if q["symbol"] == sym] == [p["qty"]]
+    assert trades[None] and trades[how] == []
+
+
+def test_the_owners_stop_still_sells_a_side_runs_holding_in_doubt(fx):
+    data, i0 = fx
+    srv, i = Server(custom(data, i0, stop_loss_pct=2)), i0
+    while not (srv.runs[1]["state"] or {}).get("positions"):
+        evening(srv, data, i)
+        i += 1
+    sym = srv.runs[1]["state"]["positions"][0]["symbol"]
+    for x in (i, i + 1):
+        evening(srv, data, x, loader=_doubted(data, sym, "in_doubt", fall_from=i))
+    assert [x["reason"] for d in srv.days[1] for x in d["ledger"]
+            if x["symbol"] == sym and x["side"] == "sell"] == ["stop_loss"]
