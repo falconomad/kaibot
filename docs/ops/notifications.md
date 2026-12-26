@@ -17,13 +17,17 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
 | Summary | when every order of the send is final (or the close + 25 min) | **Orders done: 2 sold, 3 bought, all filled** | Activity |
 | Rule test (`rule_test`, migration 0101, #1622) | when the runner finishes the test, or the final check, of a rule the owner made, or could not run it | **Your rule's test is in** · “Calm momentum” did not pass its test. Open it to see why. | the rule's page |
 | A profile's trades (`notify_trades` of a Custom profile, off by default, migration 0120; no switch in Settings) | main run: after the summary, only on phones with "Each order" off, where it takes the summary's place; side run: once the evening job has recorded the session | **“Calm”: 2 bought, 1 sold** · Wed 9 Dec. Bought COST, KO. Sold PFE. · **Simulated side run “Bold”: 2 bought** | Activity, or the side run |
-| Safety (on by default, also in quiet hours) | a halt; a critical engine event (books differ, sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
+| Safety (on by default, also in quiet hours) | a halt; the daily stop and kaibo's own pause after three of them (0127, from their `halt` row, once each); a critical engine event (books differ or the broker cannot be read: once for a cause in 24 hours since 0127, not at each recheck; sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
 | Safety, since 0112 (#2090): once per cause and day | the daily prices held for a person or past their deadline; a decision never taken; and, held back until the quiet hours end: a failed fetch, a failed nightly job on the Mac (backup and others), the Mac's alarms being off | **Daily prices are on hold: a person has to look** · **A decision was never taken** · **Last night's backup failed** | Safety |
 
 - Buys in the plan: the decision journals the ranked buy candidates (up to 60), not the buys. The plan names only as
-  many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, less the stocks
-  kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
+  many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, or the run's own
+  rule's "at most N stocks" when that is fewer, 0127; less the stocks kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
   summary say what was really bought.
+- Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
+  longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
+  buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan
+  notification (its order and the summary say it).
 - Times: her time first, US market time in brackets (content guide section 4), from `kaibot.notify_config.tz`
   (Europe/Berlin).
 - A sale's gain or loss is against the book's average cost at the last close before the sale

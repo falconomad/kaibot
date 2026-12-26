@@ -60,6 +60,10 @@ COPIED = {
              "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0112", "2a03e1f25e9f"),
              "kaibot.notify_due(timestamptz)": ("0124", "c7b283b59824"),
              "public.kb_multiday_plan(bigint)": ("0124", "ed8e2bc59e45")},
+    "0127": {"kaibot.notify_due(timestamptz)": ("0126", "7be62f3c75ea"),
+             "kaibot.notify_handle(bigint, timestamptz)": ("0124", "e2fa51d05bca"),
+             "kaibot.plan_left_out(bigint, text, date)": ("0126", "9a0a942450b2"),
+             "public.kb_multiday_plan(bigint)": ("0126", "139caed7cc01")},
 }
 
 

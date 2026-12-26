@@ -57,8 +57,9 @@ def said(cat: str, *steps: str) -> list[tuple[str, str]]:
     ("rule_pause", {"entry_block_why": "losing sales: 3 in a row, no buys for 5 sessions"}, "Your rule paused buying: 3 losing sales in a row"),
     ("rule_pause", {"entry_block_why": "week loss"}, "Your rule paused buying"), ("rule_pause", {}, "Your rule paused buying")])
 def test_the_reminder_names_what_holds_the_buys(code, more, why):
+    # ("no buys" since 0127, R16-ENGINE-1: two stocks are held, and their sizes may still be adjusted)
     assert said("reminder", decided(), beat(code, **more), tick(REMIND)) == [
-        ("Buying is stopped: no orders go out as it stands", f"Planned for 21:50 (15:50 ET): buy NEE. {why}. Nothing is bought unless that ends before then.")]
+        ("Buying is stopped: no buys as it stands", f"Planned for 21:50 (15:50 ET): buy NEE. {why}. Nothing is bought unless that ends before then.")]
 
 
 @needs_pg

@@ -41,6 +41,9 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0126", "kaibot.notify_buying_stopped"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
     ("0126", "kaibot.notify_safety_text"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
     ("0126", "kaibot.notify_due"): (1, "the summary says what the plan left out (R15-APP-4, -6)"),
+    # each of these lines is back with other words or another number (R16-ENGINE-1, -2); nothing the body did is gone
+    ("0127", "kaibot.notify_handle"): (5, "the run's own number of stocks; 'Nothing to sell or buy'"),
+    ("0127", "kaibot.notify_due"): (2, "'no buys' when stocks are held; 'No planned orders' beside a stop's sale"),
 }
 
 
