@@ -223,8 +223,8 @@ def test_the_beat_between_two_sales_reads_no_store_and_marks_no_book_line(tmp_pa
     assert a.eng.experiments == [] and a.eng.book_line is None and len(a.eng.journal.entries()) == lines
 
 
-def test_a_status_that_fails_costs_neither_the_beat_nor_the_send(tmp_path, monkeypatch):
-    a = _account(tmp_path, monkeypatch, "send")
+def _send_with_a_broken_status(tmp_path, monkeypatch, name, before):
+    a = _account(tmp_path, monkeypatch, name)
     a.ticks(a.open1, 0, 390)
     a.after_close(a.open1)
     a.ticks(a.open2, 0, SEND)
@@ -236,10 +236,31 @@ def test_a_status_that_fails_costs_neither_the_beat_nor_the_send(tmp_path, monke
         return status(self, st, **k)
 
     monkeypatch.setattr(Engine, "_daily_status", broken)
+    if before:
+        _as_before(monkeypatch)
     a.ticks(a.open2, SEND, SEND + 1)
-    assert [o["side"] for o in a.md_orders()] == ["buy"]
-    (beat,) = [b for b in a.beats if b.get("state") == "sending"]
-    assert beat == {"state": "sending", "sending": {"strategy": MD, "session": DAY2, "done": 0, "planned": 1}}
+    return a
+
+
+def test_a_status_that_fails_in_the_send_does_what_it_did_before(tmp_path, monkeypatch):
+    """Second review of R16-APP-1: a report must change no order, in a fault either. When `_daily_status` itself
+    fails inside the send's beat, the pass ends exactly as it did before the fuller beat (same orders, same rows)."""
+    a = _send_with_a_broken_status(tmp_path, monkeypatch, "now", before=False)
+    b = _send_with_a_broken_status(tmp_path, monkeypatch, "then", before=True)
+    assert [o["side"] for o in a.md_orders()] == [o["side"] for o in b.md_orders()]
+    assert [x.get("state") for x in a.beats] == [x.get("state") for x in b.beats]
+    assert _wrote(a) == _wrote(b)
+
+
+def test_halted_is_left_out_while_the_day_is_not_started(tmp_path, monkeypatch):
+    """Second review: a day whose restore failed part-way (#1532) has `started` False and has not read its halt
+    row: "not halted" could be untrue, so the key is left out until the start is complete."""
+    a = _account(tmp_path, monkeypatch, "notstarted")
+    a.ticks(a.open1, 0, 5)
+    assert "halted" in a.eng._beat_status({"state": "sending"})
+    a.eng.day.started = False
+    assert "halted" not in a.eng._beat_status({"state": "sending"})
+    assert "halted" not in a.eng._beat_status({"state": "flattening"}, light=True)
 
 
 @pytest.mark.parametrize("fails", ["_daily_status", "_beat_status"])

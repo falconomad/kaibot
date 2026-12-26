@@ -909,16 +909,25 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         """R16-APP-1: the status of a beat written inside a tick (during a send, between the sales of a
         sell-everything): `st` with what the tick's own beat carries, `halted` and `account_clean` as `_status` says
         them and `_daily_status`'s blocks (`reconcile`, `experiments`, `multi_day`). The pages read those as "not
-        known" when a beat lacks them. A report only: no broker call, and it never raises (on any failure the beat
-        goes out as `st`, as it did before). `light`: see `_daily_status`.
+        known" when a beat lacks them. A report only: no broker call. The light beat never raises (on any failure it
+        goes out as `st`, as it did before); in the send's beat a failure of `_daily_status` is passed on exactly as
+        before R16, so the pass ends as it always did. `light`: see `_daily_status`.
         `halted` is said only of today's session once it is started here (`self.day`): before that (a restart and a
         sell-everything before the first tick, or yesterday's day before today's start) the day's stop is not
         restored yet, and "not halted" could be untrue, so the key is left out."""
+        out = st
         try:
             d, out = self.day, {**st, "account_clean": self.account_clean}
-            if d is not None and d.day == self.now().astimezone(_et()).date():
+            # `started`: a day whose restore failed (#1532) has not read its halt row yet
+            if d is not None and getattr(d, "started", True) and d.day == self.now().astimezone(_et()).date():
                 out["halted"] = bool(d.halted)
-            return self._daily_status(out, light=light)
+        except Exception:
+            log.exception("the beat's status is unavailable: the beat goes out without it")
+            out = st
+        if not light:  # the send beat: exactly as before R16, a failure of it ends the pass as it did
+            return self._daily_status(out, light=False)
+        try:
+            return self._daily_status(out, light=True)
         except Exception:
             log.exception("the beat's status is unavailable: the beat goes out without it")
             return st
