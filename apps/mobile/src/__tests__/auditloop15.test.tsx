@@ -1,8 +1,9 @@
 // Audit loop, round 15 on the phones: the same tables as the web's (apps/web/src/auditloop15.dom.test.tsx).
 import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
-import { ACCOUNT, COPY, HALT_LINE, NOW, SENDING, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, LEFT, NOW, PAUSES, SENDING, type Said, UNREAD, healthOf } from "../../../web/src/testkit.auditloop15";
 import { HaltBody } from "../safety/HaltSheet";
+import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -35,3 +36,11 @@ test.each(HALT_LINE)("R15-APP-2: the phone's halt sheet about %s", async (kind, 
 });
 test.each(ACCOUNT)("R15-APP-3: $name", says);
 test.each(SENDING)("R15-APP-5: $name", async (s) => { await says({ ...s, page: s.page.filter((x) => x !== "Sending orders") }); });
+test.each(PAUSES)("R15-APP-4: $name", says);
+test.each(LEFT)("R15-APP-4, R15-APP-6: Activity says why nothing was bought: %s", async (_what, plan, row, sheet) => {
+  at("2026-12-17T16:00:00Z"); const run = { ...RUN, id: 7 } as typeof RUN;
+  await draw(<ActivityScreen />, { frame: makeFrame({ ...overview(), run } as never, run), seeds: [{ key: ["health"], data: { now: NOW, events: [], heartbeat: [], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } },
+    { key: ["md-plan", 7], data: plan }, { key: ["tape", 7], data: { pages: [[]], pageParams: [undefined] } }, { key: ["md-sold", 7, 50], data: [] }] });
+  expect(said()).toContain(row); await fireEvent.press(screen.getByText(/^Decided:/));
+  for (const t of sheet) expect(said()).toContain(t); if (!sheet.length) expect(said()).not.toMatch(/Not bought|paused buying/);
+});

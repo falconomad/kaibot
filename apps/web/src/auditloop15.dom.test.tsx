@@ -5,14 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { sheetOf, viewOf } from "./lib/activityview";
+import { nextAction } from "./lib/nextaction";
 import { eventText } from "./lib/safetyview";
 import { serverNow } from "./lib/serverclock";
 import { digest } from "./lib/sincelast";
 import { shellFacts } from "./lib/shellstate";
 import { tradingState } from "./lib/tradingstate";
+import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { ACCOUNT, COPY, HALT_LINE, NOW, SENDING, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
+import { ACCOUNT, COPY, HALT_LINE, LEFT, NEXT, NOW, PAUSES, SENDING, type Said, UNREAD, healthOf } from "./testkit.auditloop15";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -51,3 +53,16 @@ it("R15-APP-2: since your last visit: the note is one line of its own and takes 
 });
 it.each(ACCOUNT)("R15-APP-3: $name", says);
 it.each(SENDING)("R15-APP-5: $name", says);
+it.each(PAUSES)("R15-APP-4: $name", says);
+it("R15-APP-4: Home does not say that the held buys are sent again", () => {
+  const line = (entry_block: string | null) => nextAction({ run: { kind: "paper", status: "running" }, engine: { live: true, asleep: false }, now: Date.parse(NEXT.now), tz: "America/New_York",
+    detail: { state: "managing", trading_state: "active", entry_block, entry_block_why: entry_block && "week loss: 1% or more, no buys for the rest of the week", multi_day: { book: "running", rules: NEXT.standing } } });
+  expect(line(null)).toBe("Next: 2 short buys sent again today at 15:50 ET"); expect(line("rule_pause")).toBe(NEXT.said);
+});
+it.each(LEFT)("R15-APP-4, R15-APP-6: Activity says why nothing was bought: %s", async (_what, plan, row, sheet) => {
+  at("2026-12-17T16:00:00Z"); const run = paperRun({ id: 7, amount_usd: 10_000, started_on: "2026-12-07" });
+  await mount(<Tape />, { ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds: [{ key: ["health"], data: { now: NOW, events: [], heartbeat: [], halts: [], pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } } },
+    { key: ["md-plan", 7], data: plan }, { key: ["tape", 7], data: [], infinite: true }, { key: ["md-sold", 7, 50], data: [] }] }); await settle();
+  expect(page()).toContain(row); if (!sheet.length) expect(page()).not.toMatch(/too dear|paused buying/);
+  await press(/^\s*Decided|Decided:/); for (const t of sheet) expect(page()).toContain(t); if (!sheet.length) expect(page()).not.toMatch(/Not bought|paused buying/);
+});

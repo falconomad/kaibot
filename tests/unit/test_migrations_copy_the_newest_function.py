@@ -56,6 +56,10 @@ COPIED = {
              "public.kb_multiday_plan(bigint)": ("0121", "ce46546663b5")},
     "0125": {"public.kb_book_closed(bigint, int)": ("0122", "1fcb199870ee"),
              "public.kb_results(bigint, date, date)": ("0122", "26d87e57be77")},
+    "0126": {"kaibot.notify_buying_stopped(timestamptz)": ("0124", "25ed03eef41d"),
+             "kaibot.notify_safety_text(text, jsonb, title text, body text)": ("0112", "2a03e1f25e9f"),
+             "kaibot.notify_due(timestamptz)": ("0124", "c7b283b59824"),
+             "public.kb_multiday_plan(bigint)": ("0124", "ed8e2bc59e45")},
 }
 
 

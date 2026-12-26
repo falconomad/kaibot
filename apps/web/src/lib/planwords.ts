@@ -1,7 +1,7 @@
 // R8-APP-3: where an order of the plan stands, in words that stay true once its close is over, and why one was not sent
 // (kb_multiday_plan's `held`, from 0124; an older database sends none).
 import { etParts } from "../../api/_extsession";
-import { type PlanOrder, STATE_TEXT, partText } from "./multiday";
+import { type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
 import { closeMin } from "./nyse";
 
 /** The close these orders were for is over. */
@@ -44,4 +44,12 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (over && (["planned", "deferred"].includes(o.state) || (o.state === "working" && fillsAt! < etParts(+now).date))) return "not filled";
   if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
+}
+/** R15-APP-4, R15-APP-6: why buys that were decided have no order in the plan, from 0126; an older database says nothing. The push says
+ *  the same (0126 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out. */
+export function leftOut(p: Pick<Plan, "paused" | "unaffordable">): { short: string; text: string[] } | null {
+  const few = p.unaffordable ?? [], limit = p.paused && { week_loss: "for a week's loss", month_loss: "for a month's loss", losing_sales: "of losing sales in a row" }[p.paused];
+  const text = [...(limit ? [`Your rule had paused buying: its limit ${limit} was reached.`] : []),
+    ...(few.length ? [`Not bought: ${few.join(", ")}. One share costs more than the rule puts in a stock with this pot.`] : [])];
+  return text.length ? { short: [limit ? "your rule had paused buying" : "", few.length ? `too dear for this pot: ${few.slice(0, 6).join(", ")}${few.length > 6 ? ` +${few.length - 6}` : ""}` : ""].filter(Boolean).join(" · "), text } : null;
 }

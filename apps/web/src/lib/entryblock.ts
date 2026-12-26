@@ -24,7 +24,7 @@ export interface EngineBlock {
   reported: boolean;
   /** the block's code; "unknown" for a block whose code this page has no words for; null when nothing blocks */
   code: BlockCode | "unknown" | null;
-  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it; PRICE for `positions_unread` when a price is meant; UNREAD for `reconcile_difference` when the broker could not be read */
+  /** the data check that failed (ingest/entry_checks.py REASONS), when `code` is "data_check" and the words name it; PRICE for `positions_unread` when a price is meant; UNREAD for `reconcile_difference` when the broker could not be read; for `rule_pause` its limit in words */
   check: string | null;
 }
 
@@ -55,11 +55,12 @@ const WORDS = {
   // R15-APP-3, R15-APP-4: engine/state.py REPORTED_HOLDS, given only when nothing above is in force (trading_state stays active)
   account_restricted: ["Alpaca restricts the paper account", `${NAME} buys nothing while Alpaca restricts the paper account, and Alpaca may refuse sales too. Sign in at Alpaca, open the paper account and see why. ${NAME} looks again before it next sends orders.`],
   shorting_on: ["shorting is on in the paper account", `${NAME} buys nothing while the paper account allows selling short. Sales still go out. To switch it off, run ./scripts/alpaca_no_shorting.sh on the Mac. ${NAME} looks again before it next sends orders.`],
+  rule_pause: ["your rule paused buying", "The rule that you made stops buying by its own limit, and buys again by itself. Sales still go out."],
   unknown: ["buys blocked, reason not known here", "The engine blocks new buys and gave a reason this page has no words for. Sales still go out. Safety has the log, under Technical details."],
 } as const satisfies Record<string, readonly [string] | readonly [string, string]>;
 export type BlockCode = Exclude<keyof typeof WORDS, "unknown">;
 /** Codes that the engine gives beside its BLOCK_CODES. */
-const BESIDE = ["account_unread", "session_start_incomplete", "account_restricted", "shorting_on"];
+const BESIDE = ["account_unread", "session_start_incomplete", "account_restricted", "shorting_on", "rule_pause"];
 export const BLOCK_CODES = Object.keys(WORDS).filter((c) => c !== "unknown" && !BESIDE.includes(c)) as BlockCode[];
 
 /** The daily-data checks (ingest/entry_checks.py REASONS), each as a plain clause. */
@@ -79,6 +80,12 @@ const CHECK_PREFIX = "data check ";
 const PRICE = "price";
 /** R15-APP-1: `reconcile_difference` is also given when the broker could not be read for the comparison. */
 const UNREAD = "unread";
+/** R15-APP-4: the rule's own numbers (engine/owner_limits.py pause_words): "week loss: 1% or more, no buys for the rest of the week",
+ *  "losing sales: 3 in a row, no buys for 5 sessions". Null for words without them: then the limit is not named. */
+function pauseLimit(why: string): string | null {
+  const loss = /^(week|month) loss\b\D*(\d+(?:\.\d+)?)%/.exec(why), row = /^losing sales\b\D*(\d+)/.exec(why);
+  return loss ? `the pot fell ${loss[2]}% or more this ${loss[1]}` : row ? `${row[1]} losing sales in a row` : null;
+}
 
 const isCode = (c: string): c is BlockCode => c !== "unknown" && Object.prototype.hasOwnProperty.call(WORDS, c);
 
@@ -96,7 +103,7 @@ export function engineBlock(detail: unknown): EngineBlock {
   const blocked = first !== null || state === "reducing_only" || state === "halted";
   const code = !blocked ? null : first !== null && isCode(first) ? first : why.startsWith(CHECK_PREFIX) ? "data_check" : "unknown";
   const sub = code === "data_check" && why.startsWith(CHECK_PREFIX) ? why.slice(CHECK_PREFIX.length).split(/[\s:]/, 1)[0] : "";
-  return { state, reported, code, check: sub in CHECKS ? sub : code === "positions_unread" && /^(no fresh|the) price /.test(why) ? PRICE : code === "reconcile_difference" && booksUnread(d) ? UNREAD : null };
+  return { state, reported, code, check: sub in CHECKS ? sub : code === "positions_unread" && /^(no fresh|the) price /.test(why) ? PRICE : code === "reconcile_difference" && booksUnread(d) ? UNREAD : code === "rule_pause" ? pauseLimit(why) : null };
 }
 
 const BOOKS_UNREAD = "the books are not compared with the broker yet";
@@ -104,7 +111,7 @@ const BOOKS_UNREAD_MORE = `${NAME} could not read the broker's account to compar
 
 /** The reason in a few plain words, or null when nothing blocks. Never an engine code. */
 export function blockWords(b: EngineBlock): string | null {
-  return b.code === null ? null : b.check === PRICE ? "a held stock's price or split is in doubt" : b.check === UNREAD ? BOOKS_UNREAD : WORDS[b.code][0];
+  return b.code === null ? null : b.check === PRICE ? "a held stock's price or split is in doubt" : b.check === UNREAD ? BOOKS_UNREAD : `${WORDS[b.code][0]}${b.code === "rule_pause" && b.check ? `: ${b.check}` : ""}`;
 }
 
 /** One or two plain sentences for the tooltip and the Engine page; null when the short words say it all. */

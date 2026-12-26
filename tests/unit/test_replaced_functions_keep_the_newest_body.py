@@ -37,6 +37,10 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0124", "kaibot.notify_due"): (15, "the reminder in the run's state, its address; null is not 'all filled' (R9)"),
     ("0125", "public.kb_book_closed"): (1, "the dividend of the sale's day (R11-APP-3)"),
     ("0125", "public.kb_results"): (1, "the dividend of the sale's day (R11-APP-3)"),
+    # each of these lines is back; the first two say it only where a difference was found
+    ("0126", "kaibot.notify_buying_stopped"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
+    ("0126", "kaibot.notify_safety_text"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
+    ("0126", "kaibot.notify_due"): (1, "the summary says what the plan left out (R15-APP-4, -6)"),
 }
 
 

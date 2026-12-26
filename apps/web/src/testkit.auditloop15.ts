@@ -56,3 +56,24 @@ export const SENDING: Said[] = [
   { name: "everything is sold", detail: { state: "flattening", reason: "manual", closing: "KO", left: 3, multi_day: undefined, ...block("command_selling", "flatten and stop pending") }, line: "selling everything", tone: "calm", needsYou: false, page: ["No new buys", "Selling everything"], never: /state not reported|flattening/ },
   { name: "the day-trade shares are sold", detail: { state: "flattening", reason: "daily_stop", closing: "KO", left: 1, multi_day: undefined }, line: "selling the day-trade shares", tone: "calm", needsYou: false, page: ["No new buys"], never: /state not reported|flattening|[Ss]elling everything/ },
 ];
+/** R15-APP-4: a Custom rule's own stop on buying (engine/owner_limits.py pause_words), and words this page cannot read numbers from. */
+const paused = (name: string, why: string, line: string): Said => ({ name, detail: reported("rule_pause", why), line, tone: "calm", needsYou: false, page: ["No new buys", `Y${line.slice(1)}`], never: /All good|New buys allowed|needs you|rule_pause/ });
+export const PAUSES: Said[] = [
+  paused("a week's loss", "week loss: 1% or more, no buys for the rest of the week", "your rule paused buying: the pot fell 1% or more this week"),
+  paused("a month's loss", "month loss: 2.5% or more, no buys for the rest of the month", "your rule paused buying: the pot fell 2.5% or more this month"),
+  paused("losing sales", "losing sales: 3 in a row, no buys for 5 sessions", "your rule paused buying: 3 losing sales in a row"),
+  paused("no numbers", "week loss", "your rule paused buying"),
+];
+/** Home's line while such a pause holds: Wed's short buys are not "sent again". */
+export const NEXT = { standing: { trend_momentum: { last_decision: "2026-12-15", next_fill: "2026-12-23", standing: { state: "sent", decided: "2026-12-15", fill_session: "2026-12-16", short: ["KO", "NEE"] } } },
+  now: "2026-12-17T17:31:00Z", said: "Next: carried buys on hold, your rule paused buying: the pot fell 1% or more this week" };
+const RULE = "trend_momentum", week = (over: Record<string, unknown>) => ({ rules: [{ rule: RULE, decided_after_close_of: "2026-12-15", decided_at: "2026-12-15T21:00:07+00:00", fills_at_close_of: "2026-12-16", decides: true, sell: [], buy_candidates: ["COST", "LLY", "KO"], orders: [], skipped: 0, note: null, ...over }] });
+const order = (symbol: string, now: number, target: number) => ({ symbol, action: target ? "buy" : "sell", shares_now: now, shares_target: target, why: "rank", state: "filled", filled_qty: Math.abs(target - now), held: null, coid: symbol });
+/** kb_multiday_plan's answers (from 0126) of the runs of round 15: [what, answer, Activity's row, the sheet's sentences]. */
+export const LEFT: [string, unknown, string, string[]][] = [
+  ["a pot of $1,000", week({ paused: null, unaffordable: ["COST", "LLY"], skipped: 2 }), "No orders at the close of Wed 16 Dec · too dear for this pot: COST, LLY", ["Not bought: COST, LLY. One share costs more than the rule puts in a stock with this pot."]],
+  ["a Custom rule's own stop", week({ paused: "week_loss", unaffordable: [], sell: [{ symbol: "GOOGL", why: "rank" }], orders: [order("GOOGL", 2, 0)] }), "Sell GOOGL · buy none · orders at the close of Wed 16 Dec · your rule had paused buying", ["Your rule had paused buying: its limit for a week's loss was reached."]],
+  ["both", week({ paused: "losing_sales", unaffordable: ["COST"] }), "No orders at the close of Wed 16 Dec · your rule had paused buying · too dear for this pot: COST", ["Your rule had paused buying: its limit of losing sales in a row was reached.", "Not bought: COST. One share costs more"]],
+  ["an older database", week({ orders: [order("KO", 0, 5)] }), "Sell none · buy KO · orders at the close of Wed 16 Dec", []],
+  ["a value that is not known", week({ paused: "holiday", unaffordable: "COST", orders: [order("KO", 0, 5)] }), "Sell none · buy KO · orders at the close of Wed 16 Dec", []],
+];
