@@ -1,8 +1,10 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): every state of the trading-state line, and "reason not reported".
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Overview, Run } from "./api";
-import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState } from "./tradingstate";
+import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, marketSession, shortLine } from "./marketsession";
+import { JOURNAL_REASON, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, tradingLine, tradingState } from "./tradingstate";
 import type { HealthEvent } from "./journalstop";
+import { stateDetail } from "./blockdetail";
 import { BLOCK_CODES } from "./entryblock";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: 1, created_at: "2026-11-02T14:00:00Z", amount_usd: 10_000, status: "running",
@@ -78,7 +80,7 @@ describe("the engine's own entry block", () => {
     const x = s(run(), ov(beat({ state: "trading", ...blocked("data_check", "data check benchmark_bar_missing SPY: no daily bar for 2026-11-24") })));
     expect(tradingLine(x)).toBe("Selling only — daily prices failed a check");
     expect([x.kind, x.tone, x.needsYou]).toEqual(["selling_only", "warn", true]);
-    expect(x.detail).toBe("The check that failed: SPY's daily price for the last session has not arrived. New buys are blocked until the daily prices pass their check again. "
+    expect(stateDetail(x)).toBe("The check that failed: SPY's daily price for the last session has not arrived. New buys are blocked until the daily prices pass their check again. "
       + "Sales still go out. The block ends by itself once the prices are right.");
     // the same with the multi-day book in the heartbeat, in and out of the entry window
     for (const state of ["trading", "managing"]) {
@@ -93,7 +95,7 @@ describe("the engine's own entry block", () => {
   it.each(BLOCK_CODES.map((c) => [c] as const))("%s: plain words, no code, never Buying", (code) => {
     for (const state of ["trading", "managing", "market_closed"]) {
       const x = s(run(), ov(beat({ state, ...book(), ...blocked(code, undefined, code === "market_filter_off" ? "active" : "reducing_only") })));
-      const text = `${tradingLine(x)} ${x.detail ?? ""}`;
+      const text = `${tradingLine(x)} ${stateDetail(x) ?? ""}`;
       expect(text).not.toMatch(/_|4711|engine text|Buying|nothing blocks/);
       expect(x.kind === "selling_only" || x.kind === "holding").toBe(true);
       expect(x.reason.length).toBeGreaterThan(8);
@@ -119,14 +121,14 @@ describe("the engine's own entry block", () => {
   it("the market filter: Holding, carried buys wait, and the tooltip says nothing else is blocked", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));
     expect(tradingLine(x)).toBe("Holding — market filter off");
-    expect(x.detail).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
+    expect(stateDetail(x)).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
   });
   it("an unknown reason: a code this page has no words for, or 'reducing only' with no code at all", () => {
     for (const d of [blocked("solar_flare", "solar_flare: x_ray_class M5"), { trading_state: "reducing_only", entry_block: null, entry_block_why: null }]) {
       const x = s(run(), ov(beat({ state: "trading", ...book(), ...d })));
       expect(tradingLine(x)).toBe("Selling only — buys blocked, reason not known here");
       expect([x.tone, x.needsYou]).toEqual(["warn", false]);
-      expect(`${x.reason} ${x.detail}`).not.toMatch(/solar|x_ray|_/);
+      expect(`${x.reason} ${stateDetail(x)}`).not.toMatch(/solar|x_ray|_/);
     }
   });
   it("not reported is never 'nothing blocks': no trading_state, or no entry_block key (the engine could not read it)", () => {

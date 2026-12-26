@@ -89,7 +89,7 @@ export function Know({ waiting, run, overview, risk, meters, ended, chip, book, 
   );
 }
 
-export const Starting = ({ run, overview }: { run: Run; overview: Overview }) => <StartBanner state={startState(run, overview)} />;
+export const Starting = ({ run, overview, unseen }: { run: Run; overview: Overview; /** this page hears nothing from the engine now */ unseen: boolean }) => <StartBanner state={startState(run, overview, undefined, unseen)} />;
 
 /** A new run between "Start paper run" and its first session: the true state, never "waits for the engine" while the
  *  engine's heartbeat is fresh. */

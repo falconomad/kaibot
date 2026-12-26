@@ -168,10 +168,14 @@ export function retiredText(name: string, fellPct: number | null, session: strin
 export type HaltTone = "breach" | "ended" | "info" | "note";
 export const EXPERIMENT_HALTS = ["book_drawdown", "multi_day_retired", "multi_day_reenabled"] as const;
 
+/** R15-APP-2: rows of the halt list that hold nothing: the replicator's notes about the dashboard's copy
+ *  (engine/__main__.py report_conflicts), and a rule switched back on. */
+export const holdsNothing = (kind: string) => kind.startsWith("replica_") || kind === "multi_day_reenabled";
+
 export function haltTone(kind: string): HaltTone {
   if (kind === "multi_day_retired" || kind === "book_drawdown") return "ended";
   if (kind === "multi_day_reenabled") return "info";
-  if (kind === "deadman" || kind === "watchdog") return "note";
+  if (kind === "deadman" || kind === "watchdog" || kind.startsWith("replica_")) return "note";
   return "breach";
 }
 

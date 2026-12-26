@@ -92,6 +92,9 @@ export function diffView(d: ReconDiff): DiffView {
     if (d.receivable) rows.splice(2, 0, ["Dividends owed, not paid yet (already left out)", money(d.receivable)]);
     return { head: "Cash", canAccept: true, rows, note: "" };
   }
+  if (d.kind === "split_not_applied_at_venue") return { head: d.symbol ?? "A stock", canAccept: false,
+    rows: d.ledger !== null && d.broker !== null ? [[`${NAME}'s books, after the split`, shares(d.ledger)], ["The paper account, still before it", shares(d.broker)]] : [],
+    note: `A split is not applied in the paper account: Alpaca's paper accounts do not apply splits by themselves. Ask Alpaca support to apply it. Until then ${NAME} buys no more of this stock and sells at most the broker's shares. Other buys go on. Nothing to accept here.` };
   if (d.kind === "foreign_fill") return { head: d.symbol ?? "A stock", canAccept: false,
     rows: d.qty !== null ? [["Filled at the broker", `${d.side === "sell" ? "sold" : d.side === "buy" ? "bought" : "traded"} ${shares(d.qty)}`]] : [],
     note: `The broker filled an order ${NAME} doesn't know, placed by hand or by another program. New buys in this stock wait. If you accept a difference on this page, this one is accepted with it; otherwise it clears by itself after three days.` };
@@ -103,7 +106,7 @@ export function diffView(d: ReconDiff): DiffView {
     rows: d.qty !== null ? [["Filled, not in the books yet", shares(d.qty)]] : [],
     note: "A fill hasn't reached the books yet. New buys in this stock wait. It usually clears by itself within minutes and can't be accepted here." };
   if (d.kind === "unavailable") return { head: "The broker's account couldn't be read", canAccept: false, rows: [],
-    note: `${NAME} couldn't compare its books with the broker, so it treats that as a difference. It tries again every 15 minutes; nothing to accept.` };
+    note: `${NAME} couldn't compare its books with the broker, so new buys wait. It tries again every 15 minutes; nothing to accept.` };
   return { head: d.symbol ?? "A difference", canAccept: false, rows: [],
     note: "This difference can't be shown in full here, so it can't be accepted here." };
 }
@@ -130,9 +133,20 @@ export const acceptable = (s: ReconState) => !s.ok && s.more === 0 && shownOf(s)
 
 export const REASON_MIN = 3, REASON_MAX = 200;
 
+/** R15-APP-1: no difference was found: the broker could not be read for the comparison. */
+export const unreadBroker = (s: ReconState) => !s.ok && s.more === 0 && s.diffs.length > 0 && s.diffs.every((d) => d.kind === "unavailable");
+
+/** R16-APP-5: only differences that hold buys of their own stock (engine/reconcile.py SYMBOL_ONLY): every other buy goes on. */
+export const oneStock = (s: ReconState) => !s.ok && s.more === 0 && s.diffs.length > 0 && s.diffs.every((d) => ["split_not_applied_at_venue", "foreign_fill", "unbooked"].includes(d.kind) && !!d.symbol);
+const stocksOf = (s: ReconState) => [...new Set(s.diffs.map((d) => d.symbol))].join(", ");
+/** Second pass, R2: one of them is a fill that was never reported: the owner books it or accepts it (the engine's `aged`, #529). */
+export const oneStockDecide = (s: ReconState) => oneStock(s) && s.diffs.some((d) => d.kind === "unbooked" && d.aged);
+
 /** The safety-check row's one line. */
 export function reconLine(s: ReconState): string {
   if (s.ok) return `${NAME}'s records match the broker`;
+  if (unreadBroker(s)) return "The broker could not be read · no new buys until it can";
+  if (oneStock(s)) return `${stocksOf(s)}: ${s.diffs.every((d) => d.kind === "split_not_applied_at_venue") ? "a split is not applied in the paper account" : oneStockDecide(s) ? "a fill was never reported, book it or accept it" : "a fill is not settled"} · no buys of ${stocksOf(s)}, other buys go on`;
   const n = s.diffs.length + s.more;
   return `${n === 1 ? "1 difference" : n > 1 ? `${n} differences` : "Differ"} · new buys stopped`;
 }

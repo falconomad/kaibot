@@ -5,9 +5,10 @@ import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
-import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
+import { experimentHaltText, haltTone, holdsNothing, retirementUndone } from "./experiment";
 import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
+import { accountHolds, accountUnread } from "./accountread";
 
 export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 
@@ -44,7 +45,7 @@ export function runLimits(lv: { stop: number | null; runDd: number } | null, lin
 }
 
 export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = serverNow(),
-  limits?: Limits | null): { severity: Severity; items: string[]; red: string[] } {
+  limits?: Limits | null, events?: Parameters<typeof accountUnread>[1]): { severity: Severity; items: string[]; red: string[] } {
   const items: string[] = [];
   /** v4 (Product, 16 Nov 2026): the red kinds a phone shows on every page: a limit or safety halt in force, the run
    *  ended, the daily stop, the watchdog or dead-man acting. Amber and info states are not in it. */
@@ -61,7 +62,10 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   if (run.status === "paused") add(run.unsure ? PAUSED_OR_ON : "Buying paused", "warn");
   // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
   if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
-  if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
+  if (accountUnread(detail, events)) add("The paper account can't be read: no new buys until it can", "warn");
+  else if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
+  const held = accountHolds(detail);
+  if (held) add(held, "warn");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
   // #210: the experiment's planned end (book stop line, retirement) is amber, never a red breach; a re-enabling is
@@ -70,7 +74,7 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   for (const h of halts.filter((x) => !(fresh && haltResolved(x, beat?.ts)) && !retirementUndone(x, halts))) {
     const t = haltTone(h.kind);
     if (t === "info") continue;
-    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || t === "note");
+    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || (t === "note" && !holdsNothing(h.kind)));
   }
   const lim = limits === undefined ? runLimits(lv, null, ddPct) : limits;
   const stop = lim?.dayStop ?? null;

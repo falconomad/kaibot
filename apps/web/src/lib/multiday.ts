@@ -73,8 +73,11 @@ const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refus
 export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState; /** why it was not sent, in the engine's words (from 0124; lib/planwords.ts) */ held?: string; /** the shares of it that were filled on its own day, when `state` is "part" */ got?: number }
 export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
   /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null;
+  /** from 0126: the rule's own limit that held its buys, and the stocks of which one share is too dear (lib/planwords.ts leftOut) */ paused?: PauseLimit; unaffordable?: string[];
+  /** from 0127: the stocks whose buy the rule's "orders at most" limit left out (the plan event's `over_orders_max`, Monday's engine) */ overOrders?: string[];
   /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
    *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
+export type PauseLimit = "week_loss" | "month_loss" | "losing_sales";
 export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {
   return arr(obj(raw)?.rules, 20).flatMap((r) => {
@@ -91,8 +94,9 @@ export function parsePlan(raw: unknown): Plan[] {
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
     // without a plan of the send day the note says so (kb_multiday_plan)
     const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
+    const paused = (["week_loss", "month_loss", "losing_sales"] as const).find((x) => x === o.paused), unaffordable = arr(o.unaffordable, 100).flatMap((x) => str(x, 12) ?? []), overOrders = arr(o.over_orders_max, 100).flatMap((x) => str(x, 12) ?? []);
     return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
-      decidedAt: str(o.decided_at, 40), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
+      decidedAt: str(o.decided_at, 40), ...(paused ? { paused } : {}), ...(unaffordable.length ? { unaffordable } : {}), ...(overOrders.length ? { overOrders } : {}), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
   });
 }
 /** The database says "filled" from the first share on (R11-APP-1). `got`: the shares filled that day; null: not known. */

@@ -5,12 +5,12 @@ import type { Halt, TapeItem } from "./api";
 import type { CaEvent } from "./corpactions";
 import { fmtR, haltText } from "./derive";
 import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./engineevents";
-import { haltTone } from "./experiment";
+import { haltTone, holdsNothing } from "./experiment";
 import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
 import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
 import { type Plan, reasonText } from "./multiday";
-import { closeOver, stateText } from "./planwords";
+import { closeOver, leftOut, stateText } from "./planwords";
 import { type Order, sessionOf, sharesText } from "./orders";
 import { roomOutcome } from "./roomview";
 import { FAILSAFE_STOP, type Fill, failsafeCoid, fillTime } from "./tapesales";
@@ -72,13 +72,14 @@ export function planView(p: Plan): View {
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
   const at = p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : "";
+  const why = leftOut(p)?.short, left = why ? ` · ${why}` : "";
   // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
   // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
   if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
-    line: p.sized ? `no orders${at.slice(9)}` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${p.buySoon?.length ? `may buy ${list(p.buySoon)}` : "buy none"}${at}`
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${p.buySoon?.length ? `may buy ${list(p.buySoon)}` : "buy none"}${at}`
       : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
-    line: `sell ${list(sells)} · buy ${list(buys)}${at}`, value: "", valueTone: "" };
+    line: `sell ${list(sells)} · buy ${list(buys)}${at}${left}`, value: "", valueTone: "" };
 }
 
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
@@ -176,7 +177,7 @@ const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Fill
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };
 
 export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
-  if (r.kind === "halt") return blank("Halt");
+  if (r.kind === "halt") return blank(holdsNothing(r.h.kind) ? "Note" : "Halt");
   if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
     { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],
@@ -184,7 +185,8 @@ export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
   if (r.kind === "plan") {
     const p = r.p, go = closeOver(p.fillsAt, now) ? "were due" : "go out";
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? `it ${leftOut(p) ? "had" : "needed"} no orders` : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
+        ...(leftOut(p)?.text ?? []).map((t) => ({ t })),
         ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
         ...(!p.sized ? [...(p.buySoon?.length ? [{ t: `May buy, best first, as far as places and cash allow: ${p.buySoon.join(", ")}.` }] : []),
           { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],

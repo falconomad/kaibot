@@ -8,16 +8,20 @@ import { type DeadmanState, deadmanCheck } from "./deadman";
 import { ageS, haltResolved, haltText } from "./derive";
 import { engineVersion } from "./engine";
 import { type ShadowReview, shadowReviews } from "./shadowreview";
+import { blockDetail } from "./blockdetail";
+import { engineBlock } from "./entryblock";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
-import { multiDayFrom } from "./experiment";
+import { causeText } from "./eventcause";
+import { holdsNothing, multiDayFrom } from "./experiment";
 import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
 import { date, nextAction, obj, rhythmOf } from "./nextaction";
-import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
+import { oneStock, reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
+import { accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
 import { type StopFacts, holdingsLine } from "./stopfacts";
 import { endLine } from "./stopwords";
@@ -36,7 +40,8 @@ export const PROC: Record<string, { name: string; what: string; staleS: number }
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
 const PROC_STATE: Record<string, string> = { trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle", starting: "Starting",
-  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking" };
+  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking",
+  sending: "Sending orders", flattening: "Selling" };
 export const procState = (v: unknown) => (typeof v !== "string" || !v ? "—"
   : PROC_STATE[v] ?? v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
@@ -72,7 +77,7 @@ const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unkn
 
 /** One event in plain words. Halts name their kind; commands say what was asked. */
 export function eventText(e: Health["events"][number], labels: Record<string, string> = EV): string {
-  if (e.type === "halt" && typeof e.payload?.kind === "string") return `Halt: ${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
+  if (e.type === "halt" && typeof e.payload?.kind === "string") return `${holdsNothing(e.payload.kind) ? "" : "Halt: "}${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
   if (e.type === "clock_skew") return clockSkewText(e.payload);
@@ -82,6 +87,8 @@ export function eventText(e: Health["events"][number], labels: Record<string, st
     if (closed) return closed.length ? `Backup guard sold ${closed.join(", ")}` : `${NAME} was silent at the close: the backup guard sold nothing`;
   }
   if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
+  const cause = causeText(e.type, e.payload); // R16-APP-2
+  if (cause) return cause.text;
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;
   if (e.type.startsWith("command_")) return `You asked to ${commandText(e.type.slice("command_".length))}`;
@@ -101,7 +108,7 @@ export function eventDetail(p: Record<string, unknown>) {
 /** One row of a check's details: a name, its value, and whether the value is a figure or in a gain or loss tone. */
 export interface Kv { k: string; v: string; tone?: "gain" | "loss" | "warn"; num?: boolean }
 export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" | "stops" | "feed" | "books"; state: CheckState; name: string; line: string;
-  /** another word for the state than the state's own */ word?: string; /** the row's second line in the list, where its usual one is not true */ sub?: string;
+  /** another word for the state than the state's own */ word?: string; /** not reported in this minute (lib/safetychecks.ts busyBeat) */ busy?: boolean; /** the row's second line in the list, where its usual one is not true */ sub?: string;
   /** the sheet: its sentences, then its rows; "books" has its own form (ReconcileAccept) */ text: { t: string; muted?: boolean }[]; rows: Kv[] }
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
@@ -119,13 +126,13 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const dead = deadmanCheck(h.deadman, o.dm, clock);
   // W6-7 (#1581): ok / problem / not known / asleep, the engine's asleep rule for the backup guard too
   const guard = guardCheck({ beat: watchdog, ageS: watchdog ? ageS(watchdog.ts) : null, asleep: quiet, ageText: watchdog ? ageText(ageS(watchdog.ts)) : null, stateWord: procState });
-  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null });
+  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null, events: h.events });
   const md = multiDayFrom(engine?.detail ?? null);
   // what the stocks held really have at the broker, from the book (never "4 of 4 have one" for a rule without stops)
   const stop = stopsCheck(stops);
   // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
   const feed = haltFeedFrom(engine?.detail);
-  const feedView = feed ? haltFeedView(feed, chip.live) : null;
+  const feedView = feed ? haltFeedView(feed, chip.live, o.lost) : null;
   const recon = reconcileFrom(engine?.detail);
   const checks: SafetyCheck[] = [
     // W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
@@ -140,14 +147,15 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       rows: [{ k: "Paper keys", v: dead.keys, tone: o.dm?.keys.verdict === "ok" ? "gain" : "loss" },
         { k: "Schedules", v: `${(o.dm?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active` },
         { k: "Last check", v: dead.last ? `${dateEt(dead.last.start)} ${clock(dead.last.start)} · ${dead.last.status}` : "not run yet" }] },
-    { key: "account", state: account.state, name: "Paper account", line: account.line, rows: [],
-      text: [{ t: account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+    { key: "account", state: account.state, word: account.word, ...(account.busy ? { busy: true } : {}), name: "Paper account", line: account.line, rows: [],
+      text: [{ t: account.word ? blockDetail(engineBlock(d))! : account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+        : accountUnread(d, h.events) ? `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute while it runs. Sales still go out.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
         : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.` }] },
     ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
-    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
+    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : booksUnread(d) || oneStock(recon) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
@@ -218,10 +226,10 @@ export function versionView(h: Health) {
 }
 
 /** One process of the engine's Mac, from its heartbeat. */
-export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }) {
+export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }, events?: Health["events"]) {
   const p = PROC[h.process] ?? { name: h.process, what: "", staleS: 120 };
   const age = ageS(h.ts), d = (h.detail ?? {}) as Record<string, unknown>;
   const ok = age <= p.staleS && d.state !== "stopped" && d.state !== "error";
   return { name: p.name, what: p.what, ok, stale: age > p.staleS, state: procState(d.state), code: typeof d.state === "string" ? d.state : null, age: ageText(age),
-    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
+    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${accountUnread(d, events) ? "account not read · " : d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
 }

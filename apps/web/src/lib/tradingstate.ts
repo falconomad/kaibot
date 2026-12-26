@@ -30,15 +30,20 @@
 //  4. lease `degraded` -> Selling only, database unreachable at start; lease `unverified` / `lost` / missing on a
 //     live engine -> Selling only, lease not verified
 //  5. a halt today that is not cleared (or `halted`) -> Selling only, the halt in words (a `three_stops` halt on a
-//     paused run is rule 9's own reason, not this one)
+//     paused run is rule 9's own reason, not this one; a row that holds nothing, R15-APP-2, is none)
 //  6. `account_clean: false` -> Selling only, account holds positions or orders kaibo didn't place
-//  7. `reconcile.ok: false` -> Selling only, books and broker disagree
+//  7. `reconcile.ok: false` -> Selling only, books and broker disagree. Not for differences that hold the buys of their own stock
+//     only (R16-APP-5: a split the paper account has not applied, a fill not booked yet): the engine buys the rest, and a state
+//     that would be calm is "Heads up", amber, with the stock
+//     6 and 7 only where something wrong was found. When the account just could not be read (R15-APP-1), 8b says so in
+//     amber, with nothing for the owner to do: kaibo reads it again by itself
 //  8. the latest `clock_skew` event is not `ok` -> Selling only, clocks disagree
 //  9. run paused -> Selling only: paused by you, or by kaibo after three daily stops (a `three_stops` halt today);
 //     Not known yet, amber, while a resume may have ended the pause (#2119, lib/commandstate.ts rule g)
 // 10. a pending "Flatten and stop" / new run -> Selling only, selling the book
 // Rules 5-8 (red, and the amber clock skew) come before the calm reasons 9-10: a pause or a pending flatten must
 // never hide a halt or a broker problem behind a calm line (#607 QA; false reassurance, ui_after_engine_v3 section 4).
+// 10b. `state: flattening` -> Selling only: everything, or (the daily stop, the end of the day) only what the retired day rules hold
 // 11. the multi-day book ended, or every rule is retired -> Selling only, the book reached its end
 // 12. the engine names a block (`entry_block`), or says `reducing_only` -> its plain words (lib/entryblock.ts):
 //     Holding for the market filter (carried buys wait, nothing else is blocked) and for an engine without a run;
@@ -56,18 +61,20 @@
 import type { Halt, Overview, Run } from "./api";
 import { engineClock } from "./engineclock";
 import { AHEAD_S, serverNow } from "./serverclock";
-import { CLOSE_MIN, HOLIDAYS, OPEN_MIN, closeMin, isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
-import { blockDetail, blockWords, engineBlock } from "./entryblock";
+import { isTradingDay, sendFromMin, sendUntilMin } from "./nyse";
+import { type EngineBlock, blockWords, engineBlock } from "./entryblock";
+import { accountUnread, booksOneStock, booksUnread, oneStockWords } from "./accountread";
 import { atClock } from "./fmt";
 import { dataLate, decisionAhead } from "./nextaction";
 import { DB_ERROR } from "./ownernotes";
 import { haltText } from "./derive";
 import { MAYBE_PAUSED } from "./pausewords";
-import { endedByRestart } from "./haltend";
+import { endedByRestart, haltCleared } from "./haltend";
+import { holdsNothing } from "./experiment";
 import { NAME } from "../brand/brand";
 import { type HealthEvent, JOURNAL_REASON, journalDamaged } from "./journalstop";
 
-export { JOURNAL_REASON, journalDamaged };
+export { JOURNAL_REASON, haltCleared, journalDamaged };
 
 export type TradingKind = "buying" | "running" | "holding" | "selling_only" | "stopped" | "not_running" | "heads_up" | "offline" | "unknown" | "unsure";
 export type TradingTone = "ok" | "calm" | "warn" | "red";
@@ -85,8 +92,8 @@ export interface TradingState {
   journal?: boolean;
   /** rule 5: the halt in force, so a page can open its reason with a tap (components/HaltChip, #724) */
   halt?: Halt;
-  /** rule 12: a sentence or two more about the block, for the chip's tooltip and the Engine page */
-  detail?: string;
+  /** rules 8b and 12: the engine's block; lib/blockdetail.ts stateDetail says more about it, for the chip's tooltip and Safety */
+  block?: EngineBlock;
   /** "Heads up": what waits */
   waits?: string;
 }
@@ -96,6 +103,7 @@ export const LABEL: Record<TradingKind, string> = {
   heads_up: "Heads up", offline: "Offline", unknown: "State unknown", unsure: "Not known yet",
 };
 export const UNKNOWN = "reason not reported";
+const SENDING = "orders are going out now";
 export const NOTHING_BLOCKS = "nothing blocks new buys";
 /** The heartbeat has no `trading_state`, or no `entry_block` key: the engine could not read it (engine/core.py
  *  trading_detail leaves an unreadable part out). Never read as "nothing blocks". */
@@ -104,9 +112,6 @@ export const NOT_REPORTED = "the engine did not report whether buys are blocked"
 const FRESH_S = 90; // the engine chip's limit (Shell.engineChip, startstate.ENGINE_FRESH_S)
 const t = (iso: unknown) => (typeof iso === "string" ? Date.parse(iso) : NaN);
 const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === "object" && !Array.isArray(v) ? v as Record<string, unknown> : null);
-/** A later `halt_cleared` of the halt's kind ended it (lib/healthwords.clearedAt says the same of a row there). */
-export const haltCleared = (h: Halt, events: HealthEvent[] | null | undefined) =>
-  (events ?? []).some((e) => e.type === "halt_cleared" && obj(e.payload)?.kind === h.kind && t(e.ts) > t(h.ts));
 const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = false): TradingState =>
   ({ kind, label: LABEL[kind], reason, tone, needsYou });
 
@@ -115,6 +120,10 @@ const make = (kind: TradingKind, reason: string, tone: TradingTone, needsYou = f
 export function tradingState(...a: Parameters<typeof stateNow>): TradingState {
   const s = stateNow(...a), [run, o, events] = a;
   if (run.status !== "running" || (s.tone !== "ok" && s.tone !== "calm") || !["buying", "running", "holding", "not_running"].includes(s.kind)) return s;
+  // R16-APP-5: one stock's buys wait for the broker, and only the owner can ask Alpaca; nothing else is held. Second pass, R2: a fill
+  // that was never reported waits for the owner too (he books it or accepts it); a fill of today and a foreign fill do not
+  const one = s.kind === "running" || s.kind === "holding" ? booksOneStock(o?.heartbeat.find((h) => h.process === "engine")?.detail) : null;
+  if (one) return { ...make("heads_up", oneStockWords(one), "warn", one.split || one.decide.length > 0), waits: oneStockWords(one) };
   const md = obj((o?.heartbeat.find((h) => h.process === "engine")?.detail as Record<string, unknown> | null | undefined)?.multi_day);
   if (!md || md.book === "ended" || !Object.values(obj(md.rules) ?? {}).some((r) => obj(r)?.retired !== true)) return s;
   const late = dataLate(md, s.kind === "not_running" ? events : null)[0];
@@ -180,14 +189,21 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // lib/explain, which is not in the first load); a watchdog halt ends with a newer heartbeat (derive.haltResolved).
   // A `three_stops` halt is what paused the run: on a paused run rule 9 says it ("paused after three daily stops").
   // W4-04 (#1187): or the engine restarted after it and reports itself active with nothing blocking
-  const open = halts.filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
+  const open = halts.filter((h) => !holdsNothing(h.kind) && !haltCleared(h, events) && !endedByRestart(h, events, beat) && !(h.kind === "watchdog" && t(beat.ts) > t(h.ts)) && !(paused && h.kind === "three_stops"));
   if (open.length) return { ...make("selling_only", `halt: ${cut(haltText(open[0]))}`, "red", open[0].kind !== "daily_stop"), halt: open[0] };
   if (d.halted === true && !(paused && halts.some((h) => h.kind === "three_stops")))
     return make("selling_only", "halt: daily stop reached", "red");
-  if (d.account_clean === false) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
-  if (obj(d.reconcile)?.ok === false) return make("selling_only", "books and broker disagree", "red", true);
+  const unread = accountUnread(d, events);
+  if (d.account_clean === false && !unread) return make("selling_only", `account holds positions or orders ${NAME} didn't place`, "red", true);
+  if (obj(d.reconcile)?.ok === false && !booksUnread(d) && !booksOneStock(d)) return make("selling_only", "books and broker disagree", "red", true);
   const skew = [...(events ?? [])].filter((e) => e.type === "clock_skew").sort((a, b) => t(b.ts) - t(a.ts))[0];
   if (skew && obj(skew.payload)?.state !== "ok") return make("selling_only", "the engine's clock and the broker's disagree", "warn", true);
+  // rule 8b: said as the engine's own block says it
+  const held = unread ? "account_unread" : booksUnread(d) ? "reconcile_difference" : null;
+  if (held) {
+    const b = engineBlock({ ...d, entry_block: held });
+    return { ...make("selling_only", blockWords(b)!, "warn"), block: b };
+  }
 
   if (paused && run.unsure) return make("unsure", MAYBE_PAUSED, "warn");
   if (paused)
@@ -202,6 +218,9 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   if (lease === undefined && (state === "trading" || state === "managing"))
     return make("holding", `lease not reported · ${UNKNOWN}`, "warn");
 
+  // rule 10b (R15-APP-5): the engine's own words while its orders go out (engine/core.py; every beat of those minutes)
+  if (state === "flattening") return make("selling_only", d.reason === "manual" || d.reason === "run_drawdown" ? "selling everything" : "selling the day-trade shares", "calm");
+
   // rule 11: the book's end (the heartbeat's multi_day block): nothing new is bought in this run
   const md = obj(d.multi_day);
   const rules = Object.values(obj(md?.rules) ?? {}).map((r) => obj(r) ?? {});
@@ -211,13 +230,13 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // rule 12: the engine's own block, in plain words, whatever `state` says
   const words = blockWords(eb);
   if (eb.code !== null && words) {
-    const more = blockDetail(eb);
     const out = eb.code === "market_filter_off" ? make("holding", words, "calm")
       : eb.code === "no_run" || eb.code === "run_not_running" ? make("holding", words, "calm")
-      : eb.code === "paused" || eb.code === "command_selling" ? make("selling_only", words, "calm")
+      : eb.code === "paused" || eb.code === "command_selling" || eb.code === "rule_pause" ? make("selling_only", words, "calm")
+      : eb.code === "account_restricted" ? make("holding", words, "warn", true) // Alpaca may refuse sales too: never "Selling only"
       : RED_BLOCKS.includes(eb.code) ? make("selling_only", words, "red", eb.code !== "daily_stop")
-      : make("selling_only", words, "warn", eb.code !== "positions_unread" && eb.code !== "unknown");
-    return more ? { ...out, detail: more } : out;
+      : make("selling_only", words, "warn", !["positions_unread", "unknown", "session_start_incomplete"].includes(eb.code));
+    return { ...out, block: eb };
   }
 
   if (state === "error") return make("holding", "an engine error, retrying", "warn");
@@ -226,12 +245,13 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   // S7-11 (#1651): the normal states read "Running" ("Holding" read as "on hold" next to "All good. kaibo is running.");
   // "Holding" stays for a run that holds and may not buy (a market filter, an unreported reason, a run not trading yet).
   if (state === "market_closed") return make("running", "market closed", "calm");
-  if (state !== "trading" && state !== "managing") return make("holding", "state not reported", "warn");
+  if (state === "sending" && eb.state === "active" && eb.reported) return make("buying", SENDING, "ok");
+  if (state !== "trading" && state !== "managing" && state !== "sending") return make("holding", "state not reported", "warn");
 
   // rule 14: in a session. "Nothing blocks" is the engine's to say, never this page's guess.
   if (eb.state !== "active" || !eb.reported) return make("holding", NOT_REPORTED, "warn");
   if (!md) return state === "trading" ? make("buying", NOTHING_BLOCKS, "ok") : make("holding", UNKNOWN, "calm");
-  if (sendingNow(rules, now)) return make("buying", "orders are going out now", "ok");
+  if (sendingNow(rules, now)) return make("buying", SENDING, "ok");
   if (marketFilterOff(d.multi_day)) return make("holding", "market filter off", "calm");
   return make("running", NOTHING_BLOCKS, "calm");
 }
@@ -264,54 +284,3 @@ function marketFilterOff(md: unknown): boolean {
 
 /** "Selling only — paused by you" */
 export const tradingLine = (s: TradingState) => `${s.label} — ${s.reason}`;
-
-/** The market's session, for the phone top bar's compact line (stakeholder, 27 Nov 2026: "Holding · Closed", never
- *  "Holding — market clo…"). NYSE hours in New York: pre-market 04:00-09:30, open 09:30-16:00, after hours to 20:00;
- *  on an early close (lib/nyse.ts) the session ends at 13:00 and after hours at 17:00. A full-day holiday is "Holiday",
- *  a weekend or the night "Closed". A heartbeat that says the market is closed with its next open still ahead wins over
- *  the table (a closure the table does not know). */
-export type MarketSession = "pre_market" | "open" | "early_close" | "after_hours" | "closed" | "holiday";
-/** The market's state alone, where the run's own state is said elsewhere (Safety's card, the red notice). */
-export const marketWords = (m: MarketSession) => (m === "open" ? "Market open" : MARKET_SHORT[m].replace(/^./, (c) => c.toUpperCase()));
-export const MARKET_SHORT: Record<MarketSession, string> = {
-  pre_market: "Pre-market", open: "Open", early_close: "Early close", after_hours: "After hours", closed: "market closed", holiday: "Holiday",
-};
-/** #1336 a (content_guide.md section 6): "closed" always says what is closed: "Holding · market closed", never
- *  "Holding · Closed" (it read as "holding is closed"). */
-/** The smallest phones (380 px and under, app.css): the session in one short word; none for "closed" (#1336 a: "market
- *  closed" does not fit beside the logo at 360 px, and a bare "Closed" read as "holding is closed"). */
-export const MARKET_TINY: Record<MarketSession, string> = {
-  pre_market: "Pre", open: "Open", early_close: "Early", after_hours: "After", closed: "", holiday: "Holiday",
-};
-/** Phones 420 px and under (app.css): the state in at most two short words, so the line fits beside the logo. */
-export const LABEL_TINY: Record<TradingKind, string> = {
-  buying: "Buying", running: "Running", holding: "Holding", selling_only: "Sell only", stopped: "Stopped", not_running: "Off",
-  heads_up: "Heads up", offline: "Offline", unknown: "Unknown", unsure: "Not known",
-};
-const PRE_MIN = 4 * 60;
-const AFTER_MIN = 4 * 60; // after hours run four hours past the close (20:00, or 17:00 on an early close)
-
-export function marketSession(now: number, beat?: { detail?: Record<string, unknown> | null } | null): MarketSession {
-  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short", year: "numeric",
-    month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(now)).map((x) => [x.type, x.value]));
-  const date = `${p.year}-${p.month}-${p.day}`;
-  const min = Number(p.hour) * 60 + Number(p.minute);
-  if (p.weekday === "Sat" || p.weekday === "Sun") return "closed";
-  if (HOLIDAYS.has(date)) return "holiday";
-  const close = closeMin(date);
-  const next = typeof beat?.detail?.next_open === "string" ? Date.parse(beat.detail.next_open) : NaN;
-  const toldClosed = beat?.detail?.state === "market_closed" && Number.isFinite(next) && next > now;
-  if (min >= OPEN_MIN && min < close) return toldClosed ? "closed" : close < CLOSE_MIN ? "early_close" : "open";
-  if (min >= PRE_MIN && min < OPEN_MIN) return "pre_market";
-  if (min >= close && min < close + AFTER_MIN) return "after_hours";
-  return "closed";
-}
-
-/** The compact line for phones: the state and the market's session ("Holding · market closed"); `tiny` for 420 px and under
- *  (the state's short word, "Sell only · After hours") and `tinier` for 380 px and under ("Sell only · After"). The full
- *  line stays the chip's accessible name and title. */
-export function shortLine(s: TradingState, m: MarketSession, size: "phone" | "tiny" | "tinier" = "phone"): string {
-  const label = size === "phone" ? s.label : LABEL_TINY[s.kind];
-  const word = (size === "tinier" ? MARKET_TINY : MARKET_SHORT)[m];
-  return word ? `${label} · ${word}` : label;
-}

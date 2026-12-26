@@ -89,7 +89,7 @@ def test_a_new_run_of_the_same_day_has_its_own_plan_reminder_and_summary():
 def test_a_paused_run_says_paused_never_that_buys_go_out():
     only = [m for m in told(status(":r1", "paused"), decided(), tick(REMIND)) if m["category"] in ("plan", "reminder")]
     assert only[0]["body"] == "Buy up to 1 (NEE). Buying is paused: no buy goes out until you resume."
-    assert (only[1]["title"], only[1]["body"]) == ("Buying is paused: no orders go out today", "Planned for 21:50 (15:50 ET): buy NEE. Nothing is bought unless you resume before then.")
+    assert (only[1]["title"], only[1]["body"]) == ("Buying is paused: no buys today", "Planned for 21:50 (15:50 ET): buy NEE. Nothing is bought unless you resume before then.")
     both = [m for m in told(decided(sells=("PFE",)), status(":r1", "paused"), tick(REMIND)) if m["category"] == "reminder"]
     assert [(m["title"], m["body"]) for m in both] == [("Orders go out in 10 minutes: 1 sell, no buys while buying is paused", "At 21:50 (15:50 ET). Sell PFE. Planned but paused: buy NEE.")]
     sells = [m for m in told(decided((), ("PFE",)), status(":r1", "paused"), tick(REMIND)) if m["category"] == "reminder"]
@@ -109,10 +109,11 @@ def beat(code: str | None, ts: str = f"{DAY} 20:40:10+00", **more) -> str:
 def test_the_reminder_says_that_buying_is_stopped(code, why):
     """R10: a halt, the daily stop or a difference with the broker: "up to 1 buy" goes out in 10 minutes was not true."""
     say = lambda *s: [(m["title"], m["body"]) for m in told(*s, tick(REMIND)) if m["category"] == "reminder"]  # noqa: E731
-    assert say(decided(), beat(code)) == [("Buying is stopped: no orders go out as it stands", f"Planned for 21:50 (15:50 ET): buy NEE. {why}. Nothing is bought unless that ends before then.")]
+    # ("no buys" since 0127, R16-ENGINE-1: two stocks are held, and their sizes may still be adjusted; before: "no orders go out")
+    assert say(decided(), beat(code)) == [("Buying is stopped: no buys as it stands", f"Planned for 21:50 (15:50 ET): buy NEE. {why}. Nothing is bought unless that ends before then.")]
     assert say(decided(sells=("PFE",)), beat(code)) == [("Orders go out in 10 minutes: 1 sell, no buys while buying is stopped", f"At 21:50 (15:50 ET). Sell PFE. Planned but held back: buy NEE. {why}.")]
     assert [t for t, _ in say(decided((), ("PFE",)), beat(code))] == ["Orders go out in 10 minutes: 1 sell"]  # nothing to buy
-    assert [t for t, _ in say(decided(), status(":r1", "paused"), beat(code))] == ["Buying is paused: no orders go out today"]
+    assert [t for t, _ in say(decided(), status(":r1", "paused"), beat(code))] == ["Buying is paused: no buys today"]
 
 
 @needs_pg

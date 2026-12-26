@@ -9,6 +9,7 @@ import { type BookLine, bookLine } from "@kaibot/shared/multiday";
 import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
+import { busyBeat } from "@kaibot/shared/safetychecks";
 import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
@@ -16,7 +17,7 @@ import { dateWord } from "@kaibot/shared/fmt";
 import { etAt, nextAction, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
-import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
+import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, lostLine, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
 import { paperRecord } from "@kaibot/shared/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "@kaibot/shared/rulecard";
 import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
@@ -74,7 +75,7 @@ export function CurrentRuleScreen() {
       {known && <SectionHead>{own ? "Its record" : "Evidence"}</SectionHead>}
       {known && <Evidence run={run} overview={overview} exp={exp} own={own?.id ?? null} filterOff={filterOff} ended={ended} />}
       {standard && <Accordion title="Other rules tested" hint="good enough for real money?"><OtherRules /></Accordion>}
-      {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
+      {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} lost={chip?.lost ? chip.text : null} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
       {paper && runEnded && <Card><H2>What you can change</H2><T tone="text2">This run has ended. Start a new paper run in Settings, under Runs and profiles.</T><Button kind="link" label="Settings" onPress={() => router.push("/settings" as never)} /></Card>}
       {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} /></Card>}
@@ -108,9 +109,9 @@ function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { 
   </>;
 }
 
-function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null; endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; nextOpen: unknown }) {
+function LevelCard({ run, overview, fall, endPct, own, halted, offline, lost, nextOpen }: { run: Run; overview: Overview; fall: number | null; endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; /** the chip's words when this page has lost sight of the engine */ lost: string | null; nextOpen: unknown }) {
   const t = useTheme(), [open, setOpen] = useState(false), [undo, setUndo] = useState(false);
-  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, onSent: () => { buzz("toggle"); setOpen(false); setUndo(false); } });
+  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, lost: lost !== null, onSent: () => { buzz("toggle"); setOpen(false); setUndo(false); } });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper", staleTime: STALE.daily, ...poll(run.kind === "paper" ? 300_000 : false) }), series = useSeries(run);
   const raw = livePot(run, overview, book.data, series.data).pot, pot = Number.isFinite(raw) && raw > 0 ? raw : null, lines = levelCardLines(current, pot, endPct, own), end = endPct !== null && endPct < 100 ? endPct : null;
   useSaid(receipt ?? "");
@@ -133,7 +134,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
           <View style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: t.c.surface2, overflow: "hidden" }}><View style={{ height: 6, width: `${Math.min(1, Math.max(0, fall / end)) * 100}%`, backgroundColor: t.c.text }} /></View><T size="cap" tone="text2">{`${pct1(fall)} of ${pct1(end)}`}</T>
         </View>
       )}
-      {offline && !step && <Note>{`${NAME} is not running now; a change is picked up when it is back.`}</Note>}
+      {offline && !step && <Note>{lost ? lostLine(lost) : `${NAME} is not running now; a change is picked up when it is back.`}</Note>}
       {pending && !sent && <T size="cap" tone="text2">{`Waiting for the engine: ${commandText("set_level")}`}</T>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own} from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed} onConfirm={(lv) => { if (!cmd.isPending) cmd.mutate(lv); }} />
       {plan.next && <Sheet open={undo} onClose={() => setUndo(false)} title="Undo the level change" busy={cmd.isPending}>
@@ -194,7 +195,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
   const tr = on ? parseTracking(tq.data) : null;
-  const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff), tested = ideasTestedLine(ideas.data ?? null);
+  const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff, busyBeat(engineDetail(overview?.heartbeat) as Record<string, unknown> | null)), tested = ideasTestedLine(ideas.data ?? null);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
   const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>

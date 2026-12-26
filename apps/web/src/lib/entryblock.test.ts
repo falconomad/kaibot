@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import stateSrc from "../../../../src/kaibot/engine/state.py?raw";
 import checksSrc from "../../../../src/kaibot/ingest/entry_checks.py?raw";
-import { BLOCK_CODES, blockDetail, blockWords, engineBlock } from "./entryblock";
+import { blockDetail } from "./blockdetail";
+import { BLOCK_CODES, blockWords, engineBlock } from "./entryblock";
 
 const hb = (code: string | null, why: string | null = null, state = code === null || code === "market_filter_off" ? "active" : "reducing_only") =>
   ({ state: "trading", trading_state: state, entry_block: code, entry_block_why: why });

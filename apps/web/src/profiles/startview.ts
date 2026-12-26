@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { NAME } from "../brand/brand";
 import { money, timeBoth } from "../lib/fmt";
+import { BOOK_LEVELS } from "../lib/model";
 import { startLabel, stocksWord } from "../lib/startrun";
 import type { ProfileStart, RunRole } from "./useStart";
 import { wasRefused } from "../lib/errorwords";
@@ -15,6 +16,16 @@ export const clampPot = (v: number) => Math.min(100000, Math.max(1000, Math.roun
 export const typedPot = (text: string) => { const v = Number(text.replace(/[^0-9]/g, "")); return v || null; };
 const inRange = (v: number) => v >= 1000 && v <= 100000;
 export const potText = (amount: number | null) => (amount === null ? "" : money(amount).replace(".00", ""));
+
+/** R15-APP-6: under the pot field. A run of $1,000 bought nothing at all in the audit: kaibo buys whole shares, and a share that costs more
+ *  than its part of the pot is left out. The number is the level's own most for one stock (lib/model BOOK_LEVELS); a
+ *  Custom rule has its own, so none is named. Null for a pot that is not small. */
+const SMALL = 5000;
+export function smallPot(amount: number | null, i: { kind: string; settings: Record<string, unknown> }): string | null {
+  if (amount === null || !inRange(amount) || amount >= SMALL) return null;
+  const pct = i.kind === "custom" ? null : (BOOK_LEVELS[i.settings.level as keyof typeof BOOK_LEVELS] ?? BOOK_LEVELS.balanced).namePct;
+  return `A small pot may buy few stocks, or none: ${NAME} buys whole shares only${pct === null ? ", and leaves out a stock whose share costs too much for the pot." : `, for at most ${potText(amount * pct / 100)} a stock (${pct}% of the pot), often less.`}`;
+}
 
 /** Side run or main run, and nothing chosen without her seeing it. While a run is in progress the side run is the first
  *  choice (a main run sells). With none in progress, or while that is not known, she chooses when both are possible (null).

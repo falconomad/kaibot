@@ -22,6 +22,8 @@
     "market notices, headline, since-you-last-looked": "Their own chunks under Home (pages/Home.tsx), with Reserve keeping their height.",
     "PAPER pill's sheet, new-close watcher": "25 Dec 2026 (R7-APP-1): the words of the experiment's sheet (components/Experiment.tsx) load when it opens; lib/useNewClose.ts draws nothing and loads after the first screen.",
     "Mondays under the chart": "25 Dec 2026 (R8-APP-7): lib/weekticks.ts comes with Results and Against the test; Home's chart has no week labels.",
+    "what a hold on buying means, the market's session": "26 Dec 2026 (audit loop 15): the header's short words are in the first load; the sentence behind them (lib/blockdetail.ts) and the phones' short line (lib/marketsession.ts) come with the header's trading line and Safety, after the first screen.",
+    "the trading line's rules": "26 Dec 2026 (audit loop 16, -2.0 kB, 203,970 to 201,942 B): lib/tradingstate.ts was in the first load only for a three-line helper the shell reads (haltCleared, now in lib/haltend.ts); the line itself is drawn by components/TradingState.tsx, which loads after the first screen.",
     "company data": "14 Dec 2026, lane sizeroom2 (-8.5 kB, 203,553 to 195,006 B on main bae9521): a logo tile needs only the logo and domain of the stocks that have one, and only the sampled tile colours. The build cuts those from symbols.json and logo_colors.json (virtual:kb-logo-meta, virtual:kb-logo-tiles; src/data/logodata.ts, vite.config.ts logoData). Company names (lib/companies.ts) and sectors (components/Book.tsx) read the whole symbols.json in the lazy pages' chunk; Home shows neither."
   }
 }

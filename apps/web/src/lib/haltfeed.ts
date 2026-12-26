@@ -48,13 +48,15 @@ const goodRead = (f: HaltFeed) => (f.lastKnown ? `last good read ${clock(f.lastK
 
 /** The Safety row for the halt feed. `engineLive`: the engine's heartbeat is fresh; otherwise the block is as old as
  *  the heartbeat and says nothing about now. */
-export function haltFeedView(f: HaltFeed, engineLive: boolean): HaltFeedView {
+export function haltFeedView(f: HaltFeed, engineLive: boolean, lost = false): HaltFeedView {
   const what = `Before each order ${NAME} reads the exchanges' list of halted stocks, so it never sends an order for a stock whose trading is halted.`;
   const skipped = f.skipped > 0
     ? [`${f.skipped} item${f.skipped === 1 ? "" : "s"} in the list ${f.skipped === 1 ? "was" : "were"} skipped: ${f.skipped === 1 ? "its symbol is" : "their symbols are"} not a stock ${NAME} can hold${f.skippedSymbols.length ? ` (${f.skippedSymbols.join(", ")}${f.skipped > f.skippedSymbols.length ? ", …" : ""})` : ""}. The rest of the list was used.`]
     : [];
+  const last = f.lastKnown ? ` The last good read was at ${clock(f.lastKnown)} on ${day(f.lastKnown.slice(0, 10))}.` : "";
+  if (!engineLive && lost) return { state: "asleep", line: `Not known now · ${goodRead(f)}`, body: [what, `This page gets no news of ${NAME} now, so whether the list is being read is not known here.${last}`, ...skipped] };
   if (!engineLive) return { state: "asleep", line: `Not known now: ${NAME} is not running · ${goodRead(f)}`,
-    body: [what, `${NAME} is not running, so the list is not being read. ${f.lastKnown ? `The last good read was at ${clock(f.lastKnown)} on ${day(f.lastKnown.slice(0, 10))}.` : ""}`.trim(), ...skipped] };
+    body: [what, `${NAME} is not running, so the list is not being read.${last}`, ...skipped] };
   if (f.state === "idle") return { state: "asleep", line: `Not in use now (outside its hours) · ${goodRead(f)}`,
     body: [what, "The list is read only around the trading day. Outside those hours nothing is read, and that is expected.", ...skipped] };
   if (f.state === "ok") return { state: "ok", line: `Working · read ${f.lastRead ? clock(f.lastRead) : "now"}${f.halted !== null ? ` · ${f.halted} stock${f.halted === 1 ? "" : "s"} halted market-wide` : ""}`,

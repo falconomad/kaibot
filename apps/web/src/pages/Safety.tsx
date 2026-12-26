@@ -8,6 +8,7 @@ import { SkLines } from "../components/PageShapes";
 import { Fragment, useContext, useEffect, useState, type ReactNode } from "react";
 import { FoldsEager } from "../components/Accordion";
 import { FactBody, allRed } from "../components/StatusRows";
+import { stateDetail } from "../lib/blockdetail";
 import { noDecisionFacts } from "../lib/statusrows";
 import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
@@ -48,8 +49,8 @@ import { Controls } from "./Controls";
 import { SafetyFallback } from "../components/SafetyFallback";
 import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "../lib/controlwords";
 
-function Proc({ h }: { h: Heartbeat }) {
-  const p = procView(h);
+function Proc({ h, events }: { h: Heartbeat; events: HealthData["events"] }) {
+  const p = procView(h, events);
   return (
     <tr>
       <td><div style={{ display: "flex", alignItems: "center", gap: "var(--sp-2)" }}>
@@ -179,7 +180,7 @@ export function Health() {
         {self && <Sheet open={sheet === "engine"} onClose={() => setSheet(null)} title={NAME}>
           {line && <p className="trading-state"><span className="sr-only">Trading: </span><TradingLine s={line} /></p>}
           {/* W-3: what the engine's own block means, in a sentence (lib/entryblock.ts); never its code */}
-          {ts?.detail && <p className="muted trading-detail">{ts.detail}</p>}
+          {stateDetail(ts) && <p className="muted trading-detail">{stateDetail(ts)}</p>}
           {self.text.map((x) => <p key={x.t}>{x.t}</p>)}<div className="kv"><Rows rows={self.rows} /></div>
           {/* N6 (#724): which machine to look at */}
           {chip && !chip.live && chip.host && <p className="muted last-seen">Last seen on <span className="num">{chip.host}</span>{view?.beatTs ? `, ${timeBoth(view.beatTs)}` : ""}</p>}
@@ -206,7 +207,7 @@ export function Health() {
             <Fragment key={r.key}><ListRow icon={r.icon} tone={r.state.tone} title={r.name} sub={r.sub} state={r.state} chevron={false} testID={`check-${r.key}`} onPress={() => setSheet(r.key)} />
               <Sheet open={sheet === r.key} onClose={() => setSheet(null)} title={r.name}>
                 {r.state.word === "Switched off" && <p className="warn-text">{NET_OFF}</p>}
-                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
+                {r.key === "books" ? view!.recon ? <ReconcileAccept state={view!.recon} unread={view!.unread} engineLive={!!chip?.live} lost={!!lost} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <p>{NO_RECON}</p>
                   : <>{c?.text.map((x) => <p key={x.t} className={x.muted ? "muted" : undefined}>{x.t}</p>)}{!!c?.rows.length && <div className="kv"><Rows rows={c.rows} /></div>}</>}
               </Sheet></Fragment>); })}
             {/* the stop orders' row comes with the book, after the others: its place is kept (owner, 24 Dec 2026) */}
@@ -242,7 +243,7 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
           <h2 id="proc-h">Processes</h2>
           <table className="list" tabIndex={0} aria-label="Processes">
             <thead><tr><th>Process</th><th>State</th><th>Last heartbeat</th><th>Detail</th></tr></thead>
-            <tbody>{procs.length ? procs.map((b) => <Proc key={b.process} h={b} />) : <tr><td colSpan={4} className="muted">No process has reported yet.</td></tr>}</tbody>
+            <tbody>{procs.length ? procs.map((b) => <Proc key={b.process} h={b} events={h.events} />) : <tr><td colSpan={4} className="muted">No process has reported yet.</td></tr>}</tbody>
           </table>
         </section>
         <LlmBudgetCard />

@@ -18,7 +18,7 @@ import { NOT_APPLIED_AFTER_MS, receiptText, scheduledText, type ReceiptStep } fr
 
 type Sent = { level: Level; at: number; doneAt: number | null; /** the queued command's key; null: none is known */ key: string | null };
 
-export function useLevelChange({ run, overview, offline, onSent }: { run: Run; overview: Overview; offline: boolean; /** the command was accepted: the sheet and the undo question close */ onSent: () => void }) {
+export function useLevelChange({ run, overview, offline, lost = false, onSent }: { run: Run; overview: Overview; offline: boolean; /** nothing newer than the last answer is known here: neither "not running" nor "refused" */ lost?: boolean; /** the command was accepted: the sheet and the undo question close */ onSent: () => void }) {
   const qc = useQueryClient();
   const plan = levelPlan(run, overview.segments);
   const current: Level = plan.current ?? run.level ?? "balanced";
@@ -87,8 +87,8 @@ export function useLevelChange({ run, overview, offline, onSent }: { run: Run; o
     }
   }, [sent, pending, cmd.isPending, shows]);
   // W6-12 (#1598): the engine took the command off its queue and, a minute on, the run's levels still do not show it
-  const refused = !!sent && sent.doneAt === null && !pending && !cmd.isPending && !shows && Date.now() - sent.at > NOT_APPLIED_AFTER_MS;
-  const step: ReceiptStep | null = !sent || no ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline ? "offline" : "sent";
+  const refused = !lost && !!sent && sent.doneAt === null && !pending && !cmd.isPending && !shows && Date.now() - sent.at > NOT_APPLIED_AFTER_MS;
+  const step: ReceiptStep | null = !sent || no ? null : sent.doneAt !== null ? "applied" : refused ? "not_applied" : offline && !lost ? "offline" : "sent";
   const scheduled = plan.next ? scheduledText(current, plan.next) : null;
   const receipt = step ? receiptText(step, clock(new Date(step === "applied" ? sent!.doneAt! : sent!.at)), scheduled) : null;
   return { plan, current, via, cmd, pending, sent, step, scheduled, receipt,

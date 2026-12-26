@@ -89,7 +89,7 @@ export function SinceLastLook({ run }: { run: Run }) {
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
   useHold(health.isLoading || tape.isLoading);
   if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
-  const d = digest(since, health.data?.events, tape.data, run.id);
+  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts);
   if (!d.lines.length) return null;
   return (
     <View style={{ gap: t.space[2] }}>
