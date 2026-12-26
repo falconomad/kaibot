@@ -5,6 +5,7 @@ import { parseBook } from "./book";
 import type { Unfilled } from "./engineevents";
 import { type Plan, type PlanOrder } from "./multiday";
 import { carriesFrom } from "./carry";
+import { planNotes } from "./planlate";
 import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, isCurrentPlan, lastPlan, sessionDate } from "./plantoday";
 
 const buy = (symbol: string, state: PlanOrder["state"] = "canceled", now = 0): PlanOrder =>
@@ -152,5 +153,18 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     expect(carryHold([next], fri, "2026-11-25")).toBeNull();
     expect(carryHold([next], carriesFrom([ev("2026-11-24", true)], 7), "2026-11-26")).toBeNull();
     expect(carryHold([next], carriesFrom([ev("2026-11-24", true), ev("2026-11-27", true, [], "2026-11-25")], 7), "2026-11-27")).toBe("market filter off");
+  });
+});
+
+describe("R10-APP-1: a late send whose buys were held back is not called sent", () => {
+  const late = { type: "multi_day_carry", ts: "2026-11-19T20:50:07Z", run_id: 7, payload: { strategy: "trend_momentum", session: "2026-11-19", late_of: "2026-11-18", of: "2026-11-18", carried: [], skipped: {}, risk_off: false } };
+  const at = (last?: Plan["last"], today = "2026-11-20") => planNotes([{ ...plan("2026-11-18", [buy("APA", "planned")]), ...(last ? { last } : {}) }], carriesFrom([late], 7), today).map((n) => `${n.title}: ${n.text}`);
+  const SENT = "Sent late, at the close of Thu 19 Nov: The orders were due at the close of Wed 18 Nov and were not sent then. They went out once, at the close of Thu 19 Nov, sized at that day's prices.";
+  it("held back by a pause", () => {
+    expect(at({ session: "2026-11-19", sent: {}, held: { APA: "entries blocked: the run is paused" }, bought: {} }))
+      .toEqual(["Sent late: no buy yet: The orders were due at the close of Wed 18 Nov and were not sent then. Its buys were tried at the close of Thu 19 Nov and not sent: buying was paused."]);
+  });
+  it("sent, or an older database that does not say", () => {
+    for (const l of [undefined, { session: "2026-11-19", sent: { APA: "accepted" }, held: {}, bought: {} }, { session: "2026-11-20", sent: {}, held: { XOM: "entries blocked: daily stop" }, bought: { APA: 10 } }]) expect(at(l)).toEqual([SENT]);
   });
 });

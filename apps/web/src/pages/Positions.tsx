@@ -41,7 +41,7 @@ import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 import { useLayout } from "../lib/useLayout";
-import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
+import { DAY_STOPS, noTrades, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
 import { byDay, closedDay, closedWhy, experimentNotes, paidAndNow, stockName, worthWords } from "../lib/portfolioview";
 import { usePortfolio } from "../lib/usePortfolio";
@@ -156,7 +156,7 @@ export function Positions() {
                   <StockRow key={t.id} symbol={t.symbol} name={stockName(t.symbol)} onPress={() => setSheet(t)} sub={<>{ruleName(t.strategy)}{x && <Flask text={experimentTag(x)} />} · {closedWhy(t)}</>}
                     end={<><Change v={t.pnl_usd}>{signedMoney(t.pnl_usd)}</Change><small>{R(t.pnl_usd, t.risk_usd)}</small></>} />); })}</ListCard></section>))}
             <ExpNotes notes={experimentNotes(closedRows.map((t) => t.strategy), exps)} /></>
-          ) : soldNote ? null : <Empty>{NO_TRADES}</Empty>}
+          ) : soldNote ? null : <Empty>{noTrades(run)}</Empty>}
           {(page > 0 || closed.data.total > TRADES_PAGE) && <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="num muted" aria-live="polite">{pagerText(closedRows.length === closed.data.rows.length, closed.data.total, page)}</span>

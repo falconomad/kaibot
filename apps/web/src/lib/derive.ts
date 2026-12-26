@@ -34,9 +34,10 @@ export type Severity = "ok" | "warn" | "breach";
  *  end is the engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the
  *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
  *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
- *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
+ *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). R11-APP-2: a Custom profile can set
+ *  its own or none; lib/endline meterLimits gives the one the engine uses. */
 export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean; /** the engine's word that the line was reached */ over?: boolean }
-export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
+export function runLimits(lv: { stop: number | null; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
   ddRealised: number): Limits | null {
   if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true, over: line.ended || undefined };
   return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;
@@ -100,6 +101,13 @@ export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: rea
   return runs.reduce<T | undefined>((a, r) => (r.kind === "paper" && ["scheduled", "running", "paused"].includes(r.status) && (!a || r.id > a.id) ? r : a), undefined);
 }
 
+/** R8-APP-2: the run an address names ("?run=57", a notification's; "live": the one in progress). `id` is null for the run
+ *  shown anyway, so that nothing is picked for it. Null: none named, or not in the list. */
+export function runAsked<T extends Pick<Run, "id" | "kind" | "status" | "started_on">>(address: string, runs: T[]): { said: string; id: number | null } | null {
+  const said = /[?&]run=(\w+)/.exec(address)?.[1], own = defaultRun(runs), r = said === "live" ? liveRun(runs) ?? own : runs.find((x) => x.id === Number(said));
+  return said && r ? { said, id: r === own ? null : r.id } : null;
+}
+
 /** v4 (Product, 16 Nov 2026): a run that a limit ended is a red kind on the phone bar. A run you stopped, or one
  *  replaced by a new run, is not: nothing went wrong. The engine ends a run with status "ended" and the reason
  *  "drawdown N% from peak" (engine/core.py), or marks it "halted". */
@@ -142,13 +150,20 @@ export function haltResolved(h: Halt, beatTs: string | null | undefined, recover
   return after(beatTs) || recoveredTs.some(after);
 }
 
-/** S23: the level that applies today and any change already scheduled for a later session. */
+/** S23: the level that applies today and any change already scheduled for a later session. A run that ended keeps the level
+ *  it ended at: a change that was still to come never came (R9-APP-2). */
 export function levelPlan(run: Run, segments: { level: Level; from_session: string }[] | undefined, today = etToday()) {
   const segs = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session));
+  if (run.ended_on && run.ended_on < today) today = run.ended_on;
   const current = [...segs].reverse().find((s) => s.from_session <= today)?.level ?? run.level;
-  const next = segs.filter((s) => s.from_session > today).at(-1) ?? null;
+  const next = run.ended_on ? null : segs.filter((s) => s.from_session > today).at(-1) ?? null;
   return { current, next: next && next.level !== current ? next : null };
 }
+
+/** "Paper · Hunter · $10,000" for a run that started at Balanced: the engine writes a label once, at the start. The run's own
+ *  `level` is the new one from the session the change applies, so whichever level the label names is replaced (R9-APP-2). */
+export const labelNow = (run: Pick<Run, "label">, at: Level | null) =>
+  (at && run.label ? run.label.replace(/· (Steady|Balanced|Hunter) ·/, `· ${LEVELS[at].name} ·`) : run.label);
 
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
 /** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the

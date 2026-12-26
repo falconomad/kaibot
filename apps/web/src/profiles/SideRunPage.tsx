@@ -33,7 +33,7 @@ export function SideRunPage() {
   if (!res.data) return <><Back to="/" label="Home"><h1 className="page-title">Side run</h1></Back>
     <ErrorState what="The side run" error={res.error ?? new Error("side runs are not in the database yet")} retry={() => { void res.refetch(); }} /></>;
   const { run: r, days, positions } = res.data;
-  const p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(r);
+  const p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(res.data);
   return (
     <div className="rm-page">
       <Back to="/" label="Home"><h1 className="page-title">{r.profile.name}</h1></Back>

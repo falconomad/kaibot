@@ -1,0 +1,47 @@
+// R8-APP-3: where an order of the plan stands, in words that stay true once its close is over, and why one was not sent
+// (kb_multiday_plan's `held`, from 0124; an older database sends none).
+import { etParts } from "../../api/_extsession";
+import { type PlanOrder, STATE_TEXT, partText } from "./multiday";
+import { closeMin } from "./nyse";
+
+/** The close these orders were for is over. */
+export function closeOver(fillsAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!fillsAt) return false;
+  const et = etParts(+now);
+  return fillsAt < et.date || (fillsAt === et.date && et.min >= closeMin(et.date));
+}
+/** Why the engine did not send an order: `multi_day_orders`' `skipped` and `withheld` (engine/targets.py, engine/live_daily.py
+ *  `_Gate.allows`, engine/core.py `_hold_entry_blocks`, engine/execution.py), in words with one "was" or "were" (R9-APP-1). */
+const WHY: [RegExp, string][] = [
+  [/^the run was paused or had ended$/, "the run was paused or had ended"], // 0124, of an ended run whose engine did not say which
+  [/^(the run is paused|no running run)$/, "buying was paused"], // the second: engines up to 25 Dec 2026, for a pause
+  [/^(halted: |daily stop$)/, "buying was stopped"],
+  [/^(new run|flatten and stop) (pending|failed)/, "the holdings were being sold"],
+  [/^config refused/, "a saved setting was refused"],
+  [/^(lease unverified|clock skew|session start incomplete|the book's equity or limits)/, "an engine check was not passed"],
+  [/^(data checks? |market data: |no fresh price for |the price of .* moved by a split)/, "a data check was not passed"],
+  [/^(the corporate actions of |a corporate action |a split of |Alpaca has not credited )/, "a split or dividend was not booked"],
+  [/^(account (could not be read|not clean)|broker positions unreadable|open orders unreadable|the paper account is restricted|shorting is on)/, "the account was not confirmed"],
+  [/^(ledger and broker differ|not reconciled yet|unresolved .* difference|an open share difference)/, "the books were not confirmed"],
+  [/^(a fill the venue reported|order \S+ (is|was) |unconfirmed order|an unread buy|an order of an earlier session|an open (buy|sell) market or stop order)/, "another order was not settled"],
+  [/^\S+: only a fraction of a share/, "only part of a share was left"],
+  [/^the send window is over|^\S+: (near-close|closing-auction) orders go in/, "the send time was over"],
+  [/^the pass cap/, "the order limit was reached"],
+  [/^the stock is halted/, "trading in the stock was halted"],
+  [/^(no (price|fresh)|cash: (no price|a working buy has no price))/, "there was no fresh price"],
+  [/^moved /, "its price was too far off"],
+  [/^cash: .*waiting until/, "the sales were not filled yet"],
+  [/^cash: .*the room is \$/, "the cash was not enough"],
+  [/^(order value|\w+ (ceiling|limit): )/, "a holding limit was reached"],
+];
+/** The engine's reason in plain words; null for one these words do not know: then only "not sent" is said, which is true. */
+export const heldWhy = (held: string) => { const t = held.replace(/^(entries blocked|withheld|held): /, ""); return WHY.find(([is]) => is.test(t))?.[1] ?? null; };
+export const notSent = (held: string, over = true) => { const w = heldWhy(held); return `not sent${over ? "" : " so far"}${w ? `: ${over ? w : w.replace(/\bwas\b/, "is").replace(/\bwere\b/, "are").replace(/\bhad\b/, "has")}` : ""}`; };
+export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now: Date = new Date()): string {
+  const over = closeOver(fillsAt, now);
+  if (o.held && ["planned", "deferred"].includes(o.state)) return notSent(o.held, over);
+  // an order at the broker can still be booked in the minutes after the close: on its own day it is not called unfilled
+  if (over && (["planned", "deferred"].includes(o.state) || (o.state === "working" && fillsAt! < etParts(+now).date))) return "not filled";
+  if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
+  return STATE_TEXT[o.state];
+}

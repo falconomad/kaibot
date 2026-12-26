@@ -10,9 +10,9 @@ import { exitKinds, unfilledFrom } from "./engineevents";
 import { engineDetail, experimentsOf, findExperiment, multiDayFrom } from "./experiment";
 import { holdingsFreshness } from "./freshness";
 import { markOf, potLive } from "./marks";
-import { type Plan, type Sold, bookLine, parsePlan, parseSold } from "./multiday";
+import { type Plan, type Sold, bookLine, parsePlan, parseSold, withExpired } from "./multiday";
 import { planNotes } from "./planlate";
-import { carriedToday, carryHold, currentPlans, sessionDate } from "./plantoday";
+import { type CarriedBuy, carriedToday, carryHold, carryNow, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
 import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, countWords, limitsLine } from "./portfolioview";
 import { holding, noHoldings, soldSince } from "./startover";
@@ -34,7 +34,6 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   // engine code are live: then nothing new shows.
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
-  const plans: Plan[] = parsePlan(planQ.data);
   // W6-24 (#1586): the newest SOLD_PAGE sold holdings, and "Show more" asks for SOLD_PAGE more; the limit is part of the
   // query key, so Activity and Results (other limits) never fill this list's cache
   const [soldLimit, setSoldLimit] = useState(SOLD_PAGE);
@@ -43,21 +42,22 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const sold: Sold[] = parseSold(soldQ.data, soldLimit);
   // #333: orders the venue let expire at the close (kb_health's events; the same query as Activity's and Engine's)
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
+  const gone = unfilledFrom(health.data?.events, run.id), plans: Plan[] = withExpired(parsePlan(planQ.data), gone);
   const line = bookLine((engineDetail(overview?.heartbeat) as { multi_day?: unknown } | null)?.multi_day, run.id);
   // Product, 24 Nov 2026: only a plan whose fill session is today's (New York date) or a later one; a plan of a past
   // session is history, never "planned buys" here (Activity says in one line how it ended; lib/plantoday.ts).
   const today = sessionDate();
   const current = currentPlans(plans, today);
-  const tonight = current.flatMap((pl) => pl.orders.map((o) => ({ ...o, rule: pl.rule, fillsAt: pl.fillsAt as string | null, carriedFrom: null as string | null })));
-  const unfilled = unfilledFrom(health.data?.events, run.id).filter((u) => u.session === today);
+  const tonight = current.flatMap((pl) => pl.orders.map((o) => ({ ...o, rule: pl.rule, fillsAt: pl.fillsAt as string | null, carriedFrom: null as string | null, carried: undefined as CarriedBuy | undefined })));
+  const unfilled = gone.filter((u) => u.session === today);
   const matchU = (rule: string, symbol: string, at: string | null) => unfilled.find((u) => u.rule === rule && u.symbol === symbol && (!at || u.session === at)) ?? null;
   // #366: a decision's buys still short after their fill session are carried at the next sessions' closes until the
   // next decision (multi_day_carry events, kb_health); each planned buy says where it stands (lib/carry.ts)
   const carries = carriesFrom(health.data?.events, run.id);
   // QA on #620: a past plan's buy the engine carries into today's close is a current order (lib/plantoday.ts)
-  for (const c of carriedToday(plans, carries, today))
+  for (const c of carriedToday(plans, carries, today, carryNow(run, overview, b)))
     if (!tonight.some((o) => o.rule === c.rule && o.symbol === c.symbol))
-      tonight.push({ symbol: c.symbol, action: "buy", sharesNow: c.held, sharesTarget: c.target, why: c.why, state: "working", rule: c.rule, fillsAt: today, carriedFrom: c.from });
+      tonight.push({ symbol: c.symbol, action: "buy", sharesNow: c.held, sharesTarget: c.target, why: c.why, state: c.state ?? "working", ...(c.reason !== undefined ? { held: c.reason } : {}), rule: c.rule, fillsAt: today, carriedFrom: c.from, carried: c });
   // #621: the market filter holds the carried buys: one plain line instead of "sent again at today's close"
   const hold = carryHold(plans, carries, today);
   // M9 1.3 / 1.4 (#517, #518): a decision taken late, and a decision sent late (lib/planlate.ts)

@@ -9,7 +9,8 @@ import { haltTone } from "./experiment";
 import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
 import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
-import { STATE_TEXT, type Plan, reasonText } from "./multiday";
+import { type Plan, reasonText } from "./multiday";
+import { closeOver, stateText } from "./planwords";
 import { type Order, sessionOf, sharesText } from "./orders";
 import { roomOutcome } from "./roomview";
 import { FAILSAFE_STOP, type Fill, failsafeCoid, fillTime } from "./tapesales";
@@ -174,22 +175,22 @@ export const CLOSED_NOTE = ["The result of the holding is under ", "Positions", 
 const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };
 
-export function sheetOf(r: Row): RowSheet {
+export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
   if (r.kind === "halt") return blank("Halt");
   if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
     { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],
     notes: [{ t: `${ruleName(u.rule)}${u.session ? ` · close of ${day(u.session)}` : ""} · reported ${dateEt(u.ts)} ${clock(u.ts)}` }] }; }
   if (r.kind === "plan") {
-    const p = r.p;
+    const p = r.p, go = closeOver(p.fillsAt, now) ? "were due" : "go out";
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.orders.some((o) => o.state === "filled") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : p.sized ? "its orders go out" : "any orders go out"} at the close of ${day(p.fillsAt)}` : ""}.` },
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; ${p.sized && !p.orders.length ? "it needed no orders" : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
         ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
         ...(!p.sized ? [...(p.buySoon?.length ? [{ t: `May buy, best first, as far as places and cash allow: ${p.buySoon.join(", ")}.` }] : []),
           { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],
       notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,
-        `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, STATE_TEXT[o.state]]) } : null };
+        `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, stateText(o, p.fillsAt, now)]) } : null };
   }
   if (r.kind === "order") {
     const o = r.o, sold = o.side === "sell";

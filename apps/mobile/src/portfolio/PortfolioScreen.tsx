@@ -9,8 +9,8 @@ import { exitText, ruleName } from "@kaibot/shared/explain";
 import { R, money, pct, shares, signedMoney } from "@kaibot/shared/fmt";
 import { lineText } from "@kaibot/shared/multiday";
 import { carryHoldText } from "@kaibot/shared/plantoday";
-import { NO_TRADES, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
-import type { Trade } from "@kaibot/shared/types";
+import { noTrades, type Open, PHONE_SORTS, type PhoneSort, TRADES_PAGE, byDay, cashLine, closedDay, closedWhy, experimentNotes, dayListHidden, openKey, openRowWords, pagerText, phoneOrder, secOf, stockName } from "@kaibot/shared/portfolioview";
+import type { Run, Trade } from "@kaibot/shared/types";
 import { inFilter } from "@kaibot/shared/ring";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
 import { ExtendedPot } from "../home/HomeScreen";
@@ -74,7 +74,7 @@ function Portfolio() {
         {/* only of a pot and a book that were read: all cash is a ring too, before the first booked close there is none */}
         {!v.showClosed && v.countKnown && pot !== null && pot > 0 && <ErrorBoundary name="Pot ring"><PotRing stocks={[...open.map((o) => ({ symbol: o.symbol, value: o.value, sector: secOf(o) })), ...v.bought]} cash={Math.max(0, pot - invested)} pot={pot} limit={v.sectorLimit} note={v.limits} only={only} onOnly={setOnly} /></ErrorBoundary>}
       </View>
-      {v.showClosed ? <Closed v={v} page={page} setPage={setPage} onOpen={show1} /> : (
+      {v.showClosed ? <Closed run={run} v={v} page={page} setPage={setPage} onOpen={show1} /> : (
         <>
           {v.book.isError && <ErrorState compact what="The stocks in the pot" error={v.book.error} retry={() => { void v.book.refetch(); }} />}
           {open.length ? (
@@ -120,7 +120,7 @@ function PlanTag({ children }: { children: string }) {
   return <View style={{ alignSelf: "flex-start", marginTop: 2, paddingHorizontal: t.space[2], paddingVertical: 2, borderRadius: t.radius.pill, borderWidth: 1, borderColor: t.c.warnLine, backgroundColor: t.c.warnTint }}><T size="cap" weight="600" tone="amber">{children}</T></View>;
 }
 
-function Closed({ v, page, setPage, onOpen }: { v: ReturnType<typeof usePortfolio>; page: number; setPage: (n: number) => void; onOpen: (t: Trade) => void }) {
+function Closed({ run, v, page, setPage, onOpen }: { run: Run; v: ReturnType<typeof usePortfolio>; page: number; setPage: (n: number) => void; onOpen: (t: Trade) => void }) {
   const t = useTheme(), { closed, closedRows, sold, soldQ } = v;
   if (closed.isPending) return <ListLoading rows={6} label="Loading Trades" />;
   if (closed.isError) return <ErrorState compact what="Trades" error={closed.error} retry={() => { void closed.refetch(); }} />;
@@ -137,7 +137,7 @@ function Closed({ v, page, setPage, onOpen }: { v: ReturnType<typeof usePortfoli
                   label={`${stockName(x.symbol)}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${ruleName(x.strategy)}, ${exitText(x.exit_reason)}${e ? `, ${experimentTag(e)}` : ""}`}
                   end={<><Change v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Change><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</ListCard></View>))}
             <ExpNotes notes={experimentNotes(closedRows.map((x) => x.strategy), v.exps)} /></>
-            : v.soldNote ? null : <EmptyState>{NO_TRADES}</EmptyState>}
+            : v.soldNote ? null : <EmptyState>{noTrades(run)}</EmptyState>}
           {(page > 0 || total > TRADES_PAGE) && <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
             <Button small label="Newer" disabled={page === 0} onPress={() => setPage(page - 1)} />
             <T size="sm" tone="text2" accessibilityLiveRegion="polite">{pagerText(closedRows.length === rows.length, total, page)}</T>

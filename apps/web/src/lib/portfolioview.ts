@@ -1,7 +1,7 @@
 // Portfolio as data (split from pages/Positions.tsx and components/Book.tsx for the phone
 // app, decision 29): which rows, in which order, with which words. The web's page and the phone's both draw it.
 import sectors from "../data/symbols.json";
-import type { Trade, Level } from "./api";
+import type { Trade, Level, Run } from "./api";
 import { type Book, type BookPosition, bookChecks } from "./book";
 import { type BuyState, buyStateText } from "./carry";
 import { shortName } from "./companies";
@@ -14,8 +14,9 @@ import { dateEt, day, money, px, shares } from "./fmt";
 import { BOOK_LEVELS } from "./model";
 import { type OwnLimits, ownLimits } from "./rule";
 import type { RunProfile } from "../profiles/types";
-import { type Plan, type PlanOrder, type Sold, STATE_TEXT, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
-import { carriedText } from "./plantoday";
+import { type Plan, type PlanOrder, type Sold, buyText, partText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
+import { stateText } from "./planwords";
+import { type CarriedBuy, carriedTag, carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
 import { DAY_STOPS } from "./stopfacts";
 import { sectorName } from "./holdings";
@@ -47,7 +48,9 @@ export const PORTFOLIO = [
 /** W4-07 (#1221): Closed shows the multi-day rule's closed positions; with no day-trade row in the run, the empty
  *  day-trade list and its "0 total · page 1 of 1" pager are left out under them. */
 export const dayListHidden = (rows: number, total: number, page: number, sold: number) => rows === 0 && total === 0 && page === 0 && sold > 0;
-export const NO_TRADES = "No trades in this run yet. Each closed or open trade appears here with the reason it was made and how it closed.";
+/** An empty Closed list. A replay's list holds its open trades too (`closedDay`). */
+export const noTrades = (r: Pick<Run, "kind" | "status">) => (r.kind === "replay" ? "No trades in this replay."
+  : ["stopped", "ended"].includes(r.status) ? "Nothing was sold in this run." : `Nothing sold yet. A stock shows here once it is sold; what ${NAME} holds is under Open.`);
 export const pagerText = (all: boolean, total: number, page: number) => `${all ? `${total} total · ` : ""}page ${page + 1} of ${Math.max(1, Math.ceil(total / TRADES_PAGE))}`;
 
 /** S7-19: the phone rows' sorts, largest first. A row without the figure (no price for today yet) goes last. */
@@ -144,10 +147,12 @@ export function holdingFacts(p: BookPosition, v: { days: number | null; share: n
 
 // ---------------------------------------------------------------- the next close
 
-export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null };
+/** An order that expired at the close; R11-APP-1: some of its shares can have been filled. */
+const expired = (u: Unfilled) => (u.filled > 0 ? { tag: partText(u.filled, u.qty, u.side === "buy"), tone: "" } : { tag: "not filled", tone: "canceled" });
+export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null; /** how it stands (R10-APP-1) */ carried?: CarriedBuy };
 /** #229 item 2: what the multi-day rule sends at the next close, and where each order stands. `extra` (#333): today's
  *  orders not filled at the close that the plan no longer lists. `tone`: the web's class for the state. */
-export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string) {
+export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string, now: Date = new Date()) {
   const at = orders.find((o) => o.fillsAt)?.fillsAt ?? (extra.length ? today ?? null : null);
   const rows = orders.map((o) => {
     const d = o.sharesTarget - o.sharesNow;
@@ -156,12 +161,12 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
     // #366: once the fill session is over a buy says where it stands: filled, carried, waiting or skipped (and why)
     const c = o.carry && o.carry.kind !== "order" ? buyStateText(o.carry) : null;
     return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,
-      line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText({ from: o.carriedFrom })}` : plan,
-      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom ? { tag: "carried", tone: "" }
-        : { tag: `${STATE_TEXT[o.state]}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
+      line: c && (o.carry?.kind !== "part" || !o.unfilled) ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText(o.carried ?? { from: o.carriedFrom })}` : plan,
+      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? expired(o.unfilled) : o.carriedFrom && !o.carried?.state ? { tag: carriedTag(o.carried ?? {}), tone: o.carried?.open === "over" ? "canceled" : "" }
+        : { tag: `${stateText(o, o.fillsAt, now)}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
   });
   return { title: `At the ${at ? `close of ${day(at)}` : "next close"}`,
-    rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), tag: "not filled", tone: "canceled" }))] };
+    rows: [...rows, ...extra.map((u) => ({ key: `u-${u.rule}-${u.symbol}-${u.ts}`, symbol: u.symbol, line: unfilledLine(u), ...expired(u) }))] };
 }
 
 /** `paper`: the count is of the last booked close. The line under the page's title: how many, how much, what share of the pot. Split where the web's figure ticks. */

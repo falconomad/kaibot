@@ -6,7 +6,7 @@ import { RunSwitch } from "../profiles/RunSwitch";
 import { api } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS } from "../lib/model";
-import { defaultRun, liveRun } from "../lib/derive";
+import { defaultRun, liveRun, runAsked } from "../lib/derive";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
 import { atClock } from "../lib/fmt";
 import { SafetyFallback } from "./SafetyFallback";
@@ -324,6 +324,12 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const all = runs.data ?? [];
   const { pathname, search, key: visit } = useLocation();
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
+  // R8-APP-2: a notification's address names the run it is about; it is shown once, and not kept as the device's own pick
+  const [took, setTook] = useState(""), asked = runAsked(search, all);
+  if (asked && asked.said !== took && !runs.isPlaceholderData) {
+    setTook(asked.said); setPicked(asked.id);
+    if (!asked.id) try { localStorage.removeItem("kb.run"); } catch { /* storage blocked */ }
+  }
   const viewed = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (pathname === "/safety" ? liveRun(all) : null) ?? viewed;
   // the pages start anew with another run; on Safety only on the way out, so that a question the new run closed says so
   const pagesOf = useRef(viewed?.id);

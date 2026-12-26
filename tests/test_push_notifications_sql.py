@@ -104,7 +104,10 @@ def _ev(ts: str, typ: str, payload: dict) -> str:
 
 DEVICE = f"""insert into kaibot.notify_device (user_id, channel, endpoint, p256dh, auth, device)
   values ('{OWNER}', 'webpush', 'https://web.push.apple.com/QWERTY', 'BPk', 'au', 'iPhone');"""
-SEED = """insert into kaibot.run (amount_usd, status) values (95000, 'running') returning id as r1 \\gset
+# (0124: a run that is told to sell everything has no reminder, so a command another test file left waiting in this database is
+# closed first; all of it is rolled back)
+SEED = """update kaibot.command set applied_at = now() where applied_at is null;
+insert into kaibot.run (amount_usd, status) values (95000, 'running') returning id as r1 \\gset
 insert into kaibot.heartbeat (process, ts, detail) values ('engine', '2100-01-01', '{"state": "ok"}')
   on conflict (process) do update set ts = excluded.ts, detail = excluded.detail;
 """
@@ -171,7 +174,7 @@ def test_the_week_of_9_dec_plan_reminder_each_sale_and_the_summary():
         ("order", "Sold 140 PFE at $28.38 · ▼ −$17.35", "Wed 9 Dec, 21:50 (15:50 ET) · $3,973.20 in total · bought at $28.50 on average"),
         ("summary", "Orders done: 2 sold, all filled", "Wed 9 Dec. Activity has each order."),
     ]
-    assert {m["url"] for m in msgs} == {"/activity"}
+    assert all(re.fullmatch(r"/activity\?run=\d+", m["url"]) for m in msgs)  # 0124: on the run they are about
     assert {m["status"] for m in msgs} == {"pending"}
     # the two sales add up to the session's reported result (session_end 429.34)
     assert round(446.69 - 17.35, 2) == 429.34

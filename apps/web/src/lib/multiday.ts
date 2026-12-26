@@ -68,11 +68,14 @@ export function readingsAsOf(rs: readonly Reading[], day: (s: string) => string 
 export const sectorText = (raw: unknown) => { const s = str(raw, 40); return s && s.toLowerCase() !== "unknown" ? s : null; };
 
 // ---------------------------------------------------------------- 2. the next close's plan
-export type OrderState = "planned" | "working" | "filled" | "canceled" | "refused" | "deferred";
+export type OrderState = "planned" | "working" | "filled" | "canceled" | "refused" | "deferred" | /** R11-APP-1: some of its shares, not all */ "part";
 const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refused", "deferred"];
-export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState }
+export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState; /** why it was not sent, in the engine's words (from 0124; lib/planwords.ts) */ held?: string; /** the shares of it that were filled on its own day, when `state` is "part" */ got?: number }
 export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
-  /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null }
+  /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null;
+  /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
+   *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
+export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {
   return arr(obj(raw)?.rules, 20).flatMap((r) => {
     const o = obj(r), rule = str(o?.rule, 80);
@@ -80,24 +83,32 @@ export function parsePlan(raw: unknown): Plan[] {
     const orders = arr(o.orders).flatMap((x) => {
       const q = obj(x), symbol = str(q?.symbol, 12), now = num(q?.shares_now), target = num(q?.shares_target);
       const action = ["buy", "sell", "resize"].includes(String(q?.action)) ? q!.action as PlanOrder["action"] : null;
-      const state = STATES.find((s) => s === q?.state) ?? "planned";
-      return q && symbol && now !== null && target !== null && action ? [{ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state }] : [];
+      const state = STATES.find((s) => s === q?.state) ?? "planned", held = str(q?.held, 160);
+      return q && symbol && now !== null && target !== null && action ? [inPart({ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state, ...(held ? { held } : {}) }, num(q.filled_qty))] : [];
     });
     const buySoon = arr(o.buy_candidates, 100).flatMap((s) => str(s, 12) ?? []), note = str(o.note, 200);
+    const l = obj(o.last);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
     // without a plan of the send day the note says so (kb_multiday_plan)
     const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
     return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
-      decidedAt: str(o.decided_at, 40) }];
+      decidedAt: str(o.decided_at, 40), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
   });
 }
+/** The database says "filled" from the first share on (R11-APP-1). `got`: the shares filled that day; null: not known. */
+const inPart = (o: PlanOrder, got: number | null): PlanOrder => (o.state === "filled" && got !== null && got < Math.abs(o.sharesTarget - o.sharesNow) - 1e-6 ? { ...o, state: "part", got } : o);
+/** The same from the orders that expired at the close: a database before 0124 does not say how many shares were filled. */
+export const withExpired = (plans: Plan[], unfilled: readonly { rule: string; symbol: string; side: "buy" | "sell"; session: string | null; filled: number }[]): Plan[] => plans.map((p) => ({ ...p,
+  orders: p.orders.map((o) => inPart(o, unfilled.find((u) => u.rule === p.rule && u.symbol === o.symbol && u.session === p.fillsAt && (u.side === "buy") === o.sharesTarget > o.sharesNow)?.filled ?? null)) }));
+/** "2 of 5 bought" */
+export const partText = (got: number, of: number, buy: boolean) => `${got} of ${of} ${buy ? "bought" : "sold"}`;
 const OPEN: OrderState[] = ["planned", "working", "deferred"];
 /** The tag on a held row: "Selling tonight", "Selling 3 tonight", "Adding 2 tonight"; the day instead of "tonight" when
  *  the orders do not go out today (`today`: New York's date); null when nothing is planned. */
 export function rowTag(plans: Plan[], rule: string, symbol: string, today: string): string | null {
   const p = plans.find((x) => x.rule === rule);
   const at = !p?.fillsAt || p.fillsAt === today ? "tonight" : `on ${day(p.fillsAt)}`;
-  const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state));
+  const o = p?.orders.find((x) => x.symbol === symbol && OPEN.includes(x.state) && !x.held);
   if (o) {
     const d = o.sharesTarget - o.sharesNow;
     if (o.sharesTarget === 0) return `Selling ${at}`;
@@ -106,7 +117,7 @@ export function rowTag(plans: Plan[], rule: string, symbol: string, today: strin
   return p && !p.orders.length && p.sellSoon.includes(symbol) ? `Selling ${at}` : null;
 }
 export const STATE_TEXT: Record<OrderState, string> = { planned: "planned", working: "waiting for the close", filled: "filled", canceled: "canceled",
-  refused: "refused by the broker", deferred: "waits for a sale first" };
+  refused: "refused by the broker", deferred: "waits for a sale first", part: "filled in part" };
 
 // ---------------------------------------------------------------- 4. sold
 export interface Sold { rule: string; symbol: string; opened: string | null; closed: string; qty: number; avgCost: number; exitPx: number | null;

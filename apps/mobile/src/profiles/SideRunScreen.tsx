@@ -32,7 +32,7 @@ export function SideRunScreen() {
   const back = { label: "Home", to: "/" };
   if (x.res.isPending) return <Screen back={back} title="Side run"><Loading what="the side run" variant="detail" /></Screen>;
   if (!x.data) return <Screen back={back} title="Side run"><ErrorState what="The side run" error={x.res.error ?? new Error("side runs are not in the database yet")} retry={() => void x.res.refetch()} /></Screen>;
-  const { run: r, days, positions } = x.data, p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(r);
+  const { run: r, days, positions } = x.data, p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(x.data);
   return (
     <Screen back={back} title={r.profile.name} onRefresh={() => x.res.refetch()} testID="side-run">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2], marginTop: -t.space[2] }}>
