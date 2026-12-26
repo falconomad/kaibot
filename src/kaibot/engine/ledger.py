@@ -994,7 +994,7 @@ def fees_from_activities(rows: Iterable[dict]) -> list[dict]:
 SPLIT_MATCH_DAYS = 5  # audit 3 (#822): a SPLIT row and the announced record of the same symbol, ex dates this close
 
 
-def announced_split(announced: Mapping[str, Sequence[tuple[str, float]]], symbol: str, day: str) -> float | None:
+def announced_split(announced: Mapping[str, Sequence[tuple]], symbol: str, day: str) -> float | None:
     """The announced ratio of `symbol`'s split nearest `day` (see `announced_split_on`); None when none."""
     hit = announced_split_on(announced, symbol, day)
     return None if hit is None else hit[1]
@@ -1021,14 +1021,15 @@ def split_key(symbol: str, on: str, ratio: float) -> str:
     return f"split:{symbol}:{str(on)[:10]}:{float(ratio):g}"
 
 
-def announced_split_on(announced: Mapping[str, Sequence[tuple[str, float]]], symbol: str,
+def announced_split_on(announced: Mapping[str, Sequence[tuple]], symbol: str,
                        day: str) -> tuple[str, float] | None:
     """The announced ratio (new shares per old share) of `symbol`'s split nearest the SPLIT row's `day`, within
-    SPLIT_MATCH_DAYS; None when the record names none."""
+    SPLIT_MATCH_DAYS; None when the record names none. R17-QA-1: a stock dividend's third field is the day its shares
+    arrive, weeks after the ex-date: the row may be dated by either. What is returned is always the ex-date."""
     best = None
-    for on, ratio in announced.get(symbol) or ():
+    for on, ratio, *paid in announced.get(symbol) or ():
         try:
-            gap = abs((date.fromisoformat(str(on)[:10]) - date.fromisoformat(day)).days)
+            gap = min(abs((date.fromisoformat(str(d)[:10]) - date.fromisoformat(day)).days) for d in (on, *paid))
         except ValueError:
             continue
         if gap <= SPLIT_MATCH_DAYS and ratio > 0 and math.isfinite(ratio) and (best is None or gap < best[0]):

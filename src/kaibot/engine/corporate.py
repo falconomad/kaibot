@@ -156,12 +156,12 @@ class CorporateActions:
             return f"entries blocked: a split of {symbol} is not booked ({wait[1][symbol]})"
         return None
 
-    def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple[str, float]]] | None:
+    def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple]] | None:
         """Audit 3 (#822, #831): the announced ratios of the splits among `rows` (Alpaca's SPLIT activities), from
         its corporate-actions record (`recent_actions`, the same read the spin-offs and symbol changes are adopted
-        by): symbol -> [(ex date, new shares per old share)]. None without a record wired (the ratio is then
-        inferred, as before). A failed read is an empty record: no split is booked this time (the drift check holds
-        buys), and the next read books it."""
+        by): symbol -> [(ex date, new shares per old share[, the day the shares arrive, when later])]. None without
+        a record wired (the ratio is then inferred, as before). A failed read is an empty record: no split is booked
+        this time (the drift check holds buys), and the next read books it."""
         if self.recent_actions is None:
             return None
         syms = sorted({str(r.get("symbol")) for r in rows if r.get("activity_type") in SPLIT_ROW_TYPES
@@ -177,10 +177,11 @@ class CorporateActions:
                                                          "action": "no split booked; read again at the next check"},
                              self._rid())
             return {}
-        out: dict[str, list[tuple[str, float]]] = {}
+        out: dict[str, list[tuple]] = {}
         for x in links:
             if x.kind == "split" and x.ratio:
-                out.setdefault(x.symbol, []).append((x.on, float(x.ratio)))
+                paid = getattr(x, "paid", "")  # R17-QA-1: its split row is dated by when the shares arrived
+                out.setdefault(x.symbol, []).append((x.on, float(x.ratio), *((paid,) if paid else ())))
         return out
 
     def _run_trades(self, b, symbol: str) -> list[dict]:

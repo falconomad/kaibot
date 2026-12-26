@@ -198,6 +198,7 @@ class Link:
     on: str
     ratio: float | None = None
     ref: str = ""
+    paid: str = ""  # R17-QA-1: a stock dividend whose shares arrive after its ex-date `on`: the process date
 
 
 def _rate(r: dict, k: str) -> float | None:
@@ -243,11 +244,12 @@ def parse_links(payload: dict) -> list[Link]:
     # #1528 (audit 6, D6-7): a stock dividend is booked as a split of its ratio (`stock_dividend_ratio`, as the
     # daily store reads it), so its SPLIT row has a record to be booked by. Without a usable one: no record
     for r in block.get("stock_dividends") or []:
-        sym, ratio = r.get("symbol"), stock_dividend_ratio(r)
-        on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
+        sym, ratio, paid = r.get("symbol"), stock_dividend_ratio(r), str(r.get("process_date") or "")[:10]
+        on = str(r.get("ex_date") or paid)[:10]
         if sym and ratio and len(on) == 10:
             out.append(Link("split", str(sym).upper(), "", on, ratio,
-                            f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}"))
+                            f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}",
+                            paid if len(paid) == 10 and paid > on else ""))
     # #1593 (audit 6, E46-9): read so a venue that applies one is said ("not adopted"); the engine books neither
     for r in block.get("stock_and_cash_mergers") or []:
         old, new = r.get("acquiree_symbol"), r.get("acquirer_symbol")
@@ -273,7 +275,8 @@ def parse_links(payload: dict) -> list[Link]:
 
 
 class RecentActions:
-    """`(today, symbols) -> [Link]` that went ex from LOOKBACK_DAYS before today up to today, for these symbols
+    """`(today, symbols) -> [Link]` that went ex, or (R17-QA-1: a stock dividend) whose shares arrived, from
+    LOOKBACK_DAYS before today up to today, for these symbols
     (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger, stock_merger and, audit 3 #822,
     forward_split and reverse_split: the announced ratio a split is booked at)."""
 
@@ -292,7 +295,8 @@ class RecentActions:
         start = np.datetime64(today, "D") - np.timedelta64(self.LOOKBACK_DAYS, "D")
         p = {"symbols": ",".join(syms), "types": self.TYPES, "start": str(start),
              "end": str(today), "limit": 1000}
-        return [x for x in parse_links(self.get(CA_PATH, p)) if str(start) <= x.on <= str(today)]
+        return [x for x in parse_links(self.get(CA_PATH, p))
+                if any(str(start) <= d <= str(today) for d in (x.on, x.paid) if d)]
 
 
 # #1204 (audit 4, E-12): the store's action types -> the Link kind the unapplied check reads them as
