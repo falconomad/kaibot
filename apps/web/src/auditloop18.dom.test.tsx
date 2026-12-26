@@ -16,6 +16,10 @@ import { Health as Safety } from "./pages/Safety";
 import { Positions } from "./pages/Positions";
 import { Rule } from "./pages/Rule";
 import { closeState, reconcileFrom } from "./lib/reconcile";
+import { causeText } from "./lib/eventcause";
+import { holdingFacts, soldLine } from "./lib/portfolioview";
+import { weekSentence } from "./lib/results";
+import { RECON_WORDS } from "./lib/useReconcile";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
 import { healthOf } from "./testkit.auditloop16";
 import { type Raw17, bookLines, both, raw17, reenableOf, runOf } from "./testkit.auditloop17";
@@ -121,4 +125,17 @@ it("R18-APP-3: which of the close's differences are named", () => {
   expect(of({ cashDiff: null, diffs: [] })).toEqual([["unknown", null, null]]);  // never a match, and no number that is not there
   expect(of({}, { ok: false })).toBeUndefined(); expect(of({}, { ts: "2026-12-18T14:31:07Z" })).toBeUndefined();
   expect(closeState(own, { rec, stands: false })).toBeNull(); expect(closeState(null, { rec, stands: true })).toBeNull(); expect(closeState(own, null)).toBeNull();
+});
+it("R18 remarks: a day, a stock and a wait are named as what they are", () => {
+  const order = (symbol: string, side = "buy") => ({ symbol, side, pnl: null, stop: false }) as never;
+  expect(weekSentence([order("NEE"), order("NEE")])).toBe("Bought NEE."); expect(weekSentence(["A", "B", "C", "D", "D"].map((s) => order(s)))).toBe("Bought 4 stocks.");
+  const fill = (id: number) => ({ kind: "fill", id, ts: "2026-12-16T15:00:00Z", symbol: "NEE", side: "buy", qty: 1 }) as never;
+  expect(digest(Date.parse("2026-12-16T00:00:00Z"), [], [fill(1), fill(2)], 3).lines.map((l) => l.text)).toEqual(["Bought NEE (2 fills)"]);
+  expect(soldLine({ reason: null, days: 1, qty: 1, dividends: 0 } as never)).toContain("held 1 day ·"); expect(soldLine({ reason: null, days: 2, qty: 1, dividends: 0 } as never)).toContain("held 2 days ·");
+  expect(holdingFacts({ symbol: "NEE" } as never, { days: 1, share: null }).held).toBe("1 day");
+  // the engine's own reasons (engine/live_daily.py): only a wait for prices is one
+  const wait = (why: string) => causeText({ type: "multi_day_waiting", ts: "2026-12-16T15:00:00Z", payload: { why } })?.text ?? null;
+  expect(wait("not sent: the sale of 5 KO. A sale of an earlier session is still unread")).toBe("A sale was not sent again: very likely it was already made");
+  expect(wait("open orders unreadable: buys wait (sales go out)")).toBe("Open orders could not be read at the send: buys wait, sales go out"); expect(wait("no bars for 2026-12-15")).toBeNull();
+  expect(RECON_WORDS.how).toContain("at the close, and the shares through the day too");
 });

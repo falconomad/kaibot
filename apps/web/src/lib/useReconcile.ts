@@ -52,7 +52,7 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
 }
 export const RECON_WORDS = {
   agree: (ts: string | null) => `${NAME}'s books and the broker's account agree${ts ? ` (checked ${timeBoth(ts)})` : ""}. Nothing to do.`,
-  how: `${NAME} compares its own record of shares and cash with the broker at every start, at every session start and through the day. If they differ it stops new buys until they agree again or you accept the difference. Sales always go on.`,
+  how: `${NAME} compares its own record of shares and cash with the broker at every start, at every session start and at the close, and the shares through the day too. If they differ it stops new buys until they agree again or you accept the difference. Sales always go on.`,
   stopped: [`${NAME}'s books and the broker don't agree, so new buys are stopped.`, " Sales and \"sell everything\" still work."],
   close: [`At the last close ${NAME}'s books and the broker differed.`, ` ${NAME} compares them again at the next session start and stops new buys if they still differ. You can accept the difference here then. Sales and "sell everything" always work.`],
   oneStock: [`${NAME}'s books and the broker differ in one stock only.`, " Buys of that stock wait; every other buy, sales and \"sell everything\" go on."],

@@ -119,7 +119,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const f = fills.filter((x) => x.side === side);
     if (!f.length) continue;
     const newest = f.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
-    out.push({ key: `fill-${side}`, text: `${side === "sell" ? "Sold" : "Bought"} ${list(f.map((x) => x.symbol))}${f.length > 1 ? ` (${n(f.length, "fill")})` : ""}`,
+    out.push({ key: `fill-${side}`, text: `${side === "sell" ? "Sold" : "Bought"} ${list([...new Set(f.map((x) => x.symbol))])}${f.length > 1 ? ` (${n(f.length, "fill")})` : ""}`,
       to: q("orders", newest.ts), tone: "calm", ts: newest.ts });
   }
 
