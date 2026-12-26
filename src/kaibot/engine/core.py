@@ -904,14 +904,32 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return set()
         return {sym for _, sym in self._md_sleeves()} | self.daily.working_symbols()
 
-    def _daily_status(self, st: dict) -> dict:
+    def _beat_status(self, st: dict, light: bool = False) -> dict:
+        """R16-APP-1: the status of a beat written inside a tick (during a send, between the sales of a
+        sell-everything): `st` with what the tick's own beat carries, `halted` and `account_clean` as `_status` says
+        them and `_daily_status`'s blocks (`reconcile`, `experiments`, `multi_day`). The pages read those as "not
+        known" when a beat lacks them. A report only: no broker call, and it never raises (on any failure the beat
+        goes out as `st`, as it did before). `light`: see `_daily_status`."""
+        try:
+            d = self.day
+            return self._daily_status({**st, "halted": bool(d and d.halted), "account_clean": self.account_clean},
+                                      light=light)
+        except Exception:
+            log.exception("the beat's status is unavailable: the beat goes out without it")
+            return st
+
+    def _daily_status(self, st: dict, light: bool = False) -> dict:
         """#206: the heartbeat's `multi_day` block (`LiveDaily.status`), e.g. "no decision today: daily store not
         refreshed". Absent without the daily path. #211: with KAIBOT_MULTIDAY=on every heartbeat (closed, idle,
         preparing, after the close) also carries `experiments`, so the dashboard's label and limits never vanish.
-        #439: every heartbeat also carries `reconcile` (the last ledger/broker check) once a check has run."""
+        #439: every heartbeat also carries `reconcile` (the last ledger/broker check) once a check has run.
+        `light` (R16-APP-1, the beat before each sale of a sell-everything, which has a time budget): only what the
+        engine holds in memory. No read of the store (`closes_provisional`), no label is built and the book line is
+        not computed (that can journal a peak): what the last tick left is reported, the next tick's beat does the
+        rest."""
         if self.recon.checked:
             st["reconcile"] = self._recon_status()
-        if self.official_closes is not None:  # W-5: absent unless a booked close still waits for its daily bars
+        if self.official_closes is not None and not light:  # W-5: absent unless a booked close waits for its bars
             try:
                 prov = self.closes_provisional()
             except Exception:  # a note in the heartbeat: it must never cost the heartbeat
@@ -920,14 +938,14 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             if prov:
                 st["closes_provisional"] = prov
         if registry.multi_day_enabled() and "experiments" not in st:
-            if not self.experiments:  # e.g. a start with the market closed: no session start yet
+            if not self.experiments and not light:  # e.g. a start with the market closed: no session start yet
                 self.experiments = self._experiments()
             if self.experiments:
                 st["experiments"] = self.experiments
         if self.daily is not None:
             try:
                 st["multi_day"] = self.daily.status(self.now().astimezone(_et()).date())
-                if self.book_line is None or self.book_line.get("run_id") != self._rid():
+                if not light and (self.book_line is None or self.book_line.get("run_id") != self._rid()):
                     self._book_line_marked()  # a start with the market closed: the line at the close marks
                 if self.book_line is not None and self.book_line.get("run_id") == self._rid():
                     st["multi_day"]["book_line"] = dict(self.book_line)  # #229

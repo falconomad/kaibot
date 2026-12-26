@@ -4365,7 +4365,9 @@ def for_engine(engine, load: Callable[[date, datetime], DailyData],
         ld.view_key = lambda: (p := engine.session_profile()[0]) and (p.profile_id, p.version)
     # E-1 (#1196): the send loop's beat, through the engine's progress hook (engine/__main__ sets it to its beat;
     # read at each call, so a hook set after this build is the one used)
-    ld.progress = lambda st: engine.on_progress(engine._daily_status(dict(st)))
+    # R16-APP-1: with what the tick's own beat carries (`Engine._beat_status`; it never raises)
+    ld.progress = lambda st: engine.on_progress(
+        getattr(engine, "_beat_status", engine._daily_status)(dict(st)))
     return ld
 # Engine audit A2, E3 (`LiveDaily._refresh_quotes`): a quote read longer ago than this is read again before its buy is
 # judged, this many stocks a request (one request of the `alpaca` budget), and at most this long a pass in all

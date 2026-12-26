@@ -2,8 +2,11 @@
 
 R15-APP-4 (rest): the `multi_day_plan` event names the buys a Custom rule's "orders at most" limit left out
 (`over_orders_max`, the plan's own list, only when not empty).
+R16-APP-1: the beats written inside a tick (during a send, and between the sales of a sell-everything) carry what the
+tick's own beat carries (`halted`, `account_clean`, `reconcile`, `experiments`, `multi_day`), from one function
+(`Engine._beat_status`). It asks the broker nothing, and a failure in it costs neither the beat nor the send or sale.
 
-The change is run against the same scripted days without it: the orders, the journal, the rows sent to the store,
+Each change is run against the same scripted days without it: the orders, the journal, the rows sent to the store,
 the holds and the times are the same."""
 
 from __future__ import annotations
@@ -11,11 +14,15 @@ from __future__ import annotations
 import json
 from dataclasses import replace
 
-from test_failsafe_drills import DAY2
-from test_live_daily_engine import DailyAccount
+import pytest
+from test_failsafe_drills import DAY2, MD, daily_account
+from test_live_daily_engine import SEND, DailyAccount
 
 from kaibot.engine import live_daily as ld
+from kaibot.engine.core import Engine
 
+CARRIED = ("halted", "account_clean", "reconcile", "experiments", "multi_day")
+LABEL = [{"strategy": MD, "experiment": True, "label": "Experiment: failed the ten-year test"}]
 MEASURED = ("cost_ms", "generated_at")  # wall-clock measurements of a run: never the same twice
 
 
@@ -94,3 +101,187 @@ def test_naming_them_changes_no_order_no_journal_line_and_no_other_row(tmp_path,
         if row["type"] == "multi_day_plan":
             row["payload"].pop("over_orders_max", None)
     assert with_ == without
+
+
+# ------------------------------------------------------------------ R16-APP-1: the beats inside a tick
+
+
+def _send_days(a):
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND)
+    a.eng.experiments = LABEL  # the session start set the label (none here): as a rule with a verdict has it
+    a.ticks(a.open2, SEND, 390)
+    a.after_close(a.open2)
+
+
+def _sell_everything(a, kind):
+    a.day1()
+    a.ticks(a.open2, 0, 10)
+    a.eng.experiments = LABEL
+    a.before = a.eng._status(9)
+    payload = {"amount_usd": 8000, "level": "balanced"} if kind == "new_run" else {}
+    a.store.insert("command", {"kind": kind, "payload": payload, "idempotency_key": "k9", "applied_at": None})
+    a.eng.apply_commands()
+    a.ticks(a.open2, 10, 13)
+    a.eng.apply_commands()
+    a.ticks(a.open2, 13, 20)
+
+
+def _as_before(monkeypatch):
+    """The two beats as they were: the send's through `_daily_status` alone, the sale's bare."""
+    monkeypatch.setattr(Engine, "_beat_status",
+                        lambda self, st, light=False: st if light else self._daily_status(dict(st)))
+
+
+def test_the_send_beat_carries_what_the_ticks_beat_carries(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "send")
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND)
+    a.eng.experiments = LABEL
+    tick = a.eng._status(SEND - 1)
+    assert set(CARRIED) <= set(tick)
+    a.ticks(a.open2, SEND, SEND + 1)
+    (beat,) = [b for b in a.beats if b.get("state") == "sending"]
+    assert [o["side"] for o in a.md_orders()] == ["buy"]
+    assert beat["sending"] == {"strategy": MD, "session": DAY2, "done": 0, "planned": 1}
+    assert beat["halted"] is False and beat["account_clean"] is True
+    assert beat["reconcile"]["ok"] is True and beat["experiments"] == LABEL
+    assert beat["multi_day"]["rules"].keys() == tick["multi_day"]["rules"].keys()
+    assert {k: tick[k] for k in ("halted", "account_clean", "reconcile", "experiments")} \
+        == {k: beat[k] for k in ("halted", "account_clean", "reconcile", "experiments")}
+
+
+@pytest.mark.parametrize("kind", ["flatten_and_stop", "new_run"])
+def test_the_beat_between_the_sales_of_a_sell_everything_carries_it_too(tmp_path, monkeypatch, kind):
+    a = _account(tmp_path, monkeypatch, "sale", daily_account)
+    _sell_everything(a, kind)
+    beats = [b for b in a.beats if b.get("state") == "flattening"]
+    assert beats and "B" not in a.broker.pos
+    first = beats[0]
+    assert (first["closing"], first["left"]) == ("B", 1) and first["reason"]
+    assert {k: first[k] for k in CARRIED if k != "multi_day"} == {k: a.before[k] for k in CARRIED if k != "multi_day"}
+    assert first["multi_day"]["book"] == "open" and first["multi_day"]["rules"].keys() == {MD}
+    assert first["multi_day"]["book_line"] == a.before["multi_day"]["book_line"]  # the line the last tick computed
+
+
+def test_a_halted_day_and_an_unclean_account_are_said_as_the_ticks_beat_says_them(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "halted", daily_account)
+    a.day1()
+    a.ticks(a.open2, 0, 5)
+    a.eng.day.halted, a.eng.account_clean = True, False
+    for light in (False, True):
+        st = a.eng._beat_status({"state": "x"}, light=light)
+        assert (st["state"], st["halted"], st["account_clean"]) == ("x", True, False)
+    a.eng.day = None  # no session: as `_status` says it
+    assert a.eng._beat_status({"state": "x"}, light=True)["halted"] is False
+
+
+@pytest.mark.parametrize("light", [False, True])
+def test_a_beats_status_asks_the_broker_nothing_and_writes_nothing(tmp_path, monkeypatch, light):
+    a = _account(tmp_path, monkeypatch, "quiet", daily_account)
+    a.day1()
+    a.ticks(a.open2, 0, 5)
+    a.eng.experiments = LABEL
+
+    def never(*x, **k):
+        raise AssertionError("a beat must not ask the broker")
+
+    for name in [n for n in dir(a.broker) if not n.startswith("_") and callable(getattr(a.broker, n))]:
+        monkeypatch.setattr(a.broker, name, never)
+    lines, rows = len(a.eng.journal.entries()), json.dumps(a.store.tables, default=str, sort_keys=True)
+    st = a.eng._beat_status({"state": "flattening" if light else "sending"}, light=light)
+    assert set(CARRIED) <= set(st)
+    assert len(a.eng.journal.entries()) == lines
+    assert json.dumps(a.store.tables, default=str, sort_keys=True) == rows
+
+
+def test_the_beat_between_two_sales_reads_no_store_and_marks_no_book_line(tmp_path, monkeypatch):
+    """A sell-everything has a time budget and its beat comes before every sale: it reports from what the engine holds
+    in memory. Nothing is read from the store, no label is built, and the book line is not computed (that journals a
+    peak): the tick's own beat does those."""
+    a = _account(tmp_path, monkeypatch, "light", daily_account)
+    a.day1()
+    a.ticks(a.open2, 0, 5)
+
+    def never(*x, **k):
+        raise AssertionError("not from the beat between two sales")
+
+    a.eng.official_closes = object()  # as live: a booked close may still wait for its daily bars
+    a.eng.experiments, a.eng.book_line = [], None
+    for name in ("closes_provisional", "_experiments", "_book_line_marked"):
+        monkeypatch.setattr(a.eng, name, never)
+    monkeypatch.setattr(a.store, "select", never)
+    lines = len(a.eng.journal.entries())
+    st = a.eng._beat_status({"state": "flattening"}, light=True)
+    assert st["halted"] is False and st["account_clean"] is True and st["reconcile"]["ok"] is True
+    assert "book_line" not in st["multi_day"] and "experiments" not in st and "closes_provisional" not in st
+    assert a.eng.experiments == [] and a.eng.book_line is None and len(a.eng.journal.entries()) == lines
+
+
+def test_a_status_that_fails_costs_neither_the_beat_nor_the_send(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "send")
+    a.ticks(a.open1, 0, 390)
+    a.after_close(a.open1)
+    a.ticks(a.open2, 0, SEND)
+    status = Engine._daily_status
+
+    def broken(self, st, **k):
+        if st.get("state") == "sending":
+            raise RuntimeError("the status is unreadable")
+        return status(self, st, **k)
+
+    monkeypatch.setattr(Engine, "_daily_status", broken)
+    a.ticks(a.open2, SEND, SEND + 1)
+    assert [o["side"] for o in a.md_orders()] == ["buy"]
+    (beat,) = [b for b in a.beats if b.get("state") == "sending"]
+    assert beat == {"state": "sending", "sending": {"strategy": MD, "session": DAY2, "done": 0, "planned": 1}}
+
+
+@pytest.mark.parametrize("fails", ["_daily_status", "_beat_status"])
+def test_a_status_that_fails_costs_neither_the_beat_nor_the_sale(tmp_path, monkeypatch, fails):
+    a = _account(tmp_path, monkeypatch, "sale", daily_account)
+    a.day1()
+    a.ticks(a.open2, 0, 10)
+
+    def broken(self, st, **k):
+        raise RuntimeError("the status is unreadable")
+
+    monkeypatch.setattr(Engine, fails, broken)
+    a.store.insert("command", {"kind": "flatten_and_stop", "payload": {}, "idempotency_key": "k9",
+                               "applied_at": None})
+    a.eng.apply_commands()
+    assert a.sells("B")  # the sale went out
+    beats = [b for b in a.beats if b.get("state") == "flattening"]
+    if fails == "_daily_status":  # the beat is written all the same, as it was before
+        assert beats and beats[0].keys() == {"state", "reason", "closing", "left"}
+
+
+def test_the_send_is_the_same_with_and_without_the_fuller_beat(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "with")
+    _send_days(a)
+    _as_before(monkeypatch)
+    b = _account(tmp_path, monkeypatch, "without")
+    _send_days(b)
+    assert [x["state"] for x in a.beats] == [x["state"] for x in b.beats]
+    new, old = ([x for x in s.beats if x["state"] == "sending"] for s in (a, b))
+    assert new and all("account_clean" in x for x in new) and not any("account_clean" in x for x in old)
+    assert [{k: v for k, v in x.items() if k not in ("halted", "account_clean")} for x in new] == old
+    assert [o["side"] for o in a.md_orders()] == ["buy"]
+    assert _wrote(a) == _wrote(b)
+
+
+@pytest.mark.parametrize("kind", ["flatten_and_stop", "new_run"])
+def test_a_sell_everything_is_the_same_with_and_without_the_fuller_beat(tmp_path, monkeypatch, kind):
+    a = _account(tmp_path, monkeypatch, "with", daily_account)
+    _sell_everything(a, kind)
+    _as_before(monkeypatch)
+    b = _account(tmp_path, monkeypatch, "without", daily_account)
+    _sell_everything(b, kind)
+    assert [x["state"] for x in a.beats] == [x["state"] for x in b.beats]
+    new, old = ([x for x in s.beats if x["state"] == "flattening"] for s in (a, b))
+    assert new and all(set(CARRIED) <= set(x) for x in new) and not any(set(CARRIED) & set(x) for x in old)
+    assert [{k: v for k, v in x.items() if k not in CARRIED} for x in new] == old
+    assert a.sells("B") and "B" not in a.broker.pos
+    assert _wrote(a) == _wrote(b)
