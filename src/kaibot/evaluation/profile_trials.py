@@ -117,11 +117,15 @@ def nearby(profile, rule) -> list[tuple[str, float, object]]:
     return out
 
 
-def not_simulated(settings) -> list[str]:
-    """What the version sets that this replay does not act on (said with the result)."""
+def not_simulated(settings, effective) -> list[str]:
+    """What this replay does not act on (said with the result): what the version sets, and the run end and the daily
+    loss cap whenever they are in force, also at the level's own number that nobody typed (R12-APP-2)."""
     from kaibot.engine.profile_rules import NOT_SIMULATED
+    from kaibot.engine.run_profile import net_is_off
 
-    return sorted(k for k in settings if k in NOT_SIMULATED)
+    own = ("daily_loss_pct", "run_end_pct")
+    return sorted({k for k in settings if k in NOT_SIMULATED and k not in own}
+                  | {k for k in own if k not in effective or not net_is_off(k, effective[k])})
 
 
 def keys_of(data, root: Path) -> dict[str, str]:
@@ -274,7 +278,8 @@ def run_one(session, *, data: Path, trials_file: Path, root: Path = rt.ROOT, loa
              "variant": trials_mod.CONFIG_REPLAY, "label": LABEL, "primary": False, "cost_model": rt.COST_MODEL,
              "code_sha": rt._code_sha(root), "params": {"kind": "run_profile", "profile_id": req["profile_id"],
                                                         "version": req["version"], "settings": req["settings"]}}
-    result = {"label": LABEL, "tested_on": today.date().isoformat(), "not_simulated": not_simulated(req["settings"])}
+    result = {"label": LABEL, "tested_on": today.date().isoformat(),
+              "not_simulated": not_simulated(req["settings"], req["effective"])}
     read = seen = False
     timer = Limit(limit.total_seconds())
     timer.start()

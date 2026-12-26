@@ -61,8 +61,21 @@ def test_a_saved_version_logs_one_trial_in_family_custom_and_no_verdict(tmp_path
     assert not tm.verdict_eligible(row)
     r = fin["p_result"]
     assert r["label"] == "Custom paper run: not tested" and "verdict" not in r
-    assert r["not_simulated"] == ["daily_loss_pct"] and r["window"]["to"] == row["window"][1]
+    assert r["not_simulated"] == ["daily_loss_pct", "run_end_pct"] and r["window"]["to"] == row["window"][1]
     assert fin["p_trial"]["trial_id"] == "custom_profile_7_v3" and fin["p_trial"]["row"]["family"] == "custom"
+
+
+def test_the_run_end_and_the_daily_stop_are_named_whenever_they_are_in_force():
+    """R12-APP-2: the level's own numbers act on paper without being typed; switched off, nothing is left out."""
+    both = ["daily_loss_pct", "run_end_pct"]
+    level = {**DEFAULTS, "daily_loss_pct": 2, "run_end_pct": 13}
+    assert pt.not_simulated({}, level) == both
+    assert pt.not_simulated({"run_end_pct": 13}, level) == both
+    assert pt.not_simulated({"run_end_pct": None}, {**level, "run_end_pct": None}) == ["daily_loss_pct"]
+    assert pt.not_simulated({"run_end_pct": 100, "daily_loss_pct": None},
+                            {**level, "run_end_pct": 100, "daily_loss_pct": None}) == []
+    assert pt.not_simulated({}, DEFAULTS) == both  # a list of values without them: the level's own are in force
+    assert pt.not_simulated({"net_watchdog": False}, level) == [both[0], "net_watchdog", both[1]]
 
 
 def test_an_own_rule_is_tested_on_its_addendum(tmp_path, monkeypatch):
