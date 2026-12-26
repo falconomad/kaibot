@@ -101,7 +101,7 @@ export function Rule() {
             <section className="card" aria-labelledby="lv-h">
               <h2 id="lv-h">What you can change</h2>
               {overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits}
-                halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
+                halted={halted} offline={chip ? !chip.live : false} lost={!!chip?.lost} nextOpen={obj(detail)?.next_open} />
                 : <span className="sk sk-card" role="status" aria-label="Loading the level" />}
             </section>
           )}
@@ -159,8 +159,8 @@ function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { 
 
 // ---------------------------------------------------------------- 2. what you can change, and the sheet (R2)
 
-function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null;
-  endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; nextOpen: unknown }) {
+function LevelCard({ run, overview, fall, endPct, own, halted, offline, lost, nextOpen }: { run: Run; overview: Overview; fall: number | null;
+  endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; lost: boolean; nextOpen: unknown }) {
   const book = useBook(run);
   const potRaw = livePot(run, overview, book.book.data, book.series.data).pot;
   const pot = Number.isFinite(potRaw) && potRaw > 0 ? potRaw : null;
@@ -208,7 +208,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
           <span className="num muted">{pct1(shownFall)} of {pct1(end)}</span>
         </div>
       )}
-      {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
+      {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{lost ? "Connection lost: a change can't be sent until it is back." : `${NAME} is not running now; a change is picked up when it is back.`}</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own}
         from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed}
