@@ -626,6 +626,7 @@ class LiveDaily:
         self._failed_check: set[str] = set()  # rules whose last wait was a store failing the integrity check
         self._dropped: dict[str, tuple[str, str]] = {}  # rule -> (fill session, note): stocks the gate left out
         self._said: dict[str, str] = {}  # rule -> the last orders event (a retry that changes nothing is silent)
+        self._held_said: dict[str, set[tuple[str, str]]] = {}  # rule -> what that event held back, and why
         self._sale_alarm: date | None = None  # R7-QA-1: the day the refused sales of the session before were checked
         self._missed: dict[str, tuple[str, str]] = {}  # rule -> (session, the heartbeat's plain note)
         # audit 3, E-2: rule -> (the close its decision step failed after, why in plain words, the run), until it
@@ -2133,9 +2134,12 @@ class LiveDaily:
             # a new attempt, as for the fence's refusal (5.8). Before, it was `unknown`: the next pass found its
             # shares working, closed the send, and the due sale waited a whole session
             aged = [[k[1], why] for k, why in res.aged]  # QA-Ops (#524): a sale that no longer waits for an old fill
-            said = repr((sent, skipped, res.deferred, res.canceled, withheld, aged))
-            if self._said.get(r.name) != said:
-                self._said[r.name] = said
+            said = repr((str(session), sent, skipped, res.deferred, res.canceled, withheld, aged))  # R10-APP-2
+            held_back = {(sym, why) for sym, why in (*skipped, *withheld)}
+            quiet = bool(planned.get("carry") and held_back) and not (sent or res.deferred or res.canceled or aged) \
+                and self._held_back_before(r.name, session, held_back)
+            if self._said.get(r.name) != said and not quiet:
+                self._said[r.name], self._held_said[r.name] = said, held_back
                 self.event("multi_day_orders", {"strategy": r.name, "session": str(session), "sent": sent,
                                                 "skipped": skipped, "deferred": [k[1] for k in res.deferred],
                                                 "canceled": res.canceled, "retry": retry,
@@ -2152,6 +2156,21 @@ class LiveDaily:
                                                 "sent": [x["coid"] for x in sent], "skipped": skipped})
                 done.append(r.name)
         return done
+
+    def _held_back_before(self, rule: str, session: date, held_back: set[tuple[str, str]]) -> bool:
+        """R10-APP-2: a carry-over day on which buys are only held back: was that said before, stock by stock with
+        the same reason? The order day always writes its own event; a paused week then stays silent, because the
+        notifier tells the phone "not sent" for every event. A new process has not said anything yet: it asks the
+        journal if the session before ended with these buys still due and no order for them."""
+        if rule in self._held_said:
+            return held_back <= self._held_said[rule]
+        prev = self.prev_session(session)
+        plan = self._send_entry(rule, prev)
+        if plan is None or self._send_entry(rule, prev, "md_sent") is not None \
+                or not all(why.startswith("entries blocked:") for _, why in held_back):
+            return False
+        due = {t[0] for t in plan["targets"]} - {x.symbol for x in self.orders_of(prev) if x.strategy == rule}
+        return {sym for sym, _ in held_back} <= due
 
     # ---------------------------------------------------------------- audit A2 E2: measurements, for the record only
     def _measured(self, rule: str, planned: dict, t0: datetime) -> dict:
