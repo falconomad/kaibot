@@ -7,7 +7,7 @@ import { AccessibilityInfo, BackHandler, Platform, type TextStyle, type ViewStyl
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export const android = Platform.OS === "android";
-/** Which app this is, for the record of an agreement (migration 0122). */
+/** Which app this is, for the record of an agreement (migration 0123). */
 export const app = android ? "android" as const : "ios" as const;
 
 /** Android pads a line of text for accents above and below, so it sits lower than on the web and on an iPhone. */
