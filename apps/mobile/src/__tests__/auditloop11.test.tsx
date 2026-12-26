@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { parseBook } from "@kaibot/shared/book";
-import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "../../../web/src/auditloop11.testkit";
+import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "../../../web/src/testkit.auditloop11";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { CurrentRuleScreen } from "../rules/CurrentRuleScreen";

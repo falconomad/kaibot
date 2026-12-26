@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
-import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "./auditloop11.testkit";
+import { PART_SAID, STOP_SAID, customBeat, partWeek, stopBook } from "./testkit.auditloop11";
 import { parseBook } from "./lib/book";
 import { meterLimits } from "./lib/endline";
 import { macNotes } from "./lib/macreport";
