@@ -21,6 +21,7 @@ from datetime import date, timedelta
 import numpy as np
 
 from kaibot.broker.protocol import is_ticker
+from kaibot.common.stock_dividends import stock_dividend_ratio
 
 CA_PATH = "/v1/corporate-actions"
 GUARD_SESSIONS = 35
@@ -38,7 +39,7 @@ MAX_PAGES = 10
 TYPES: dict[str, tuple[str, str, tuple[str, ...], tuple[str, ...]]] = {
     "forward_split": ("forward_splits", "split", ("symbol",), ("ex_date", "process_date")),
     "reverse_split": ("reverse_splits", "reverse split", ("symbol",), ("ex_date", "process_date")),
-    # #1528 (audit 6, D6-7): a stock dividend changes the share count like a split (ratio 1 + rate)
+    # #1528 (audit 6, D6-7): a stock dividend changes the share count like a split
     "stock_dividend": ("stock_dividends", "stock dividend", ("symbol",), ("ex_date", "process_date")),
     "unit_split": ("unit_splits", "unit split", ("old_symbol", "symbol"), ("ex_date", "effective_date",
                                                                           "process_date")),
@@ -239,13 +240,13 @@ def parse_links(payload: dict) -> list[Link]:
             if sym and nr and orate and len(on) == 10:
                 out.append(Link("split", str(sym).upper(), "", on, nr / orate,
                                 f"alpaca-ca:{r.get('id') or f'{sym}:split:{on}'}"))
-    # #1528 (audit 6, D6-7): a stock dividend is booked as a split of ratio 1 + rate (`rate`: extra shares per
-    # share, as ingest/daily_bars.normalise_action reads it), so its SPLIT row has a record to be booked by
+    # #1528 (audit 6, D6-7): a stock dividend is booked as a split of its ratio (`stock_dividend_ratio`, as the
+    # daily store reads it), so its SPLIT row has a record to be booked by. Without a usable one: no record
     for r in block.get("stock_dividends") or []:
-        sym, rate = r.get("symbol"), _rate(r, "rate")
+        sym, ratio = r.get("symbol"), stock_dividend_ratio(r)
         on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
-        if sym and rate and len(on) == 10:
-            out.append(Link("split", str(sym).upper(), "", on, 1.0 + rate,
+        if sym and ratio and len(on) == 10:
+            out.append(Link("split", str(sym).upper(), "", on, ratio,
                             f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}"))
     # #1593 (audit 6, E46-9): read so a venue that applies one is said ("not adopted"); the engine books neither
     for r in block.get("stock_and_cash_mergers") or []:

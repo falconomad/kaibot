@@ -47,6 +47,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
+from kaibot.common.stock_dividends import stock_dividend_ratio
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
 from kaibot.ingest.nyse_sessions import not_a_session_bar, sessions
 
@@ -1143,8 +1144,7 @@ def normalise_action(kind: str, r: dict) -> list[dict]:
         new, old = _num(r.get("new_rate")), _num(r.get("old_rate"))
         ratio = new / old if new > 0 and old > 0 else math.nan
     elif kind == "stock_dividend":
-        rate = _num(r.get("rate"))
-        ratio = 1.0 + rate if rate > 0 else math.nan
+        ratio = stock_dividend_ratio(r) or math.nan  # R17-QA-1: the live record's reader too
     elif kind == "cash_dividend":
         cash = _num(r.get("rate"))
         cash = cash if cash > 0 else math.nan

@@ -428,7 +428,7 @@ plan table):
 | Does the free plan serve `/v1/corporate-actions`? | yes (project research; `scripts/smoke_test_keys.py` probes it) | HTTP 403 stops the run and says so; the bars stay |
 | How far back do corporate actions go? | to 2016 | the first ex-date is printed; `missing_in_table` steps and "fewer than 4 SPY dividends" show a shorter history |
 | Do `start` / `end` filter on the process date, may `end` lie in the future, is there a maximum range? | one request from 2016 to today + 120 days | a 400 or 422 switches to one calendar year per request, automatically |
-| Meaning of `stock_dividend.rate` | extra shares per share (ratio = 1 + rate) | the split-basis check against Alpaca's adjusted volume |
+| Meaning of `stock_dividend.rate` | settled (R17-QA-1): `rate` is the total (1.05 for 5%), `additional_rate` the extra (0.05); `common.stock_dividends.stock_dividend_ratio` | Alpaca's changelog of 12 Dec 2026, <https://docs.alpaca.markets/us/changelog/2026-12-12-additional-rate-6d2e88d>. Not the check against Alpaca's adjusted bars: those apply no stock dividend (CBSH, 1 Dec 2022, 2 Dec 2025, 1 Dec 2026) |
 | Are actions booked under a former ticker returned for today's ticker (META / FB, ELV / ANTM)? | not relied on | `missing_in_table` steps before the rename date for those keys; `source="auto"` covers prices meanwhile |
 | What `asof` returns for a delisted ticker (the page describes renames only) | the old company's bars | holes with `asof_not_covered` in `holes.csv` |
 | How Alpaca rounds adjusted prices, and its exact dividend formula | none assumed: the check tolerates rounding and 25% of a dividend's size | `noisy` verdicts |
