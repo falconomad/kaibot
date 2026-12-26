@@ -3,6 +3,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { FILTERS, type Filter, type Item, PAGE, type Row, type Signal, itemTs, kindOf, rowHas, shownRows } from "./activityview";
 import { type Overview, type Run, api } from "./api";
+import { heldBook } from "./book";
 import { carriesFrom } from "./carry";
 import { caEvents } from "./corpactions";
 import { unfilledFrom } from "./engineevents";
@@ -11,7 +12,7 @@ import { ruleName } from "./explain";
 import { parsePlan, parseSold } from "./multiday";
 import { nextAction } from "./nextaction";
 import { daySummary, groupOrders, sessionOf, summaryText } from "./orders";
-import { carriedToday, lastPlan, sessionDate } from "./plantoday";
+import { carriedToday, carryNow, lastPlan, sessionDate } from "./plantoday";
 import { STALE, poll, stackPoll } from "./poll";
 import { dedupeTape, nextTapeBefore } from "./results";
 import { type Fill, eventsFrom, healthSales, mergeSales } from "./tapesales";
@@ -48,7 +49,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily, ...poll(paper ? 300_000 : false) });
   const plans = parsePlan(planQ.data), today = sessionDate();
   const last = paper ? lastPlan(plans, unfilledFrom(health.data?.events, run.id), book.data, today,
-    carriedToday(plans, carriesFrom(health.data?.events, run.id), today)) : null;
+    carriedToday(plans, carriesFrom(health.data?.events, run.id), today, carryNow(run, overview, heldBook(book.data, overview?.ledger)))) : null;
   // #884: sales the watchdog made, from kb_health while the tape does not list them (before 0056)
   const all: Item[] = [...loaded.filter((it): it is Item => it.kind !== "event"),
     ...mergeSales(loaded, healthSales(health.data?.events, run.id), !q.hasNextPage)];

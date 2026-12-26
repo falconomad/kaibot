@@ -335,5 +335,38 @@ def test_an_order_that_was_not_sent_says_why():
 
 
 @needs_pg
+def test_the_latest_try_of_the_plans_buys():
+    """R10-APP-1: `last`, with the engine's own events of a week in which buys were carried (SimBroker, paused on the plan's day; the pages'
+    test reads the answers for the whole week: apps/web/src/lib/carried.week.fixture.json)."""
+    from test_tape_multiday_fills_sql import _ev, tape
+
+    def e(ts, typ, **p):
+        return _ev(ts, {"strategy": RULE, **p}, typ=typ)
+
+    def out(sym, day, qty):
+        return {"coid": f"kb3-{RULE}-{sym}-{day}-carry-1", "symbol": sym, "side": "buy", "qty": qty, "state": "accepted", "reason": None}
+
+    def got(*events) -> dict:
+        [r] = tape([dec, plan, *events], ["public.kb_multiday_plan(:r1)"])
+        return r["rules"][0]["last"]
+
+    no = [["XOM", "entries blocked: no running run"], ["NEE", "entries blocked: no running run"]]
+    dec = e("2026-12-15 21:00:07+00", "multi_day_decision", session="2026-12-15", decides=True, fill_session="2026-12-16", sell={"CAT": "rank"}, buy_candidates=["XOM", "NEE"])
+    plan = e("2026-12-16 20:50:07+00", "multi_day_plan", session="2026-12-16", decided="2026-12-15", targets=[["CAT", 1, 0, "sell", "rank"], ["XOM", 0, 5, "buy", 5], ["NEE", 0, 5, "buy", 5]])
+    cat = {"coid": f"kb3-{RULE}-CAT-20261216-sell-1", "symbol": "CAT", "side": "sell", "qty": 1, "state": "accepted", "reason": None}
+    wed = [e("2026-12-16 20:50:07+00", "multi_day_orders", session="2026-12-16", sent=[cat], skipped=no), e("2026-12-16 20:51:07+00", "multi_day_orders", session="2026-12-16", sent=[], skipped=no)]
+    assert got() == {"session": None, "sent": {}, "held": {}, "bought": {}}
+    held = {"session": "2026-12-16", "sent": {}, "held": dict(no), "bought": {}}
+    assert got(*wed) == held  # a sale is not a buy
+    assert got(*wed, e("2026-12-17 20:50:07+00", "multi_day_carry", session="2026-12-17", of="2026-12-16", carried=[["XOM", 5, 0], ["NEE", 5, 0]], skipped={}, risk_off=False)) == held  # the engine says the same: no event
+    thu = [e("2026-12-17 20:50:07+00", "multi_day_orders", session="2026-12-17", sent=[out("XOM", "20261217", 5)], skipped=[["NEE", "unconfirmed order"]]),
+           e("2026-12-17 20:51:07+00", "multi_day_orders", session="2026-12-17", sent=[out("NEE", "20261217", 5)], skipped=[]),
+           *[e("2026-12-17 20:52:07+00", "multi_day_fill", symbol=s, side="buy", qty=q, px=90, coid=f"kb3-{RULE}-{s}-20261217-carry-1", purpose="carry") for s, q in (("XOM", 5), ("NEE", 3))]]
+    assert got(*wed, *thu) == {"session": "2026-12-17", "sent": {"XOM": "accepted", "NEE": "accepted"}, "held": {}, "bought": {"XOM": 5, "NEE": 3}}
+    fri = e("2026-12-18 20:50:07+00", "multi_day_orders", session="2026-12-18", sent=[], skipped=[["NEE", "entries blocked: halted: engine_errors"]])
+    assert got(*wed, *thu, fri) == {"session": "2026-12-18", "sent": {}, "held": {"NEE": "entries blocked: halted: engine_errors"}, "bought": {"XOM": 5, "NEE": 3}}
+
+
+@needs_pg
 def test_the_plan_is_still_only_the_owners():
     assert psql("select has_function_privilege('anon', 'public.kb_multiday_plan(bigint)', 'execute'), has_function_privilege('authenticated', 'public.kb_multiday_plan(bigint)', 'execute');") == "f|t"

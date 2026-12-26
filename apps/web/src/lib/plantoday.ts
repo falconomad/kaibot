@@ -11,12 +11,20 @@
 // record that a buy is carried today, so it stays hidden.
 // #621: while the market filter is off no carried buy is sent; the card then says "Carried buys on hold — market
 // filter off" (carryHold), never "sent again at today's close".
+// R10-APP-1: the engine writes `multi_day_carry` before it looks whether buying is allowed, so that event alone says neither
+// that the buy goes out nor that it is still open. What became of it is in the plan's `last` (kb_multiday_plan, from 0124)
+// and in the book; a pause of now says nothing about an earlier close.
+import type { Overview, Run } from "./api";
 import type { Book } from "./book";
 import type { Carry } from "./carry";
 import type { Unfilled } from "./engineevents";
-import type { Plan, PlanOrder } from "./multiday";
+import { engineBlock } from "./entryblock";
+import { engineDetail } from "./experiment";
+import type { OrderState, Plan, PlanOrder } from "./multiday";
+import { etParts } from "../../api/_extsession";
 import { dateWord } from "./fmt";
-import { notSent } from "./planwords";
+import { closeMin } from "./nyse";
+import { closeOver, notSent } from "./planwords";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ET_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -37,7 +45,23 @@ const isBuy = (o: PlanOrder) => (o.action === "buy" || o.action === "resize") &&
 const shortDay = (d: string) => dateWord(d); // #1328
 
 /** A past plan's buy carried into today's session: shown as a current order. */
-export interface CarriedBuy { rule: string; symbol: string; from: string; held: number; target: number; why: string | null }
+export interface CarriedBuy { rule: string; symbol: string; from: string; held: number; target: number; why: string | null;
+  /** what became of it (R10-APP-1); absent: it is on its way, or goes out at today's close */ state?: Exclude<OrderState, "working">;
+  /** the engine's reason, of one not sent */ reason?: string; /** shares of it bought so far, short of the target */ got?: number;
+  /** not bought, and why is not known: `over`, its close is over; `now`, buying is stopped at this moment */ open?: "over" | "now" }
+/** What carriedToday looks at besides the plan and the carry events. `book`: as held now (lib/book.heldBook). `stopped`: buying
+ *  stands still at this moment (paused, or a block of the engine's); `ended`: the run is over, or is being sold (its open orders are canceled). */
+export interface CarryNow { book?: Book | null; stopped?: boolean; ended?: boolean; now?: Date }
+/** The same for Portfolio and Activity. `book`: as held now. */
+export const carryNow = (run: Pick<Run, "status">, overview: Overview | undefined, book: Book | null | undefined): CarryNow => {
+  const block = engineBlock(engineDetail(overview?.heartbeat)).code;
+  return { book, now: new Date(), ended: ["ended", "stopped"].includes(run.status) || block === "command_selling", stopped: run.status === "paused" || (block !== null && block !== "market_filter_off") }; // the filter is no block: carryHold says it
+};
+const heldOf = (book: Book | null | undefined, rule: string, symbol: string) =>
+  [...(book?.positions ?? []), ...(book?.now?.bought ?? [])].filter((p) => p.rule === rule && p.symbol === symbol).reduce((a, p) => a + p.qty, 0);
+const boughtOf = (p: Plan, symbol: string) => Number(p.last?.bought[symbol]) || 0;
+/** a fill at the close is booked in the minutes after it: until then an order that was sent is not called unfilled */
+const BOOKED_MIN = 20;
 
 /** A test for the carry events of plan `p`: its rule, and its fill session as their `of`. QA on #626 / #627: after a
  *  late send (M9 1.4, its event has `late_of` = the fill session) the carry-overs name the late send's session as their
@@ -47,17 +71,33 @@ function carryOf(p: Plan, carries: Carry[]): (x: Carry) => boolean {
   return (x) => x.rule === p.rule && (!x.of || x.of === p.fillsAt || (!!late && x.of === late));
 }
 
-/** The buys of plans whose fill session is over that a carry event of `today` sends again at today's close. */
-export function carriedToday(plans: Plan[], carries: Carry[], today: string): CarriedBuy[] {
+/** The buys of plans whose fill session is over that a carry event of `today` tries again at today's close, and how each stands. */
+export function carriedToday(plans: Plan[], carries: Carry[], today: string, at: CarryNow = {}): CarriedBuy[] {
+  const et = at.now ? etParts(+at.now) : null, over = !!at.ended || (!!et && (et.date > today || et.min >= closeMin(today) + BOOKED_MIN));
   return plans.filter((p) => p.fillsAt && DATE.test(p.fillsAt) && p.fillsAt < today).flatMap((p) => {
+    if (at.ended && !p.last) return []; // sold already: without the record nobody can say whether it was bought first
     const ofP = carryOf(p, carries);
     const c = carries.find((x) => x.session === today && ofP(x));
-    return (c?.carried ?? []).filter((x) => x.target > x.held).map((x) => ({ rule: p.rule, symbol: x.symbol, from: p.fillsAt!, held: x.held, target: x.target,
-      why: p.orders.find((o) => o.symbol === x.symbol)?.why ?? null }));
+    return (c?.carried ?? []).filter((x) => x.target > x.held).map((x): CarriedBuy => {
+      const o = p.orders.find((y) => y.symbol === x.symbol), l = p.last, sent = l?.session === today ? l.sent[x.symbol] : undefined;
+      const buy = { rule: p.rule, symbol: x.symbol, from: p.fillsAt!, held: x.held, target: x.target, why: o?.why ?? null };
+      const have = Math.max(heldOf(at.book, p.rule, x.symbol), l ? (o?.sharesNow ?? 0) + boughtOf(p, x.symbol) : 0);
+      if (have >= x.target) return { ...buy, state: "filled" };
+      const got = have > x.held ? { got: have - x.held } : {};
+      if (sent === "rejected") return { ...buy, ...got, state: "refused" };
+      // a day whose try says word for word what the one before it said has no record of its own: that reason still holds
+      const reason = sent === undefined ? l?.held[x.symbol] : undefined;
+      if (typeof reason === "string") return { ...buy, ...got, state: "planned", reason };
+      const open = over ? "over" as const : at.stopped && sent === undefined ? "now" as const : undefined;
+      return { ...buy, ...got, ...(open ? { open } : {}) };
+    });
   });
 }
 /** "carried from 18 Nov, sent again at today's close" */
-export const carriedText = (c: Pick<CarriedBuy, "from">) => `carried from ${shortDay(c.from)}, sent again at today's close`;
+export const carriedText = (c: Pick<CarriedBuy, "from"> & Partial<CarriedBuy>) => `carried from ${shortDay(c.from)}${c.state === "filled" ? ", bought at today's close"
+  : c.got ? `, ${c.got} of ${c.target! - c.held!} bought` : c.state || c.open ? "" : ", sent again at today's close"}`;
+/** Where one stands whose order is on its way, or of which no more is known. */
+export const carriedTag = (c: Partial<CarriedBuy>) => (c.open ? `not filled${c.open === "over" ? "" : " so far"}` : "carried");
 
 /** #621: while the market filter is off (SPY below its 200-day average) the engine sends no carried buy: each
  *  carry-over skips them all with `risk_off` (engine/daily.py carry_targets). The newest past plan of a rule with buys
@@ -84,8 +124,9 @@ export const carryHoldText = (why: string) => `Carried buys on hold — ${why}`;
 export interface LastPlan { rule: string; session: string; buys: number; filled: number; carried: number; expired: number | null; text: string }
 
 /** The newest plan whose fill session is over, in one line; null when there is none (or it had no buys). Buys carried
- *  into today (`carried`, from carriedToday) are current orders: counted apart, never as expired or not filled. */
-export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null | undefined, today: string, carried: CarriedBuy[] = []): LastPlan | null {
+ *  into today (`carried`, from carriedToday) are current orders: counted apart, never as expired or not filled, as long as
+ *  they are on their way. One that was bought counts as filled (also in part), one that was not sent says why. */
+export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null | undefined, today: string, carried: CarriedBuy[] = [], now: Date = new Date()): LastPlan | null {
   const past = plans.filter((p) => p.fillsAt && DATE.test(p.fillsAt) && p.fillsAt < today)
     .sort((a, b) => b.fillsAt!.localeCompare(a.fillsAt!))
     .find((p) => p.orders.some(isBuy));
@@ -93,16 +134,24 @@ export function lastPlan(plans: Plan[], unfilled: Unfilled[], book: Book | null 
   const at = past.fillsAt!;
   const buys = past.orders.filter(isBuy);
   const mine = unfilled.filter((u) => u.rule === past.rule && u.side === "buy" && (u.session === null || u.session === at));
-  const held = (s: string) => (book?.positions ?? []).filter((p) => p.rule === past.rule && p.symbol === s).reduce((a, p) => a + p.qty, 0);
   let filled = 0, expired = 0, carry = 0;
   const kept: string[] = []; // R8-APP-3: not sent, and why
   for (const o of buys) {
     const u = mine.find((x) => x.symbol === o.symbol);
-    if (carried.some((c) => c.rule === past.rule && c.from === at && c.symbol === o.symbol)) { carry += 1; continue; }
+    const c = carried.find((x) => x.rule === past.rule && x.from === at && x.symbol === o.symbol), l = past.last;
+    if (c && c.state !== "filled" && !c.got && c.held <= o.sharesNow) {
+      if (c.reason !== undefined) kept.push(notSent(c.reason, closeOver(today, now)));
+      else if (unfilled.some((x) => x.rule === c.rule && x.side === "buy" && x.symbol === c.symbol && x.session === today)) expired += 1; // of today's close
+      else if (!c.state && !c.open) carry += 1;
+      continue;
+    }
     // filled, even partly: the order says so, the expiry left shares filled, or the book holds more than before the plan
-    if (o.state === "filled" || (u && u.filled > 0) || held(o.symbol) > o.sharesNow) filled += 1;
+    if (c || o.state === "filled" || (u && u.filled > 0) || heldOf(book, past.rule, o.symbol) > o.sharesNow || boughtOf(past, o.symbol) > 0) filled += 1;
     else if (u) expired += 1;
-    else if (o.held) kept.push(notSent(o.held));
+    else {
+      const later = !!l?.session && l.session > at, why = later ? (o.symbol in l.sent ? null : l.held[o.symbol]) : o.held; // the latest try's
+      if (typeof why === "string") kept.push(notSent(why));
+    }
   }
   const rest = buys.length - filled - carry - kept.length;
   const why = new Set(kept).size === 1 ? kept[0] : "not sent";

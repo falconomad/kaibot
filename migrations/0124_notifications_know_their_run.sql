@@ -11,10 +11,14 @@
 --    dropped. The rows there are get their run once, below. The keys of the messages follow (plan, reminder, order,
 --    summary), so a new run of the same day has its own plan and its own summary.
 -- 2) No reminder and no "orders are due" for a run that is over (or is being sold: Sell everything or a new run is waiting).
---    For a paused run the reminder says that buying is paused. A buy that a pause held back says so in plain words.
+--    For a paused run the reminder says that buying is paused; when the engine's heartbeat says that a safety stop, the daily
+--    stop or another block holds the buys, it says that. A buy that a pause held back says so in plain words, on the day its
+--    orders were due; the days after, on which the engine tries it again, say nothing while nothing goes out.
 -- 3) The addresses of Activity carry the run (/activity?run=57). An app that does not know it opens Activity as before.
 -- 4) One notification when the evening job ends a side run at its end line (kaibot.side_run, 0108).
--- 5) kb_multiday_plan: each order that was not sent says why (new key `held`), so Activity can say it. Rights as before.
+-- 5) kb_multiday_plan: each order that was not sent says why (new key `held`), so Activity can say it, and how the latest try
+--    of the plan's buys went (new key `last`: its day, what was sent, what was held back and why, what was bought since), so
+--    a buy that waits for a later close is never called sent or open when it is not. Rights as before.
 -- 6) Four indexes for the pages that read a long history (Closed, the tape, Results).
 -- Nothing is said twice: what an earlier message has said for the same run is not said again under the new key.
 -- The engine writes the same events; it is not changed, and an older or newer engine works with it.
@@ -505,7 +509,15 @@ begin
   return n;
 end $$;
 
--- ---------- 5) R8-APP-3: why an order of the plan was not sent. 0121's body with one key ----------
+-- ---------- 5) R8-APP-3: why an order of the plan was not sent. 0121's body with two keys ----------
+-- the engine's reason. "no running run": of a run that ended on or before that day nobody can tell a pause from the end
+create or replace function kaibot.plan_held(p_run bigint, p_session date, p_why text) returns text
+language sql stable security definer set search_path = '' as $$
+  select left(case when p_why like '%no running run' and exists (select 1 from kaibot.run r where r.id = p_run
+                     and r.status in ('stopped', 'ended') and r.ended_on <= p_session)
+                   then 'the run was paused or had ended' else p_why end, 160)
+$$;
+revoke all on function kaibot.plan_held(bigint, date, text) from public, anon, authenticated, service_role;
 create or replace function public.kb_multiday_plan(p_run bigint) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -531,10 +543,7 @@ begin
               'coid', sent.x->>'coid',
               -- 0124: why an order of the plan was not sent, in the engine's words ([[symbol, why]])
               'held', case when sent.x is null then (
-                -- "no running run": of a run that ended on or before that day nobody can tell a pause from the end
-                select left(case when h->>1 like '%no running run' and exists (select 1 from kaibot.run r where r.id = p_run
-                                   and r.status in ('stopped', 'ended') and r.ended_on <= (dec.p->>'fill_session')::date)
-                                 then 'the run was paused or had ended' else h->>1 end, 160) from jsonb_array_elements(
+                select kaibot.plan_held(p_run, (dec.p->>'fill_session')::date, h->>1) from jsonb_array_elements(
                     (case when jsonb_typeof(ord.p->'withheld') = 'array' then ord.p->'withheld' else '[]'::jsonb end)
                     || (case when jsonb_typeof(ord.p->'skipped') = 'array' then ord.p->'skipped' else '[]'::jsonb end)) h
                  where jsonb_typeof(h) = 'array' and h->>0 = t->>0 limit 1) end,
@@ -554,6 +563,30 @@ begin
           left join lateral (select x from jsonb_array_elements(coalesce(ord.p->'sent', '[]'::jsonb)) x
                              where x->>'symbol' = t->>0 limit 1) sent on true
           where (t->>1)::numeric <> (t->>2)::numeric), '[]'::jsonb),
+        -- 0124 (R10-APP-1): the latest day on which the plan's buys were tried, its own or a later one. A day whose try says
+        -- word for word what the last one said has no event of its own (engine/live_daily.py `_said`)
+        'last', (select jsonb_build_object('session', l.s,
+            'sent', coalesce((select jsonb_object_agg(y.sym, y.st) from (
+                select distinct on (o->>'symbol') o->>'symbol' as sym, coalesce(o->>'state', '') as st
+                  from kaibot.event e cross join lateral jsonb_array_elements(coalesce(e.payload->'sent', '[]'::jsonb)) o
+                 where e.run_id = p_run and e.type = 'multi_day_orders' and e.payload->>'strategy' = dec.rule
+                   and e.payload->>'session' = l.s and o->>'side' = 'buy' and o->>'symbol' is not null
+                 order by o->>'symbol', e.id desc) y), '{}'::jsonb),
+            'held', coalesce((select jsonb_object_agg(h->>0, kaibot.plan_held(p_run, l.s::date, h->>1))
+                from (select e.payload as p from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_orders'
+                        and e.payload->>'strategy' = dec.rule and e.payload->>'session' = l.s order by e.id desc limit 1) w
+                cross join lateral jsonb_array_elements(
+                  (case when jsonb_typeof(w.p->'skipped') = 'array' then w.p->'skipped' else '[]'::jsonb end)
+                  || (case when jsonb_typeof(w.p->'withheld') = 'array' then w.p->'withheld' else '[]'::jsonb end)) h
+                where jsonb_typeof(h) = 'array' and h->>0 is not null), '{}'::jsonb),
+            'bought', coalesce((select jsonb_object_agg(b.sym, b.qty) from (
+                select f.payload->>'symbol' as sym, sum((f.payload->>'qty')::numeric) as qty from kaibot.event f
+                 where f.run_id = p_run and f.type = 'multi_day_fill' and f.payload->>'strategy' = dec.rule
+                   and f.payload->>'side' = 'buy' and f.payload->>'symbol' is not null
+                   and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date >= (dec.p->>'fill_session')::date
+                 group by 1) b), '{}'::jsonb))
+          from (select max(e.payload->>'session') as s from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_orders'
+                  and e.payload->>'strategy' = dec.rule and e.payload->>'session' >= dec.p->>'fill_session') l),
         'skipped', coalesce((plan.p->>'skipped')::int, 0),
         'note', case when plan.p is null then 'sized at 09:00 ET on the fill session' else plan.p->>'note' end
       ) as obj

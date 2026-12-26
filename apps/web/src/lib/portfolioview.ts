@@ -16,7 +16,7 @@ import { type OwnLimits, ownLimits } from "./rule";
 import type { RunProfile } from "../profiles/types";
 import { type Plan, type PlanOrder, type Sold, buyText, reasonText, rowTag, sectorText, soldQtyText } from "./multiday";
 import { stateText } from "./planwords";
-import { carriedText } from "./plantoday";
+import { type CarriedBuy, carriedTag, carriedText } from "./plantoday";
 import { RULE_WHAT } from "./rulewhat";
 import { DAY_STOPS } from "./stopfacts";
 import { sectorName } from "./holdings";
@@ -147,7 +147,7 @@ export function holdingFacts(p: BookPosition, v: { days: number | null; share: n
 
 // ---------------------------------------------------------------- the next close
 
-export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null };
+export type NextOrder = PlanOrder & { rule: string; fillsAt: string | null; unfilled?: Unfilled | null; carry?: BuyState; carriedFrom?: string | null; /** how it stands (R10-APP-1) */ carried?: CarriedBuy };
 /** #229 item 2: what the multi-day rule sends at the next close, and where each order stands. `extra` (#333): today's
  *  orders not filled at the close that the plan no longer lists. `tone`: the web's class for the state. */
 export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: string, now: Date = new Date()) {
@@ -159,8 +159,8 @@ export function nextClose(orders: NextOrder[], extra: Unfilled[] = [], today?: s
     // #366: once the fill session is over a buy says where it stands: filled, carried, waiting or skipped (and why)
     const c = o.carry && o.carry.kind !== "order" ? buyStateText(o.carry) : null;
     return { key: `${o.rule}-${o.symbol}`, symbol: o.symbol,
-      line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText({ from: o.carriedFrom })}` : plan,
-      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom ? { tag: "carried", tone: "" }
+      line: c ? `${plan}${c.line ? ` · ${c.line}` : ""}` : o.unfilled ? unfilledLine(o.unfilled) : o.carriedFrom ? `${plan} · ${carriedText(o.carried ?? { from: o.carriedFrom })}` : plan,
+      ...(c ? { tag: c.tag, tone: c.tone as string } : o.unfilled ? { tag: "not filled", tone: "canceled" } : o.carriedFrom && !o.carried?.state ? { tag: carriedTag(o.carried ?? {}), tone: o.carried?.open === "over" ? "canceled" : "" }
         : { tag: `${stateText(o, o.fillsAt, now)}${o.state === "working" && o.sharesNow > 0 && o.sharesTarget > o.sharesNow ? ` · ${o.sharesNow} of ${o.sharesTarget} held` : ""}`, tone: o.state as string }) };
   });
   return { title: `At the ${at ? `close of ${day(at)}` : "next close"}`,

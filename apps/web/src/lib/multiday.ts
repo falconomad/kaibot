@@ -72,7 +72,10 @@ export type OrderState = "planned" | "working" | "filled" | "canceled" | "refuse
 const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refused", "deferred"];
 export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState; /** why it was not sent, in the engine's words (from 0124; lib/planwords.ts) */ held?: string }
 export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
-  /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null }
+  /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null;
+  /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
+   *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
+export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {
   return arr(obj(raw)?.rules, 20).flatMap((r) => {
     const o = obj(r), rule = str(o?.rule, 80);
@@ -84,11 +87,12 @@ export function parsePlan(raw: unknown): Plan[] {
       return q && symbol && now !== null && target !== null && action ? [{ symbol, action, sharesNow: now, sharesTarget: target, why: str(q.why, 40), state, ...(held ? { held } : {}) }] : [];
     });
     const buySoon = arr(o.buy_candidates, 100).flatMap((s) => str(s, 12) ?? []), note = str(o.note, 200);
+    const l = obj(o.last);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
     // without a plan of the send day the note says so (kb_multiday_plan)
     const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
     return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
-      decidedAt: str(o.decided_at, 40) }];
+      decidedAt: str(o.decided_at, 40), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
   });
 }
 const OPEN: OrderState[] = ["planned", "working", "deferred"];
