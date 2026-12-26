@@ -18,6 +18,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from kaibot.common.refused_actions import without_second_records
+
 CA_PATH = "/v1/corporate-actions"
 # #1538 (audit 6, E36-1): Alpaca filters `start` / `end` of GET /v1/corporate-actions on `process_date`, which for a
 # cash dividend is its pay date, weeks after the ex-date (docs.alpaca.markets/reference/corporateactions-1, checked
@@ -46,9 +48,10 @@ class ExDividend:
 
 def parse_cash_dividends(payload: dict) -> list[ExDividend]:
     """Alpaca's GET /v1/corporate-actions answer -> its cash dividends (unusable rows skipped). The fields are
-    read as the daily store's fetch reads them (rate per share, ex_date, payable_date, special)."""
+    read as the daily store's fetch reads them (rate per share, ex_date, payable_date, special).
+    R18-ENGINE-3: without the reviewed second records of one dividend (`without_second_records`)."""
     out = []
-    for r in ((payload or {}).get("corporate_actions") or {}).get("cash_dividends") or []:
+    for r in without_second_records(((payload or {}).get("corporate_actions") or {}).get("cash_dividends") or []):
         if not isinstance(r, dict) or not r.get("symbol"):
             continue
         try:

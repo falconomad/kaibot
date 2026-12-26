@@ -20,6 +20,7 @@ from test_failsafe_drills import DAY1, DAY2, MD, QTY
 from test_r17_stock_dividend_paid_later import KEY, agree, between, fill, splits
 
 from kaibot.engine.corp_guard import RecentActions, parse_links
+from kaibot.engine.dividends import ExDateDividends
 from kaibot.engine.ledger import actions_from_activities
 from kaibot.engine.live_daily import StoreActions
 from kaibot.ingest import daily_bars
@@ -226,3 +227,22 @@ def test_a_share_row_without_a_record_is_said_and_is_never_cash():
     assert [x[0] for x in unbooked] == ["B"]
     cash = {**row, "activity_sub_type": "CDIV"}
     assert [(x.kind, x.amount) for x in actions_from_activities([cash], {}, {}, announced={})] == [("dividend", 63.5)]
+
+
+# ---------------------------------------------------------------- R18-ENGINE-3: two equal dividends of one ex-date
+
+def test_two_equal_dividends_of_one_day_are_both_booked_and_the_second_says_so(tmp_path, monkeypatch):
+    """F paid 0.15 regular and 0.15 special on 18 Feb 2025: never dropped by guess."""
+    a = between(tmp_path, monkeypatch)
+    row = {"ex_date": DAY2, "payable_date": "2026-08-14", "process_date": "2026-08-14", "symbol": "B"}
+    rows = [{**row, "rate": 0.15, "id": "1", "special": False}, {**row, "rate": 0.15, "id": "2", "special": True},
+            {**row, "rate": 0.2, "id": "3", "special": True}]
+
+    class Data:
+        def get(self, path, params):
+            return {"corporate_actions": {"cash_dividends": rows}, "next_page_token": None}
+    a.eng.ex_dividends = ExDateDividends(Data())
+    a.ticks(a.open2, 0, 3)
+    notes = [e["note"] for e in said(a, "dividend_booked")]
+    assert a.eng.ledger.book(a.rid).dividends_total == pytest.approx(0.5 * QTY)
+    assert [bool(n) for n in notes] == [False, True, False] and "two dividends of $0.15 a share" in notes[1]

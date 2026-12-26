@@ -47,6 +47,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
+from kaibot.common.refused_actions import load_refused
 from kaibot.common.stock_dividends import stock_dividend_ratio
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
 from kaibot.ingest.nyse_sessions import not_a_session_bar, sessions
@@ -1469,37 +1470,24 @@ def with_fixes(kept: Sequence[dict], spans: Iterable[Span], fixes: Sequence[dict
     return out
 
 
-REFUSED = Path(__file__).with_name("corporate_action_refused.csv")
-
-
-def load_refused(path: str | Path | None = None) -> dict[tuple[str, str, date, str], tuple[float, str]]:
-    """R17-QA-1: (key, type, ex-date, Alpaca's id) -> (the ratio it was refused with, the source), of the reviewed
-    records that are not an action of that share (corporate_action_refused.csv, '#' lines are comments)."""
-    p = Path(path) if path is not None else REFUSED
-    with p.open(newline="") as fh:
-        lines = [ln for ln in fh if ln.strip() and not ln.lstrip().startswith("#")]
-    out = {}
-    for n, r in enumerate(csv.DictReader(lines), 1):
-        key, kind, rid = r["key"].strip(), r["type"].strip(), r["id"].strip()
-        source, note = r["source"].strip(), (r.get("note") or "").strip()
-        ratio = float((r.get("ratio") or "").strip() or "nan")
-        if kind not in SHARE_TYPES or not key or not rid or not note or not source.startswith("https://") \
-                or not (math.isfinite(ratio) and ratio > 0):
-            raise ValueError(f"{p}: line {n} is not a share action with an id, a ratio, a note and an https "
-                             f"source: {r}")
-        out[(key, kind, date.fromisoformat(r["ex_date"].strip()), rid)] = ratio, source
-    return out
-
-
 def without_refused(kept: Sequence[dict], refused: Mapping[tuple[str, str, date, str], tuple[float, str]],
                     log: Callable[[str], None] | None = None) -> tuple[list[dict], int]:
     """(`kept` with each reviewed false record marked `dup`, so every reader skips it, how many). The row stays in the
     table as Alpaca sent it, and each is said. A record whose ratio is no longer the refused one was corrected: it is
-    applied."""
+    applied. R18-ENGINE-3: a cash dividend goes by its cash, and only while the dividend's other record is there."""
     out, n = [], 0
     for r in kept:
-        ratio, source = refused.get((r["key"], r["type"], r["ex_date"], r["id"]), (math.nan, ""))
-        if abs(r["ratio"] - ratio) <= 1e-9:
+        amount, source = refused.get((r["key"], r["type"], r["ex_date"], r["id"]), (math.nan, ""))
+        if r["type"] == "cash_dividend":
+            if abs(r["cash"] - amount) <= 1e-9 and any(
+                    (o["key"], o["type"], o["ex_date"]) == (r["key"], r["type"], r["ex_date"]) and o["id"] != r["id"]
+                    and abs(o["cash"] - amount) <= 1e-9 and not o["dup"] for o in kept):
+                r, n = {**r, "dup": True}, n + 1
+                if log is not None:
+                    log(f"corporate actions: {r['key']} cash dividend of {r['ex_date']} (${r['cash']:g}, {r['id']}) is "
+                        "Alpaca's second record of one dividend (corporate_action_refused.csv): not applied. Source: "
+                        f"{source}")
+        elif abs(r["ratio"] - amount) <= 1e-9:
             r, n = {**r, "dup": True}, n + 1
             if log is not None:
                 log(f"corporate actions: {r['key']} {r['type']} of {r['ex_date']} (ratio {r['ratio']:g}) is not an "

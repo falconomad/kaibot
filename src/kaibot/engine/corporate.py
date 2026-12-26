@@ -1170,6 +1170,8 @@ class CorporateActions:
         ledger's #1307 form); an untouched book exactly as before (per share)."""
         held = sorted({sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0})
         known = {e[3]["ref"] for e in self.journal.entries(kinds=("div_accrual",))}  # ever accrued (review B3)
+        booked = {(e.get("run_id"), e.get("symbol"), e.get("ex_date"), e.get("per_share"))
+                  for *_, e in self.journal.entries(kinds=("div_accrual",))}
         for x in self.ex_dividends(today, held) or ():
             if x.ref in known or not b.holders(x.symbol):
                 continue
@@ -1182,10 +1184,17 @@ class CorporateActions:
                 continue
             amount = x.per_share * tq
             by = {k: q / tq for k, q in at_open.items()}  # #1307: the accrual's split, for the payment's difference
+            note, what = None, (b.run_id, x.symbol, x.ex_date, x.per_share)
+            if what in booked:  # R18-ENGINE-3: real (F, 18 Feb 2025) or one listed twice (TDG): never dropped
+                note = (f"Alpaca lists two dividends of ${x.per_share:g} a share for this stock and ex-date, and both "
+                        "are booked. Two can be right (a regular and a special one); if the company paid only one, "
+                        "this one is too much")
+                log.warning("dividend %s: %s", x.ref, note)
+            booked.add(what)
             if at_open == now:
-                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref), note)
             else:
-                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref)
+                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref, note)
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
                                                 "amount": round(amount, 6), "run_id": b.run_id, "by": by})
@@ -1218,7 +1227,8 @@ class CorporateActions:
                 out[k] = out.get(k, 0.0) - q * v / tw if tw > 0 else out.get(k, 0.0)
         return {k: q for k, q in out.items() if q > 1e-9}
 
-    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
+    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str,
+                          note: str | None = None) -> None:
         """#1395: an ex-date dividend booked as an amount in the split `by` (the ledger's `dividend` with `by`), with
         the day's adjustment and the `dividend_booked` event of `_book_action`."""
         if ref in b.booked:
@@ -1230,7 +1240,7 @@ class CorporateActions:
             self.day.adjust += b.dividends_total - div0
         if b.dividends_total != div0:
             self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,
-                                                 "cash": round(b.dividends_total - div0, 4), "note": None},
+                                                 "cash": round(b.dividends_total - div0, 4), "note": note},
                              self._rid())
 
     ACTIVITY_DAYS = 10  # the activities read's window (`_corporate_activities`)
@@ -1551,7 +1561,7 @@ class CorporateActions:
         self._frac_at = (d.day, now)
         self._sell_split_fractions(b, d.day, bpos)
 
-    def _book_action(self, b, a: Action) -> None:
+    def _book_action(self, b, a: Action, note: str | None = None) -> None:
         if not b.holders(a.symbol):
             return
         if a.kind == "split" and ((a.ref and a.ref in b.booked) or (a.row_ref and a.row_ref in b.booked)):
@@ -1579,4 +1589,4 @@ class CorporateActions:
             self.store.event(f"{a.kind}_booked", {"symbol": a.symbol, "ex_date": a.ex_date, "ref": a.ref,
                                                   "ratio": a.ratio, "cash": round(b.dividends_total - div0, 4),
                                                   "note": "protective orders are re-created by the order manager"
-                                                  if a.kind == "split" else None}, self._rid())
+                                                  if a.kind == "split" else note}, self._rid())
