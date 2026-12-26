@@ -93,6 +93,16 @@ test("R8-APP-5: a run that moved to another level carries that level's name, and
   await draw(<SettingsScreen />, { frame: makeFrame(o, own), seeds: known(null) });
   expect(screen.getByText(/^This run started on Mon 16 Nov with \$10,000\.00 at Balanced and moved to Hunter on Mon 30 Nov\. /)).toBeTruthy();
 });
+test("R9-APP-2: the engine has set the run's own level to the new one: still the true start, and the new level's name", async () => {
+  const own = { ...RUN, id: 7, level: "aggressive", label: "Paper · Balanced · $10,000", amount_usd: 10_000, started_on: "2026-11-16", status: "running" } as typeof RUN;
+  const o = { ...overview(), segments: [{ level: "balanced", from_session: "2026-11-14" }, { level: "aggressive", from_session: "2026-11-30" }] } as never;
+  mockNet.answers = { runs: [own], overview: o, book: null, health: { events: [], heartbeat: [], pending_commands: [] } };
+  const r = await draw(<RunProvider><Which /></RunProvider>, { seeds: [{ key: ["runs"], data: [own] }, { key: ["overview", 7], data: o }] });
+  await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("Paper · Hunter · $10,000")); await r.unmount();
+  __route.params = { s: "runs" };
+  await draw(<SettingsScreen />, { frame: makeFrame(o, own), seeds: known(null) });
+  expect(screen.getByText(/^This run started on Mon 16 Nov with \$10,000\.00 at Balanced and moved to Hunter on Mon 30 Nov\. /)).toBeTruthy();
+});
 test("R8-APP-6: Closed before the first sale says nothing was sold yet", async () => {
   __route.params = { show: "closed" };
   await draw(<PortfolioScreen />, { frame: makeFrame(), seeds: [{ key: ["trades", RUN.id, 0], data: { total: 0, rows: [] } }, { key: ["md-sold", RUN.id, 50], data: [] }] });

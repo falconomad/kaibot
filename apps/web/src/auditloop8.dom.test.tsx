@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, doing, mount, q, reducedMotionOn, settle, unmount } from "./a11y/dom";
 import { Shell } from "./components/Shell";
 import { sheetOf } from "./lib/activityview";
-import { runAsked } from "./lib/derive";
+import { useLiveRun } from "./lib/commandstore";
+import { labelNow, levelPlan, runAsked } from "./lib/derive";
 import { parsePlan } from "./lib/multiday";
 import { lastPlan } from "./lib/plantoday";
 import { nextClose, noTrades } from "./lib/portfolioview";
@@ -146,6 +147,31 @@ describe("R8-APP-5: a run that changed its level", () => {
     expect(said(UP, { status: "ended", ended_on: "2026-12-17" })).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced, moved to Hunter on Mon 30 Nov and ended on Thu 17 Dec.");
     expect(said([...UP, seg("balanced", "2026-12-07")], {}, "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced and moved back to Balanced on Mon 7 Dec.");
     expect(said([UP[0], seg("aggressive", "2999-01-04")], {}, "balanced")).toBe("This run started on Mon 16 Nov with $10,000.00 at Balanced."); // still to come
+  });
+  // R9-APP-2: the engine sets the run's own level to the new one at the session start (core.py _start_day), so that is the row a page reads
+  it("the run's own level is already the new one: the first session's segment says the start", () => {
+    const say = (level: typeof own.level, segments: { level: NonNullable<typeof own.level>; from_session: string }[], o: Partial<typeof own> = {}) => { const r = { ...own, level, ...o }; return [runSentence(r, levelPlan(r, segments).current, segments), labelNow(r, levelPlan(r, segments).current)]; };
+    const S = "This run started on Mon 16 Nov with $10,000.00", H = "Paper · Hunter · $10,000", B = "Paper · Balanced · $10,000", early = seg("balanced", "2026-11-14"); // a run is made on the weekend before its first session
+    expect(say("aggressive", [early, UP[1]])).toEqual([`${S} at Balanced and moved to Hunter on Mon 30 Nov.`, H]);
+    expect(say("balanced", [early, UP[1], seg("balanced", "2026-12-07")])).toEqual([`${S} at Balanced and moved back to Balanced on Mon 7 Dec.`, B]);
+    expect(say("conservative", [early, UP[1], seg("conservative", "2026-12-07")])).toEqual([`${S} at Balanced and moved to Steady on Mon 7 Dec.`, "Paper · Steady · $10,000"]);
+    expect(say("balanced", [early, seg("aggressive", "2026-11-30"), seg("balanced", "2026-11-30")])).toEqual([`${S} at Balanced.`, B]); // taken back before its session
+    expect(say("aggressive", [early, seg("aggressive", "2026-11-16")])).toEqual([`${S} at Hunter.`, H]); // changed before the first session
+    expect(say("balanced", [early, seg("aggressive", "2999-01-04")])).toEqual([`${S} at Balanced.`, B]); // still to come
+    expect(say("balanced", [early, seg("aggressive", "2026-12-18")], { status: "ended", ended_on: "2026-12-17" })).toEqual([`${S} at Balanced and ended on Thu 17 Dec.`, B]); // it never came
+    expect(say("aggressive", [])).toEqual([`${S} at Hunter.`, H]); // no segments at all: the level it has is all that is known
+    expect(say("aggressive", UP.slice(1))).toEqual([`${S} and moved to Hunter on Mon 30 Nov.`, H]); // the first one missing: no start is made up
+    expect([labelNow({ label: null }, "aggressive"), labelNow({ label: "Side run: simulated, not sent to Alpaca" }, "aggressive"), labelNow({ label: "My Balanced run" }, "aggressive")]).toEqual([null, "Side run: simulated, not sent to Alpaca", "My Balanced run"]);
+  });
+  it("with the engine's row: the header, and in the list also a run that is not on the screen", async () => {
+    const at = { ...own, level: "aggressive" as const }, old = paperRun({ id: 3, level: "conservative", label: "Paper · Balanced · $5,000", status: "ended", started_on: "2026-10-05", ended_on: "2026-11-13" }), o = { ...emptyOverview(at), segments: UP };
+    net.answers = { runs: [at, old], overview: o, book: null, health: { events: [], heartbeat: [], pending_commands: [] } };
+    await mount(<Shell />, { path: "/settings?s=runs", route: "/settings", seeds: [{ key: ["runs"], data: [at, old] }, { key: ["overview", 7], data: o }, { key: ["runProfile", 7], data: { run_id: 7, profile: null } }] }); await settle();
+    expect(q(".kb-runsw-name")!.textContent).toBe("Paper · Hunter"); expect(page()).not.toContain("Paper · Balanced");
+    await unmount();
+    const got: [unknown[], unknown][] = [], Probe = ({ runs }: { runs: (typeof own)[] }) => { const [list, r] = useLiveRun(runs, runs[0], o, 0); got.push([list, r]); return <p>{list.map((x) => x.label).join("|")}</p>; };
+    await mount(<Probe runs={[at, old]} />); expect(page()).toBe("Paper · Hunter · $10,000|Paper · Steady · $5,000"); await unmount();
+    const same = [{ ...at, label: "Paper · Hunter · $10,000" }]; await mount(<Probe runs={same} />); expect(got.at(-1)![0]).toBe(same); // nothing to change: the same list, so no page draws again
   });
   it("the header's name and the list of runs name the level it is at now", async () => {
     net.answers = { runs: [own], overview: { ...emptyOverview(own), segments: UP }, book: null, health: { events: [], heartbeat: [], pending_commands: [] } };

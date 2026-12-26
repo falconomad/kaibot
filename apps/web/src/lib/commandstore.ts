@@ -86,13 +86,17 @@ export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean
 
 /** The list of runs and the one on the screen, for the frame of every page: the run in progress carries `unsure`, so that whatever
  *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen, whose
- *  label was written when it started: it names the level the run is at now (R8-APP-5). */
+ *  label was written when it started: it names the level the run is at now (R8-APP-5). The other runs by their own `level` (R9-APP-2). */
 export function useLiveRun(runs: Run[], run: Run | undefined, overview: Read | undefined, landed: number): [Run[], Run | undefined] {
   const live = liveRun(runs), unsure = usePauseUnsure(live ?? null, (live?.id === run?.id && overview) || null, landed);
   // whose rule it follows (the header reads the same answer): `standard` only once that is known
   const rp = useRunProfile(run?.kind === "paper" ? run.id : null).data, standard = rp !== undefined && rp?.profile?.kind !== "custom";
-  const label = run && overview ? labelNow(run, levelPlan(run, overview.segments).current) : run?.label, id = run?.id, named = label !== run?.label;
-  return useMemo(() => { const mark = (r: Run) => ({ ...r, ...(unsure && r.id === live?.id && { unsure }), ...(named && r.id === id && { label: label! }) }), own = run && standard ? { ...run, standard } : run; return unsure || named ? [runs.map(mark), own && mark(own)] : [runs, own]; }, [runs, run, live, unsure, standard, named, label, id]);
+  const at = run && overview ? levelPlan(run, overview.segments).current : null, id = run?.id;
+  return useMemo(() => {
+    const mark = (r: Run) => { const label = labelNow(r, (r.id === id && at) || r.level); return (unsure && r.id === live?.id) || label !== r.label ? { ...r, ...(unsure && r.id === live?.id && { unsure }), label } : r; };
+    const own = run && standard ? { ...run, standard } : run, all = runs.map(mark);
+    return [all.some((r, i) => r !== runs[i]) ? all : runs, own && mark(own)];
+  }, [runs, run, live, unsure, standard, at, id]);
 }
 
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */

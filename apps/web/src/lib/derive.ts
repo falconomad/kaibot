@@ -149,17 +149,20 @@ export function haltResolved(h: Halt, beatTs: string | null | undefined, recover
   return after(beatTs) || recoveredTs.some(after);
 }
 
-/** S23: the level that applies today and any change already scheduled for a later session. */
+/** S23: the level that applies today and any change already scheduled for a later session. A run that ended keeps the level
+ *  it ended at: a change that was still to come never came (R9-APP-2). */
 export function levelPlan(run: Run, segments: { level: Level; from_session: string }[] | undefined, today = etToday()) {
   const segs = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session));
+  if (run.ended_on && run.ended_on < today) today = run.ended_on;
   const current = [...segs].reverse().find((s) => s.from_session <= today)?.level ?? run.level;
-  const next = segs.filter((s) => s.from_session > today).at(-1) ?? null;
+  const next = run.ended_on ? null : segs.filter((s) => s.from_session > today).at(-1) ?? null;
   return { current, next: next && next.level !== current ? next : null };
 }
 
-/** "Paper · Hunter · $10,000" for a run that started at Balanced: the engine writes a label once, at the start. */
-export const labelNow = (run: Pick<Run, "label" | "level">, at: Level | null) =>
-  (at && run.level && run.label ? run.label.replace(`· ${LEVELS[run.level].name} ·`, `· ${LEVELS[at].name} ·`) : run.label);
+/** "Paper · Hunter · $10,000" for a run that started at Balanced: the engine writes a label once, at the start. The run's own
+ *  `level` is the new one from the session the change applies, so whichever level the label names is replaced (R9-APP-2). */
+export const labelNow = (run: Pick<Run, "label">, at: Level | null) =>
+  (at && run.label ? run.label.replace(/· (Steady|Balanced|Hunter) ·/, `· ${LEVELS[at].name} ·`) : run.label);
 
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
 /** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the

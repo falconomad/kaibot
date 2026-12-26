@@ -17,10 +17,15 @@ export const STATUS: Record<string, string> = {
 export const LIVE = ["scheduled", "running", "paused"];
 
 /** "This run started on Mon 16 Nov with $95,000 at Hunter." (page_map_v5.md section 7). R8-APP-5: with the run's level
- *  segments, at the level it started at, and when it moved to the one it is at ("... at Balanced and moved to Hunter on ..."). */
+ *  segments, at the level it started at, and when it moved to the one it is at ("... at Balanced and moved to Hunter on ...").
+ *  R9-APP-2: the start is the segment of the first session; the engine sets `run.level` to the new level when a change applies,
+ *  so it says the start only where the segments lack it. Two changes for one session: the later one applied. */
 export function runSentence(run: Run, level: Level | null | undefined, segments?: { level: Level; from_session: string }[]): string {
-  const past = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session)).filter((s) => s.from_session <= etToday());
-  const move = past.filter((s, i) => s.level !== (past[i - 1]?.level ?? run.level ?? s.level)).at(-1), first = move ? run.level ?? past[0].level : level;
+  const today = etToday(), until = run.ended_on && run.ended_on < today ? run.ended_on : today;
+  const past = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session)).filter((s, i, all) => s.from_session <= until && all[i + 1]?.from_session !== s.from_session);
+  const before = past.filter((s) => s.from_session <= (run.started_on ?? until)).at(-1)?.level ?? (past.length && !past.some((s) => s.level === run.level) ? run.level : null);
+  const later = past.filter((s) => s.from_session > (run.started_on ?? until)), move = later.filter((s, i) => s.level !== (later[i - 1]?.level ?? before)).at(-1);
+  const first = before ?? (past.length ? null : level);
   const at = first ? ` at ${LEVELS[first].name}` : "";
   if (run.kind === "replay") return `A replay of past data, with ${money(run.amount_usd)}${at}.`;
   if (!run.started_on) return `This run starts at the next open with ${money(run.amount_usd)}${at}.`;
