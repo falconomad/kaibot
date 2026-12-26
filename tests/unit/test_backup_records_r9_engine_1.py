@@ -228,3 +228,74 @@ def test_the_list_in_the_archive_names_every_record(records):
         "data/holdout_access.jsonl", "runner/data/holdout_access.jsonl", "data/earnings/calendar",
         "data/databento/ledger.jsonl", "data/daily/revisions.csv", "data/universe/holdings_state.json", "data/HOLD",
         "data/AUTO_RELEASE_OFF", "data/auto_release/refused"]))
+
+
+# ---------------------------------------------------------------- what cannot be read, and what is taken from data/alt
+
+
+def no_cp(tmp_path, env, *names_):
+    """A `cp` that cannot read these files: root reads every file, so a mode alone tests nothing there."""
+    b = tmp_path / "no_cp"
+    b.mkdir()
+    real = shutil.which("cp")
+    case = "|".join(f"*{n}*" for n in names_)
+    (b / "cp").write_text(f'#!/bin/sh\ncase "$*" in {case}) echo "cp: Permission denied" >&2; exit 1 ;; esac\n'
+                          f'exec {real} "$@"\n')
+    (b / "cp").chmod(0o755)
+    return {**env, "PATH": f"{b}{os.pathsep}{os.environ['PATH']}"}
+
+
+@pytest.mark.parametrize("name", ["data/databento/ledger.jsonl", "data/alt"])
+def test_a_record_that_cannot_be_read_is_a_warning_and_the_archive_is_written(records, tmp_path, name):
+    r, env, home = records
+    bad = "part-" if name == "data/alt" else name
+    x = sh(["bash", "scripts/backup_local.sh"], r, no_cp(tmp_path, env, bad))
+    assert x.returncode == 3 and "Permission denied" not in x.stderr, x.stdout + x.stderr
+    (warn,) = [ln for ln in x.stdout.splitlines() if "cannot be read by" in ln]
+    assert warn.startswith("backup: WARNING ") and name in warn and "sudo chown" in warn, warn
+    got = names(archive(home))
+    assert "kaibot/data/holdout_access.jsonl" in got and "kaibot/data/live/journal.sqlite" in got
+    assert not [n for n in got if bad in n and "/data/alt/" in n]
+    y = drill(r, env, "--no-code")
+    assert y.returncode == 1 and f"FAIL  record {name}: the backup could not read it" in y.stdout, y.stdout
+
+
+def test_a_record_unreadable_on_the_third_night_in_a_row_fails_and_a_clean_night_resets(records, tmp_path):
+    r, env, home = records
+    days = home / "Projects" / "kaibot-backups" / ".records-unreadable-days"
+    days.parent.mkdir(parents=True)
+    days.write_text("2026-12-01\n2026-12-02\n")
+    why = tmp_path / "why"
+    x = sh(["bash", "scripts/backup_local.sh"], r,
+           {**no_cp(tmp_path, env, "ledger.jsonl"), "KAIBOT_BACKUP_WHY_FILE": str(why)})
+    assert x.returncode == 1 and "unreadable on 3 days in a row (since 2026-12-01)" in x.stderr, x.stdout + x.stderr
+    assert why.read_text().split() == ["records"] and archive(home).is_file()
+    backup(r, env)
+    assert not days.exists()
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads every file; CI runs this as an ordinary user")
+@pytest.mark.parametrize("store", ["data/alt/listings", "data/alt", "data/databento"])
+def test_a_folder_of_records_that_cannot_be_opened_is_named(records, store):
+    r, env, home = records
+    (r / store).chmod(0o000)
+    try:
+        x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    finally:
+        (r / store).chmod(0o755)
+    assert x.returncode == 3 and f" {store}/ " in x.stdout, x.stdout + x.stderr
+    y = drill(r, env, "--no-code")
+    assert y.returncode == 1 and "the backup could not read it" in y.stdout, y.stdout
+
+
+def test_every_collector_that_may_run_is_in_the_backup_by_its_name():
+    """The script names what it takes from data/alt, so that a source that is switched off is nowhere in it. A new
+    collector's store must be added there, or its nights are in no backup."""
+    from kaibot.ingest.alt import form4, gdelt, listings, store
+
+    line = next(ln for ln in (SCRIPTS / "backup_local.sh").read_text().splitlines() if ln.startswith("ALT_HERE="))
+    here = {p.removeprefix("data/alt/") for p in line.split('"')[1].split()}
+    assert here == {listings.SOURCE, form4.SOURCE, form4.LEDGER, gdelt.SOURCE, "_meta"}
+    assert not here & set(store.DISABLED)
+    mods = {p.stem for p in Path(store.__file__).parent.glob("*.py")} - {"__init__", "store", "finra"}
+    assert mods == {"listings", "form4", "gdelt"}

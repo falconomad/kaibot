@@ -32,7 +32,7 @@ disk) the backup fails and deletes no older one.
 | `runner/data/reports/`, `runner/data/alarm/`, `runner/data/fundamentals/` without `raw/` | the runner's checkout | what the runner's jobs write: every results report since #733, its alarm files, its SEC store |
 | `runner/data/runner/done.json` | the runner's checkout | if it is lost, every queued job runs again |
 | `data/holdout_access.jsonl`, `runner/data/holdout_access.jsonl`, `runner-old/data/holdout_access.jsonl` | the engine's checkout, the runner's, and the runner's old one in the owner's home | the count of hold-out reads ([holdout.md](holdout.md)). If it is lost, the count starts at zero and a used-up opening is allowed again |
-| `data/alt/` | `scripts/collect_alt.py` | the new-listing watch ([listings.md](listings.md)). A "first seen" date is the night of the collection: it cannot be collected again. Without the SEC ticker list (downloaded again) and FINRA's old files (switched off, #623) |
+| `data/alt/` | `scripts/collect_alt.py` | the new-listing watch ([listings.md](listings.md)). A "first seen" date is the night of the collection: it cannot be collected again. Only the sources that may be used, each by its name: a new collector's folder is added to `ALT_HERE` in `backup_local.sh`. Without the SEC ticker list (downloaded again) |
 | `data/earnings/calendar/` | `fetch_earnings_dates.sh --snapshot`, if that job is installed | what the earnings calendar said on each night |
 | `data/databento/ledger.jsonl`, `data/daily/revisions.csv`, `data/universe/holdings_state.json` | the engine's checkout | what was spent of the one-time Databento credit (its limit counts from this file); every price the vendor changed later, with the old value; since when a stock differs from the index fund's list |
 | `data/HOLD`, `data/AUTO_RELEASE_OFF`, `data/auto_release/refused` | the engine's checkout | the owner's stops, and the releases that did not start well here. They are not tried again |
@@ -63,6 +63,9 @@ sudo ./scripts/install_runner.sh --fix-perms --user kaibot-runner
 
 The records from `data/holdout_access.jsonl` to `RECORDS` are in the archive since the first release with R9-ENGINE-1. They add
 about 1 MB to an archive of about 405 MB, and a few MB more each year. A Mac without one of them backs up as before.
+A record of the engine's own `data/` that cannot be read is left out as a runner's file is: `backup: WARNING <n>
+record(s) in ... cannot be read` with the fix, the rest of the archive and its off-box copy, exit 3, and from the third
+night in a row exit 1. `RECORDS` then says `unreadable`, and the restore drill of that archive fails on it.
 
 ### What is in no backup
 

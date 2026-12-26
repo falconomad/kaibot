@@ -57,7 +57,7 @@
 #      dump has worked, a missing service is a failure (1). Also
 #      (#837) when a file of the runner's checkout cannot be read by this user: it is left out, the WARNING names
 #      it and the fix (sudo ./scripts/install_runner.sh --fix-perms --user <runner user>), up to the third day in a
-#      row, which is exit 1 (audit 4 O-12, #1271);
+#      row, which is exit 1 (audit 4 O-12, #1271); a record of ONLY_HERE that cannot be read: the same;
 #      Audit 6 O-3 (#1551): "not set up" holds only until the first off-box copy is written. That copy leaves a
 #      mark ($KAIBOT_BACKUP_DIR/.offbox-ok: the day and the folder); with the mark, "not set up" (iCloud Drive
 #      signed out, the key file gone) is exit 1, a failure, not a nightly note;
@@ -227,6 +227,10 @@ done
 # readable by the group kaibot-trials, which this user is in. What this user still cannot read is left out with a
 # WARNING naming the fix (exit 3 at the end, a Healthchecks /log), never a failure: the rest of the archive is kept.
 RUNNER_SKIP="$STAGE/runner-unreadable"; : > "$RUNNER_SKIP"
+denied() {  # denied ERR: the folders that find could not list ("Permission denied"), from its messages in the file ERR
+  { grep 'Permission denied' "$1" || true; } | sed -e 's/^find: //' -e 's/: Permission denied$//' |
+    sed -e "s/[\`'\"]//g" -e "s/$(printf '\342\200\230')//g" -e "s/$(printf '\342\200\231')//g" -e 's|$|/|'
+}
 runner_cp() {  # runner_cp REL: $RUNNER/data/REL into runner/data/REL of the archive, or noted as unreadable
   local rel="$1"
   if [ -r "$RUNNER/data/$rel" ] && mkdir -p "$B/runner/data/$(dirname "$rel")" &&
@@ -242,8 +246,7 @@ if [ -d "$RUNNER/data" ]; then
     (cd "$RUNNER/data" && find -H "$d" -path "fundamentals/raw" -prune -o -type f -print 2>"$STAGE/find.err" || true) |
       while read -r f; do runner_cp "$f"; done
     # a folder below the store that cannot be listed: find says "Permission denied"
-    { grep 'Permission denied' "$STAGE/find.err" || true; } | sed -e 's/^find: //' -e 's/: Permission denied$//' |
-      sed -e "s/[\`'\"]//g" -e "s/$(printf '\342\200\230')//g" -e "s/$(printf '\342\200\231')//g" -e 's|^|data/|' -e 's|$|/|' >> "$RUNNER_SKIP"
+    denied "$STAGE/find.err" | sed 's|^|data/|' >> "$RUNNER_SKIP"
   done
   [ ! -e "$RUNNER/data/trials.jsonl" ] || runner_cp trials.jsonl
 else
@@ -271,29 +274,59 @@ if [ -z "$OLD_KEPT" ] && [ -s "$OLD_MARK" ]; then
 fi
 
 # R9-ENGINE-1: the records that nobody can fetch or make again. A new one of that kind goes into ONLY_HERE
-# (docs/ops/backup_restore.md, "What is in no backup"). Not from data/alt: a lock, a half-written file, the SEC ticker
-# list (downloaded again) and FINRA's old files (#623: not to be kept)
+# (docs/ops/backup_restore.md, "What is in no backup"). From data/alt only the sources that may be used, each by its name
+# (a test compares them with the collectors), without a lock, a half-written file and the SEC ticker list (downloaded
+# again). What this user cannot read is left out with a WARNING, as for the runner's files: the archive is written
 ONLY_HERE="data/holdout_access.jsonl data/alt data/earnings/calendar data/databento/ledger.jsonl data/daily/revisions.csv
 data/universe/holdings_state.json data/HOLD data/AUTO_RELEASE_OFF data/auto_release/refused"
-for k in $ONLY_HERE; do
-  [ -e "$k" ] || continue
-  find -H "$k" -path data/alt/finra_regsho -prune -o -type f ! -name .lock ! -name '*.tmp' ! -name sec_company_tickers.json \
-    -print | while IFS= read -r f; do mkdir -p "$B/$(dirname "$f")"; cp -p "$f" "$B/$f"; done
+ALT_HERE="data/alt/_meta data/alt/listings data/alt/form4 data/alt/form4_filings data/alt/gdelt_doc"
+REC_SKIP="$STAGE/records-unreadable"; : > "$REC_SKIP"
+record_cp() {  # record_cp FILE TO: into the archive as TO, or noted as unreadable
+  if [ -r "$1" ] && mkdir -p "$B/$(dirname "$2")" && cp -p "$1" "$B/$2" 2>/dev/null; then return 0; fi
+  rm -f "$B/$2"; [ ! -e "$1" ] || echo "$1" >> "$REC_SKIP"
+}
+for k in $ONLY_HERE $ALT_HERE; do
+  p="$(dirname "$k")"
+  if [ -d "$p" ] && [ ! -x "$p" ]; then echo "$p/" >> "$REC_SKIP"; continue; fi
+  if [ "$k" = data/alt ] || [ ! -e "$k" ]; then continue; fi
+  { find -H "$k" -type f ! -name .lock ! -name '*.tmp' ! -name sec_company_tickers.json -print 2>"$STAGE/find.err" || true; } |
+    while IFS= read -r f; do record_cp "$f" "$f"; done
+  denied "$STAGE/find.err" >> "$REC_SKIP"
 done
 [ ! -e "$RUNNER/data/holdout_access.jsonl" ] || runner_cp holdout_access.jsonl
 # the runner's move to a user of its own (#837) left this log behind too
 for o in "$HOME/Projects/kaibot-runner" "$HOME/Library/Kaibo/runner"; do
-  f="$o/data/holdout_access.jsonl"; to="$B/runner-old/data/holdout_access.jsonl"
+  f="$o/data/holdout_access.jsonl"; to="runner-old/data/holdout_access.jsonl"
   if [ ! -f "$f" ] || [ -L "$f" ] || [ "$o" -ef "$RUNNER" ]; then continue; fi
-  [ ! -e "$to" ] || to="$B/runner-old/data/holdout_access-2.jsonl"
-  mkdir -p "$B/runner-old/data"; cp -p "$f" "$to"
+  [ ! -e "$B/$to" ] || to="runner-old/data/holdout_access-2.jsonl"
+  record_cp "$f" "$to"
 done
+sort -u -o "$REC_SKIP" "$REC_SKIP"
 for k in $ONLY_HERE runner/data/holdout_access.jsonl; do
-  if [ -e "$B/$k" ]; then n="$(find "$B/$k" -type f | wc -l | tr -d ' ')"
-  elif [ "$k" = runner/data/holdout_access.jsonl ] && grep -qx data/holdout_access.jsonl "$RUNNER_SKIP"; then n=unreadable
+  if awk -v k="$k" '$0 == k || index($0, k "/") == 1 || (/\/$/ && index(k "/", $0) == 1) { hit = 1 } END { exit !hit }' "$REC_SKIP" ||
+     { [ "$k" = runner/data/holdout_access.jsonl ] && grep -qx data/holdout_access.jsonl "$RUNNER_SKIP"; }; then n=unreadable
+  elif [ -e "$B/$k" ]; then n="$(find "$B/$k" -type f | wc -l | tr -d ' ')"
   else n=0; fi
   echo "$n $k"
 done > "$B/RECORDS"
+REC_RC=0 REC_DAYS_FILE="$DEST/.records-unreadable-days"  # the days in a row, as RUNNER_DAYS_FILE below
+if [ -s "$REC_SKIP" ]; then
+  REC_RC=3; today="$(date +%F)" unsaved=0
+  [ "$(tail -n 1 "$REC_DAYS_FILE" 2>/dev/null)" = "$today" ] || echo "$today" >> "$REC_DAYS_FILE" ||
+    { unsaved=1; echo "backup: note: cannot write $REC_DAYS_FILE"; }
+  rec_days="$(grep -c . "$REC_DAYS_FILE" 2>/dev/null || true)"; rec_days=$((${rec_days:-0} + unsaved))
+  echo "backup: WARNING $(wc -l < "$REC_SKIP" | tr -d ' ') record(s) in $REPO cannot be read by $(id -un) and are NOT in" \
+       "this archive: $(head -n 5 "$REC_SKIP" | tr '\n' ' ')$([ "$(wc -l < "$REC_SKIP")" -le 5 ] || echo '... ')- nobody" \
+       "can make them again. Fix, once for each of them: sudo chown -R $(id -un) <it> && chmod -R u+rX <it>" \
+       "(in $REPO); the rest of the archive is kept"
+  if [ "$rec_days" -ge 3 ]; then
+    REC_RC=1; why records
+    echo "backup FAILED: records have been unreadable on $rec_days days in a row (since $(head -n 1 "$REC_DAYS_FILE"));" \
+         "they are missing from every archive since; make the fix above" >&2
+  fi
+else
+  rm -f "$REC_DAYS_FILE" || echo "backup: note: cannot delete $REC_DAYS_FILE"
+fi
 
 # the research runner's state
 if [ -d "$RUNNER/data/runner" ] && [ ! -x "$RUNNER/data/runner" ]; then echo "data/runner/" >> "$RUNNER_SKIP"
@@ -462,8 +495,9 @@ DB_RC=0
 if [ -n "$DB_FAIL" ]; then echo "database dump FAILED: $DB_FAIL" >&2; DB_RC=1; why database; fi
 if [ -n "$DB_WARN" ]; then echo "backup: WARNING $DB_WARN"; DB_RC=3; fi
 [ "$DB_RC" != 0 ] || DB_RC="$RUNNER_RC"  # #837: a runner store this user cannot read is a warning, not a failure
+[ "$DB_RC" != 0 ] || DB_RC="$REC_RC"
 [ "$DB_RC" != 0 ] || DB_RC="$OLD_RC"
-[ "$RUNNER_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
+[ "$RUNNER_RC" != 1 ] && [ "$REC_RC" != 1 ] || DB_RC=1  # O-12: ... until its third day in a row (above)
 offbox_fail() { echo "off-box copy FAILED: $*" >&2; why "${OFFBOX_WHY:-offbox}"; exit 1; }
 # O8-4 (#2042): macOS lets a job of launchd into iCloud Drive or onto a disk only when /bin/bash may; Terminal's own
 # permission does not count, so the copy works by hand and fails every night with "Operation not permitted"
