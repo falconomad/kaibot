@@ -10,7 +10,7 @@ import { experimentsOf } from "../components/Experiment";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
 import { RulesHead } from "../components/RulesHead";
 import { Sheet } from "../components/Sheet";
-import { experimentView, findExperiment } from "../lib/experiment";
+import { engineDetail, experimentView, findExperiment, multiDayFrom, noneActive } from "../lib/experiment";
 import { library } from "../lib/rulesApi";
 import { discarded } from "../lib/rules";
 import { NAME } from "../brand/brand";
@@ -39,7 +39,7 @@ export function Rules() {
   const [drop, setDrop] = useState<Draft | null>(null);
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
   const rp = useRunProfile(run.id, run.kind === "paper"), over = runOver(overview, live?.active_run_id ?? null);
-  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over);
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over, noneActive(multiDayFrom(engineDetail(overview?.heartbeat))));
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [];
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [mine.length + fresh.length, cards.length, lists.length || 1]);
   return (

@@ -403,10 +403,14 @@ def test_only_the_listed_types_are_queued():
 
 @needs_pg
 def test_a_bad_event_is_marked_and_the_rest_go_on():
-    msgs = run([_ev("2026-12-09 02:56:12+00", "multi_day_decision", {**DEC_1209, "fill_session": "not a date"}),
-                _ev("2026-12-09 02:57:00+00", "halt", {"kind": "watchdog", "reason": "engine heartbeat 94 s old"})],
-               ["2026-12-09 02:58:00+00"])
-    assert titles(msgs) == ["Halted: kaibo stopped new buys"]
+    def after(decision: dict, extra: str = "") -> list[str]:
+        return titles(run([_ev("2026-12-09 02:56:12+00", "multi_day_decision", decision),
+                           _ev("2026-12-09 02:57:00+00", "halt", {"kind": "watchdog", "reason": "engine heartbeat 94 s old"})],
+                          ["2026-12-09 02:58:00+00"], extra))
+    # its handling fails in the database (since 0128 no value of an event does that)
+    assert after(DEC_1209, "alter table kaibot.notify_send add constraint t_fails check (session < '2000-01-01') not valid;") == ["Halted: kaibo stopped new buys"]
+    # 0128: a day that cannot be read is the next session: the plan is said too
+    assert after({**DEC_1209, "fill_session": "not a date"}) == [*after(DEC_1209)] == ["Plan for Wed 9 Dec, 21:50 (15:50 ET)", "Halted: kaibo stopped new buys"]
 
 
 # ---------------------------------------------------------------- the app's and the sender's functions

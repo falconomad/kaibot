@@ -10,6 +10,7 @@ import { NAME, brandText } from "@kaibot/shared/brand";
 import { HELD_UNKNOWN_TEXT, NOTHING_HELD_TEXT, NOT_LOADED_TEXT, TIME_LABEL, clearText, coverage, dateText, estimateText, fetchUpcoming, missingText, rowSourceText, sourceText, staleText, untilText } from "@kaibot/shared/earnings";
 import { type DailyNote, isToday, noteLabel } from "@kaibot/shared/engineevents";
 import { dateWord, timeBoth } from "@kaibot/shared/fmt";
+import { engineDetail } from "@kaibot/shared/experiment";
 import type { Freshness } from "@kaibot/shared/freshness";
 import { DWELL_MS, type Headline, SOURCE_LABEL, STATIC_ROWS, TAGS, age, fetchHeadlines, newsNote, nextIndex } from "@kaibot/shared/headlines";
 import { BIG_DAY_WHY, HOW_OFTEN, KIND_LABEL, LISTING_WHY, NOTICES_EVERY, type Notice, type Notices, ONLY_INFORMS, clock, dayName, eligibleRows, fetchNotices, homeNotices, merged, noticeLine, noticesFreshness, untilText as noticeUntil, when } from "@kaibot/shared/notices";
@@ -89,7 +90,7 @@ export function SinceLastLook({ run }: { run: Run }) {
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
   useHold(health.isLoading || tape.isLoading);
   if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
-  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts);
+  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts, engineDetail(health.data?.heartbeat));
   if (!d.lines.length) return null;
   return (
     <View style={{ gap: t.space[2] }}>

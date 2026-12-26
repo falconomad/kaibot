@@ -4,6 +4,8 @@ import { useState } from "react";
 import { NAME } from "../brand/brand";
 import { money, timeBoth } from "../lib/fmt";
 import { BOOK_LEVELS } from "../lib/model";
+import { engineDetail } from "../lib/experiment";
+import { startsRetired } from "../lib/retired";
 import { startLabel, stocksWord } from "../lib/startrun";
 import type { ProfileStart, RunRole } from "./useStart";
 import { wasRefused } from "../lib/errorwords";
@@ -37,7 +39,7 @@ export function useRole(s: ProfileStart): [RunRole | null, (r: RunRole) => void]
   return [mine ?? (!offered ? "main" : s.current ? "side" : null), setRole];
 }
 
-export function startView(s: ProfileStart, role: RunRole | null, disabled = false, filterOff = false) {
+export function startView(s: ProfileStart, role: RunRole | null, disabled = false, filterOff = false, /** the rule the run would use (null: not known) */ rule: string | null = null) {
   const replacing = !!s.current && role === "main";
   /** whether a run is in progress is not known: a main run could sell it, so none starts */
   const unsure = role === "main" && !s.current && !s.runsKnown;
@@ -54,6 +56,8 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
   const e = s.start.error;
   return {
     replacing,
+    /** R17-APP-2: a main run on a retired rule buys nothing; a side run is played on past days */
+    retired: role === "main" ? startsRetired(engineDetail(s.health?.data?.heartbeat), rule) : null,
     /** both are possible, or a run is in progress (then an unavailable side run is shown greyed) */
     choice: !!s.current || s.sideLive,
     blocked: disabled || !role || unsure || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !inRange(s.amount) || !!s.waiting || (role === "side" && !s.sideLive),

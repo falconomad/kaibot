@@ -12,7 +12,7 @@ import { blockDetail } from "./blockdetail";
 import { engineBlock } from "./entryblock";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
-import { causeText } from "./eventcause";
+import { type Before, causeText } from "./eventcause";
 import { holdsNothing, multiDayFrom } from "./experiment";
 import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
@@ -76,7 +76,7 @@ export const KIND_TONE: Record<string, "blue" | "cyan" | "violet" | "mauve"> = {
 const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Not in use" };
 
 /** One event in plain words. Halts name their kind; commands say what was asked. */
-export function eventText(e: Health["events"][number], labels: Record<string, string> = EV): string {
+export function eventText(e: Health["events"][number], labels: Record<string, string> = EV, before?: Before): string {
   if (e.type === "halt" && typeof e.payload?.kind === "string") return `${holdsNothing(e.payload.kind) ? "" : "Halt: "}${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
@@ -87,7 +87,7 @@ export function eventText(e: Health["events"][number], labels: Record<string, st
     if (closed) return closed.length ? `Backup guard sold ${closed.join(", ")}` : `${NAME} was silent at the close: the backup guard sold nothing`;
   }
   if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
-  const cause = causeText(e.type, e.payload); // R16-APP-2
+  const cause = causeText(e, before); // R16-APP-2
   if (cause) return cause.text;
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;

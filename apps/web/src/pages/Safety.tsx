@@ -9,7 +9,7 @@ import { Fragment, useContext, useEffect, useState, type ReactNode } from "react
 import { FoldsEager } from "../components/Accordion";
 import { FactBody, allRed } from "../components/StatusRows";
 import { stateDetail } from "../lib/blockdetail";
-import { noDecisionFacts } from "../lib/statusrows";
+import { noDecisionFacts, retiredFacts } from "../lib/statusrows";
 import { haltText } from "../lib/derive";
 import { Sheet } from "../components/Sheet";
 import { engineChip, useRunCtx } from "../components/Shell";
@@ -24,7 +24,7 @@ import { poll } from "../lib/poll";
 import { clock, dateEt, day, timeBoth } from "../lib/fmt";
 import { experimentsOf } from "../components/Experiment";
 import { HaltTag } from "../components/HaltTag";
-import { findExperiment } from "../lib/experiment";
+import { engineDetail, findExperiment } from "../lib/experiment";
 import { NAME } from "../brand/brand";
 import { type ShadowReview, shadowLine } from "../lib/shadowreview";
 import { refusedPayloadText } from "../lib/healthwords";
@@ -155,7 +155,7 @@ export function Health() {
   const openBooks = (ev: { preventDefault(): void }) => { ev.preventDefault(); setSheet("books"); };
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), loading = !q.data && !q.isError;
   const seen = healthLink(link, q.isError, q.error, !!overview), h0 = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h0 ? pageFacts({ unsure, h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
+  const p = h0 ? pageFacts({ unsure, h: h0, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h0.heartbeat } as never, run, h0.events), run, viewed, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null, h = p ? h0 : undefined;
   const { hero, chip, view, ts, line, rows = [], lost } = p ?? {}, tally = checkTally(rows);
   const self = view?.checks.find((c) => c.key === "engine"), lag = view && lagFreshness(view.engine?.detail);
   const notes = !!risk && risk.severity !== "ok" && !allRed(risk), breach = risk?.severity === "breach" || !!risk?.red?.length;
@@ -165,7 +165,7 @@ export function Health() {
     ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltSheetBody h={ts.halt} link={false} /> }] : []),
     ...(notes ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <><ul className="sheet-list">{risk.items.map((t) => <li key={t}>{t}</li>)}</ul><p className="muted">{NAME} applies its limits by itself. {holdingsLine(stops)}</p></> }] : []),
-    ...(view && chip ? noDecisionFacts(view.md, chip.live ? null : h!.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} /> })) : []),
+    ...(view && chip ? [...p!.alarms, ...(live ? retiredFacts(view.md) : []), ...noDecisionFacts(view.md, chip.live ? null : h!.events, stops)].map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} /> })) : []),
     // O8-4 (#2042): the Mac's alarms are off, or its nightly job failed
     ...macNotes(view?.engine?.detail).map((n) => ({ key: n.key, tone: "amber" as const, title: n.title, sub: n.sub, head: n.head,
       body: <>{n.text.map((t) => <p key={t}>{t}</p>)}{n.steps.length > 0 && <><p><b>What to do</b></p><ol className="sheet-list">{n.steps.map((t) => <li key={t}>{t}</li>)}</ol></>}</> })),
@@ -264,7 +264,7 @@ function Technical({ h, view, openBooks }: { h: HealthData; view: ReturnType<typ
             <tbody>{!h.events.length && <tr><td colSpan={3} className="muted">Nothing logged yet.</td></tr>}{h.events.map((e, i) => (
               <tr key={i}>
                 <td className="num" title={timeBoth(e.ts)}>{dateEt(e.ts)} {clock(e.ts)}</td>
-                <td title={`code: ${e.type}`}>{eventText(e, EV)}
+                <td title={`code: ${e.type}`}>{eventText(e, EV, { events: h.events, detail: engineDetail(h.heartbeat) })}
                   {refusedPayloadText(e.type, e.payload) && <> <a href="#books" onClick={openBooks}>Check the records</a></>}</td>
                 <td className="muted num" style={{ fontSize: "var(--t-cap)", maxWidth: 560, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {eventDetail(e.payload)}</td>

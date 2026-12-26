@@ -68,7 +68,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       </Card>
       <Button full kind="danger" label="Delete rule" disabled={!mine || main || side} onPress={() => { if (mine) { l.open(mine); l.ask(); } }} />
       {(main || side) && <Cap>{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</Cap>}
-      <StartSheet id={p.id} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
+      <StartSheet id={p.id} rule={String(eff.rule)} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
       <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)} confirm={GO_BACK.go} busyLabel={GO_BACK.go} cancel={GO_BACK.keep} busy={false} error={null} onConfirm={() => { const v = ask; setAsk(null); if (v) open(v.settings, "review", false); }}>
         <T>{GO_BACK.text}</T>
       </ConfirmSheet>

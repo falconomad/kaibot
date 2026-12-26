@@ -58,7 +58,7 @@ export function Positions() {
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
   const [only, setOnly] = useState<string | null>(null);
-  const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
+  const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, booksAgree, open, from,
     invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, held, bought, more, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
   const openRef = useRef(open);
   openRef.current = open;
@@ -129,7 +129,7 @@ export function Positions() {
           {list}
           {/* S7-19 / S7-21 (#1655, #1679): what is wrong with the book's checks comes after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}
-          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} agree={booksAgree} />}
           {/* below the list: the plan arrives after the rows, and must not push them down */}
           {notes.map((n) => (
             <div key={n.key} className="banner" role="status"><b>{ruleName(n.rule)}: {n.title}.</b> {n.text}

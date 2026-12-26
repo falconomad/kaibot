@@ -21,16 +21,18 @@ export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number 
   );
 }
 
-export function StartFooter({ s, intent, disabled = false, note }: {
+export function StartFooter({ s, intent, disabled = false, note, rule = null }: {
   s: ProfileStart;
   intent: Omit<StartIntent, "amount" | "role">;
   disabled?: boolean;
   /** why the start is not possible, in words, shown beside the disabled button */
   note?: string | null;
+  /** a Custom profile's rule */
+  rule?: string | null;
 }) {
   const [role, setRole] = useRole(s);
   const small = smallPot(s.amount, intent);
-  const v = startView(s, role, disabled, intent.settings.market_filter === false);
+  const v = startView(s, role, disabled, intent.settings.market_filter === false, intent.kind === "custom" ? rule : "trend_momentum");
   return (
     <div className="pf-foot">
       <PotField amount={s.amount} setAmount={s.setAmount} />
@@ -46,6 +48,7 @@ export function StartFooter({ s, intent, disabled = false, note }: {
       {v.unsure?.again && <button type="button" onClick={() => { void s.runs.refetch(); }}>Try again</button>}
       {v.warn && <div className="startover-warn pf-notice" role="note">
         <svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d={VIEW_ICON.warn} /></svg><p style={{ margin: 0 }}><b>{v.warn[0]}</b>{v.warn[1]}</p></div>}
+      {v.retired && <p className="banner warn" role="note" style={{ marginBottom: 0 }}>{v.retired}</p>}
       {v.waiting && <p className="banner warn" role="status" style={{ marginBottom: 0 }}><b>{v.waiting[0]}</b>{v.waiting[1]}</p>}
       {v.error && <p className="loss" role="alert">{v.error}</p>}
       <button type="button" className={v.replacing ? "destructive" : "primary"} disabled={v.blocked}

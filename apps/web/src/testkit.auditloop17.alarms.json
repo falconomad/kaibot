@@ -1,0 +1,27 @@
+{
+ "unread": [
+  {"ts": "2026-08-04T13:31:07+00:00", "run_id": 7, "type": "command_waiting", "payload": {"action": "nothing is left to sell; tried again every 5 minutes, and the run ends after one full session at the latest", "command_id": "73", "kind": "flatten_and_stop", "state": "record_unread", "why": "Alpaca's record of mergers, spin-offs and ticker changes could not be read"}},
+  {"ts": "2026-08-05T13:36:07+00:00", "run_id": 7, "type": "run_ended_unchecked", "payload": {"action": "the run's books may differ from the broker: compare the shares and the cash in the Alpaca paper account with the run, and sell there what is left of it", "command_id": "73", "kind": "flatten_and_stop", "ledger_shares": {"B": 23.0}, "state": "record_unread", "why": "Alpaca's record of mergers, spin-offs and ticker changes could not be read"}}
+ ],
+ "booking_failed": [
+  {"ts": "2026-08-04T13:31:07+00:00", "run_id": 7, "type": "command_waiting", "payload": {"action": "nothing is left to sell; tried again every 5 minutes, and the run ends after one full session at the latest", "command_id": "73", "kind": "flatten_and_stop", "state": "booking_failed", "why": "a corporate action could not be booked: OSError: one bad read"}},
+  {"ts": "2026-08-05T13:36:07+00:00", "run_id": 7, "type": "run_ended_unchecked", "payload": {"action": "the run's books may differ from the broker: compare the shares and the cash in the Alpaca paper account with the run, and sell there what is left of it", "command_id": "73", "kind": "flatten_and_stop", "ledger_shares": {"B": 23.0}, "state": "booking_failed", "why": "a corporate action could not be booked: OSError: one bad read"}}
+ ],
+ "spin": [
+  {"ts": "2026-08-04T13:31:07+00:00", "run_id": 7, "type": "command_waiting", "payload": {"action": "nothing is left to sell; tried again every 5 minutes, and the run ends after one full session at the latest", "command_id": "83", "kind": "flatten_and_stop", "state": "record_unread", "why": "Alpaca's record of mergers, spin-offs and ticker changes could not be read"}},
+  {"ts": "2026-08-05T13:36:07+00:00", "run_id": 7, "type": "run_ended_unchecked", "payload": {"action": "the run's books may differ from the broker: compare the shares and the cash in the Alpaca paper account with the run, and sell there what is left of it", "command_id": "83", "kind": "flatten_and_stop", "ledger_shares": {}, "state": "record_unread", "why": "Alpaca's record of mergers, spin-offs and ticker changes could not be read"}}
+ ],
+ "stop_split": [
+  {"ts": "2023-02-28T22:10:07+00:00", "run_id": 7, "type": "multi_day_held_kept", "payload": {"strategy": "trend_momentum", "session": "2023-02-28", "kept": {"P24": "stop not judged: the ledger has the split of 2023-02-28 (2 for 1), the daily prices are still in the old shares"}}},
+  {"ts": "2023-03-01T22:10:07+00:00", "run_id": 7, "type": "stop_not_judged", "payload": {"strategy": "trend_momentum", "session": "2023-03-01", "stocks": {"P24": "stop not judged: the ledger has the split of 2023-02-28 (2 for 1), the daily prices are still in the old shares"}}},
+  {"ts": "2023-03-01T22:10:07+00:00", "run_id": 7, "type": "multi_day_held_kept", "payload": {"strategy": "trend_momentum", "session": "2023-03-01", "kept": {"P24": "stop not judged: the ledger has the split of 2023-02-28 (2 for 1), the daily prices are still in the old shares"}}},
+  {"ts": "2023-03-02T22:10:07+00:00", "run_id": 7, "type": "multi_day_held_kept", "payload": {"strategy": "trend_momentum", "session": "2023-03-02", "kept": {"P24": "stop not judged: the ledger has the split of 2023-02-28 (2 for 1), the daily prices are still in the old shares"}}}
+ ],
+ "stop_unseen": [
+  {"ts": "2023-03-02T22:10:07+00:00", "run_id": 7, "type": "stop_not_judged", "payload": {"strategy": "trend_momentum", "session": "2023-03-02", "stocks": {"P24": "not in the evening's prices"}}}
+ ],
+ "dividend": [
+  {"ts": "2027-01-11T14:31:07+00:00", "run_id": 7, "type": "dividend_unpaid", "payload": {"accrued": 12.65, "ex_date": "2026-12-30", "note": "the paper account does not pay dividends: this one stays in the run's value and is not in the broker's cash. Nothing to do", "pay_date": "2026-12-31", "ref": "exdiv:B:2026-12-30:0.55:0", "symbol": "B"}},
+  {"ts": "2027-01-11T14:31:07+00:00", "run_id": 7, "type": "dividend_unpaid", "payload": {"accrued": 21.45, "ex_date": "2026-12-30", "note": "the paper account does not pay dividends: this one stays in the run's value and is not in the broker's cash. Nothing to do", "pay_date": "2026-12-31", "ref": "exdiv:C:2026-12-30:0.55:0", "symbol": "C"}}
+ ]
+}

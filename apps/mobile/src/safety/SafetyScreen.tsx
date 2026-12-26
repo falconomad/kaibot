@@ -19,7 +19,7 @@ import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "@k
 import { NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView } from "@kaibot/shared/safetyview";
 import { refusedPayloadText } from "@kaibot/shared/healthwords";
 import { macNotes } from "@kaibot/shared/macreport";
-import { noDecisionFacts } from "@kaibot/shared/statusrows";
+import { noDecisionFacts, retiredFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
 import { newestBeats } from "@kaibot/shared/engineseen";
@@ -85,7 +85,7 @@ export function SafetyScreen() {
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
   const seen = healthLink(link, q.isError, q.error, !!overview);
   const h = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
+  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, viewed, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
   const part = p && h ? { h, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
@@ -133,7 +133,7 @@ function Status({ p }: PartProps) {
   );
 }
 /** What needs a look, as rows of one card between the status and the controls. */
-function Notes({ h, p, risk, stops }: PartProps) {
+function Notes({ h, p, run, risk, stops }: PartProps) {
   const { view: v, chip, ts } = p, [open, setOpen] = useState(false), [which, setWhich] = useState(""), breach = risk?.severity === "breach" || !!risk?.red?.length, lag = lagFreshness(v.engine?.detail), close = () => setOpen(false);
   // the red halt bar above the page already says a red one, as on the web's phone layout
   const note = !!risk && risk.severity !== "ok" && !(risk.items.length > 0 && risk.items.every((x) => risk.red?.includes(x)));
@@ -142,7 +142,7 @@ function Notes({ h, p, risk, stops }: PartProps) {
     ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltBody h={ts.halt} /> }] : []),
     ...(note && risk ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <>{risk.items.map((x) => <T key={x}>{`• ${x}`}</T>)}<T tone="text2">{`${NAME} applies its limits by itself. ${holdingsLine(stops)}`}</T></> }] : []),
-    ...noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} close={close} /> })),
+    ...[...p.alarms, ...(["scheduled", "running", "paused"].includes(run.status) ? retiredFacts(v.md) : []), ...noDecisionFacts(v.md, chip.live ? null : h.events, stops)].map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} close={close} /> })),
     // O8-4 (#2042): the Mac's alarms are off, or its nightly job failed
     ...macNotes(v.engine?.detail).map((n) => ({ key: n.key, tone: "amber" as const, title: n.title, sub: n.sub, head: n.head,
       body: <>{n.text.map((x) => <T key={x}>{x}</T>)}{n.steps.length > 0 && <><Head>What to do</Head>{n.steps.map((x, i) => <T key={x} selectable>{`${i + 1}. ${x}`}</T>)}</>}</> })),
@@ -241,7 +241,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
       <Card><Head>Operations log</Head>
         {h.events.length ? (all ? h.events : h.events.slice(0, 12)).map((e, i) => (
           <View key={i} style={{ gap: 2, paddingVertical: t.space[1] }}>
-            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e)}</T>
+            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat) })}</T>
             {refusedPayloadText(e.type, e.payload) ? <Button kind="link" label="Check the records" onPress={openBooks} /> : null}
             {eventDetail(e.payload) ? <T size="cap" tone="text2" numberOfLines={2}>{eventDetail(e.payload)}</T> : null}
           </View>)) : <T tone="text2">Nothing logged yet.</T>}
