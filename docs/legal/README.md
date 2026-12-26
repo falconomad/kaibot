@@ -3,8 +3,9 @@
 What an invited person sees and agrees to before the account exists (owner, 23 Dec 2026). **Written by an AI and
 checked clause by clause by a second one against German and EU law. No lawyer has read them**, and no text or screen may
 suggest otherwise. The owner decided on 23 Dec 2026 to go without one, for invited people who watch paper money.
-**Ask again before strangers, paying users or real money.** Nothing is asked of anyone until the texts are published.
-The database part and the script below arrive with migration 0123, in a later pull request.
+**Ask again before strangers, paying users or real money.** **Version 1.0 of all three texts was
+published on 26 Dec 2026, 10:50 UTC**, exactly as in these files, so every new account needs the agreement.
+Change a text here only together with publishing its next version.
 
 | File | What it is | How it is used |
 | --- | --- | --- |
