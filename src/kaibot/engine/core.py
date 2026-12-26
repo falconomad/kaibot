@@ -1150,13 +1150,17 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         """#446 (E1 of docs/design/ui_after_engine_v3.md; #604, #626's follow-up): what the heartbeat's detail
         carries about trading, on every beat. `trading_state`: active, reducing_only or halted. `entry_block`: why
         no new position may be opened now as a short code (engine/state.py `BLOCK_CODES`), or None, with its words
-        in `entry_block_why`. Only when nothing in the engine blocks: `market_filter_off` when the latest send of a
-        multi-day rule of this run found the market filter off (its carried buys held back; the daily path's
-        `market_filter_off`). Reads only; a part that cannot be read is left out, never guessed."""
+        in `entry_block_why`. Only when nothing in the engine blocks: a hold of every buy that the daily path keeps
+        itself (`LiveDaily.reported_hold`, engine/state.py `REPORTED_HOLDS`; the state stays active), else
+        `market_filter_off` when the latest send of a multi-day rule of this run found the market filter off (its
+        carried buys held back; the daily path's `market_filter_off`). Reads only; a part that cannot be read is left
+        out, never guessed."""
         out: dict = {}
         try:
             out["trading_state"] = self.trading_state().state.value
             r = self.entry_reason()
+            if r is None and (held := getattr(self.daily, "reported_hold", None)) is not None:
+                r = held()  # R15-APP-3, R15-APP-4: said here only, never by `entry_reason`
             if r is None and self.daily is not None:
                 off = getattr(self.daily, "market_filter_off", None)
                 hit = off() if off is not None else None

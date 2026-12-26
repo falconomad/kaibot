@@ -235,6 +235,7 @@ from kaibot.engine.owner_limits import (
     at_most,
     has_pause,
     parts_of,
+    pause_words,
     paused,
     split_exits,
     with_parts,
@@ -461,6 +462,19 @@ def last_sent_session(now: datetime) -> date | None:
     return day if trades else None
 
 
+def sending_session(now: datetime) -> date | None:
+    """The session whose send is under way or next at `now`, by the local calendar (as `next_fill`); None outside its
+    years."""
+    et = now.astimezone(NY)
+    day = et.date()
+    close = local_close(day)
+    if close is not None and et.time() >= minus(close, SEND_LAST_MIN):
+        day += timedelta(days=1)
+    while (trades := local_session(day)) is False:
+        day += timedelta(days=1)
+    return day if trades else None
+
+
 def retired_note(b: dict) -> str:
     """The heartbeat's line for a retired rule, e.g. "trend_momentum retired: book fell 21.3% from its peak on
     2026-11-20"."""
@@ -598,6 +612,7 @@ class LiveDaily:
         self._gone_retry: dict[str, str] = {}
         self.shorting: bool | None = None  # the paper account's shorting_enabled, read at start-up and each session
         self.restricted: str | None = None  # #1146: why the paper account is not open for trading (None: open)
+        self._shorting_seen = False  # the last read that worked said so (`reported_hold`; nothing decides on it)
         self._shorting_day: date | None = None  # the session whose read SUCCEEDED (#929: a failed one is tried again)
         self._shorting_tries: tuple[date | None, int, datetime | None] = (None, 0, None)  # (session, failed, last)
         self._unfilled: set[str] | None = None  # client ids already reported as expired remainders (md_unfilled)
@@ -1960,6 +1975,7 @@ class LiveDaily:
             acct, on, read = None, True, False
         if acct is not None:
             self._account_state(acct)
+            self._shorting_seen = on and v is not None
         if on and self.shorting is not True:
             self.event("multi_day_shorting_on", {"action": "multi-day buys refused until shorting is off at the "
                                                            "paper account: ./scripts/alpaca_no_shorting.sh",
@@ -4061,6 +4077,23 @@ class LiveDaily:
             if b is not None and any(isinstance(b.get(k), dict) and b[k].get("risk_off") for k in ("carry", "late")):
                 out.append((r.name, str(b.get("session"))))
         return out
+
+    def reported_hold(self) -> tuple[str, str] | None:
+        """R15-APP-3, R15-APP-4 (heartbeat `entry_block`): a hold of every buy that this path keeps itself, as (code,
+        words), or None: the account is restricted or shorting is on in it (`_Gate.allows`), or each active rule's
+        own stop on buying holds the session whose send is next (`_paused`). Nothing decides on it, and it asks the
+        broker nothing. An account that could not be read also holds the buys (`shorting` counts as on until a read
+        works), but it is not called `shorting_on`: nobody saw that."""
+        if self.restricted:
+            return "account_restricted", f"the paper account is restricted: {self.restricted}"
+        if self.shorting and self._shorting_seen:
+            return "shorting_on", "shorting is on at the paper account"
+        rules = self.active() if self.account.run_id() is not None else []
+        if not rules or not all(has_pause(r.strategy) for r in rules):
+            return None
+        session = sending_session(self.now())
+        whys = [self._paused(r, session) if session is not None else None for r in rules]
+        return ("rule_pause", pause_words(rules[0].strategy, whys[0])) if all(whys) else None
 
     def limits_block(self) -> dict | None:
         """Audit 4, S-5: the limits that actually govern the live multi-day book, for the heartbeat
