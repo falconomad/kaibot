@@ -18,7 +18,7 @@ const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", mon
 
 /** The first buy's day and the holding's average cost. R19-APP-2: a stock can be bought on more than one day, so the average is no price
  *  of that day: the words say "First bought" and "average", and the point is that day's close. */
-export interface PriceMark { session: string; price: number }
+interface PriceMark { session: string; price: number }
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: PriceMark | null }) {
   const q = useQuery({ queryKey: ["price-history", symbol], queryFn: () => api.priceHistory(symbol, 90), staleTime: STALE.daily, retry: false });
   const room = (says?: ReactNode) => <PriceRoom price={mark?.price ?? 100}>{says}</PriceRoom>;
