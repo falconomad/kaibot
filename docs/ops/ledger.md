@@ -444,6 +444,7 @@ with the broker (`engine/reconcile.py`):
   difference"): at once for the dashboard and the engine command, at the next check (15 minutes at most) for the command
   line. It stays when anything else differs, when the account is not clean, or when it was raised after the accept;
   another halt asked for meanwhile (refused orders, loop errors) then holds on its own.
+  A drift halt that ends because a late corporate action was adopted puts such a halt back in the same way.
   The accept speaks for the
   difference only: shares of a stock the run does not hold still make the account "not clean", which holds every buy.
   An accept whose difference is gone or changed at a start or a session start ends there: one `reconcile_expired` event

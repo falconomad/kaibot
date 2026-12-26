@@ -877,14 +877,33 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     def _lift_drift(self, why: str, accepted: Sequence[str] = ()) -> None:
         """The drift halt ends before the next session start: one `halt_cleared` event. Another halt that was asked
         for while it was in force (`_halt_entries` kept the first one only) now holds on its own."""
+        named = getattr(self, "_drift_named", {})
         self._drift_seen, self._drift_named = {}, {}
-        hid, self._drift_hid = getattr(self, "_drift_hid", {}), {}
         self.kill = None
         log.warning("halt drift cleared: %s%s", why, f" ({', '.join(accepted)})" if accepted else "")
-        self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day) if self.day else None, "why": why,
-                                          **({"accepted": list(accepted)} if accepted else {})}, self._rid())
-        for kind, (reason, detail) in hid.items():
-            self._halt_entries(kind, reason, detail)
+        try:
+            self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day) if self.day else None,
+                                              "why": why, **({"accepted": list(accepted)} if accepted else {})},
+                             self._rid())
+        finally:  # whatever became of that write
+            self._hidden_halts_back(named)
+
+    def _hidden_halts_back(self, named: Mapping) -> None:
+        """The halts the drift halt hid hold again, each forgotten only once it is set: a store write that fails on the
+        way (raised again at the end) loses none. One that could not even be set keeps the drift halt in its place."""
+        failed = None
+        for kind, (reason, detail) in list(getattr(self, "_drift_hid", {}).items()):
+            try:
+                self._halt_entries(kind, reason, detail)
+            except Exception as e:  # noqa: BLE001 - raised again below, after the other halts
+                failed = failed or e
+                if self.kill is None:
+                    continue
+            self._drift_hid.pop(kind, None)
+        if self.kill is None and getattr(self, "_drift_hid", {}):
+            self.kill, self._drift_named = "drift", dict(named)
+        if failed is not None:
+            raise failed
 
     def _drift_after_accept(self) -> None:
         """R17-QA-4: the owner's command was applied: the drift halt it answers ends now, not a minute later (the

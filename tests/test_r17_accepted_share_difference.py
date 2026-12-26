@@ -309,6 +309,60 @@ def test_another_halt_asked_for_while_the_drift_halt_was_in_force_holds_after_it
     assert a.eng.kill == kind and len(a.cleared()) == 1
 
 
+def _writes_fail(a, monkeypatch, *kinds):
+    """The store refuses the events of these kinds (and rows of these tables)."""
+    event, insert = a.store.event, a.store.insert
+
+    def refuse(what, real):
+        def call(name, *args, **kw):
+            if name in kinds:
+                raise RuntimeError(f"no {what} {name}")
+            return real(name, *args, **kw)
+        return call
+    monkeypatch.setattr(a.store, "event", refuse("event", event))
+    monkeypatch.setattr(a.store, "insert", refuse("row", insert))
+
+
+@pytest.mark.parametrize("fails", [("halt_cleared",), ("halt",), ("halt_cleared", "halt")])
+@pytest.mark.parametrize("road", ["accept", "corporate action"])
+@pytest.mark.parametrize("first", [None, "engine_errors"])
+def test_a_store_write_that_fails_while_the_drift_halt_ends_loses_no_hidden_halt(tmp_path, monkeypatch, fails, road,
+                                                                                 first):
+    """Round 18, must fix: the hidden halts were forgotten before `halt_cleared` was written; when that write failed
+    the refused orders' halt was gone and a buy went out."""
+    a = Two(tmp_path, monkeypatch)
+    if first:
+        a.eng._halt_entries(first, "3 loop errors in a row")
+    a.venue(2)
+    a.ticks(a.open2, 0, 3)
+    assert a.eng.kill == "drift"
+    a.eng._halt_entries("broker_rejects", "its own reason")
+    with monkeypatch.context() as m:
+        _writes_fail(a, m, *fails)
+        if road == "accept":
+            a.accept()
+        else:
+            with pytest.raises(RuntimeError):
+                a.eng._lift_drift("a late corporate action was adopted")
+    assert a.eng.kill == "broker_rejects" and a.eng._drift_hid == {}
+    if road == "accept" and not first:
+        a.ticks(a.open2, 3, 390)
+        assert a.eng.kill == "broker_rejects" and a.buys() == []
+
+
+def test_a_hidden_halt_that_cannot_be_set_keeps_the_drift_halt_in_its_place(tmp_path, monkeypatch):
+    a = Two(tmp_path, monkeypatch)
+    a.venue(2)
+    a.ticks(a.open2, 0, 5)
+    a.eng._halt_entries("calendar_stale", "its own reason")
+    with monkeypatch.context() as m:
+        m.setattr(a.eng, "profile_nets_off", lambda: 1 / 0)
+        a.accept()
+    assert a.eng.kill == "drift" and list(a.eng._drift_hid) == ["calendar_stale"]
+    a.ticks(a.open2, 5, 7)
+    assert a.eng.kill == "calendar_stale" and a.eng._drift_hid == {}
+
+
 def test_loop_errors_that_ended_behind_the_drift_halt_do_not_come_back(tmp_path, monkeypatch):
     a = Two(tmp_path, monkeypatch)
     a.eng._halt_entries("engine_errors", "3 loop errors in a row")
