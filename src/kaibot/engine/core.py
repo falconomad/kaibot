@@ -1784,6 +1784,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             self._finalize_day()
         elif self.day is None:
             self._finalize_missed(now)  # S77 (audit D8): a restart after the close still closes the day
+        self._missing_close_rows()  # R10-ENGINE-2: a close in the journal whose rows were never written
         self._official_closes(now)  # W-1 / W-5: the provisional close marked again at the official closes
         self._close_ended_runs(now)  # R3-ENGINE-1: the last session of a run that ended before its close
         self._late_actions_closed(now)  # #822: a late split or spin-off is booked after the close too
@@ -2074,6 +2075,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                   "every minute"}, self._rid())
             return
         self.day.started = True
+        self._missing_close_rows()  # R10-ENGINE-2: an earlier close's, after a start in an open session
 
     def retry_start_day(self, now: datetime) -> None:
         """#1532 (audit 6, E16-3): today's session start failed part-way: run it again, at most once a minute."""

@@ -11,7 +11,9 @@ Third audit, W-1 and W-5: the close `_finalize_day` books is provisional (the la
 
 from __future__ import annotations
 
+import contextlib
 import math
+from collections.abc import Mapping
 from datetime import date, datetime, timedelta
 
 from kaibot.broker import payloads
@@ -39,7 +41,7 @@ from kaibot.engine.dividends import receivable, receivable_date
 from kaibot.engine.execution import flatten_at_close
 from kaibot.engine.failsafe import SPLIT_RATIOS, split_like
 from kaibot.engine.journal import canon
-from kaibot.engine.ledger import fill_trade_day, price_key
+from kaibot.engine.ledger import LEDGER_KINDS, Ledger, fill_trade_day, price_key
 from kaibot.evaluation import gate_report
 
 ENDED_OFFICIAL_DAYS = 10  # R3-ENGINE-1: how long the official close of an ended run's last session is asked for
@@ -789,23 +791,23 @@ class Bookkeeping:
         except Exception:
             log.exception("open orders unreadable at the ledger close: rows written without their stops")
             md_stops = {}
-        c = b.closes[-1]
-        rec = self._reconcile(b)
+        self._close_rows(b, b.closes[-1], self._reconcile(b), md_stops)
+
+    def _close_rows(self, b, c, rec: dict, md_stops: Mapping, late: bool = False) -> None:
+        """The rows of close `c` of book `b`: the record of what a takeover needs with it, the positions, the day. The
+        day's row comes last: with it, all rows are there (R10-ENGINE-2: `_missing_close_rows` writes them `late`
+        when it is not)."""
+        rid, session = b.run_id, c.session
         gross = c.invested / c.close_equity_venue if c.close_equity_venue > 0 else 0.0
         from kaibot.engine import takeover
 
         # R2-ENGINE-2: before the day's row, so Supabase never has the close without what a takeover needs with it.
         # A book that never held a multi-day stock has nothing to say
-        state = takeover.close_state(b, str(d.day))
-        if state["holdings"] or state["sales"]:
-            self.store.event("multi_day_close_state", state, d.run_id)
-        self.store.upsert("ledger_day", {
-            "run_id": d.run_id, "session": str(d.day), "start_equity": round(c.start_equity, 2),
-            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
-            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
-            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
-            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
-            "reconciled": rec, "ts": self.now()}, "run_id,session")
+        state = takeover.close_state(b, session)
+        said = late and any((e.get("payload") or {}).get("session") == session for e in self.store.select(
+            "event", {"run_id": f"eq.{rid}", "type": f"eq.{takeover.STATE_EVENT}"}))
+        if (state["holdings"] or state["sales"]) and not said:
+            self.store.event("multi_day_close_state", state, rid)
         held = {p.key: p for p in self.pos.values()}
         for r in c.positions:
             p = held.get((r["strategy"], r["symbol"]))
@@ -813,7 +815,7 @@ class Bookkeeping:
 
             ms = md_stops.get((clean(r["strategy"]), clean(r["symbol"])))
             self._position_row({
-                "run_id": d.run_id, "session": str(d.day), "strategy": r["strategy"], "symbol": r["symbol"],
+                "run_id": rid, "session": session, "strategy": r["strategy"], "symbol": r["symbol"],
                 "qty": r["qty"], "avg_cost": round(r["avg_cost"], 4), "mark": round(r["mark"], 4),
                 "priced": r["priced"], "opened_session": r["opened"], "dividends": round(r["dividends"], 2),
                 "stop_px": round(p.stop, 2) if p is not None else (round(ms, 2) if ms is not None else None),
@@ -822,9 +824,73 @@ class Bookkeeping:
         # #266: a row written at this session's open (`_write_positions`) for a sleeve sold since is zeroed
         held_now = {(r["strategy"], r["symbol"]) for r in c.positions}
         if self.daily is not None:
-            for r in self.store.select("ledger_position", {"run_id": f"eq.{d.run_id}", "session": f"eq.{d.day}"}):
+            for r in self.store.select("ledger_position", {"run_id": f"eq.{rid}", "session": f"eq.{session}"}):
                 if (r["strategy"], r["symbol"]) not in held_now and float(r.get("qty") or 0) != 0:
                     self._position_row({**r, "qty": 0.0, "priced": False})
+        self.store.upsert("ledger_day", {
+            "run_id": rid, "session": session, "start_equity": round(c.start_equity, 2),
+            "close_equity": round(c.close_equity, 2), "close_equity_venue": round(c.close_equity_venue, 2),
+            "cash": round(c.cash, 2), "invested": round(c.invested, 2), "realized_venue": round(c.realized_venue, 2),
+            "pnl_venue": c.pnl_venue, "pnl_shadow": c.pnl_shadow, "dividends": round(c.dividends, 2),
+            "gross": round(gross, 6), "overnight": round(gross, 6), "positions": len(c.positions),
+            "reconciled": rec, "ts": self.now()}, "run_id,session")
+
+    def _missing_close_rows(self) -> None:
+        """R10-ENGINE-2: a close is journalled first and its rows are written after three reads of the broker. An
+        engine that was gone in between, or a write that failed once, left that session out of the results for good.
+        Its rows are written here, at the next session start or closed tick, from the journal as it stood at that
+        close (so sales, dividends and splits booked since change nothing in them). A session that has its row is not
+        touched. A run that ended: `_close_ended_run`. Never raises: said once per failure, tried again."""
+        try:
+            rid = self._rid() or (self.day.run_id if self.day else None)
+            b = self.ledger.book(rid)
+            done = self.__dict__.setdefault("_rows_seen", {})  # run -> its last close whose rows are all there
+            if b is None or not b.closes or done.get(rid) == b.closes[-1].session:
+                return
+            for c in self._closes_without_rows(rid, b):
+                then = self._book_at_close(rid, c.session)
+                same = then.cash == b.cash and then.qty_by_symbol() == b.qty_by_symbol()  # nothing booked since
+                rec = self._reconcile(b) if same else {
+                    "ok": None, "note": "not compared: the day's rows were written later", "ts": self.now().isoformat()}
+                try:
+                    stops = self._md_stops() if self._md_sleeves(rid) else {}
+                except Exception:
+                    log.exception("open orders unreadable: the late rows of %s say no stop", c.session)
+                    stops = {}
+                self._close_rows(then, c, rec, stops, late=True)
+                self.store.event("session_finalized_late", {
+                    "day": c.session, "positions": sorted({p["symbol"] for p in c.positions}), "only": "rows"}, rid)
+                log.warning("the close of %s had no rows (the engine stopped, or the write failed): written now",
+                            c.session)
+            done[rid] = b.closes[-1].session
+        except Exception as e:
+            self._journal_intact(cause=e)
+            why = f"{type(e).__name__}: {e}"[:200]
+            if getattr(self, "_rows_error", None) == why:
+                log.warning("a close's rows are still not written: %s", why)
+                return
+            self._rows_error = why
+            log.exception("a close's rows are not written (tried again)")
+            with contextlib.suppress(Exception):
+                self.store.event("engine_error", {"step": "close_rows", "error": why}, self._rid())
+
+    def _closes_without_rows(self, rid: int, b) -> list:
+        have = {str(r["session"])[:10] for r in self.store.select("ledger_day", {"run_id": f"eq.{rid}"})}
+        missing = [c for c in b.closes if c.session not in have]
+        if not missing:
+            return []
+        mine = {str(e["session"]) for *_, e in self.journal.entries(kinds=("mark",)) if e.get("run_id") == rid}
+        return [c for c in missing if c.session in mine]  # not a takeover's: its closes came from their rows
+
+    def _book_at_close(self, rid: int, session: str):
+        """Run `rid`'s book as it stood when `session` was closed: the journal's entries up to that `mark`."""
+        lg = Ledger()  # one that is asked for has it (`_closes_without_rows`)
+        for _, _, kind, e in self.journal.entries(kinds=LEDGER_KINDS):
+            if int(e["run_id"]) == rid:
+                lg.apply(kind, e)
+                if kind == "mark" and str(e["session"]) == session:
+                    return lg.book(rid)
+        return None
 
     def _stop_state(self, strategy: str, resting: bool) -> str:
         """`ledger_position.stop_state` (Product, 19 Nov 2026): "resting" with a stop at the broker; without one,
@@ -986,9 +1052,7 @@ class Bookkeeping:
             return
         session = self._unclosed_session(rid, b)
         if session is None:
-            c = b.closes[-1] if b.closes else None
-            if c is not None and not self.store.select(
-                    "ledger_day", {"run_id": f"eq.{rid}", "session": f"eq.{c.session}"}):
+            for c in self._closes_without_rows(rid, b):
                 self._ended_rows(rid, c)  # a kill between the close's journal entry and its rows
             seen[rid] = b.cash
             return
