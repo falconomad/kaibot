@@ -910,11 +910,15 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         sell-everything): `st` with what the tick's own beat carries, `halted` and `account_clean` as `_status` says
         them and `_daily_status`'s blocks (`reconcile`, `experiments`, `multi_day`). The pages read those as "not
         known" when a beat lacks them. A report only: no broker call, and it never raises (on any failure the beat
-        goes out as `st`, as it did before). `light`: see `_daily_status`."""
+        goes out as `st`, as it did before). `light`: see `_daily_status`.
+        `halted` is said only of today's session once it is started here (`self.day`): before that (a restart and a
+        sell-everything before the first tick, or yesterday's day before today's start) the day's stop is not
+        restored yet, and "not halted" could be untrue, so the key is left out."""
         try:
-            d = self.day
-            return self._daily_status({**st, "halted": bool(d and d.halted), "account_clean": self.account_clean},
-                                      light=light)
+            d, out = self.day, {**st, "account_clean": self.account_clean}
+            if d is not None and d.day == self.now().astimezone(_et()).date():
+                out["halted"] = bool(d.halted)
+            return self._daily_status(out, light=light)
         except Exception:
             log.exception("the beat's status is unavailable: the beat goes out without it")
             return st

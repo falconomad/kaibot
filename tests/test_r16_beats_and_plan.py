@@ -175,8 +175,10 @@ def test_a_halted_day_and_an_unclean_account_are_said_as_the_ticks_beat_says_the
     for light in (False, True):
         st = a.eng._beat_status({"state": "x"}, light=light)
         assert (st["state"], st["halted"], st["account_clean"]) == ("x", True, False)
-    a.eng.day = None  # no session: as `_status` says it
-    assert a.eng._beat_status({"state": "x"}, light=True)["halted"] is False
+    a.eng.day = None  # no session started in this process: not known, so not said (second person, fault 2)
+    for light in (False, True):
+        st = a.eng._beat_status({"state": "x"}, light=light)
+        assert "halted" not in st and st["account_clean"] is False
 
 
 @pytest.mark.parametrize("light", [False, True])
@@ -288,7 +290,7 @@ def test_a_sell_everything_is_the_same_with_and_without_the_fuller_beat(tmp_path
     assert _wrote(a) == _wrote(b)
 
 
-# ------------------------------------------------------------------ the second person's faults in a63975cf
+# ------------------------------------------------------------------ the second person's two faults in a63975cf
 
 
 class Checked(DailyAccount):
@@ -409,3 +411,36 @@ def test_a_beat_between_two_sales_before_any_full_beat_has_no_multi_day_block(tm
     st = a.eng._beat_status({"state": "flattening"}, light=True)
     assert "multi_day" not in st and st["account_clean"] is True
 
+
+def test_halted_is_left_out_until_todays_session_is_started_here(tmp_path, monkeypatch):
+    """Second person, fault 2. A daily stop of today, a restart, then a sell-everything before the first tick: the
+    beat said `halted: false`, since the day is not restored yet. It says nothing; likewise before today's start in a
+    process that still holds yesterday's day."""
+    a = _account(tmp_path, monkeypatch, "halt", daily_account)
+    a.day1()
+    a.ticks(a.open2, 0, 10)
+    a.eng.day.halted = True
+    a.store.insert("halt", {"run_id": a.rid, "kind": "daily_stop", "reason": "day P&L reached -2%",
+                            "session": DAY2}, returning=False)
+    assert a.eng._beat_status({"state": "x"}, light=True)["halted"] is True  # today's session: said
+    a.restart()
+    a.eng.on_progress = lambda st: a.beats.append(dict(st))
+    assert a.eng.day is None
+    a.store.insert("command", {"kind": "flatten_and_stop", "payload": {}, "idempotency_key": "k9",
+                               "applied_at": None})
+    a.eng.apply_commands()
+    beats = [b for b in a.beats if b.get("state") == "flattening"]
+    assert a.sells("B") and beats and not any("halted" in b for b in beats)
+    assert all(b["account_clean"] is a.eng.account_clean for b in beats)
+
+
+def test_halted_is_left_out_before_todays_session_start(tmp_path, monkeypatch):
+    a = _account(tmp_path, monkeypatch, "early", daily_account)
+    a.day1()
+    a.eng.day.halted = True  # yesterday's daily stop, in a process that ran through the night
+    assert a.eng._beat_status({"state": "x"}, light=True)["halted"] is True  # still that session's day
+    a.clock.t = a.open2 - timedelta(minutes=20)
+    for light in (False, True):
+        assert "halted" not in a.eng._beat_status({"state": "x"}, light=light)
+    a.ticks(a.open2, 0, 2)  # today's session is started: said again, and a stop of yesterday is not today's
+    assert a.eng._beat_status({"state": "x"}, light=True)["halted"] is False
