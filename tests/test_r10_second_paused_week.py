@@ -112,8 +112,12 @@ def test_each_paused_order_week_says_once_what_it_holds_back(weeks, fresh):
     h, fills = weeks(paused, fresh)
     said = h.orders()
     assert fills[2] - fills[0] >= 8  # two whole weeks
-    assert [i for i in said if i < fills[2]] == fills[:2]
-    for i in fills[:2]:
+    # A process that runs on says it on the order day only. One that is new every morning says it again each morning: it
+    # does not know what the one before it said, only that the buys are still due. Silence there hid a new reason (the
+    # second person's NO on 1b989d9e); the notifier drops the repeat (migration 0124)
+    days = list(range(fills[0], fills[2])) if fresh else fills[:2]
+    assert [i for i in said if i < fills[2]] == days
+    for i in days:
         (b,) = said[i]
         assert b["sent"] == [] and sorted(b["skipped"]) == [[s, f"entries blocked: {PAUSED}"] for s in sorted(WANT)]
     # resumed on the third order day: the buys go out
@@ -127,9 +131,10 @@ def test_a_carry_day_still_says_what_goes_out_and_a_new_reason(weeks, fresh):
 
     h, fills = weeks(blocks, fresh)
     said, i = h.orders(), fills[0]
-    assert i + 1 not in said and {x["symbol"] for b in said[i + 3] for x in b["sent"]} == set(WANT)
-    # a new process knows from its journal that the buys were held back the day before, not why
-    assert (i + 2 in said) is not fresh
+    assert (i + 1 in said) is fresh and {x["symbol"] for b in said[i + 3] for x in b["sent"]} == set(WANT)
+    # the new reason is said, also by a new process (it was hidden there: its journal has the buys still due, not why)
+    (b,) = said[i + 2]
+    assert sorted(b["skipped"]) == [[x, "entries blocked: halted: engine_errors"] for x in sorted(WANT)]
 
 
 def test_a_pause_that_begins_after_the_order_day_is_said_once(weeks, data):
@@ -141,6 +146,9 @@ def test_a_pause_that_begins_after_the_order_day_is_said_once(weeks, data):
 @push.needs_pg
 @pytest.mark.parametrize("fresh", [False, True])
 def test_the_phone_hears_of_each_paused_week_once(weeks, fresh):
+    """Three restarts inside one send window write three equal events: a stock is pushed at most once a day all the
+    same. With the notifier of 0112 (production until 0124) a restart on a paused day after the order day repeats the
+    push of each held-back buy, and the day's summary, once that day; with 0124 it is silent."""
     h, fills = weeks(paused, fresh)
     steps = []
     for i in range(fills[0] - 1, fills[2]):
@@ -151,7 +159,8 @@ def test_the_phone_hears_of_each_paused_week_once(weeks, fresh):
 
         for k, b in h.events:
             if k == "multi_day_orders" and b["session"] == str(day):
-                steps.append(push._ev(at(time(15, 50, 12)), k, json.loads(json.dumps(b, default=str))))
+                steps += [push._ev(at(time(15, 50 + 2 * n, 12)), k, json.loads(json.dumps(b, default=str)))
+                          for n in range(3 if fresh else 1)]
         steps.append(f"select kaibot.notify_tick('{at(time(16, 30))}'::timestamptz);")
         for k, b in h.events:
             if k == "multi_day_decision" and b["session"] == str(day):
@@ -160,5 +169,9 @@ def test_the_phone_hears_of_each_paused_week_once(weeks, fresh):
     msgs = [m for m in push.run(steps, [last.astimezone(UTC).isoformat()]) if m["category"] in ("order", "summary")]
     days = [str(h.d.day(i)) for i in fills[:2]]
     assert {d for d in days if any(d in m["key"] for m in msgs)} == set(days)
-    assert not [m["key"] for m in msgs if not any(d in m["key"] for d in days)]
+    repeats = [m["key"] for m in msgs if not any(d in m["key"] for d in days)]
+    known = fresh and not list((push.ROOT / "migrations").glob("0124_*.sql"))
+    later = [str(h.d.day(i)) for i in range(fills[0], fills[2]) if i not in fills[:2]] if known else []
+    assert sorted(repeats) == sorted(k for d in later for k in (
+        *(f"order:{mom.TrendMomentum().name}:{d}:{x}:buy" for x in WANT), f"summary:{mom.TrendMomentum().name}:{d}"))
     assert len(msgs) == len({m["key"] for m in msgs})

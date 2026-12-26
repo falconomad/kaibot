@@ -2137,7 +2137,7 @@ class LiveDaily:
             said = repr((str(session), sent, skipped, res.deferred, res.canceled, withheld, aged))  # R10-APP-2
             held_back = {(sym, why) for sym, why in (*skipped, *withheld)}
             quiet = bool(planned.get("carry") and held_back) and not (sent or res.deferred or res.canceled or aged) \
-                and self._held_back_before(r.name, session, held_back)
+                and self._held_back_before(r.name, held_back)
             if self._said.get(r.name) != said and not quiet:
                 self._said[r.name], self._held_said[r.name] = said, held_back
                 self.event("multi_day_orders", {"strategy": r.name, "session": str(session), "sent": sent,
@@ -2157,20 +2157,13 @@ class LiveDaily:
                 done.append(r.name)
         return done
 
-    def _held_back_before(self, rule: str, session: date, held_back: set[tuple[str, str]]) -> bool:
-        """R10-APP-2: a carry-over day on which buys are only held back: was that said before, stock by stock with
-        the same reason? The order day always writes its own event; a paused week then stays silent, because the
-        notifier tells the phone "not sent" for every event. A new process has not said anything yet: it asks the
-        journal if the session before ended with these buys still due and no order for them."""
-        if rule in self._held_said:
-            return held_back <= self._held_said[rule]
-        prev = self.prev_session(session)
-        plan = self._send_entry(rule, prev)
-        if plan is None or self._send_entry(rule, prev, "md_sent") is not None \
-                or not all(why.startswith("entries blocked:") for _, why in held_back):
-            return False
-        due = {t[0] for t in plan["targets"]} - {x.symbol for x in self.orders_of(prev) if x.strategy == rule}
-        return {sym for sym, _ in held_back} <= due
+    def _held_back_before(self, rule: str, held_back: set[tuple[str, str]]) -> bool:
+        """R10-APP-2: a carry-over day on which buys are only held back: did this process say that before, stock by
+        stock with the same reason? The order day always writes its own event; a paused week then stays silent. A new
+        process does not know what the one before it said (the journal has the buys still due, not why), so it says it
+        once more: a new reason is never hidden behind an old one, and the notifier drops a repeat (migration 0124)."""
+        said = self._held_said.get(rule)
+        return said is not None and held_back <= said
 
     # ---------------------------------------------------------------- audit A2 E2: measurements, for the record only
     def _measured(self, rule: str, planned: dict, t0: datetime) -> dict:
