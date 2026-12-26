@@ -42,9 +42,9 @@ Edge cases (issue #179):
   one is refused: the owner looks again). Otherwise a later recurrence of the same amount would pass unseen;
 - accepted offsets EXPIRE at the next session start, where they are re-evaluated: the session-start check (and
   the start-up check) keeps an offset only while its difference is still there at the accepted value; one that
-  healed or changed expires (`reconcile_expired`, journalled) and no longer covers anything. A persistent,
-  unchanged difference stays accepted from session to session without a daily re-acceptance; a failed read
-  expires nothing (the read fails closed by itself).
+  healed or changed expires (`reconcile_expired`, journalled, and an event of the same body) and no longer covers
+  anything. A persistent, unchanged difference stays accepted from session to session without a daily
+  re-acceptance; a failed read expires nothing (the read fails closed by itself).
 
 The owner's command: `python -m kaibot.engine.reconcile --accept "reason"` (accepts the last check's differences
 in the engine's journal; `--status` shows them). From the dashboard (M9 1.14, #439; migration 0037):
@@ -369,6 +369,7 @@ class Reconciler:
         self._mem: dict[Key, float] = {}  # accepted offsets when there is no journal
         self._mem_fills: set[str] = set()  # accepted foreign fills when there is no journal
         self._was_dirty: bool | None = None
+        self.expired: list[dict] = []  # R17-APP-1: expiries the engine has not said yet (`reconcile_expired` event)
 
     @property
     def accepted(self) -> dict[Key, float]:
@@ -396,9 +397,10 @@ class Reconciler:
             gone = [{"kind": k[0], "symbol": k[1], "offset": v} for k, v in sorted(acc.items(), key=str)
                     if k not in keep]
             if gone:
+                body = {"when": when, "offsets": gone, "why": "healed or changed at the session start"}
                 if self.journal is not None:
-                    self.journal.append("reconcile_expired", {"when": when, "offsets": gone,
-                                                              "why": "healed or changed at the session start"})
+                    self.journal.append("reconcile_expired", body)
+                self.expired.append(body)
                 for g in gone:
                     self._mem.pop((g["kind"], g["symbol"]), None)
         if self.journal is not None and (self.last.diffs or when == "startup" or self._dirty()):

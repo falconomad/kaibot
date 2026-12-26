@@ -419,6 +419,8 @@ with the broker (`engine/reconcile.py`):
 
   The accepted difference is journalled as an offset (`reconcile_resolved`) and survives restarts. The same
   difference stays accepted; a difference that changes by more than the tolerance blocks again.
+  An accept whose difference is gone or changed at a start or a session start ends there: one `reconcile_expired` event
+  names what ended (`offsets`: kind, stock, amount as accepted), the journal's entry of the same name says the same.
 
 ## Migrations to apply
 

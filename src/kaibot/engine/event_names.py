@@ -217,6 +217,9 @@ PENDING: tuple[Event, ...] = (
           "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it"),
     # R8-ENGINE-1: a dividend past its pay date at the paper account, which pays none (once per dividend)
     Event("dividend_unpaid", "info", "The paper account did not pay a dividend (it never does): nothing to do"),
+    # R17-APP-1: what the owner accepted (#179) is gone or has another amount at a start or a session start
+    Event("reconcile_expired", "info",
+          "A difference you accepted is gone or has changed: what you accepted no longer counts"),
 )
 
 ROUTINE: tuple[Event, ...] = (

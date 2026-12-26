@@ -565,6 +565,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                                                                        f"{e}"[:160]})])
             self.recon.checked = True
         self._recon_ts = self.now()
+        self._say_accept_expired()
         self._split_stop_hold()
         if self.recon.last.diffs:
             aged = sorted(str(d.detail.get("coid")) for d in self.recon.last.diffs
@@ -596,6 +597,19 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                                                    **({"unread_orders": unread} if unread else {}),
                                                    **({"split_not_applied_at_venue": unapplied} if unapplied else {})},
                              self._rid())
+
+    def _say_accept_expired(self) -> None:
+        """R17-APP-1: one `reconcile_expired` event per expiry of accepted differences (#179), so the pages and the
+        push stop counting an accept the engine no longer counts. The body is the journal's own; the expiry itself is
+        the journal's and happens once, also over a restart. Reporting only and never raises: what could not be
+        written is tried again at the next check."""
+        said = self.recon.expired
+        try:
+            while said:
+                self.store.event("reconcile_expired", dict(said[0]), self._rid())
+                said.pop(0)
+        except Exception:
+            log.exception("the end of an accepted difference could not be written as an event")
 
     def _unread_in_diffs(self) -> list[str]:
         """E9-1: the stocks of the last check's share differences that have an unread order of an earlier session.
