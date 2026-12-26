@@ -7,5 +7,11 @@
 .ss-meta { margin: 0; font-size: var(--t-cap); line-height: 1.4; color: var(--slate); }
 .ss-news { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
 .ss-news li { display: flex; flex-direction: column; gap: var(--sp-hair); }
-.ss-sk { display: flex; flex-direction: column; gap: var(--sp-2); }
+.ss-sk { display: flex; flex-direction: column; } .ss-sk .ss-meta { margin-top: var(--sp-hair); } .ss-sk .ss-meta:first-child, .ss-sk .ss-meta + .ss-meta { margin-top: 0; }
+.ss-sk > span { display: block; } .ss-sk .sk { height: .72em; margin: calc((1lh - .72em) / 2) 0; border-radius: var(--r-tag); background: var(--rule); } /* the card is --surface-2 itself: bars in that colour were not seen */
+.ss-sk .sk::before { background: linear-gradient(90deg, transparent, var(--surface-2), transparent); }
+/* a sheet with answers still to come has its height from the start (Sheet.tsx `hold`); the side panel is full height anyway */
+@media (max-width: 1099px) { .sheet-root.hold-tall .sheet { height: calc(var(--vv-h, 100dvh) * .88); } }
+.sheet-root.hold-half .sheet { height: calc(var(--vv-h, 100dvh) * .64); }
+.sheet-root:is(.hold-tall, .hold-half) .sheet-body { flex: 1; }
 /* end stock summaries */

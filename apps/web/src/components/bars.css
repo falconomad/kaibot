@@ -1,5 +1,8 @@
 /* a holding's price line. Tokens only. */
 .pricechart { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-1); margin: var(--sp-2) 0; }
 .pricechart svg { width: 100%; height: auto; }
-.price-note { font-size: var(--t-sm); margin: var(--sp-2) 0; }
-.price-sk { margin: var(--sp-2) 0; }
+/* a narrow chart's two figures have a line each: whether they fit on one hangs on the price */
+.price-readout[data-two] { flex-direction: column; align-items: flex-start; }
+.pricechart > span.linkish { display: block; }
+.sheet-body .price-note { display: grid; place-content: center; width: 100%; margin: 0; text-align: center; font-size: var(--t-sm); }
+.price-sk { flex: none; width: 100%; border-radius: var(--r-row); }
