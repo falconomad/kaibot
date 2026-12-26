@@ -361,6 +361,12 @@ enough outage still lets them act on their own rules.
      the page has no button for that alone: use the command line (`python -m kaibot.engine.reconcile --accept
      "reason"`), or leave it: it clears by itself after 3 days.
 
+- **Spin-offs, mergers and ticker changes (R18-ENGINE-1).** Alpaca's record has two dates: the ex-date and the process
+  date, when the shares arrive. The second can be weeks later (J to AMTM: 16 and 30 May 2025). The engine says "not
+  applied, ask Alpaca support" from two weekdays after the later one, not before. It adopts a spin-off's shares on the day
+  they arrive, for the parent's shares held now or over the ex-date. When support applies an action the engine had
+  reported, it is adopted up to 60 days after its date; any other action up to 10 days after it.
+
 ## Reconciliation with the broker (S78, #118)
 
 At start-up, at every session start, and every 15 minutes while a difference is open, the engine compares the ledger

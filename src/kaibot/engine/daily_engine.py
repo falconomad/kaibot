@@ -321,8 +321,9 @@ class StoreActions:
     the daily store's action table (`<store>/corporate_actions.parquet`, written by scripts/fetch_daily.py from the
     same Alpaca endpoint, with the merger and removal types of #1240 and the verified fixes). `(today, symbols) ->
     [Link]` of symbol changes, spin-offs, mergers, redemptions and worthless removals of these symbols that went ex
-    from LOOKBACK_DAYS before today up to today (point-in-time: nothing dated after today). A missing file is no
-    action; an unreadable one raises (the caller says it once)."""
+    (or, R18-ENGINE-1, whose shares arrive: `paid`, the process date when later) from LOOKBACK_DAYS before today up to
+    today (point-in-time: nothing that goes ex after today). A missing file is no action; an unreadable
+    one raises (the caller says it once)."""
 
     LOOKBACK_DAYS = 60
 
@@ -347,8 +348,11 @@ class StoreActions:
         for r in pq.read_table(p).to_pylist():
             kind = STORE_KINDS.get(str(r.get("type") or ""))
             sym = str(r.get("symbol") or "").upper()
-            on = r.get("ex_date")
-            if kind is None or sym not in syms or r.get("dup") or on is None or not (start <= on <= today):
+            on, paid = r.get("ex_date"), r.get("process_date")
+            if kind is None or sym not in syms or r.get("dup") or on is None or not on <= today:
+                continue
+            paid = paid if paid is not None and paid > on else None
+            if (paid or on) < start:
                 continue
             try:
                 raw = json.loads(r.get("raw") or "{}")
@@ -366,5 +370,5 @@ class StoreActions:
             ratio = r.get("cash") if kind == "cash_merger" else r.get("ratio")
             ratio = float(ratio) if ratio is not None and ratio == ratio and ratio > 0 else None
             ref = "store-ca:" + (str(r.get("id") or "") or f"{sym}:{r.get('type')}:{on}")
-            out.append(Link(kind, sym, new, str(on), ratio, ref))
+            out.append(Link(kind, sym, new, str(on), ratio, ref, str(paid or "")))
         return out

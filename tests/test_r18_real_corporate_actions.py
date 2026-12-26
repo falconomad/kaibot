@@ -1,0 +1,179 @@
+"""Round 18 of the audit loop: corporate actions as Alpaca really lists them (GET /v1/corporate-actions, read on
+26 Dec 2026), their dates moved to the harness's days, nothing else changed.
+
+R18-ENGINE-1: a spin-off's shares come on its process date, weeks after the ex-date (LEN to MRP: ex 21 Jan 2025, paid
+7 Feb; J to AMTM: 16 and 30 May 2025). The alarm came before they were due, and on the day they came the record was
+dropped as too old. A ticker change that Alpaca support applied weeks late was dropped the same way."""
+
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from test_corporate_actions_engine import Held
+from test_failsafe_drills import DAY1, DAY2, QTY
+from test_r17_stock_dividend_paid_later import agree, fill
+
+from kaibot.engine.corp_guard import RecentActions, parse_links
+from kaibot.engine.live_daily import StoreActions
+from kaibot.ingest import daily_bars
+
+EX, BOUGHT = "2026-07-20", "2026-07-15"
+
+
+def spin(ex=EX, paid=DAY2, **kw):
+    return {"ex_date": ex, "id": "58374997", "new_cusip": "601137102", "new_rate": 0.5, "new_symbol": "BN",
+            "payable_date": paid, "process_date": paid, "record_date": ex, "source_cusip": "526057104",
+            "source_rate": 1, "source_symbol": "B", **kw}
+
+
+def rename(on, **kw):
+    return {"id": "n", "new_cusip": "x", "new_symbol": "B2", "old_cusip": "x", "old_symbol": "B", "process_date": on,
+            **kw}
+
+
+class Alpaca:
+    """Alpaca's answer: the rows whose process date is inside the range asked for."""
+
+    def __init__(self, **block):
+        self.block, self.starts = block, []
+
+    def __call__(self, path, p):
+        self.starts.append(p["start"])
+        got = {k: [r for r in v if p["start"] <= r["process_date"] <= p["end"]] for k, v in self.block.items()}
+        return {"corporate_actions": {k: v for k, v in got.items() if v}, "next_page_token": None}
+
+
+def store_actions(root, kind, raw):
+    """The daily store's table with this row, through the store's own reader of Alpaca's record."""
+    n = daily_bars.normalise_action(kind, raw)[0]
+    p = daily_bars.actions_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    full = {f.name: n.get(f.name) for f in daily_bars.ACTIONS_SCHEMA}
+    pq.write_table(pa.Table.from_pylist([{**full, "key": "B", "symbol": "B", "dup": False}],
+                                        schema=daily_bars.ACTIONS_SCHEMA), p)
+    return StoreActions(root)
+
+
+def held(tmp_path, monkeypatch, feed, *trades, store=None):
+    """B (40) and A (10) held since before the ex-date; DAY1's session start read with them; `trades` on DAY1."""
+    a = Held(tmp_path, monkeypatch, feed)
+    a.eng.store_actions = store
+    a.ticks(a.open1, 0, 30)
+    fill(a, "buy", QTY, BOUGHT)
+    fill(a, "buy", 10, BOUGHT, "A")
+    a.eng._corporate_actions(date.fromisoformat(DAY1))
+    for side, qty in trades:
+        fill(a, side, qty, DAY1)
+    a.ticks(a.open1, 30, 390)
+    a.after_close(a.open1)
+    return a
+
+
+def said(a, kind="corporate_action_not_adopted"):
+    return [e["payload"] for e in a.store.tables["event"] if e["type"] == kind]
+
+
+def shares(a):
+    return a.eng.ledger.book(a.rid).qty_by_symbol()
+
+
+# ---------------------------------------------------------------- R18-ENGINE-1: the shares come later
+
+@pytest.mark.parametrize("trades", [(), (("sell", 20),), (("buy", 10),), (("sell", QTY),)])
+def test_a_spin_off_paid_weeks_later_raises_nothing_before_and_is_adopted_that_day(tmp_path, monkeypatch, trades):
+    """Also when a part of the parent, or all of it, was sold in between, or some was bought: the shares are for the 40
+    held over the ex-date."""
+    a = held(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]), *trades,
+             store=store_actions(tmp_path / "daily", "spin_off", spin()))
+    assert said(a) == [] and a.eng._ca_unapplied == {} and agree(a), "the shares are not due yet"
+    a.broker.pos["BN"] = {"qty": QTY * 0.5, "avg_entry_price": 10.0, "cost_basis": 200.0}
+    a.ticks(a.open2, 0, 30)
+    assert shares(a)["BN"] == QTY * 0.5 and said(a) == [] and a.eng.kill is None and a.eng.account_clean
+    (e,) = said(a, "spin_off_adopted")
+    assert (e["parent"], e["qty"], e["ex_date"]) == ("B", QTY * 0.5, EX)
+
+
+def test_a_spin_off_that_is_due_and_does_not_come_is_said_from_the_day_it_was_due(tmp_path, monkeypatch):
+    a = held(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]),
+             store=store_actions(tmp_path / "daily", "spin_off", spin()))
+    b, due = a.eng.ledger.book(a.rid), date.fromisoformat(DAY2)
+    a.eng._unapplied_actions(b, due + timedelta(days=1))
+    assert said(a) == [] and a.eng._ca_unapplied == {}
+    a.eng._unapplied_actions(b, due + timedelta(days=2))
+    (e,) = said(a)
+    assert e["on"] == EX and e["why"] == (f"the venue has not applied the spin off into BN of {EX}, due {DAY2}, "
+                                          "after 2 sessions")
+    assert set(a.eng._ca_unapplied) == {"B"}
+
+
+def test_a_wrong_number_of_shares_is_still_never_booked(tmp_path, monkeypatch):
+    a = held(tmp_path, monkeypatch, Alpaca(spin_offs=[spin()]), ("sell", 20))
+    a.broker.pos["BN"] = {"qty": 14, "avg_entry_price": 10.0, "cost_basis": 140.0}  # neither 20 x 0.5 nor 40 x 0.5
+    a.ticks(a.open2, 0, 30)
+    assert "BN" not in shares(a) and a.eng.entry_block() == "account not clean"
+    assert "the venue credited 14 shares, the record's ratio gives 10" in said(a)[0]["why"]
+
+
+def test_every_share_action_keeps_its_process_date_when_it_comes_after_the_ex_date():
+    day = {"process_date": DAY2}
+    block = {
+        "spin_offs": [spin()],
+        "stock_mergers": [{"acquiree_symbol": "C", "acquirer_symbol": "D", "acquiree_rate": 1, "acquirer_rate": 1,
+                           "effective_date": EX, "id": "m", **day}],
+        "cash_mergers": [{"acquiree_symbol": "E", "rate": 5, "effective_date": EX, "id": "c", **day}],
+        "forward_splits": [{"symbol": "F", "new_rate": 2, "old_rate": 1, "ex_date": EX, "id": "f", **day}],
+        "stock_and_cash_mergers": [{"acquiree_symbol": "G", "acquirer_symbol": "H", "effective_date": EX, "id": "g",
+                                    **day}],
+        "unit_splits": [{"old_symbol": "I", "new_symbol": "J", "effective_date": EX, "id": "i", **day}]}
+    links = parse_links({"corporate_actions": block})
+    assert len(links) == 6 and {(x.on, x.paid) for x in links} == {(EX, DAY2)}
+    same = {k: [{**r, "process_date": EX} for r in v] for k, v in block.items()}
+    assert {x.paid for x in parse_links({"corporate_actions": same})} == {""}
+
+
+def test_the_stores_table_gives_the_process_date_and_keeps_a_row_by_it(tmp_path):
+    read = store_actions(tmp_path, "spin_off", spin())
+    late = date.fromisoformat(EX) + timedelta(days=read.LOOKBACK_DAYS + 5)
+    for today in (date.fromisoformat(EX), late):
+        (x,) = read(today, ["B"])
+        assert (x.on, x.paid) == (EX, DAY2)
+    assert read(date.fromisoformat(DAY2) + timedelta(days=read.LOOKBACK_DAYS + 1), ["B"]) == []
+
+
+# ---------------------------------------------------------------- R18-ENGINE-1: Alpaca support applies it weeks late
+
+def test_a_ticker_change_the_engine_reported_is_adopted_when_support_applies_it_weeks_later(tmp_path, monkeypatch):
+    feed = Alpaca(name_changes=[rename(EX)])
+    a = held(tmp_path, monkeypatch, feed, store=store_actions(tmp_path / "daily", "name_change", rename(EX)))
+    assert [e["kind"] for e in said(a)] == ["symbol_change"], "the engine asked the owner to ask support"
+    a.broker.pos["B2"] = a.broker.pos.pop("B")
+    a.ticks(a.open2, 0, 30)
+    assert shares(a) == {"A": 10.0, "B2": QTY} and len(said(a)) == 1 and a.eng.kill is None and a.eng.account_clean
+
+
+def test_a_spin_off_the_engine_reported_is_adopted_weeks_later_also_when_the_parent_was_sold(tmp_path, monkeypatch):
+    for sold in (False, True):
+        root = tmp_path / str(sold)
+        root.mkdir()
+        rec = spin(paid=EX)
+        a = held(root, monkeypatch, Alpaca(spin_offs=[rec]), *([("sell", QTY)] if sold else []),
+                 store=store_actions(root / "daily", "spin_off", rec))
+        assert [e["kind"] for e in said(a)] == ["spin_off"]
+        a.broker.pos["BN"] = {"qty": QTY * 0.5, "avg_entry_price": 10.0, "cost_basis": 200.0}
+        a.ticks(a.open2, 0, 30)
+        assert shares(a)["BN"] == QTY * 0.5 and len(said(a)) == 1 and a.eng.kill is None
+
+
+def test_an_old_record_the_engine_did_not_report_is_not_looked_for(tmp_path, monkeypatch):
+    """No store: nothing was reported. As before, the last ten days only, and it is said."""
+    feed = Alpaca(name_changes=[rename(EX)])
+    a = held(tmp_path, monkeypatch, feed)
+    assert said(a) == []
+    a.broker.pos["B2"] = a.broker.pos.pop("B")
+    a.ticks(a.open2, 0, 5)
+    assert shares(a)["B"] == QTY and a.eng.entry_block() == "account not clean"
+    assert "record of the last 10 days names no action" in said(a)[0]["why"]
+    assert min(feed.starts) >= str(date.fromisoformat(DAY1) - timedelta(days=RecentActions.LOOKBACK_DAYS))

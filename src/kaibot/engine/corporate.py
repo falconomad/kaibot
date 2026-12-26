@@ -528,11 +528,36 @@ class CorporateActions:
         self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
                                                      "action": "nothing adopted; entries stay blocked"}, self._rid())
 
+    def _links(self, b, today: date, symbols: list[str]) -> list:
+        """Alpaca's record of these stocks' last days (`recent_actions`) and, R18-ENGINE-1, for a stock whose action
+        this run reported as not applied (`_unapplied_actions`: "ask Alpaca support"), that action also when it is
+        older (`RecentActions.reported`): support applies it when it gets to it. One booked already is not given
+        again."""
+        links = list(self.recent_actions(today, symbols) or ())
+        read = getattr(self.recent_actions, "reported", None)
+        told = {(e.get("symbol"), e.get("kind"), e.get("new_symbol"))
+                for *_, e in self.journal.entries(kinds=("ca_unapplied",))
+                if int(e.get("run_id", -1)) == int(b.run_id) and e.get("symbol") in symbols} if read else set()
+        if told:
+            have = {x.ref for x in links}
+            links += [x for x in read(today, sorted({s for s, *_ in told})) or ()
+                      if (x.symbol, x.kind, x.new_symbol) in told and x.ref not in have and x.ref not in b.booked]
+        return links
+
+    def _held_for_spin_off(self, b, x) -> float:
+        """R18-ENGINE-1: the parent's shares the run held over the ex-date of the spin-off `x`, which its shares are
+        for: they may come weeks later, with a part of the parent sold (or more bought) in between. 0 when the run's
+        fills do not tell (`_all_bought`)."""
+        if not self._all_bought(b, x.symbol, x.on):
+            return 0.0
+        return sum(self._held_over(b, x.symbol, x.on).values())
+
     def _adopt_actions(self, b, today: date) -> tuple[str, str] | None:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
         a sourced record (Alpaca's corporate actions of the last days), never guessed:
         - a spin-off: the new symbol is at the broker, not in the ledger, and the record names a held parent. Its
-          shares (checked against the record's ratio when it has one: whole shares, +-1) are booked to the parent's
+          shares (checked against the record's ratio when it has one: whole shares, +-1, for the parent's shares
+          held now or over the ex-date) are booked to the parent's
           holders at Alpaca's cost basis, which moves from the parent (`spinoff`); `origin` makes the daily path
           sell them at the next closing auction;
         - a symbol change: the old symbol is gone at the broker, the new one holds exactly the ledger's shares;
@@ -566,7 +591,7 @@ class CorporateActions:
         if not foreign and not gone:
             return None  # a step above that could not read the record left its shares in `foreign`
         try:
-            links = self.recent_actions(today, sorted(mine))
+            links = self._links(b, today, sorted(mine))
         except Exception as e:
             self._say_record_unread(today, "corporate actions", e)
             return unread
@@ -600,7 +625,8 @@ class CorporateActions:
                 if x.ratio is None:  # QA-Ops (#275): no ratio, no count to match the venue's shares against
                     why = (f"the record gives no share ratio for {x.new_symbol}: the venue's {q:g} shares cannot "
                            "be checked")
-                elif abs(q - math.floor(mine[x.symbol] * x.ratio + 1e-9)) > 1:
+                elif not any(abs(q - math.floor(n * x.ratio + 1e-9)) <= 1
+                             for n in (mine[x.symbol], self._held_for_spin_off(b, x))):
                     why = f"the venue credited {q:g} shares, the record's ratio gives {mine[x.symbol] * x.ratio:g}"
                 else:
                     basis = p.get("cost_basis")
@@ -692,7 +718,8 @@ class CorporateActions:
         shows, and the paper venue applies none (Alpaca support, 12 Dec, #868). Here, any such action on record for
         a held stock, from either source (Alpaca's record `recent_actions`, 10 days back; the daily store's action
         table `store_actions`, 60 days back), that the venue has not applied UNAPPLIED_AFTER_SESSIONS weekdays after
-        its date (the old symbol is still at the venue; for a spin-off, the new one is not):
+        its date, or after its process date when that is later (R18-ENGINE-1: the shares are not due before)
+        (the old symbol is still at the venue; for a spin-off, the new one is not):
         - one `corporate_action_not_adopted` event per action, ever (journalled `ca_unapplied` first), naming the
           support request to make;
         - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
@@ -732,7 +759,8 @@ class CorporateActions:
             if x.kind == "spin_off" and self._spin_off_settled(b, x):
                 continue
             try:
-                waited = int(np.busday_count(date.fromisoformat(x.on), today))
+                due = max(x.on, getattr(x, "paid", ""))
+                waited = int(np.busday_count(date.fromisoformat(due), today))
             except ValueError:
                 continue
             if waited < self.UNAPPLIED_AFTER_SESSIONS:
@@ -748,7 +776,8 @@ class CorporateActions:
             self.journal.append("ca_unapplied", body)
             self.store.event("corporate_action_not_adopted", {
                 "kind": x.kind, "symbol": x.symbol, "new_symbol": x.new_symbol, "on": x.on, "source": name,
-                "why": f"the venue has not applied the {what} of {x.on} after {waited} sessions",
+                "why": f"the venue has not applied the {what} of {x.on}{f', due {due},' if due != x.on else ''} after "
+                       f"{waited} sessions",
                 "action": f"no buys of {x.symbol} until it is applied; ask Alpaca support to apply the {what} of "
                           f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
                 self._rid())
@@ -856,7 +885,7 @@ class CorporateActions:
         if not parents:
             return []
         try:
-            links = [x for x in self.recent_actions(today, parents)
+            links = [x for x in self._links(b, today, parents)
                      if x.kind == "spin_off" and x.symbol in parents and x.new_symbol in foreign]
         except Exception as e:
             self._say_record_unread(today, "spin-offs of sold parents", e)
@@ -927,7 +956,7 @@ class CorporateActions:
             return False
         today = now.astimezone(_et()).date()
         try:
-            links = self.recent_actions(today, parents)
+            links = self._links(b, today, parents)
         except Exception as e:
             log.exception("corporate actions: Alpaca's record unreadable")
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],

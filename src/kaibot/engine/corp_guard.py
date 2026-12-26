@@ -198,7 +198,7 @@ class Link:
     on: str
     ratio: float | None = None
     ref: str = ""
-    paid: str = ""  # R17-QA-1: a stock dividend whose shares arrive after its ex-date `on`: the process date
+    paid: str = ""  # the process date when it comes after `on`: the day the shares arrive (R17-QA-1, R18-ENGINE-1)
 
 
 def _rate(r: dict, k: str) -> float | None:
@@ -207,6 +207,13 @@ def _rate(r: dict, k: str) -> float | None:
     except (TypeError, ValueError):
         return None
     return x if x > 0 else None
+
+
+def _paid(r: dict, on: str) -> str:
+    """R18-ENGINE-1: Alpaca's process date when it comes after the action's date `on` (LEN to MRP: ex 21 Jan 2025,
+    processed 7 Feb), else ""."""
+    paid = str(r.get("process_date") or "")[:10]
+    return paid if len(paid) == 10 and paid > on else ""
 
 
 def parse_links(payload: dict) -> list[Link]:
@@ -218,20 +225,20 @@ def parse_links(payload: dict) -> list[Link]:
         if src and new and len(on) == 10:
             nr, sr = _rate(r, "new_rate"), _rate(r, "source_rate")
             out.append(Link("spin_off", str(src).upper(), str(new).upper(), on, nr / sr if nr and sr else None,
-                            f"alpaca-ca:{r.get('id') or f'{src}:{new}:{on}'}"))
+                            f"alpaca-ca:{r.get('id') or f'{src}:{new}:{on}'}", _paid(r, on)))
     for r in block.get("cash_mergers") or []:
         sym, rate = r.get("acquiree_symbol"), _rate(r, "rate")
         on = str(r.get("effective_date") or r.get("ex_date") or r.get("process_date") or "")[:10]
         if sym and rate and len(on) == 10:  # `ratio` here: the cash paid per share
             out.append(Link("cash_merger", str(sym).upper(), "", on, rate,
-                            f"alpaca-ca:{r.get('id') or f'{sym}:cash:{on}'}"))
+                            f"alpaca-ca:{r.get('id') or f'{sym}:cash:{on}'}", _paid(r, on)))
     for r in block.get("stock_mergers") or []:  # #856 (audit 3 E-9): a merger paid in the acquirer's shares only
         old, new = r.get("acquiree_symbol"), r.get("acquirer_symbol")
         on = str(r.get("effective_date") or r.get("ex_date") or r.get("process_date") or "")[:10]
         ar, er = _rate(r, "acquirer_rate"), _rate(r, "acquiree_rate")
         if old and new and old != new and len(on) == 10:
             out.append(Link("stock_merger", str(old).upper(), str(new).upper(), on, ar / er if ar and er else None,
-                            f"alpaca-ca:{r.get('id') or f'{old}:{new}:{on}'}"))
+                            f"alpaca-ca:{r.get('id') or f'{old}:{new}:{on}'}", _paid(r, on)))
     # audit 3 (#822, #831): the announced split ratio, new shares per old share (Alpaca's `new_rate` / `old_rate`,
     # both required in its schema): the ratio the ledger books, never one inferred from share counts
     for name in ("forward_splits", "reverse_splits"):
@@ -240,16 +247,15 @@ def parse_links(payload: dict) -> list[Link]:
             on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
             if sym and nr and orate and len(on) == 10:
                 out.append(Link("split", str(sym).upper(), "", on, nr / orate,
-                                f"alpaca-ca:{r.get('id') or f'{sym}:split:{on}'}"))
+                                f"alpaca-ca:{r.get('id') or f'{sym}:split:{on}'}", _paid(r, on)))
     # #1528 (audit 6, D6-7): a stock dividend is booked as a split of its ratio (`stock_dividend_ratio`, as the
     # daily store reads it), so its SPLIT row has a record to be booked by. Without a usable one: no record
     for r in block.get("stock_dividends") or []:
-        sym, ratio, paid = r.get("symbol"), stock_dividend_ratio(r), str(r.get("process_date") or "")[:10]
-        on = str(r.get("ex_date") or paid)[:10]
+        sym, ratio = r.get("symbol"), stock_dividend_ratio(r)
+        on = str(r.get("ex_date") or r.get("process_date") or "")[:10]
         if sym and ratio and len(on) == 10:
             out.append(Link("split", str(sym).upper(), "", on, ratio,
-                            f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}",
-                            paid if len(paid) == 10 and paid > on else ""))
+                            f"alpaca-ca:{r.get('id') or f'{sym}:stock_dividend:{on}'}", _paid(r, on)))
     # #1593 (audit 6, E46-9): read so a venue that applies one is said ("not adopted"); the engine books neither
     for r in block.get("stock_and_cash_mergers") or []:
         old, new = r.get("acquiree_symbol"), r.get("acquirer_symbol")
@@ -257,14 +263,16 @@ def parse_links(payload: dict) -> list[Link]:
         ar, er = _rate(r, "acquirer_rate"), _rate(r, "acquiree_rate")
         if old and new and len(on) == 10:
             out.append(Link("stock_and_cash_merger", str(old).upper(), str(new).upper(), on,
-                            ar / er if ar and er else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:sc:{on}'}"))
+                            ar / er if ar and er else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:sc:{on}'}",
+                            _paid(r, on)))
     for r in block.get("unit_splits") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("effective_date") or r.get("process_date") or "")[:10]
         nr, orate = _rate(r, "new_rate"), _rate(r, "old_rate")
         if old and new and len(on) == 10:
             out.append(Link("unit_split", str(old).upper(), str(new).upper(), on,
-                            nr / orate if nr and orate else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:u:{on}'}"))
+                            nr / orate if nr and orate else None, f"alpaca-ca:{r.get('id') or f'{old}:{new}:u:{on}'}",
+                            _paid(r, on)))
     for r in block.get("name_changes") or []:
         old, new = r.get("old_symbol"), r.get("new_symbol")
         on = str(r.get("process_date") or r.get("ex_date") or "")[:10]
@@ -275,7 +283,7 @@ def parse_links(payload: dict) -> list[Link]:
 
 
 class RecentActions:
-    """`(today, symbols) -> [Link]` that went ex, or (R17-QA-1: a stock dividend) whose shares arrived, from
+    """`(today, symbols) -> [Link]` that went ex, or whose shares arrived (R17-QA-1, R18-ENGINE-1: `paid`), from
     LOOKBACK_DAYS before today up to today, for these symbols
     (Alpaca GET /v1/corporate-actions, types spin_off, name_change, cash_merger, stock_merger and, audit 3 #822,
     forward_split and reverse_split: the announced ratio a split is booked at)."""
@@ -284,15 +292,21 @@ class RecentActions:
              ",stock_and_cash_merger,unit_split")  # #1593 E46-9: said, not booked
 
     LOOKBACK_DAYS = 10
+    REPORTED_DAYS = 60  # R18-ENGINE-1: as far back as the store's table (daily_engine.StoreActions) goes
 
     def __init__(self, data=None, *, get: Callable[[str, dict], dict] | None = None) -> None:
         self.get = get or getattr(data, "get", None) or data._d
 
-    def __call__(self, today: date, symbols: Sequence[str]) -> list[Link]:
+    def reported(self, today: date, symbols: Sequence[str]) -> list[Link]:
+        """R18-ENGINE-1: the same, REPORTED_DAYS back: for the stocks whose action the engine reported as not applied,
+        because Alpaca support may apply it weeks later."""
+        return self(today, symbols, self.REPORTED_DAYS)
+
+    def __call__(self, today: date, symbols: Sequence[str], days: int = LOOKBACK_DAYS) -> list[Link]:
         syms = sorted({str(s).upper() for s in symbols if s and is_ticker(str(s).upper())})  # audit 3, E-1
         if not syms:
             return []
-        start = np.datetime64(today, "D") - np.timedelta64(self.LOOKBACK_DAYS, "D")
+        start = np.datetime64(today, "D") - np.timedelta64(days, "D")
         p = {"symbols": ",".join(syms), "types": self.TYPES, "start": str(start),
              "end": str(today), "limit": 1000}
         return [x for x in parse_links(self.get(CA_PATH, p))
