@@ -70,7 +70,7 @@ ROWS = [(str(20261101000000 + n), f"{n:04d}_m") for n in [*range(1, 60), 61, 62,
     ("20261225154317", "0121_m"),
     ("20261225235000", "0120_m"),
     ("20261225235859", "0122_m"), ("20261226051932", "0124_m"), ("20261226051957", "0125_m"),
-    ("20261226081800", "0123_m")]
+    ("20261226081800", "0123_m"), ("20261226171132", "0126_m"), ("20261226171227", "0127_m")]
 
 
 def _repo(tmp_path: Path, rows: list[tuple[str, str]]) -> tuple[Path, dict[str, str]]:
@@ -123,8 +123,8 @@ def test_a_history_that_stops_early_fails_the_daily_job(tmp_path):
     r = _daily(repo, env)
     assert r.returncode == 1 and "daily job FAILED: migration_record" in r.stdout
     log = (repo / "logs" / "migration_record.log").read_text()
-    # 34 for 0048-0059, 0061-0064 and 0066, + two each for 0060, 0065, 0067-0125 (applied 14-26 Dec)
-    assert "history: 0048 has no row" in log and "migration record: 156 differences" in log
+    # 34 for 0048-0059, 0061-0064 and 0066, + two each for 0060, 0065, 0067-0127 (applied 14-26 Dec)
+    assert "history: 0048 has no row" in log and "migration record: 160 differences" in log
 
 
 @pytest.fixture
