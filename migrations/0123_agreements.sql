@@ -4,8 +4,8 @@
 -- Why. An invited person is shown what kaibo is, agrees to the terms of use and gets an account. The database keeps
 -- which text that was, word for word, and when, and refuses an account without it.
 --
--- Nothing changes until terms are published. This file publishes none (the operator's name and address are not in the
--- repository): with no published terms the sign-up triggers do what 0048's do, every
+-- Nothing changes until terms are published. This file publishes none (publishing is a step of its own, docs/legal/README.md):
+-- with no published terms the sign-up triggers do what 0048's do, every
 -- account and open invite keeps working, kb_agreement_for_invite and kb_my_agreement answer required false, and the
 -- daily clean-up returns at once.
 --
@@ -23,7 +23,7 @@
 --    kaibot.invite_redeem: fills in confirmed_at.
 -- 4) public.kb_agreement_for_invite(code) (anon too): the current texts, for the holder of an open invite code only,
 --    word for word as they will be recorded. For any other code: {required, ok: false}.
---    public.kb_legal() (anon too): the terms (their first section says who runs kaibo, with the address) and the privacy
+--    public.kb_legal() (anon too): the current terms and the privacy
 --    notice, for the public sign-in page (owner, 23 Dec 2026). Null until terms are published.
 --    public.kb_my_agreement(), kb_agreement_accept(sha, adult, app), kb_agreement_decline(sha, app): a member's own
 --    agreement, and the answer to changed terms. Declining keeps the version agreed before; silence is recorded nowhere.
