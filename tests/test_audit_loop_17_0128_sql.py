@@ -110,6 +110,67 @@ def test_what_the_owner_accepted_is_not_said_at_the_close_and_what_is_more_is(en
     assert said("safety", *each(evs)) == [DIFFER, (CLOSE, f"At the close: cash differs by $100.00. {AGAIN}")]
 
 
+@needs_pg
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_accept_ends_once_the_difference_has_healed(engine):
+    """-$40 accepted on 15 Dec, healed the same day, two clean closes (the engine writes nothing then), and a new -$40 on 17 Dec."""
+    evs = rows("healed-night", engine, *BOOKS)
+    assert [e["ts"][:10] for e in evs if e["type"] == "ledger_mismatch"] == ["2026-12-17"] and evs[-2]["type"] == "command_accept_reconcile"
+    new = (CLOSE, f"At the close: cash differs by $40.00. {AGAIN}")
+    assert said("safety", *each(evs)) == [DIFFER, new]
+    # accepted at the Mac's command line: no event of it, and the check-in says only that the engine's own check agrees, as it does
+    # after a difference that healed and came back: each close is said
+    cli = rows("cli-night", engine, *BOOKS)
+    assert [e["type"] for e in cli[-2:]] == ["ledger_mismatch"] * 2 and "command_accept_reconcile" not in {e["type"] for e in cli}
+    assert said("safety", *each(cli)) == [DIFFER, new, new]
+
+
+@needs_pg
+@pytest.mark.parametrize("engine", ENGINES)
+def test_an_accept_counts_while_every_close_since_finds_the_same(engine):
+    # $2 more is missing since the second day: within the $5 that the engine lets pass; $3 beside accepted shares too
+    evs = rows("drift-night", engine, *BOOKS)
+    shut = [e for e in evs if e["type"] == "ledger_mismatch"]
+    assert [e["payload"]["cash_diff"] for e in shut] == [-40.0, -42.0, -42.0, -42.0] and {e["payload"]["tolerance"] for e in shut} == {5.0}
+    assert said("safety", *each(evs)) == [DIFFER]
+    assert said("safety", *each(rows("small-gap", engine, *BOOKS))) == [DIFFER]
+
+    def last(changed: list[dict], gap: str = "42.00") -> None:
+        assert said("safety", *each(changed))[-1] == (CLOSE, f"At the close: cash differs by ${gap}. {AGAIN}")
+
+    for gone in shut[:3]:  # that close was clean
+        last([e for e in evs if e is not gone])
+    # made by hand from the engine's rows: another amount at one close, within the tolerance there, or a sale of an emergency stop only
+    for p in ({"cash_diff": -900.0}, {"cash_diff": -4.0}, {"cash_diff": None}, {"during": "flatten (stop)"}):
+        last([{**e, "payload": {**e["payload"], **p}} if e is shut[2] else e for e in evs])
+    for gap, says in ((-45.0, None), (-45.01, "45.01"), (-34.99, "34.99")):
+        end = [*evs[:-1], {**shut[3], "payload": {**shut[3]["payload"], "cash_diff": gap}}]
+        assert said("safety", *each(end)) == [DIFFER] if says is None else last(end, says) is None
+    # the engine says that it ended (its journal's form, reconcile.py)
+    off = {"when": "session_start", "offsets": [{"kind": "cash", "symbol": None, "offset": -40.0}]}
+    morning = {"ts": "2026-12-18T14:31:07+00:00", "run_id": evs[0]["run_id"], "type": "reconcile_expired"}
+    last([*evs[:-1], {**morning, "payload": off}, evs[-1]])
+    last([*evs[:-1], {**morning, "payload": {}}, evs[-1]])
+    ko = {**off, "offsets": [{"kind": "quantity", "symbol": "KO", "offset": 3.0}]}
+    assert said("safety", *each([*evs[:-1], {**morning, "payload": ko}, evs[-1]])) == [DIFFER]
+    # or names the difference as open again: said then, and at the close hours later
+    last([*evs[:-1], {**morning, "type": "reconcile_blocked", "payload": blocked("", cash(-42))["payload"]}, evs[-1]])
+
+
+@needs_pg
+def test_the_closes_since_an_accept_know_holidays_and_early_closes():
+    """Made by hand: over Christmas. Wed 23, the early close of Thu 24 at 13:00, the holiday, the weekend, Mon 28 Dec."""
+    def says(accept: str, *closes: str) -> list:
+        a = {"ts": accept, "run_id": None, "type": "command_accept_reconcile", "payload": {"reason": "seen", "shown": [{"kind": "cash", "symbol": None, "offset": -40.0}]}}
+        return said("safety", *each([a, *(close(t, {}, -41.0) for t in (*closes, "2026-12-28 21:00:07+00"))]))[-1:]
+    new = [(CLOSE, f"At the close: cash differs by $41.00. {AGAIN}")]
+    assert says("2026-12-24 19:00:00+00") == []  # made after that early close
+    assert says("2026-12-24 17:00:00+00") == new
+    assert says("2026-12-24 17:00:00+00", "2026-12-24 18:00:07+00") == []
+    assert says("2026-12-24 17:00:00+00", "2026-12-28 13:00:00+00") == []  # that close was booked before the next open
+    assert says("2026-12-23 17:00:00+00", "2026-12-24 18:00:07+00") == new
+
+
 def blocked(ts: str, *diffs: dict) -> dict:
     return {"ts": ts, "run_id": None, "type": "reconcile_blocked", "payload": {"when": "recheck", "ok": False, "diffs": list(diffs), "accepted": [], "action": DIFFER[1]}}
 

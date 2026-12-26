@@ -17,6 +17,9 @@ export const BOOKS: [string, string, boolean][] = [
   ["the owner accepted the difference: the evening after, the close finds it again", "fee-night", false],
   ["the owner accepted the difference: the next day", "fee-day", false],
   ["accepted, and at the close more is missing", "fee-and-more", true],
+  ["accepted and healed the same day, two clean closes, and the same amount is missing again", "healed-night", true],
+  ["accepted, and $2 more is missing since: within the engine's tolerance of $5", "drift-night", false],
+  ["accepted at the Mac's command line: the engine writes and reports the same as after a difference that healed and came back", "cli-night", true],
 ];
 
 /** R17-APP-3: [what, rows, the state line, the owner is needed] */
@@ -44,6 +47,9 @@ export const CLOSES: [string, string, string, RegExp][] = [
   ["the morning after", "split-morning", `warn ${SPLIT} (4 times)`, /Books differ from the broker/],
   ["a difference the owner accepted is there again at the close", "fee-night", "warn Books differ from the broker by what you accepted", /^red Books differ from the broker$/],
   ["accepted, and at the close more is missing", "fee-and-more", "red Books differ from the broker", /accepted/],
+  ["accepted and healed, two clean closes, and the same amount is missing again", "healed-night", "red Books differ from the broker", /accepted/],
+  ["accepted, and $2 more is missing since, three evenings on", "drift-night", "warn Books differ from the broker by what you accepted (3 times)", /^red Books differ/],
+  ["shares accepted, and $3 of cash is missing beside them", "small-gap", "warn Books differ from the broker by what you accepted", /^red Books differ/],
 ];
 /** The lines of the books, from the engine's own events of the last days. */
 export const bookLines = (lines: { tone: string; text: string }[]) => lines.map((l) => `${l.tone} ${l.text}`);

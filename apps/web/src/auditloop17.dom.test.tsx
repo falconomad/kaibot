@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
-import { booksCleared } from "./lib/accountread";
+import { acceptedAt, booksCleared } from "./lib/accountread";
 import { parseBook } from "./lib/book";
 import { pausedByStops } from "./lib/haltend";
 import { digest } from "./lib/sincelast";
@@ -74,6 +74,36 @@ it("R17-APP-1: what the owner accepted is set aside, no other amount and no othe
   expect(c({ diffs: [{ symbol: "KO", ledger: 6, broker: 10 }] })).toBe(false);
   expect(c({ diffs: [{ symbol: "KO", ledger: 6, broker: null }] })).toBe(false);
   expect(c({ cashDiff: -40 })).toBe(false); expect(c({ diffs: [], cashDiff: null })).toBe(false);
+});
+it.each(ENGINES)("R17-APP-1: a small cash gap beside accepted shares is within the engine's tolerance (%s)", (engine) => {
+  const r = raw17("small-gap", engine), rec = parseBook(r.kb_book, r.run).reconciled!, now = Date.parse(r.now), c = (x: Partial<typeof rec>) => booksCleared({ ...rec, ...x }, r.beat, r.events, now, r.run);
+  expect(rec).toMatchObject({ cashDiff: -3, diffs: [{ symbol: "KO", ledger: 6, broker: 9 }] });
+  expect(c({})).toBe(true); expect(c({ cashDiff: -5.01 })).toBe(false); expect(c({ diffs: [], cashDiff: -3 })).toBe(false);
+});
+it.each(ENGINES)("R17-APP-1: an accept ends with the difference: every close since it must have found it (%s)", (engine) => {
+  const r = raw17("drift-night", engine), all = [...r.events].sort((a, b) => a.ts.localeCompare(b.ts)), closes = all.filter((e) => e.type === "ledger_mismatch"), [d15, d16, d17, d18] = closes;
+  expect(closes.map((e) => [e.ts.slice(0, 10), (e.payload as { cash_diff: number }).cash_diff])).toEqual([["2026-12-15", -40], ["2026-12-16", -42], ["2026-12-17", -42], ["2026-12-18", -42]]);
+  type E = typeof d15; const cash = "cash ", ok = (e: E, evs: E[], gap = -42) => acceptedAt(e as never, evs as never)(cash, gap);
+  expect(ok(d18, all)).toBe(true); expect(ok(d15, all, -40)).toBe(true);
+  expect(ok(d18, all, -45)).toBe(true); expect(ok(d18, all, -45.01)).toBe(false); expect(ok(d18, all, -34.99)).toBe(false);  // $5 around what was accepted
+  for (const gone of [d15, d16, d17]) expect(ok(d18, all.filter((e) => e !== gone))).toBe(false);  // that close was clean: nothing is written then
+  // made by hand from the engine's rows: another amount at one close, within the tolerance there, a sale of an emergency stop only, another run's
+  const put = (p: object, more: object = {}) => all.map((e) => (e === d17 ? { ...e, ...more, payload: { ...e.payload, ...p } } : e));
+  for (const p of [{ cash_diff: -900 }, { cash_diff: -4 }, { cash_diff: null }, { during: "flatten (stop)" }]) expect(ok(d18, put(p))).toBe(false);
+  expect(ok(d18, put({}, { run_id: 999 }))).toBe(false);
+  // the engine says that it ended (its journal's form, reconcile.py), or names the difference as open again
+  const at = (type: string, payload: object, ts = "2026-12-18T14:31:07+00:00") => [...all, { type, ts, run_id: r.run, payload } as E], offsets = [{ kind: "cash", symbol: null, offset: -40 }];
+  expect(ok(d18, at("reconcile_expired", { when: "session_start", offsets }))).toBe(false); expect(ok(d18, at("reconcile_expired", {}))).toBe(false);
+  expect(ok(d18, at("reconcile_expired", { offsets: [{ kind: "quantity", symbol: "KO", offset: 3 }] }))).toBe(true);
+  expect(ok(d18, at("reconcile_expired", { offsets }, "2026-12-15T14:31:07+00:00"))).toBe(true);  // before the accept
+  expect(ok(d18, at("reconcile_blocked", { when: "session_start", ok: false, diffs: [{ kind: "cash", symbol: null, ledger_change: 0, broker_change: -42 }] }))).toBe(false);
+  // over Christmas: Wed 23, the early close of Thu 24, the holiday, the weekend, Mon 28 Dec
+  const move = (e: E, ts: string) => ({ ...e, ts }), acc = all.find((e) => e.type === "command_accept_reconcile")!, mon = move(d18, "2026-12-28T21:00:07+00:00");
+  const xmas = (a: string, ...c: string[]) => ok(mon, [move(acc, a), ...c.map((t) => move(d17, t)), mon]);
+  expect(xmas("2026-12-24T19:00:00+00:00")).toBe(true);                               // made after that early close
+  expect(xmas("2026-12-24T17:00:00+00:00")).toBe(false); expect(xmas("2026-12-24T17:00:00+00:00", "2026-12-24T18:00:07+00:00")).toBe(true);
+  expect(xmas("2026-12-24T17:00:00+00:00", "2026-12-28T13:00:00+00:00")).toBe(true);  // that close was booked before the next open
+  expect(xmas("2026-12-23T17:00:00+00:00", "2026-12-24T18:00:07+00:00")).toBe(false);
 });
 it.each(both(PAUSED))("R17-APP-3: %s (%s, %s, %s, %s)", async (_what, name, line, needsYou, engine) => {
   const x = facts(raw17(name, engine));

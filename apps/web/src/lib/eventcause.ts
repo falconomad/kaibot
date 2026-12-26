@@ -1,7 +1,7 @@
 // R16-APP-2: three events have one label for their type (engine/event_names.py) that names the wrong cause for some of what they
 // carry. Their words by what the event itself says, as the push says them (0126 kaibot.notify_safety_text), for "Since you last
 // looked" (lib/sincelast.ts) and Safety's log (lib/safetyview.ts eventText). Pure and small: it loads with either.
-import { booksOneStock, oneStockWords, tookDiffs } from "./accountread";
+import { acceptedAt, booksOneStock, cashBand, oneStockWords } from "./accountread";
 import { ruleName } from "./explain";
 type P = Record<string, unknown> | null | undefined;
 const kinds = (p: P) => (Array.isArray(p?.diffs) ? p.diffs.map((d) => (d && typeof d === "object" ? (d as { kind?: unknown }).kind : null)) : []);
@@ -16,20 +16,20 @@ const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 /** R17-APP-4: the comparison at the close names shares and cash and no cause. Null: a difference nobody has explained. */
 function closeCause(e: Ev, before: Before): { text: string; found: boolean } | null {
   const past = (before.events ?? []).filter((x) => (x.run_id ?? null) === (e.run_id ?? null) && Date.parse(x.ts) < Date.parse(e.ts)), p = e.payload;
-  const took = tookDiffs(past), pos = Object.entries((p?.positions ?? {}) as Record<string, { ledger?: unknown; broker?: unknown } | null>);
+  const took = acceptedAt(e, past), pos = Object.entries((p?.positions ?? {}) as Record<string, { ledger?: unknown; broker?: unknown } | null>);
   const last = past.filter((x) => x.type === "reconcile_blocked" && x.payload?.when !== "accept_refused" && kinds(x.payload).some((k) => k !== "unavailable"))
     .reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
   const now = (before.detail as { reconcile?: P } | null | undefined)?.reconcile;
   const splits = [last?.payload, now].flatMap((x) => (Array.isArray(x?.diffs) ? x.diffs : []) as Record<string, unknown>[]).filter((d) => d?.kind === "split_not_applied_at_venue");
   if (p?.during || (!pos.length && !p?.cash_diff)) return null;
-  if (num(p?.cash_diff) && Math.abs(p.cash_diff) > (num(p.tolerance) ? p.tolerance : 0) && Math.abs(p.cash_diff - (took.get("cash ") ?? 0)) > 1) return null;
+  if (num(p?.cash_diff) && Math.abs(p.cash_diff) > cashBand(e) && !took("cash ", p.cash_diff)) return null;
   const split: string[] = [];
   for (const [s, x] of pos) {
     const l = x?.ledger, b = x?.broker;
     if (!num(l) || !num(b)) return null;
     // the engine's own test (engine/reconcile.py split_not_applied): the broker's shares times the ratio, or that in whole shares
     if (splits.some((d) => d.symbol === s && num(d.ratio) && b > 0 && (same(b * d.ratio, l) || same(Math.floor(b * d.ratio + 1e-9), l)))) split.push(s);
-    else if (!same(b - l, took.get(`quantity ${s}`) ?? 0)) return null;
+    else if (!took(`quantity ${s}`, b - l)) return null;
   }
   return { text: split.length ? oneStockWords({ stocks: split, split: true }) : "Books differ from the broker by what you accepted", found: false };
 }

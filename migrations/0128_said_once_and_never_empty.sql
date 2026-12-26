@@ -9,7 +9,8 @@
 --    trigger on `kaibot.event` now queues it. No other cause of "no decision" is queued.
 -- 2) `ledger_mismatch` (the comparison at the close, which names shares and cash and no cause) says nothing when
 --    `reconcile_blocked` said the same difference and it goes on: a split the paper account has not applied, or the same shares
---    and cash at most 35 minutes earlier. What the owner accepted is not said again. Anything else at the close is said, with
+--    and cash at most 35 minutes earlier. What the owner accepted is not said again while it goes on
+--    (the engine lets an accept end once the difference has healed: a new one of the same amount is said). Anything else at the close is said, with
 --    the stocks, the shares and the cash (it had an empty body), and only that.
 -- 3) No safety notification has an empty body: an event that carries no words of its own points to Safety.
 --
@@ -115,8 +116,63 @@ begin
   end if;
 end $$;
 
+-- 0128 (R17-APP-4): what the owner accepted of one difference (`command_accept_reconcile`, the newest) and what still counts at the
+-- comparison of a close: broker minus books; null when there is none or when it ended. The engine lets an accept expire at the next
+-- session start once the difference has healed (engine/reconcile.py `reconcile_expired`), and writes no event of that. So it counts
+-- only when it was made after the close of the session before, or when every close since then found the same difference (a close that
+-- found none writes no `ledger_mismatch`). It ended too when the engine says so (`reconcile_expired`), or names the difference as open
+-- again (`reconcile_blocked`). The pages have the same rule: apps/web/src/lib/accountread.ts acceptedAt
+create or replace function kaibot.notify_took(p_event bigint, p_kind text, p_symbol text) returns numeric
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  ny constant text := 'America/New_York';
+  e kaibot.event;
+  a record;
+  day date;     -- the session that is asked
+  later date;   -- the one after it
+  held boolean;
+begin
+  select * into e from kaibot.event ev where ev.id = p_event;
+  select c.id, c.ts, (d->>'offset')::numeric as gap into a
+    from kaibot.event c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'shown') = 'array' then c.payload->'shown' else '[]'::jsonb end) d
+   where c.run_id is not distinct from e.run_id and c.type = 'command_accept_reconcile' and c.id < e.id and jsonb_typeof(d->'offset') = 'number'
+     and d->>'kind' = p_kind and coalesce(d->>'symbol', '') = p_symbol
+   order by c.id desc limit 1;
+  if a.id is null or exists (
+       select 1 from kaibot.event x
+         cross join lateral (select case when x.type = 'reconcile_expired' then x.payload->'offsets' else x.payload->'diffs' end as v) y
+        where x.run_id is not distinct from e.run_id and x.type in ('reconcile_expired', 'reconcile_blocked') and x.id > a.id and x.id < e.id
+          and case when jsonb_typeof(y.v) = 'array' then exists (select 1 from jsonb_array_elements(y.v) d where d->>'kind' = p_kind and coalesce(d->>'symbol', '') = p_symbol)
+                   else x.type = 'reconcile_expired' end) then
+    return null;
+  end if;
+  -- an event stands in the last session that had opened: before 09:30 it is still the one before
+  day := (e.ts at time zone ny - interval '9 hours 30 minutes')::date;
+  while kaibot.notify_close_at(day) is null loop day := day - 1; end loop;
+  loop
+    later := day;
+    day := day - 1;
+    while kaibot.notify_close_at(day) is null loop day := day - 1; end loop;
+    exit when kaibot.notify_close_at(day) <= a.ts;
+    select bool_and(coalesce(abs(m.gap - a.gap) <= case when p_kind = 'cash' then m.tol else 0.000001 end
+                             and (p_kind <> 'cash' or abs(m.gap) > m.tol), false)) into held
+      from (select case when jsonb_typeof(b.payload->'tolerance') = 'number' then (b.payload->>'tolerance')::numeric else 1 end as tol,
+                   case when p_kind = 'cash' then case when jsonb_typeof(b.payload->'cash_diff') = 'number' then (b.payload->>'cash_diff')::numeric end
+                        when jsonb_typeof(b.payload->'positions'->p_symbol->'broker') = 'number' and jsonb_typeof(b.payload->'positions'->p_symbol->'ledger') = 'number'
+                          then (b.payload->'positions'->p_symbol->>'broker')::numeric - (b.payload->'positions'->p_symbol->>'ledger')::numeric end as gap
+              from kaibot.event b
+             where b.run_id is not distinct from e.run_id and b.type = 'ledger_mismatch' and b.payload->>'during' is null and b.id < e.id
+               and b.ts >= (day + time '09:30') at time zone ny and b.ts < (later + time '09:30') at time zone ny) m;
+    if held is distinct from true then
+      return null;
+    end if;
+  end loop;
+  return a.gap;
+end $$;
+revoke all on function kaibot.notify_took(bigint, text, text) from public, anon, authenticated, service_role;
+
 -- 0128 (R17-APP-4): what a `ledger_mismatch` of the close holds that nobody has explained. Explained: what the owner accepted
--- (`command_accept_reconcile`, the newest of each difference), and what the run's newest `reconcile_blocked` found: a split that the
+-- and what still counts (notify_took), and what the run's newest `reconcile_blocked` found: a split that the
 -- paper account has not applied (the engine writes it once; its test is engine/reconcile.py split_not_applied), or the same shares and
 -- cash at most 35 minutes before (it writes those every 15 minutes while they last, 0127). `left_`: the event with the rest only;
 -- null when nothing is left. `by_`: that `reconcile_blocked`, when it explains some of it
@@ -146,11 +202,7 @@ begin
             where jsonb_typeof(e.payload->'cash_diff') = 'number' and abs((e.payload->>'cash_diff')::numeric) > coalesce((e.payload->>'tolerance')::numeric, 0) loop
     gap := case when jsonb_typeof(k.value->'broker') = 'number' and jsonb_typeof(k.value->'ledger') = 'number'
              then (k.value->>'broker')::numeric - (k.value->>'ledger')::numeric end;
-    select (d->>'offset')::numeric into took
-      from kaibot.event c cross join lateral jsonb_array_elements(case when jsonb_typeof(c.payload->'shown') = 'array' then c.payload->'shown' else '[]'::jsonb end) d
-     where c.run_id is not distinct from e.run_id and c.type = 'command_accept_reconcile' and c.id < e.id and jsonb_typeof(d->'offset') = 'number'
-       and d->>'kind' = case when k.key = '' then 'cash' else 'quantity' end and coalesce(d->>'symbol', '') = k.key
-     order by c.id desc limit 1;
+    took := kaibot.notify_took(e.id, case when k.key = '' then 'cash' else 'quantity' end, k.key);
     select d into x
       from jsonb_array_elements(case when jsonb_typeof(prev.payload->'diffs') = 'array' then prev.payload->'diffs' else '[]'::jsonb end) d
      where case d->>'kind'
@@ -161,7 +213,7 @@ begin
              when 'cash' then recent and k.key = '' and abs((d->>'broker_change')::numeric - (d->>'ledger_change')::numeric - gap) <= 1
              else false end
      limit 1;
-    if coalesce(abs(gap - took) <= case when k.key = '' then 1 else 0.000001 end, false) then  -- accepted
+    if coalesce(abs(gap - took) <= case when k.key = '' then coalesce((e.payload->>'tolerance')::numeric, 1) else 0.000001 end, false) then  -- accepted
       known := known + 1;
       cash := cash and k.key <> '';
     elsif x is not null then
