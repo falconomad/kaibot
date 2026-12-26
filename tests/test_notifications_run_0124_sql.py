@@ -154,6 +154,43 @@ def test_a_day_of_the_carry_on_which_nothing_goes_out_is_silent(why):
 
 
 @needs_pg
+@pytest.mark.parametrize(("case", "want"), [
+    ("daily stop after a pause", ["Buy of NEE not sent", "Buy of XOM not sent", "Orders done: none filled"] * 2),
+    ("engine off on the plan's day", ["Buy of NEE not sent", "Buy of XOM not sent", "Orders done: none filled"]),
+    ("a reason about each stock", ["Buy of NEE not sent", "Buy of XOM not sent", "Orders done: none filled"] * 2),
+    ("sent and expired", ["Buy of 5 NEE not filled", "Bought 5 XOM at $92.31", "Orders done: 1 bought, 1 not filled", "Buy of NEE not sent", "Orders done: none filled"])])
+def test_a_later_day_says_what_no_earlier_day_has_said(case, want):
+    """R11: only the same reason again is silent. The events are the engine's own (SimBroker): XOM and NEE to buy on Wed 16 Dec, and
+    Thursday's carry: the daily stop after a resumed pause; the engine off on Wednesday and paused on Thursday; the daily-data check of
+    each stock after a resumed pause; NEE sent on Wednesday, expired at the close, and a pause on Thursday."""
+    wed, thu, fri = "2026-12-16", "2026-12-17", "2026-12-18"
+    off = "entries blocked: no running run"
+    no = lambda xom, nee: [[s, w] for s, w in (("XOM", xom), ("NEE", nee)) if w]  # noqa: E731
+
+    def orders(d, skipped, sent=()):
+        return ev(f"{d} 20:50:07+00", "multi_day_orders", {"session": d, "sent": list(sent), "skipped": skipped, "deferred": [], "canceled": [], "retry": bool(skipped)})
+
+    def bar(s):
+        return f"entries blocked: data check daily_bar_stale {s}: no daily bars in the store"
+
+    dec = ev("2026-12-15 21:00:07+00", "multi_day_decision", {"session": "2026-12-15", "decides": True, "fill_session": wed, "buy": ["XOM", "NEE"], "sell": {}, "buy_candidates": ["XOM", "NEE"],
+                                                            "held": {"NVDA": 3.0, "GOOGL": 2.0, "CAT": 1.0, "KO": 6.0, "V": 2.0, "AMZN": 2.0}})
+    paused, resumed = status(":r1", "paused"), status(":r1", "running")
+    out = [{"coid": f"kb3-{RULE}-{s}-20261216-buy-1", "symbol": s, "side": "buy", "qty": 5.0, "state": "accepted", "reason": None} for s in ("XOM", "NEE")]
+    got_xom = ev(f"{wed} 20:51:07+00", "multi_day_fill", {"symbol": "XOM", "side": "buy", "qty": 5.0, "px": 92.31208797649192, "coid": f"kb3-{RULE}-XOM-20261216-buy-1", "ts": f"{wed}T20:50:00+00:00", "purpose": "buy"})
+    expired = ev(f"{wed} 21:00:07+00", "multi_day_unfilled", {"symbol": "NEE", "side": "buy", "qty": 5.0, "filled": 0.0, "left": 5.0, "coid": f"kb3-{RULE}-NEE-20261216-buy-1", "session": wed, "status": "expired", "purpose": "buy"})
+    first, second, after = {
+        "daily stop after a pause": (paused + orders(wed, no(off, off)), resumed + orders(thu, no("entries blocked: daily stop", "entries blocked: daily stop")), "the daily stop had stopped buying"),
+        "engine off on the plan's day": ("", paused + orders(thu, no(off, off)), "buying was paused"),
+        "a reason about each stock": (paused + orders(wed, no(off, off)), resumed + orders(thu, no(bar("XOM"), bar("NEE"))), "data check daily_bar_stale NEE: no daily bars in the store"),
+        "sent and expired": (orders(wed, [], out) + got_xom + expired, paused + orders(thu, no("", off)), "buying was paused")}[case]
+    again = second.replace(thu, fri)
+    msgs = told(dec, first, tick(f"{wed} 21:30:00+00"), second, tick(f"{thu} 21:30:00+00"), again, tick(f"{fri} 21:30:00+00"))
+    assert of(msgs, "order", "summary") == want  # and Friday, with the same reason, says nothing
+    assert [m["body"] for m in msgs if m["title"] == "Buy of NEE not sent"][-1] == f"Held back before sending: {after}."
+
+
+@needs_pg
 def test_orders_are_due_is_said_only_for_a_run_whose_orders_go_out():
     due = "Orders are due and kaibo is not running"
     at = tick(f"{DAY} 20:52:00+00")

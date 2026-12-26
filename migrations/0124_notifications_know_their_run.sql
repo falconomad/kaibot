@@ -13,7 +13,7 @@
 -- 2) No reminder and no "orders are due" for a run that is over (or is being sold: Sell everything or a new run is waiting).
 --    For a paused run the reminder says that buying is paused; when the engine's heartbeat says that a safety stop, the daily
 --    stop or another block holds the buys, it says that. A buy that a pause held back says so in plain words, on the day its
---    orders were due; the days after, on which the engine tries it again, say nothing while nothing goes out.
+--    orders were due; a later day, on which the engine tries it again, says it only when the reason is another one.
 -- 3) The addresses of Activity carry the run (/activity?run=57). An app that does not know it opens Activity as before.
 -- 4) One notification when the evening job ends a side run at its end line (kaibot.side_run, 0108).
 -- 5) kb_multiday_plan: each order that was not sent says why (new key `held`), so Activity can say it, and how the latest try
@@ -232,14 +232,19 @@ begin
                        else o.coids || excluded.coids end,
           state = excluded.state, reason = coalesce(excluded.reason, o.reason), held_back = null;
     end loop;
-    -- R10: a later day than the plan's own (it has no row in notify_send), on which a block held back every buy that was tried
-    -- again: the plan's day has said it, and a pause of a week does not say it each evening
+    -- R10: a later day than the plan's own (it has no row in notify_send), on which every buy that was tried again is held back
+    -- for the reason its last try was held back for: that try has said it, and a pause of a week does not say it each evening.
+    -- Another reason, a reason that no earlier day gave (the engine was off on the plan's day), and a buy that was sent last time
+    -- and not filled are said. (`held_back` is null for a buy that was sent.)
     if not exists (select 1 from kaibot.notify_send n where n.strategy = rule and n.session = d)
        and not exists (select 1 from kaibot.notify_order o where o.strategy = rule and o.session = d and o.coids <> '{}')
        and not exists (select 1 from jsonb_array_elements(
                  (case when jsonb_typeof(p->'withheld') = 'array' then p->'withheld' else '[]'::jsonb end)
                  || (case when jsonb_typeof(p->'skipped') = 'array' then p->'skipped' else '[]'::jsonb end)) h
-               where jsonb_typeof(h) = 'array' and coalesce(h->>1, '') not like 'entries blocked: %') then
+               where jsonb_typeof(h) = 'array' and (coalesce(h->>1, '') not like 'entries blocked: %'
+                 or kaibot.notify_held_words(h->>1, run_st) is distinct from (
+                   select o.held_back from kaibot.notify_order o where o.strategy = rule and o.symbol = h->>0 and o.side = 'buy'
+                      and o.session < d order by o.session desc limit 1))) then
       return 'orders';
     end if;
     -- held back before sending ([[symbol, why]]): withheld buys and skipped targets; a sale is never withheld
