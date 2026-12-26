@@ -16,7 +16,7 @@ import { moneySign, signedMoney } from "./fmt";
 import { isLevel } from "./marks";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
-import type { Sold } from "./multiday";
+import { type Sold, saleResult } from "./multiday";
 
 // ---------------------------------------------------------------- the line, with its peak
 
@@ -204,9 +204,11 @@ export function groupFills(tape: TapeItem[]): OrderRow[] {
 /** The page's orders, oldest first, sales before buys: a sale without its own result or reason takes the closed book's. */
 export function ordersOf(rows: OrderRow[], sold: Sold[] = []): Order[] {
   return rows.map((r): Order => {
+    const coid = r.key.startsWith("c:") ? r.key.slice(2) : null;
     const closed = r.side === "sell" ? sold.find((s) => s.symbol === r.symbol && s.closed === r.session) : undefined;
     return { key: r.key, session: r.session, side: r.side, symbol: r.symbol, qty: r.qty, avgPx: r.avg_px,
-      pnl: r.pnl_usd ?? closed?.pnl ?? null, reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
+      pnl: r.pnl_usd ?? (r.side === "sell" ? saleResult(sold, { symbol: r.symbol, session: r.session, coid }) : null),
+      reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
   }).sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) || a.key.localeCompare(b.key) : a.side === "sell" ? -1 : 1));
 }
 

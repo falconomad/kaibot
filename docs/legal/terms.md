@@ -1,6 +1,6 @@
 ## 1. Who we are
 
-kaibo is run by {{operator}} (“we”). It is a private project, not a company, a bank, a broker or a licensed adviser. You reach us at {{contact}}.
+kaibo is a private project of the person who invited you (“we”). It is not a company, a bank, a broker or a licensed adviser. You reach us through that person, the way they reached you.
 
 ## 2. What you get
 
@@ -56,7 +56,7 @@ If we change these terms, we show you what changed and ask you to agree. Until y
 
 ## 13. Ending it
 
-You can leave at any time, without a reason, by deleting your account in kaibo or by email. We can end your account with 14 days’ notice by email. Each of us can end it at once for a serious reason. For us, an attempt to break in is one. If a warning could solve the problem, we warn you first.
+You can leave at any time, without a reason, by deleting your account in kaibo or by telling us. We can end your account with 14 days’ notice by email. Each of us can end it at once for a serious reason. For us, an attempt to break in is one. If a warning could solve the problem, we warn you first.
 
 ## 14. Law
 

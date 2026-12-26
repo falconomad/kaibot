@@ -12,7 +12,7 @@
 //   pot ≈ the booked close + the sum over the book's rows of shares x (extended price - the row's close mark)
 // over the stocks that have a print; the others stay at their close. Pure: unit-tested in extended.test.ts.
 import { type ExtSession, SESSION_LABEL, etHm, etParts, extWindow } from "../../api/_extsession";
-import type { Book } from "./book";
+import { type Book, splitLike } from "./book";
 import { marketHours } from "./engineclock";
 import { closeMin, isTradingDay } from "./nyse";
 import { money, pct, px } from "./fmt";
@@ -84,8 +84,9 @@ export function extendedView(book: Book | null | undefined, ans: ExtAnswer | nul
   if (!ans || ans.window === null || now - ans.at > EXT_STALE_MS) return { state: "none", delayed: false, off: true };
   const after = closeAt(book.session);
   const by: Record<string, Omit<ExtRow, "pct">> = {};
-  for (const sym of new Set(book.positions.map((p) => p.symbol))) {
+  for (const { symbol: sym, mark } of book.positions) {
     const x = ans.by[sym];
+    if (x && mark > 0 && splitLike(x.price, mark)) continue; // R7-APP-4: before the open of its split it stays at its close
     const s = x && x.at > after && x.at <= now + 60_000 ? printSession(x.at) : null;
     if (x && s) by[sym] = { price: x.price, at: x.at, session: s };
   }
