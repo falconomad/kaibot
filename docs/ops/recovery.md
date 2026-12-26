@@ -40,6 +40,8 @@ throughout: what is at stake is the record and the track record, not money.
    ([backup_restore.md](backup_restore.md#the-database-dump-audit-3-o-15-889)), re-create Vault secrets, auth users
    and the pg_cron jobs ([failsafe.md](failsafe.md)), point the engine's `.env` and the dashboard at it. Without a
    dump there is nothing to load: the history is gone and the engine starts on an empty ledger.
+   **Restore the sign-in part (`auth.users`) before the pg_cron jobs.** Without it the first run of
+   `kaibot.agreement_purge` (0123) would mark every agreement record as "account deleted" and remove unconfirmed ones.
 4. Every restore is recorded in `docs/ops/drill_records/` (a drill) or `docs/ops/incidents/` (a real one).
 
 ## Proven so far

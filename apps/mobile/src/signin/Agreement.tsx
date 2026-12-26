@@ -1,8 +1,8 @@
 // The published texts on the phone (the web's components/AgreementText.tsx and LegalLinks.tsx; docs/legal/, migration
-// 0122): the words come from the database, letter for letter, and are drawn as plain text.
+// 0123): the words come from the database, letter for letter, and are drawn as plain text.
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { type AgreementDoc, type AgreementDocs, legalTexts, longDay, sections } from "@kaibot/shared/agreement";
+import { type AgreementDoc, type AgreementDocs, legalNotice, legalTexts, longDay, sections } from "@kaibot/shared/agreement";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
@@ -30,7 +30,7 @@ export function PrivacySheet({ doc, open, onClose }: { doc: AgreementDoc; open: 
 }
 
 type Texts = Pick<AgreementDocs, "terms" | "privacy">;
-/** Who runs kaibo, and the privacy notice, for anyone who opens the app (owner, 23 Dec 2026: "Everyone, on the sign-in
+/** The privacy notice, and who runs kaibo once the terms name them, for anyone who opens the app (owner, 23 Dec 2026: "Everyone, on the sign-in
  *  page"). Before terms are published, or with no answer, there is nothing to show. `docs`: the page has the texts already. */
 export function LegalLinks({ docs }: { docs?: Texts | null }) {
   const t = useTheme(), [got, setGot] = useState<Texts | null>(null), [open, setOpen] = useState<"who" | "privacy" | null>(null);
@@ -40,14 +40,15 @@ export function LegalLinks({ docs }: { docs?: Texts | null }) {
     legalTexts().then((d) => { if (on) setGot(d); }, () => {});
     return () => { on = false; };
   }, [docs]);
-  const texts = docs ?? got, who = texts?.terms && texts.privacy && sections(texts.terms.body)[0]; // "Who we are": docs/legal/README.md keeps it first
-  if (!texts || !who) return null;
+  const texts = docs ?? got;
+  if (!texts?.terms || !texts.privacy) return null;
+  const who = legalNotice(texts.terms);
   const close = () => setOpen(null);
   return (
     <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[5] }}>
-      <Button kind="link" label="Legal notice" onPress={() => setOpen("who")} />
+      {who && <Button kind="link" label="Legal notice" onPress={() => setOpen("who")} />}
       <Button kind="link" label="Privacy notice" onPress={() => setOpen("privacy")} />
-      <Sheet open={open === "who"} onClose={close} title="Legal notice">{who.blocks.map((b, i) => <T key={i} selectable>{b.kind === "p" ? b.text : b.items.join(" ")}</T>)}</Sheet>
+      {who && <Sheet open={open === "who"} onClose={close} title="Legal notice">{who.blocks.map((b, i) => <T key={i} selectable>{b.kind === "p" ? b.text : b.items.join(" ")}</T>)}</Sheet>}
       <PrivacySheet doc={texts.privacy} open={open === "privacy"} onClose={close} />
     </View>
   );

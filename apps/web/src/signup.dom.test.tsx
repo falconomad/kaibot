@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The sign-up with agreements (owner, 23 Dec 2026; docs/legal/, migration 0122). What matters: until terms are published
+// The sign-up with agreements (owner, 23 Dec 2026; docs/legal/, migration 0123). What matters: until terms are published
 // everything is as it was; nothing is sent before both boxes are ticked; what is sent names the texts that were on
 // screen; a text that changed meanwhile is shown again; new terms are asked for and a no is respected.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -68,10 +68,14 @@ describe("before terms are published", () => {
   });
 });
 
+it("the texts to publish are complete: no value is missing in them", () => {
+  for (const d of Object.values(DOCS)) expect(d.body).not.toContain("{{");
+});
+
 describe("the sign-in page", () => {
   const signIn = async () => { await mount(<SignIn />); await vi.waitFor(async () => { await settle(); expect(rec.rpc).toHaveBeenCalledWith("kb_legal"); }); await settle(); };
   it("shows anyone who runs kaibo and the privacy notice, in the published words", async () => {
-    rec.rpc.mockResolvedValue({ terms: { ...DOCS.terms, body: DOCS.terms.body.replace("{{operator}}", "Test Person, Street 1, Berlin") }, privacy: DOCS.privacy });
+    rec.rpc.mockResolvedValue({ terms: { ...DOCS.terms, body: `## 1. Who we are\n\nkaibo is run by Test Person, Street 1, Berlin. You reach us at test@example.com.\n\n${DOCS.terms.body.slice(DOCS.terms.body.indexOf("## 2."))}` }, privacy: DOCS.privacy });
     await signIn();
     await tap("Legal notice");
     expect(text(q('[role="dialog"]'))).toContain("kaibo is run by Test Person, Street 1, Berlin");
@@ -81,19 +85,26 @@ describe("the sign-in page", () => {
     await tap("Privacy notice");
     expect(text(q('[role="dialog"]'))).toContain("Who is responsible");
   });
+  it("without a name and address in the terms there is no legal notice, only the privacy notice", async () => {
+    rec.rpc.mockResolvedValue({ terms: DOCS.terms, privacy: DOCS.privacy });
+    await signIn();
+    expect(button("Privacy notice")).toBeTruthy();
+    expect(button("Legal notice")).toBeUndefined();
+  });
   it.each([["nothing is published", async () => null], ["no answer", async () => { throw new Error("Failed to fetch"); }]])("is as it was before: %s", async (_n, answer) => {
     rec.rpc.mockImplementation(answer);
     await signIn();
     expect(button("Legal notice")).toBeUndefined();
+    expect(button("Privacy notice")).toBeUndefined();
     expect(q("#email")).toBeTruthy();
   });
 });
 
 describe("the sign-up", () => {
-  it("a code that can't be used: who runs this is still there to read", async () => {
+  it("a code that can't be used: the privacy notice is still there to read", async () => {
     rec.rpc.mockImplementation(async (fn) => (fn === "kb_legal" ? { terms: DOCS.terms, privacy: DOCS.privacy } : { required: true, ok: false, docs: null }));
     await open();
-    await vi.waitFor(async () => { await settle(); expect(button("Legal notice")).toBeTruthy(); });
+    await vi.waitFor(async () => { await settle(); expect(button("Privacy notice")).toBeTruthy(); });
   });
   it("offers the privacy notice on the first page, before anything is typed, with the right to object under its own heading", async () => {
     await open();
