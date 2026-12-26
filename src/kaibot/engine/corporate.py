@@ -43,6 +43,25 @@ def _trade_day(body: Mapping) -> str:
 NOT_BOOKED_KINDS = ("stock_and_cash_merger", "unit_split")  # #1593 E46-9: read from Alpaca's record, said, not booked
 
 
+VENUE_ROUNDING = 1e-4  # R17-QA-2: how far a rounded ratio may be off when the venue's own count shows the share
+
+
+def rounded_split_count(total: float, before: float, ratio: float, venue: float | None) -> int | None:
+    """R17-QA-2: Alpaca can round a split's ratio (1.142857 for 8 for 7, 1.666666, 0.33333): 14 shares give 15.999998.
+    The whole count that only this rounding keeps `total` (`before` shares times `ratio`) off, else None (a real
+    fraction, or nothing to tell by). `venue`: its count after the split, which must be that number (it has the share
+    the ratio lacks by a hair). None: it shows nothing of the split (the old count, #1179, or no position); then the
+    ratio's own last decimal must explain it, from five decimals on: fewer may be the true ratio (1.05, 1.0125)."""
+    n = round(total)
+    off = n - total
+    if n < 1 or abs(off) <= 1e-9:
+        return None
+    if venue is not None:
+        return n if abs(venue - n) <= 1e-9 and 0 < off <= before * VENUE_ROUNDING else None
+    decimals = len(f"{ratio:.9f}".rstrip("0").partition(".")[2])
+    return n if 5 <= decimals <= 8 and abs(off) <= min(before * 10.0 ** -decimals, 0.02) else None
+
+
 class CorporateActions:
     def _corporate_actions(self, today: date) -> None:
         """S77: dividends and splits of the symbols held at the open, booked to every rule that holds them. Research
@@ -768,9 +787,9 @@ class CorporateActions:
             q = float(foreign[x.symbol].get("qty") or 0)
             held = self._held_over(b, x.symbol, str(x.on)[:10])
             had = sum(held.values())
-            new = math.floor(had * r + 1e-9) - had
             if not had:
                 continue
+            new = (rounded_split_count(had * r, had, r, had + q) or math.floor(had * r + 1e-9)) - had  # R17-QA-2
             if abs(q - new) > 1e-9:
                 why = (f"the venue holds {q:g} shares of {x.symbol}, which the run sold; the split of {r:g} on "
                        f"{str(x.on)[:10]} credits {new:g} new shares for the {had:g} held over its ex-date")
@@ -1358,8 +1377,18 @@ class CorporateActions:
         if not holders or all(abs(x - round(x)) <= 1e-9 for x in exact):
             return a
         total = sum(exact)
-        frac = total - math.floor(total + 1e-9)
         venue = (bpos.get(a.symbol) or {}).get("qty")
+        now, after = sum(s.qty for s in holders), sum(b.split_exact(s, on, 0.0) for s in holders)
+        blind = venue is None or abs(float(venue)) <= 1e-9 or abs(float(venue) - now) <= 1e-6
+        n = rounded_split_count(total, now - after, r, None if blind else float(venue))
+        if n is not None:  # R17-QA-2: the ratio that gives the true count; the journal keeps it, under the same key
+            r = (n - after) / (now - after)
+            a = replace(a, ratio=r)
+            exact = [max(b.split_exact(s, on, r), 0.0) for s in holders]
+            if all(abs(x - round(x)) <= 1e-9 for x in exact):
+                return a
+            total = float(n)
+        frac = total - math.floor(total + 1e-9)
         kept = venue is not None and abs(float(venue) - round(float(venue))) > 1e-9
         px = None
         cil = 0.0

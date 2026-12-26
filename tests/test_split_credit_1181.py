@@ -78,22 +78,22 @@ def test_shares_bought_on_the_ex_date_never_get_the_split(tmp_path, monkeypatch)
     assert len(said) == 1 and "on or after the ex-date" in said[0]["payload"]["why"]
 
 
-def _sold_then_credited(a, credit):
-    """B held 10 over DAY2's ex-date, the split never booked (no SPLIT row reached the engine), B sold in DAY2; then
-    support credits `credit` shares of B."""
+def _sold_then_credited(a, credit, held=10.0):
+    """B held `held` over DAY2's ex-date, the split never booked (no SPLIT row reached the engine), B sold in DAY2;
+    then support credits `credit` shares of B."""
     a.ticks(a.open1, 0, 30)
     pb = float(a.eng.market.last_close("B"))
     pa = float(a.eng.market.last_close("A"))
     a.broker.pos["A"] = {"qty": 40.0, "avg_entry_price": pa}
-    a.broker.pos["B"] = {"qty": 10.0, "avg_entry_price": pb}
-    for sym, q, px in (("A", 40.0, pa), ("B", 10.0, pb)):
+    a.broker.pos["B"] = {"qty": held, "avg_entry_price": pb}
+    for sym, q, px in (("A", 40.0, pa), ("B", held, pb)):
         a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": sym, "side": "buy", "qty": q, "px": px,
                              "fees": 0.0, "coid": f"kb{a.rid}-{MD}-{sym}-20260803-target-1", "session": DAY1})
     a.ticks(a.open1, 30, 390)
     a.after_close(a.open1)
     a.ticks(a.open2, 0, 2)
     a.broker.pos.pop("B")
-    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "B", "side": "sell", "qty": 10.0, "px": pb / 2,
+    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "B", "side": "sell", "qty": held, "px": pb / 2,
                          "fees": 0.0, "coid": f"kb{a.rid}-{MD}-B-20260804-sell-1", "session": DAY2})
     a.ticks(a.open2, 2, 10)
     assert a.eng.recon.check("test").diffs == []
@@ -149,3 +149,12 @@ def test_a_credit_after_the_book_went_flat_is_adopted_at_the_session_start(tmp_p
     s = a.eng.ledger.book(a.rid).sleeves[(MD, "B")]
     assert s.qty == 10.0 and s.origin == "split_credit:B"
     assert len([e for e in _events(a, "split_booked") if e["payload"].get("symbol") == "B"]) == 1
+
+
+def test_r17_qa_2_a_credit_of_a_ratio_alpaca_rounded_is_adopted_too(tmp_path, monkeypatch):
+    """8 for 7 sent as 1.142857: 14 shares become 16, the credit is 2 and not the 1 that 15.999998 gives."""
+    rounded = {"forward_splits": [{**SPLIT["forward_splits"][0], "new_rate": 1.142857}]}
+    a = Held(tmp_path, monkeypatch, Feed(rounded))
+    _sold_then_credited(a, 2.0, held=14.0)
+    assert a.eng.ledger.book(a.rid).sleeves[(MD, "B")].qty == 2.0
+    assert a.eng.recon.check("test").diffs == []
