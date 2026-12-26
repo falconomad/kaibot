@@ -128,8 +128,9 @@ export const standardRule = (orderClock: string, filterOff: boolean): RuleFacts 
 /** A Custom run's rule: what stands in place of the standard rule's label and evidence. */
 export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: (ended: boolean) => `These are its newest saved settings.${ended ? "" : " A change you save applies from the next session."}`, why: (ended: boolean) => (ended ? "Why it ran anyway" : "Why it runs anyway") } as const;
 /** The ten-year test as a row; the whole verdict is in the sheet it opens. Nothing known is never green. */
-export function tenYearRow(exp: Experiment | null, filterOff = false): ViewRow {
+export function tenYearRow(exp: Experiment | null, filterOff = false, /** lib/safetychecks.ts busyBeat */ busy: string | null = null): ViewRow {
   const row = (icon: ViewIcon, tone: ViewTone, title: string, sub: string): ViewRow => ({ icon, tone, title, sub: filterOff && exp ? `${sub}. Tested with the market filter on; this run has it off` : sub });
+  if (!exp && busy) return row("info", "grey", "Ten-year test: not reported in this minute", `The engine sends it again after this (now ${busy})`);
   if (!exp) return row("info", "grey", `Ten-year test: ${NOT_YET}`, "The engine sends it while it runs");
   if (exp.evidence !== "failed_gate_b") return row("info", "grey", "Ten-year test", experimentView(exp).text);
   return retesting(exp) ? row("clock", "amber", "Ten-year test: being re-run", "Until a new result is in, it counts as not passed")

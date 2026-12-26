@@ -9,6 +9,7 @@ import { type BookLine, bookLine } from "@kaibot/shared/multiday";
 import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
+import { busyBeat } from "@kaibot/shared/safetychecks";
 import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom } from "@kaibot/shared/experiment";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
@@ -194,7 +195,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const on = paper && ACTIVE.includes(run.status), tq = useQuery({ queryKey: ["tracking", run.id], queryFn: () => resultsRpc.tracking(run.id), enabled: on, staleTime: STALE.daily, retry: false });
   const tr = on ? parseTracking(tq.data) : null;
-  const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff), tested = ideasTestedLine(ideas.data ?? null);
+  const [open, setOpen] = useState<"test" | "why" | null>(null), test = tenYearRow(exp, filterOff, busyBeat(engineDetail(overview?.heartbeat) as Record<string, unknown> | null)), tested = ideasTestedLine(ideas.data ?? null);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.` : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);
   const onPaper = <ListRow icon={VIEW_ICON.cal} tone="blue" title={paper && !ended ? "On paper so far" : "On paper"} sub={record} to={last ? "/results" : undefined} end={paper && series.isError ? <Btn label="Try again" onPress={() => { void series.refetch(); }} /> : undefined} />;
   if (own !== null) return <>

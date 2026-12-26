@@ -7,7 +7,13 @@ import { accountUnread } from "./accountread";
 import type { StopFacts } from "./stopfacts";
 
 export type CheckState = "ok" | "problem" | "unknown" | "asleep";
-export interface Check { state: CheckState; line: string; /** another word for the state than the state's own */ word?: string }
+export interface Check { state: CheckState; line: string; /** another word for the state than the state's own */ word?: string; /** not reported in this minute (busyBeat) */ busy?: boolean }
+
+/** R16-APP-1: while its orders go out, and while it sells everything, the engine's check-ins carry less than the usual one (the engine
+ *  before 28 Dec 2026 leaves out the account, the comparison with the broker and the experiments). What such a check-in lacks is
+ *  not reported in this minute: never a finding, and never "not known" as an alarm. The words that follow "while"; null: a usual one. */
+export const busyBeat = (detail: Record<string, unknown> | null | undefined): string | null =>
+  detail?.state === "sending" ? "orders go out" : detail?.state === "flattening" ? `${NAME} sells` : null;
 
 /** A heartbeat older than this is not "now": the engine checks in every few seconds, the backup guard every few. */
 export const FRESH_S = { engine: 90, watchdog: 60 } as const;
@@ -25,6 +31,8 @@ export function accountCheck(o: { beat: { ts: string; detail?: Record<string, un
   const held = d.entry_block;
   if (held === "account_restricted" || held === "shorting_on") return { state: "unknown", word: held === "shorting_on" ? "Shorting on" : "Restricted", line: held === "shorting_on" ? "Shorting is on, so no new buys" : "Alpaca restricts it, so no new buys" };
   if (v === false) return { state: "problem", line: `Has positions or orders ${NAME} didn't place` };
+  const busy = v === undefined && o.ageS !== null && o.ageS <= FRESH_S.engine ? busyBeat(d) : null;
+  if (busy) return { state: "asleep", busy: true, line: `Not reported while ${busy}` };
   if (v !== true) return { state: "unknown", line: `Not known: ${NAME} does not report it` };
   const fresh = o.ageS !== null && o.ageS <= FRESH_S.engine;
   if (fresh) return { state: "ok", line: "Clean" };

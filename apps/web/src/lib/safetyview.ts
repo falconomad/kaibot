@@ -105,7 +105,7 @@ export function eventDetail(p: Record<string, unknown>) {
 /** One row of a check's details: a name, its value, and whether the value is a figure or in a gain or loss tone. */
 export interface Kv { k: string; v: string; tone?: "gain" | "loss" | "warn"; num?: boolean }
 export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" | "stops" | "feed" | "books"; state: CheckState; name: string; line: string;
-  /** another word for the state than the state's own */ word?: string; /** the row's second line in the list, where its usual one is not true */ sub?: string;
+  /** another word for the state than the state's own */ word?: string; /** not reported in this minute (lib/safetychecks.ts busyBeat) */ busy?: boolean; /** the row's second line in the list, where its usual one is not true */ sub?: string;
   /** the sheet: its sentences, then its rows; "books" has its own form (ReconcileAccept) */ text: { t: string; muted?: boolean }[]; rows: Kv[] }
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
@@ -144,7 +144,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       rows: [{ k: "Paper keys", v: dead.keys, tone: o.dm?.keys.verdict === "ok" ? "gain" : "loss" },
         { k: "Schedules", v: `${(o.dm?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active` },
         { k: "Last check", v: dead.last ? `${dateEt(dead.last.start)} ${clock(dead.last.start)} · ${dead.last.status}` : "not run yet" }] },
-    { key: "account", state: account.state, word: account.word, name: "Paper account", line: account.line, rows: [],
+    { key: "account", state: account.state, word: account.word, ...(account.busy ? { busy: true } : {}), name: "Paper account", line: account.line, rows: [],
       text: [{ t: account.word ? blockDetail(engineBlock(d))! : account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
         : accountUnread(d, h.events) ? `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute while it runs. Sales still go out.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`

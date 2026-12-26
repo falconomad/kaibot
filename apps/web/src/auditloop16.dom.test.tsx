@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mount, reducedMotionOn, unmount } from "./a11y/dom";
 import type { Overview } from "./lib/api";
 import { parseBook } from "./lib/book";
+import { flattenState } from "./lib/enginebeat";
+import { experimentsFrom } from "./lib/experiment";
+import { tenYearRow } from "./lib/rulesview";
+import { busyBeat } from "./lib/safetychecks";
 import { serverNow } from "./lib/serverclock";
 import { homeFacts } from "./lib/statusrows";
 import { shellFacts } from "./lib/shellstate";
@@ -12,7 +16,7 @@ import { tradingState } from "./lib/tradingstate";
 import { Tape } from "./pages/Activity";
 import { Health as Safety } from "./pages/Safety";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf } from "./testkit.auditloop16";
+import { BUSY, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf, raw } from "./testkit.auditloop16";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -28,7 +32,7 @@ const link = { offline: false, dbDown: false, since: null };
 async function draw(r: Raw, status: "running" | "paused" = "running") {
   at(r.now);
   const run = paperRun({ id: r.run, amount_usd: 10_000, status, started_on: "2026-12-07" }), h = healthOf(r) as never as { events: never[]; heartbeat: never[] };
-  const o = { ...emptyOverview(run), heartbeat: h.heartbeat, halts_today: r.halts } as unknown as Overview, ts = tradingState(run, o, h.events, serverNow());
+  const o = { ...emptyOverview(run), heartbeat: h.heartbeat, halts_today: r.halts, pending_commands: r.pending ?? [] } as unknown as Overview, ts = tradingState(run, o, h.events, serverNow());
   const f = shellFacts({ run, o, book: r.kb_book ? parseBook(r.kb_book, r.run) : undefined, events: h.events, link, stored: false, failed: false });
   const home = JSON.stringify(homeFacts({ run, overview: o, risk: f.risk, engineLive: true, engine: null, book: r.kb_book ? parseBook(r.kb_book, r.run) : undefined, events: h.events } as never));
   await mount(<Safety />, { ctx: ctxFor(run, { overview: o, red: f.red, risk: f.risk, stops: f.stops, link }), seeds: [{ key: ["health"], data: h }, { key: ["runProfile", r.run], data: { run_id: r.run, profile: null } }] }); await settle();
@@ -51,3 +55,17 @@ it.each(OVER)("must fix 2: Activity names the buys the rule's limit of orders le
   await press(/^\s*Decided|Decided:/); for (const t of sheet) expect(page()).toContain(t); if (never) expect(page()).not.toMatch(never);
 });
 it.each(ONE_STOCK)("R16-APP-5: $name", says);
+it.each(BUSY)("R16-APP-1: $name", says);
+it.each(["main", "fix"] as const)("R16-APP-1: a sale the engine is carrying out is not called sent and waiting to be picked up (%s)", (engine) => {
+  const sale = raw("beat-flat", engine), o = { heartbeat: [sale.beat], pending_commands: sale.pending! } as never;
+  expect(sale.pending!.map((p) => [p.kind, Date.parse(sale.beat.ts) - Date.parse(p.ts) < 30_000])).toEqual([["flatten_and_stop", true]]); // read less than 30 s ago
+  expect(flattenState(o, Date.parse(sale.now))).toBe("waiting");
+  // an engine that has not got to it yet: the same command beside its usual check-in
+  expect(flattenState({ heartbeat: [raw("ga-short-drift", engine).beat], pending_commands: [{ ...sale.pending![0], ts: raw("ga-short-drift", engine).beat.ts }] } as never, Date.parse(raw("ga-short-drift", engine).now))).toBe("sent");
+});
+it("R16-APP-1: the Rule page's ten-year test while such a check-in is the newest", () => {
+  const d = (e: "main" | "fix") => raw("beat-flat", e).beat.detail;
+  expect(experimentsFrom(d("fix")).length).toBe(1); expect(experimentsFrom(d("main"))).toEqual([]);
+  expect(tenYearRow(null, false, busyBeat(d("main")))).toMatchObject({ tone: "grey", title: "Ten-year test: not reported in this minute", sub: "The engine sends it again after this (now kaibo sells)" });
+  expect(tenYearRow(null, false, busyBeat(raw("ga-short-drift", "main").beat.detail)).title).toBe("Ten-year test: not available yet");
+});

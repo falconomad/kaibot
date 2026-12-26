@@ -13,7 +13,7 @@ import { noDecision, nextDecisionShort } from "./nextdecision";
 import { DB_ERROR } from "./ownernotes";
 import { PAUSED_OR_ON } from "./pausewords";
 import { type ReconState, oneStock, reconLine, unreadBroker } from "./reconcile";
-import { FRESH_S } from "./safetychecks";
+import { FRESH_S, busyBeat } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
 import type { TradingState } from "./tradingstate";
 
@@ -129,10 +129,12 @@ export function checkRows(o: RowsInput): CheckRow[] {
   ];
   const account = by.get("account");
   if (account) out.push(o.lost ? gone("account", seen)
+    : account.busy ? row("account", { tone: "grey", word: "Not reported", time: seen }, account.line)
     : account.state === "asleep" ? row("account", { tone: "grey", word: "Clean", time: seen ? `at ${seen}` : null }, `At ${NAME}'s last check-in`)
     : row("account", { tone: TONE[account.state], word: account.word ?? { ok: "Clean", problem: "Not clean", unknown: "Not known" }[account.state], time: seen }, account.state === "ok" ? undefined : account.line.replace(/^Not known( now)?: /, "").replace(/, \d\d:.*$/, "")));
   const r = o.recon, at = hhmm(r?.ts, o.tz);
-  out.push(o.lost ? gone("books", at) : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
+  out.push(o.lost ? gone("books", at) : !r && fresh && busyBeat(o.engine?.detail) ? row("books", { tone: "grey", word: "Not reported" }, `Not reported while ${busyBeat(o.engine?.detail)}`)
+    : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
     : unreadBroker(r) ? row("books", { tone: "amber", word: "Not compared", time: at }, reconLine(r))
     : oneStock(r) ? row("books", { tone: "amber", word: "One stock waits", time: at }, reconLine(r))
     : !r.ok ? row("books", { tone: "red", word: "They differ", time: at }, reconLine(r))

@@ -24,7 +24,8 @@ import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
 import { type Level, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
+import { engineDetail as beatDetail, experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
+import { busyBeat } from "../lib/safetychecks";
 import { bookLine } from "../lib/multiday";
 import { mtmCurve } from "../lib/book";
 import { dateWord } from "../lib/fmt";
@@ -299,7 +300,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   // kb_rule_card (0071): the programme's count of ideas tested, from the trial registry's copy (0068)
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const [open, setOpen] = useState<"test" | "why" | null>(null);
-  const test = tenYearRow(exp, filterOff);
+  const test = tenYearRow(exp, filterOff, busyBeat(beatDetail(overview?.heartbeat) as Record<string, unknown> | null));
   const track = useTracking(run);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
     : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);

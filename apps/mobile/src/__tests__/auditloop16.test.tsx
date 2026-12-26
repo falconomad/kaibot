@@ -3,7 +3,7 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { parseBook } from "@kaibot/shared/book";
 import { shellFacts } from "@kaibot/shared/shellstate";
 import { tradingState } from "@kaibot/shared/tradingstate";
-import { ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf } from "../../../web/src/testkit.auditloop16";
+import { BUSY, ONE_STOCK, OVER, RESTARTED, type Raw, type Said, healthOf } from "../../../web/src/testkit.auditloop16";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { SafetyScreen } from "../safety/SafetyScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -23,7 +23,7 @@ const link = { offline: false, dbDown: false, since: null };
 async function shown(r: Raw, status: "running" | "paused" = "running") {
   at(r.now);
   const run = { ...RUN, id: r.run, amount_usd: 10_000, status, started_on: "2026-12-07" } as typeof RUN, h = healthOf(r);
-  const o = { ...overview(), run, heartbeat: h.heartbeat, halts_today: r.halts } as never, facts = shellFacts({ run, o, book: r.kb_book ? parseBook(r.kb_book, r.run) : undefined, events: h.events as never, link, stored: false, failed: false });
+  const o = { ...overview(), run, heartbeat: h.heartbeat, halts_today: r.halts, pending_commands: r.pending ?? [] } as never, facts = shellFacts({ run, o, book: r.kb_book ? parseBook(r.kb_book, r.run) : undefined, events: h.events as never, link, stored: false, failed: false });
   const base = makeFrame(o, run), frame = { ...base, facts, ctx: { ...base.ctx, risk: facts.risk, red: facts.red, stops: facts.stops } };
   await draw(<SafetyScreen />, { frame, seeds: [{ key: ["health"], data: h }] });
   return { ts: tradingState(run, o, h.events as never), facts };
@@ -45,3 +45,4 @@ test.each(OVER)("must fix 2: Activity names the buys the rule's limit of orders 
   for (const t of sheet) expect(said()).toContain(t); if (never) expect(said()).not.toMatch(never);
 });
 test.each(ONE_STOCK)("R16-APP-5: $name", says);
+test.each(BUSY)("R16-APP-1: $name", says);

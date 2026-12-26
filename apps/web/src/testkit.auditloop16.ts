@@ -6,16 +6,16 @@ import ROWS from "./testkit.auditloop16.rows.json";
 type Json = Record<string, unknown>;
 interface Ev { type: string; ts: string; payload: Json; run_id?: number | null }
 /** One moment of a run: the engine's check-in, its events and its halt rows. */
-export interface Raw { now: string; run: number; beat: { process: string; ts: string; detail: Json }; events: Ev[]; halts: { kind: string; reason: string; ts: string; run_id?: number | null }[]; /** kb_book's answer over the same rows */ kb_book?: unknown }
+export interface Raw { now: string; run: number; beat: { process: string; ts: string; detail: Json }; events: Ev[]; halts: { kind: string; reason: string; ts: string; run_id?: number | null }[]; /** kb_book's answer over the same rows */ kb_book?: unknown; /** commands not carried out yet */ pending?: { kind: string; ts: string; payload: Json | null }[] }
 export type Engine = "main" | "fix";
 export const rows = (name: string, engine: Engine) => (ROWS as unknown as Record<string, Partial<Record<Engine, Json>>>)[name][engine] as Json;
-const raw = (name: string, engine: Engine) => rows(name, engine) as unknown as Raw;
+export const raw = (name: string, engine: Engine) => rows(name, engine) as unknown as Raw;
 export interface Said { name: string; raw: Raw; status?: "running" | "paused";
   /** the trading-state line */ line: string; tone: "ok" | "calm" | "warn" | "red"; needsYou: boolean;
   /** Safety shows it */ page: string[]; never?: RegExp; /** a red strip or the red dot of the header */ red?: boolean;
   /** a row of Safety's list, and what its sheet says */ sheet?: [key: string, says: string[], never?: RegExp] }
 /** kb_health's answer at that moment (newest event first, as the database gives them). */
-export const healthOf = (r: Raw) => ({ now: r.now, events: [...r.events].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), heartbeat: [r.beat], halts: r.halts, pending_commands: [], deadman: { armed: true, jobs: [], runs: [] } });
+export const healthOf = (r: Raw) => ({ now: r.now, events: [...r.events].sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), heartbeat: [r.beat], halts: r.halts, pending_commands: r.pending ?? [], deadman: { armed: true, jobs: [], runs: [] } });
 
 const HALT = /halt: |Halted|Why it halted|safety halt|differ/;
 const ended = (name: string, engine: Engine, what: string, line: string, tone: Said["tone"], needsYou: boolean, page: string[]): Said =>
@@ -50,3 +50,16 @@ const split = (engine: Engine): Said => ({ name: `a split the paper account has 
 const differs = (engine: Engine): Said => ({ name: `a share difference stops every buy (${engine === "main" ? "the engine of main" : "Monday's engine"})`, raw: raw("ga-none-differs", engine), line: "halt: Positions differ from the broker: buying halted", tone: "red", needsYou: true, red: true,
   page: ["Halted", "They differ", "1 difference · new buys stopped"], sheet: ["books", ["don't agree, so new buys are stopped", "3 shares more at the broker"]] });
 export const ONE_STOCK: Said[] = [split("fix"), split("main"), differs("fix"), differs("main")];
+/** R16-APP-1: the check-ins the engine writes between two ticks: while a send's orders go out (Wed 15:50), and while it sells everything
+ *  because the owner asked, or for a new run (Thu 11:31). The engine of main leaves the account, the comparison and the experiments out of
+ *  them; Monday's carries them. Neither is an alarm. */
+const ALARM = /does not report it|Not known|No check is reported yet|Not checked yet|[23] need a look|Sell everything is sent|not available yet/;
+const busy = (name: string, what: string, line: string, tone: Said["tone"], main: string[], fix: string[]): Said[] => [
+  { name: `${what} (the engine of main)`, raw: raw(name, "main"), line, tone, needsYou: false, page: main, never: ALARM },
+  { name: `${what} (Monday's engine)`, raw: raw(name, "fix"), line, tone, needsYou: false, page: fix, never: new RegExp(`${ALARM.source}|Not reported`) }];
+const SELLS = ["Not reported while kaibo sells", "Paper account", "Records and broker"], WELL = ["Clean", "They match"];
+export const BUSY: Said[] = [
+  ...busy("beat-send", "orders go out", "orders are going out now", "ok", ["Running", "Not reported while orders go out", "They match"], ["Running", ...WELL]),
+  ...busy("beat-flat", "everything is sold, as asked", "selling everything, as you asked", "calm", [...SELLS, "Sell everything is waiting: the sale is not complete yet"], [...WELL, "Sell everything is waiting: the sale is not complete yet"]),
+  ...busy("beat-newrun", "the old run is sold for a new one", "selling the old run for the new one", "calm", SELLS, WELL),
+];
