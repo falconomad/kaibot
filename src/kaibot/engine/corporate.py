@@ -639,7 +639,8 @@ class CorporateActions:
             wait = self._cash_merger_waits(b, x, today)
             if wait is not None:
                 unclear.add(x.symbol)
-                due_cash = due_cash or wait
+                if wait[0]:  # R19-ENGINE-2: one the run's end does not wait for hides none that it does
+                    due_cash = due_cash or wait
                 continue
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
@@ -710,7 +711,7 @@ class CorporateActions:
                       and float((bpos.get(x.new_symbol) or {}).get("qty") or 0) <= mine.get(x.new_symbol, 0.0) + 1e-9})
         if due:
             return "shares_due", f"Alpaca has not credited the new shares yet: {', '.join(due)}"
-        return due_cash if due_cash is not None and due_cash[0] else None
+        return due_cash
 
     def _adopt_before_end(self) -> tuple[str, str] | None:
         """DST seed 611082: a "Flatten and stop" (or a new run) finds a sleeve the venue holds nothing of. The run used

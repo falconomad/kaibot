@@ -12,6 +12,7 @@ from test_r18_real_corporate_actions import (
     EX,
     FAILSAFE_ID,
     OTHER,
+    RECENT,
     Alpaca,
     b_sales,
     flatten_and_stop,
@@ -19,6 +20,7 @@ from test_r18_real_corporate_actions import (
     said,
     shares,
     spin,
+    undone,
 )
 
 from kaibot.broker.protocol import BrokerError
@@ -26,23 +28,23 @@ from kaibot.broker.protocol import BrokerError
 WHY = "B is in the ledger and gone from the broker, and Alpaca's record of the last 10 days names no action of it"
 
 
-def sell(a, coid=FAILSAFE_ID, qty=QTY, oid="w1", activity=True):
-    """`qty` B sold at the venue at $101 by somebody else than the engine."""
-    a.broker.orders[oid] = {"id": oid, "client_order_id": coid, "symbol": "B", "side": "sell", "qty": str(qty),
+def sell(a, coid=FAILSAFE_ID, qty=QTY, oid="w1", activity=True, sym="B"):
+    """`qty` of `sym` sold at the venue at $101 by somebody else than the engine."""
+    a.broker.orders[oid] = {"id": oid, "client_order_id": coid, "symbol": sym, "side": "sell", "qty": str(qty),
                             "filled_qty": str(qty), "filled_avg_price": "101.0", "status": "filled", "type": "market",
                             "time_in_force": "day", "created_at": f"{DAY2}T13:40:00Z", "legs": []}
-    left = float(a.broker.pos["B"]["qty"]) - qty
+    left = float(a.broker.pos[sym]["qty"]) - qty
     if left > 0:
-        a.broker.pos["B"]["qty"] = left
+        a.broker.pos[sym]["qty"] = left
     else:
-        a.broker.pos.pop("B")
+        a.broker.pos.pop(sym)
     if activity:
-        shows(a, qty, oid)
+        shows(a, qty, oid, sym)
 
 
-def shows(a, qty=QTY, oid="w1"):
-    a.broker.fills.append({"id": f"{DAY2}::{oid}", "activity_type": "FILL", "order_id": oid, "symbol": "B",
-                           "side": "sell", "qty": str(qty), "price": "101.0", "transaction_time": f"{DAY2}T13:40:00Z"})
+def shows(a, qty=QTY, oid="w1", sym="B", at=f"{DAY2}T13:40:00Z"):
+    a.broker.fills.append({"id": f"{DAY2}::{oid}", "activity_type": "FILL", "order_id": oid, "symbol": sym,
+                           "side": "sell", "qty": str(qty), "price": "101.0", "transaction_time": at})
 
 
 def running(tmp_path, monkeypatch, feed=None):
@@ -195,3 +197,30 @@ def test_the_fills_are_not_read_every_minute_for_a_difference_that_stays(tmp_pat
     a.ticks(a.open2, 40, 60)
     # every 5 minutes: the engine's read and the look for a sale; the reconciliation's own reads besides
     assert quiet == 0 and len(asked) <= 2 * 4 + 4
+
+
+def test_a_sale_by_hand_beside_a_cash_merger_does_not_hide_that_another_stocks_sale_is_still_to_come(tmp_path,
+                                                                                                     monkeypatch):
+    """R19-ENGINE-2: B was sold by hand (the run's end does not wait for that), A by a fail-safe whose order cannot be
+    read for some minutes: the run ended at once, with A in the books and its money missing."""
+    a = undone(tmp_path, monkeypatch, RECENT, reported=False)
+    a.ticks(a.open2, 0, 20)
+    rid, cash, real = a.rid, a.eng.ledger.book(a.rid).cash, a.broker.order
+    sell(a, "by-hand")
+    sell(a, "kbdm-intraday-A-20260804-x.g1", 10, "wa", sym="A")
+
+    def down(oid, *args):
+        if oid == "wa":
+            raise BrokerError(503, "down")
+        return real(oid, *args)
+    with monkeypatch.context() as m:
+        m.setattr(a.broker, "order", down)
+        flatten_and_stop(a, 20, 32)
+        assert a.eng.run is not None and shares(a) == {"A": 10.0, "B": QTY}
+        assert [e["state"] for e in said(a, "command_waiting") if e.get("state")] == ["cash_due"]
+    for k in range(32, 40):
+        a.eng.apply_commands()
+        a.ticks(a.open2, k, k + 1)
+    b = a.eng.ledger.book(rid)
+    assert a.eng.run is None and b_sales(a) == [] and b.qty_by_symbol() == {"B": QTY}
+    assert b.cash == pytest.approx(cash + 101 * 10)
