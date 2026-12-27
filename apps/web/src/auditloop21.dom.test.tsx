@@ -7,6 +7,8 @@ import { Sheet } from "./components/Sheet";
 import { StartFooter } from "./profiles/StartFooter";
 import { useProfileStart } from "./profiles/useStart";
 import { useBuilder } from "./profiles/builder/useBuilder";
+import { Slider } from "./profiles/custom/inputs";
+import type { ProfileField } from "./profiles/custom/contract";
 import { forgetDrafts } from "./profiles/builder/drafts";
 import { builderCaps } from "./profiles/builder/testkit-builder";
 import { profileWith } from "./profiles/custom/testkit-custom";
@@ -53,5 +55,18 @@ describe("R21-APP-3: what else could be sent twice", () => {
     function Page() { const x = useBuilder({ caps, draftKey: "abcdefgh", now: null, s: "review", add: null, wide: false, move: () => {}, done }); return <button type="button" disabled={x.cannotSave} onClick={x.c.save}>Save rule</button>; }
     await mount(<Page />); await settle(10); await press(/Save rule/); await settle(10);
     expect(done).toHaveBeenCalledTimes(1); await press(/Save rule/); expect(rec.save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("round 21: a number with its thousands parted, typed key by key into the builder's pot", () => {
+  const f = { key: "test_pot", type: "number", label: "Pot to start with", min: 1000, max: 1_000_000, step: 1000, unit: null } as unknown as ProfileField;
+  it.each([["1,000,000", 1_000_000], ["250,000", 250_000], ["1.000.000", 1_000_000], ["5000,00", 5000]])("%s", async (text, value) => {
+    const bad = vi.fn(); let now = 0;
+    function Page() { const [v, put] = useState(100_000); now = v; return <><Slider f={f} value={v} disabled={false} onValue={put} onBad={bad} labelId="x" /><button type="button" onClick={() => put(3000)}>three</button></>; }
+    await mount(<Page />);
+    for (let i = 1; i <= text.length; i++) { await type(".cp-numf", text.slice(0, i)); expect(q<HTMLInputElement>(".cp-numf")!.value).toBe(text.slice(0, i)); }
+    expect(now).toBe(value); expect(bad).toHaveBeenLastCalledWith(false); expect(q(".cp-err")).toBeNull();
+    await doing(() => { q(".cp-numf")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); }); expect(q<HTMLInputElement>(".cp-numf")!.value).toBe(String(value));
+    await press(/three/); expect(q<HTMLInputElement>(".cp-numf")!.value).toBe("3000");
   });
 });

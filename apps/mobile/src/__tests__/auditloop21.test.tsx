@@ -2,7 +2,9 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
 import { useState } from "react";
 import { StartScreen } from "../profiles/StartScreen";
+import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { StartSheet } from "../custom/parts";
+import { ValueSlider } from "../custom/rows";
 import { Button } from "../ui/Button";
 import { Sheet } from "../ui/Sheet";
 import caps from "../../tools/shots/profile_caps.json";
@@ -47,4 +49,13 @@ test("a sheet that is closing takes no press: its command was answered", async (
   function Page() { const [open, setOpen] = useState(true); return <Sheet open={open} onClose={() => {}} title="Sure?" footer={<Button label="Replace" onPress={() => { send(); setOpen(false); }} />}>x</Sheet>; }
   await draw(<Page />); const b = screen.getByText("Replace"); await fireEvent.press(b); await fireEvent.press(b);
   expect(send).toHaveBeenCalledTimes(1);
+});
+test.each([["1,000,000", 1_000_000], ["250,000", 250_000], ["5000,00", 5000]])("the builder's pot, typed key by key: %s", async (text, value) => {
+  const f = { key: "test_pot", type: "number", label: "Pot to start with", min: 1000, max: 1_000_000, step: 1000, unit: null } as unknown as ProfileField, bad = jest.fn(); let now = 0;
+  function Page() { const [v, put] = useState(100_000); now = v; return <><ValueSlider f={f} value={v} disabled={false} put={put} bad={bad} colour="red" /><Button label="three" onPress={() => put(3000)} /></>; }
+  await draw(<Page />); const field = () => screen.getByLabelText("Pot to start with, the number");
+  for (let i = 1; i <= text.length; i++) { await fireEvent.changeText(field(), text.slice(0, i)); expect(field().props.value).toBe(text.slice(0, i)); }
+  expect(now).toBe(value); expect(bad).toHaveBeenLastCalledWith(false);
+  await fireEvent(field(), "blur"); expect(field().props.value).toBe(String(value));
+  await fireEvent.press(screen.getByRole("button", { name: "three" })); expect(field().props.value).toBe("3000");
 });
