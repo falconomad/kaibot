@@ -16,7 +16,7 @@ import { T } from "./Text";
 import { Arrive } from "./arrive";
 import { useScrub } from "./useScrub";
 
-/** The first buy's day and the holding's average cost, which is no price of that day (R19-APP-2, as on the web): the point is that day's close. */
+/** The first buy's day and the holding's average cost, which is no price of that day (R19-APP-2, as on the web): the point is that day's close (the next one, where that day has none). */
 export interface PriceMark { session: string; price: number }
 const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${s}T00:00:00Z`));
 
@@ -52,7 +52,7 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
   const vals = pts.flatMap((p) => (p.avg !== null ? [p.close, p.avg] : [p.close]));
   const rawLo = Math.min(...vals), rawHi = Math.max(...vals), pad = (rawHi - rawLo) * 0.08 || rawHi * 0.01, lo = rawLo - pad, hi = rawHi + pad;
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (w - M.l - M.r), y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
-  const first = mi >= 0 && mark ? `First bought ${dm(pts[mi].session)} · average ${px(mark.price)}` : "";
+  const first = mi >= 0 && mark ? `First bought ${dm(mark.session)} · average ${px(mark.price)}` : "";
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
   const avg = pts.map((p, i) => (p.avg === null ? "" : `${i > 0 && pts[i - 1].avg !== null ? "L" : "M"}${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`)).join("");
   const last = pts[pts.length - 1], h = index !== null ? pts[index] : null;

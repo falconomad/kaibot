@@ -17,7 +17,7 @@ const W0 = 760, M0 = { t: 14, r: 150, b: 22, l: 56 };
 const dm = (s: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(s + "T00:00:00Z"));
 
 /** The first buy's day and the holding's average cost. R19-APP-2: a stock can be bought on more than one day, so the average is no price
- *  of that day: the words say "First bought" and "average", and the point is that day's close. */
+ *  of that day: the words say "First bought" and "average", and the point is that day's close (the next one, where that day has none). */
 interface PriceMark { session: string; price: number }
 export function PriceChartBlock({ symbol, mark }: { symbol: string; mark?: PriceMark | null }) {
   const q = useQuery({ queryKey: ["price-history", symbol], queryFn: () => api.priceHistory(symbol, 90), staleTime: STALE.daily, retry: false });
@@ -58,7 +58,7 @@ export function PriceChart({ pts, mark }: { pts: PricePoint[]; mark: PriceMark |
   const pad = (hi - lo) * 0.08 || hi * 0.01; lo -= pad; hi += pad;
   const x = (i: number) => M.l + (i / (pts.length - 1)) * (W - M.l - M.r);
   const y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
-  const first = mi >= 0 && mark ? `First bought ${dm(pts[mi].session)} · average ${px(mark.price)}` : "";
+  const first = mi >= 0 && mark ? `First bought ${dm(mark.session)} · average ${px(mark.price)}` : "";
   const line = pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p.close).toFixed(1)}`).join("");
   const avgPts = pts.map((p, i) => (p.avg === null ? null : `${x(i).toFixed(1)},${y(p.avg).toFixed(1)}`));
   const avg = avgPts.reduce((a, p, i) => (p === null ? a : `${a}${a && avgPts[i - 1] !== null && i > 0 ? "L" : "M"}${p}`), "");

@@ -34,3 +34,11 @@ describe("one stock's price (#1331, #1354)", () => {
     expect(draw("2026-04-02")).not.toContain(" now");
   });
 });
+
+it("R20, remark R1: the label has the first buy's own day, also when that day's close is missing", () => {
+  const pts = ["2026-11-17", "2026-11-19", "2026-11-20"].map((session, i) => ({ session, close: 100 + i, avg: null }));  // no close of 18 Nov
+  const html = renderToStaticMarkup(<PriceChart pts={pts} mark={{ session: "2026-11-18", price: 106.92 }} />);
+  expect(html).toContain("First bought 18 Nov · average $106.92"); expect(html).toContain("first bought 18 Nov, average $106.92"); expect(html).not.toMatch(/irst bought 19 Nov/);
+  // later than every close here: no point, no label
+  expect(renderToStaticMarkup(<PriceChart pts={pts} mark={{ session: "2026-11-23", price: 106.92 }} />)).not.toMatch(/irst bought/);
+});
