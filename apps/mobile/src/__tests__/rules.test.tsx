@@ -85,7 +85,7 @@ test("nothing yet: it says what New rule does, and offers a list", async () => {
 test("the old cards do not load: the words and a way to try again", async () => {
   server.__answers.kb_rules = () => { throw { message: "permission denied", code: "42501" }; };
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText("Couldn't load your old rule cards")).toBeTruthy();
+  expect(await screen.findByText("Couldn't load your old rule cards and stock lists")).toBeTruthy();
   serve([rule(5, "Low swings", "draft")]);
   await fireEvent.press(screen.getAllByRole("button", { name: "Try again" }).at(-1)!);
   expect(await screen.findByRole("button", { name: "Use Low swings for a new rule" })).toBeTruthy();

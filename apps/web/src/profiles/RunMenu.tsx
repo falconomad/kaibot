@@ -16,7 +16,7 @@ import { RunBadge } from "./Badge";
 import { chipLine, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { SIDE_HEAD, SIDE_OVER, sideLive, sideQuiet, sidesEnded, useSideRuns } from "./side";
+import { SIDE_HEAD, SIDE_OVER, sideLive, sideQuiet, sidesEnded, sidesUnread, SIDES_UNREAD, useSideRuns } from "./side";
 import { SideRow, picture } from "./SideRow";
 import "./profiles.css";
 
@@ -47,7 +47,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
         <ListCard label={`Side runs, ${SIDE_HEAD}`}>{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
       {over.length > 0 && <><h3 className="rm-head">{SIDE_OVER}</h3>
         <ListCard label={SIDE_OVER}>{over.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
-      {!live && <p className="muted kb-side-soon">{sideQuiet(active.length, over.length)}</p>}
+      {sidesUnread(caps, sides) ? <p className="muted kb-side-soon">{SIDES_UNREAD}</p> : !live && <p className="muted kb-side-soon">{sideQuiet(active.length, over.length)}</p>}
       <div className="kb-runmenu-actions">
         <button type="button" className="primary" onClick={() => go("/start")}><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>Add a profile</button>
         {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}

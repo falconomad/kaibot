@@ -191,3 +191,14 @@ it("the owner left before the answer came: it takes them nowhere", async () => {
   await doing(() => go()); await settle();
   expect(went).toHaveBeenCalledTimes(1);
 });
+
+it("a side run started again after a lost answer, and over since: the old one is not taken for the new one (R43-WEB-3)", async () => {
+  const went = vi.fn(), Hook = () => { const s = useProfileStart(went); go = () => s.start.mutate({ kind: "custom", settings: {}, amount: 5000, role: "side" }); return null; };
+  let go = () => {};
+  await mount(<Hook />, { seeds: seeds(true) as never });
+  rec.side.mockImplementationOnce(async () => ({ id: 3, status: "stopped" }) as never).mockImplementationOnce(async () => ({ id: 4, status: "active" }) as never);
+  await doing(() => go()); await settle();
+  const keys = rec.side.mock.calls.map((c) => c[2]);
+  expect(keys).toHaveLength(2); expect(new Set(keys).size).toBe(2);
+  expect(went).toHaveBeenCalledTimes(1);
+});

@@ -152,3 +152,19 @@ it("a rule on a list: the builder's save leaves the copy to the server, and a lo
   expect(db.saves[0].p_settings).toMatchObject({ universe: "list", universe_list_id: 4 }); expect(db.saves[0].p_settings).not.toHaveProperty("universe_symbols");
   expect(keys()).toBe(1); expect(at).toBe("/profiles/custom/3"); expect(db.profile!.settings.universe_symbols).toEqual(db.listNow);
 });
+
+it("a rule deleted meanwhile is not shown as one to start (R43-WEB-1)", async () => {
+  await openSaved(null);
+  expect(text()).toContain("Start on paper");
+  db.gone = true; await reread();
+  expect(text()).toContain("This rule no longer exists.");
+  expect(text()).not.toContain("Start on paper");
+  db.gone = false; db.readFails = true; await reread(); // a later read that fails does not bring it back
+  expect(text()).toContain("This rule no longer exists.");
+});
+it("a saved change is read again by the side run that plays the rule (R43-WEB-2)", async () => {
+  await open(); await change();
+  client.setQueryData(["sideRuns"], []); client.setQueryData(["sideRun", 3], {});
+  await save();
+  expect([["sideRuns"], ["sideRun", 3]].map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]);
+});

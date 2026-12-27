@@ -18,7 +18,7 @@ import { Ill } from "../profiles/Picker";
 import { ProfileList } from "../profiles/ProfileList";
 import { RunBadge } from "../profiles/Badge";
 import { SideRow } from "../profiles/SideRow";
-import { SIDE_HEAD, useSideList } from "../profiles/side";
+import { SIDE_HEAD, SIDES_UNREAD, useSideList } from "../profiles/side";
 import { chipLine, runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
 import { SignOutRow } from "./More";
@@ -114,6 +114,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
 /** R8-APP-4: the side runs, the ones that are over too, each with why it ended. */
 function SideRuns() {
   const nav = useNavigate(), all = useSideList();
+  if (all.unread) return <p className="muted" role="status">{SIDES_UNREAD}</p>;
   return all.length > 0 && <><SectionHead>{`Side runs · ${SIDE_HEAD}`}</SectionHead><ListCard label="Side runs">{all.map((r) => <SideRow key={r.id} r={r} open={() => nav(`/side/${r.id}`)} />)}</ListCard></>;
 }
 

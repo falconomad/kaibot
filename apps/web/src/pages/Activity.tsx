@@ -4,7 +4,7 @@
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
 import "./activity.css";
 import { Cross, Go } from "../components/Signs";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, rowKey, sheetOf, showParam } from "../lib/activityview";
 import { usePortfolio } from "../lib/usePortfolio";
 import { money } from "../lib/fmt";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
@@ -43,21 +43,22 @@ export function Tape() {
   // audit 8, round 13: the page is kept (and built ahead), so a link that comes later counts too. What it asked is taken
   // out of the address once done (the row opened, the field changed): the same link works a second time
   if (askAt !== askedAt) { setAskedAt(askAt); if (askAt) { setAt(askAt); setSymbolRaw(cleanSymbol(askSym)); } } // the row it names may be of another stock
-  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym) setSymbolRaw(cleanSymbol(askSym)); }
+  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym !== null) setSymbolRaw(cleanSymbol(askSym)); } // "?symbol=" asks for every stock
   const done = (k: "at" | "symbol") => { if (params.has(k)) setParams((p) => { const q = new URLSearchParams(p); q.delete(k); return q; }, { replace: true, preventScrollReset: true }); };
   const setSymbol = (v: string | null) => { setSymbolRaw(cleanSymbol(v)); done("symbol"); };
   const [testOnly, setTestOnly] = useState(false);
-  const [open, setOpen] = useState<Row | null>(null);
+  const [tapped, setOpen] = useState<Row | null>(null);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) });
   const { q, rows, loading } = a;
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
+    if (!r && q.isFetching) return; // the rows of an earlier visit: the one it names may be on its way (R42-PHONE-1)
     if (r) setOpen(r);
     setAt(null);
     done("at");
-  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sheet = open ? sheetOf(open) : null;
+  }, [at, loading, q.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = tapped && (rows.find((r) => rowKey(r) === rowKey(tapped)) ?? tapped), sheet = open ? sheetOf(open) : null; // the sheet follows its row
   return (
     <>
       <section aria-labelledby="act-h" className="pos-head">

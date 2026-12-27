@@ -4,7 +4,7 @@ export { coerce } from "../lib/coerce";
 export { fixInviteList } from "../lib/invites";
 
 const never = () => new Promise<never>(() => {});
-export const api = new Proxy({}, { get: () => never }) as typeof import("../lib/api").api;
+export const api = new Proxy({}, { get: (_t, k) => (k === "commandResult" ? async () => null : never) }) as typeof import("../lib/api").api;
 /** An older server: the function is not in the database (null), as lib/api answers it. */
 export const optionalRpc: typeof import("../lib/api").optionalRpc = async () => null;
 export const supa = {

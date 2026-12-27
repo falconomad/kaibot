@@ -32,7 +32,7 @@ const NO_RULES = "None yet. New rule takes you through it in 12 short steps, eac
 const MORE = "M5 11 a1 1 0 1 0 .01 0 Z M12 11 a1 1 0 1 0 .01 0 Z M19 11 a1 1 0 1 0 .01 0 Z";
 
 export function RulesScreen() {
-  const t = useTheme(), { run, overview } = useRunCtx(), lib = useRulesLibrary(), { list, sides, q } = useProfileList(), kept = useDrafts();
+  const t = useTheme(), { run, overview } = useRunCtx(), lib = useRulesLibrary(), { list, besides, q } = useProfileList(), kept = useDrafts();
   const exp = findExperiment("trend_momentum", experimentsFrom(engineDetail(overview?.heartbeat)));
   // the unfinished rule whose question is open; it keeps its words while the sheet leaves
   const [drop, setDrop] = useState<Draft | null>(null), [ask, setAsk] = useState(false);
@@ -66,20 +66,20 @@ export function RulesScreen() {
         : <ListCard label="My rules">
           {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<T size="sm" weight="600" tone="accent">Go on</T>}
             extra={<Press onPress={() => { setDrop(d); setAsk(true); }} accessibilityLabel={`More for ${d.name ?? "the unnamed rule"}`} style={{ width: 48, alignItems: "center", justifyContent: "center" }}><Icon d={MORE} size={20} stroke={3} /></Press>} />)}
-          {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
+          {mine.map((p) => { const side = besides(p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
             <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={savedPath(p.id)}
               sub={`${ownRuleNow(p.active_run_id !== null, side, over)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
         </ListCard>}
 
       {/* after useRulesShape's wait each group still comes after the ones above it (owner, 24 Dec 2026) */}
       {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
-        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards and stock lists" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
         : cards.length > 0 && <><SectionHead count={String(cards.length)}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
             <ListRow key={r.id} to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub}
               extra={<View style={{ justifyContent: "center", paddingRight: t.space[3] }}><Button small label="Use" accessibilityLabel={`Use ${r.name} for a new rule`} onPress={() => go(asNewRule(r.id))} style={{ paddingHorizontal: t.space[4] }} /></View>} />); })}</ListCard></>}
 
-      {!q.isPending && !lib.isPending && <><SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
+      {!q.isPending && !lib.isPending && !(lib.isError && !lib.data) && <><SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
       <ListCard label="My stock lists">
         {lists.map((l) => <ListRow key={l.id} to={listHref(l.name)} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
         {!lists.length && <ListRow to={`${LISTS}?new=1`} title="Make a list" sub="Your own stocks, for any rule" />}

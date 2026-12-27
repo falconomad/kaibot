@@ -8,6 +8,7 @@
 // a full store or a blocked one only means no card. A visit lasts VISIT_MS: opening Home again within it keeps the same
 // "since", so a reload or a tab change does not wipe the digest the owner is reading.
 import type { Halt, TapeItem } from "./api";
+import { clock } from "./fmt";
 import { haltText } from "./derive";
 import { holdsNothing } from "./experiment";
 import { EVENT_LABELS, EVENT_SEVERITY } from "./eventNames";
@@ -45,6 +46,12 @@ export function takeLook(run: number, now = Date.now(), store: Store | null = sa
 
 function safeStorage(): Store | null {
   try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+}
+
+/** "Fri 25 Dec, 14:00 (08:00 ET)": the viewer's own day with the viewer's clock (R40-PHONE-1). `zone` for tests. */
+export function lookWords(at: number, zone?: string): string {
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: zone, weekday: "short", day: "numeric", month: "short" }).format(at).replace(",", "");
+  return `${day}, ${clock(new Date(at), zone)}`;
 }
 
 export type LineTone = "red" | "warn" | "calm";

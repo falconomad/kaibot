@@ -115,6 +115,9 @@ export function useProfileStart(whenDone: () => void) {
       try {
         // 0111: the new main run names the one it replaces, as this page shows it. Not known is not "none"
         if (v.role === "main" && replaces === null) throw refusal(whyRefused("run_unreadable"));
+        // a start without an answer that did start, and that run is over since: this press means a new one (R44-WEB-3). Should a run be in progress all the same, the server refuses it by its name
+        if (v.role === "main" && replaces === "none" && unanswered.has(JSON.stringify([v.role, intent]))
+          && (await Promise.resolve().then(() => api.commandResult(keys.key("new_run", intent))).catch(() => null))?.state === "done") keys.done("new_run", intent);
         const name = () => keys.named("new_run", intent, replaces!);
         if (!caps.data) { const [idem, was] = name(); return await api.newRun(v.amount, "balanced", idem, was); }
         let id = v.profileId ?? null;
@@ -130,7 +133,10 @@ export function useProfileStart(whenDone: () => void) {
         }
         // a side run is simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
         const [idem, was] = v.role === "side" ? [keys.key("side_start", intent), null] : name();
-        const r = was === null ? await profilesRpc.sideStart(id, v.amount, idem) : await profilesRpc.newRun(v.amount, null, idem, id, was);
+        const side = async (key: string) => profilesRpc.sideStart(id!, v.amount, key);
+        // the key of a start whose answer was lost: that side run is over since, so this press means a new one
+        const again = async (was: SideRun | null) => { if (!was?.status || was.status === "active") return was; keys.done("side_start", intent); return side(keys.key("side_start", intent)); };
+        const r = was === null ? await again(await side(idem)) : await profilesRpc.newRun(v.amount, null, idem, id, was);
         if (!r) throw new Error(v.role === "side" ? "side runs are not in the database yet" : "starting a run with a profile is not in the database yet");
         return r;
       } catch (e) {

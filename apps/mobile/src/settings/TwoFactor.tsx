@@ -52,7 +52,7 @@ function TwoFactor({ auth }: { auth: MfaAuth }) {
       ) : (
         <>
           {m.state === "error" && <T tone="down" accessibilityRole="alert">{m.err}</T>}
-          <Button full kind={m.verified.length ? "plain" : "primary"} label={m.state === "busy" ? MFA_WORDS.starting : m.verified.length ? MFA_WORDS.another : MFA_WORDS.add} busy={m.state === "busy"} disabled={m.list.isPending} onPress={() => void m.start()} />
+          <Button full kind={m.verified.length ? "plain" : "primary"} label={m.state === "busy" ? MFA_WORDS.starting : m.verified.length ? MFA_WORDS.another : MFA_WORDS.add} busy={m.state === "busy"} disabled={m.list.isPending} onPress={() => { setCopied(""); void m.start(); }} />
         </>
       )}
     </Sheet>

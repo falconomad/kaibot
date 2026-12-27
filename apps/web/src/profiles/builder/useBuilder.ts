@@ -18,7 +18,7 @@ import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
+import { STEPS, autoName, isBand, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
 import { NEW_RUN, endsRun, inForce, notUsed, wholeIndex, type Running } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
@@ -71,9 +71,10 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
     // the pages of the run that plays this rule name its version, its nets and its limits (R32-APP-2)
     void qc.invalidateQueries({ queryKey: ["runProfile"] }); void qc.invalidateQueries({ queryKey: ["overview"] });
+    void qc.invalidateQueries({ queryKey: PK.sides }); void qc.invalidateQueries({ queryKey: ["sideRun"] });
     leave(r, mine);
   };
-  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [];
+  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [], card = old?.card ?? false;
   const [list1, setList1] = useState<ListDraft | null>(old?.list ?? null);
   // the save is kept with the draft before it leaves: after a reload, or in another tab, Save sends that same save again. The
   // name that leaves is the rule's name from then on (a list read again must not make it another save), until it is refused
@@ -139,7 +140,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     // a save that another tab is waiting for stays with the draft; only its own answer takes it away
     const out = sent.current ?? draftNow(draftKey)?.sent ?? null, wait = out && out.key !== answered ? out : null;
     if (saved && !wait && !list1 && typed === saved.name && changed(caps, c.eff, effective(caps, saved.settings)).length === 0) { dropDraft(draftKey); return; }
-    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed, left, list: list1 });
+    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed, left, card, list: list1 });
   };
   useEffect(() => { if (touched) keep.current(); }, [touched, c.draft, typed, step.id, seen, from, list1]); // eslint-disable-line react-hooks/exhaustive-deps
   const theirs = written(useDrafts().find((d) => d.key === draftKey)), idle = c.state.kind !== "confirm" && c.state.kind !== "saving" && !sent.current;
@@ -155,6 +156,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     ...(unused ? [unused] : []),
     ...(((builtIn && (at === 1 || at === 2 || last)) || (other && !over && last)) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
+    ...(card && !isBand(c.eff) && c.eff.trend_exit !== false && (at === 0 || last) ? ["Your old card sold a stock by its place only. This rule also sells one whose trend breaks, and does not buy it: switch Trend breaks off on the step Take profit to go by place only."] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),
     ...(!saved && touched && had.current && !here && !gone.current ? ["This draft was saved or deleted in another tab. Saving it here makes another rule."] : []),

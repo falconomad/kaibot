@@ -55,7 +55,7 @@ say the same thing:
 |---|---|---|---|
 | Which stocks | Which stocks | "The S&P 500 as it is each day." | about 500 stocks |
 | How it buys | The rule | "Trend momentum: buys the stocks that have risen most steadily, holds them for weeks." | Trend momentum |
-| | How many stocks at most | "It never holds more than this many." | 30 |
+| | How many stocks at most | "It buys nothing new while it holds this many. A lower number sells nothing by itself." | 30 |
 | | Size per stock | "Each stock is sized so one ordinary day moves the pot by at most this much." | 0.1% of the pot |
 | | How often it decides | "Once a week, after the close." | weekly |
 | | Market filter | "Buys only while SPY is above its 200-day average." | on |
@@ -64,9 +64,9 @@ say the same thing:
 | | Run end | "If the pot falls this far below its peak, kaibo sells everything and ends the run." | 21% below peak |
 | Limits | In stocks overall | "Up to this share of the pot is invested." | 60% |
 | | One stock | "No stock above this share of the pot." | 15% |
-| | One sector | "No sector above this share of the pot." | 40% |
-| | Cash aside | "Always kept in cash, plus a 3% reserve for costs." | 1% (+3%) |
-| | Overnight gap test | "Buys less, or not at all, when all stocks falling 10% overnight would cost more than this share of the pot." | 15% |
+| | One sector | "No buy takes a sector above this share of the pot. What is already held stays." | 40% |
+| | Cash aside | "Kept in cash when it buys. Never less than 3%, for costs." | 3% |
+| | Overnight gap test | "Buys less, or not at all, when all stocks falling 10% or more overnight would cost more than this share of the pot." | 15% |
 | | Daily loss cap | "Stops new buys for the rest of the day after this loss. Nothing is sold." | 1.5% (Steady 0.75%, Hunter 3%) |
 | | Orders per pass | "A backstop: at most this many orders in one decision." | 120 |
 | Safety nets | Emergency stops | "If kaibo goes quiet, a stop order goes under each stock held, 10% below its last price." | on |
