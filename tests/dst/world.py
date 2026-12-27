@@ -2527,7 +2527,9 @@ class Checker:
                 held = self.fills_qty.get(str(b["symbol"]), 0.0)
                 if (b.get("run_id"), ref) not in self.div_refs:
                     self.div_refs.add((b.get("run_id"), ref))
-                    if held > 1e-9:
+                    if isinstance(b.get("by"), dict):  # #1307: an amount, whoever holds the stock now (`_dividend_by`);
+                        self.fills_cash += float(b["amount"])  # whether it is the right one, the venue's cash says (7)
+                    elif held > 1e-9:
                         self.fills_cash += held * float(b["per_share"]) if b.get("per_share") is not None \
                             else float(b["amount"])
             elif kind == "div_accrual":  # #1215: the engine's receivable, until the venue pays it
