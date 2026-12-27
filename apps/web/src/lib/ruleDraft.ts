@@ -84,8 +84,8 @@ function readKey(k: DraftKey, v: unknown, lists: { id: number; name: string }[])
       if (!only(c, ["every", "day"])) fail();
       if (c.every === "month") return c.day === undefined || c.day === null ? { cadence: "monthly" } : fail();
       if (c.every !== "week") fail();
-      const d = typeof c.day === "string" ? DAYS.indexOf(c.day) + 1 : 0;
-      return d > 0 ? { cadence: "weekly", weekday: d as Weekday } : fail();
+      const i = typeof c.day === "string" ? DAYS.indexOf(c.day) : -1, d = i || 5; // the card names the day the orders go out, `weekday` the close before it
+      return i >= 0 ? { cadence: "weekly", weekday: d as Weekday } : fail();
     }
     case "filter":
       return v === "none" || v === "index_trend" ? { filter: v } : fail();

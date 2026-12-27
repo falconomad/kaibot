@@ -163,7 +163,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
         </View>
         {ed.cur && !ed.deleteMissing() && <Button kind="link" label="Delete list" onPress={ed.askDelete} />}
         {ed.save.kind === "saved" && ed.cur && !outside(savedSymbols(ed.cur)).length && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(listAsNewRule(ed.cur!.name))} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
-        {ed.cur && historySymbols(ed.cur).length > 0 && <History symbols={historySymbols(ed.cur)} asked={ed.asked} />}
+        {ed.cur && historySymbols(ed.cur).some((s) => !outside([s]).length) && <History symbols={historySymbols(ed.cur).filter((s) => !outside([s]).length)} asked={ed.asked} />}
         {ed.cur && ed.deleteMissing() && <Note>{"Deleting a list needs a database update that isn't applied yet. The list stays saved."}</Note>}
         {ed.del.kind === "error" && <Alert>{ed.del.text}</Alert>}
       </View>

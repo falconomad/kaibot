@@ -164,7 +164,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
       {ed.save.kind === "saved" && ed.cur && !outside(savedSymbols(ed.cur)).length && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
         ? <p className="kb-ml-next"><Link to={listAsNewRule(ed.cur.name)} className="btn rules-btn primary">Use in a new rule<Go /></Link></p>
         : <p className="kb-ml-next muted" role="status">Too small for a rule yet: add {RULE_LIST_MIN - savedSymbols(ed.cur).length} more.</p>)}
-      {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
+      {ed.cur && <ListHistory symbols={historySymbols(ed.cur).filter((s) => !outside([s]).length)} asked={ed.asked ?? null} />}
       {ed.cur && ed.deleteMissing() && <span className="muted" style={{ fontSize: "var(--t-sm)" }}>Deleting a list needs a database update that isn't applied yet. The list stays saved.</span>}
       {ed.del.kind === "error" && <span className="loss" role="alert" style={{ fontSize: "var(--t-sm)" }}>{ed.del.text}</span>}
 

@@ -233,6 +233,21 @@ def test_a_finished_test_is_said_once_to_the_owner(phone, state, result, title, 
     assert _told() == [{"title": title, "body": f"“Calm one”, version 1: {says}", "url": f"/profiles/custom/{p['id']}", "to": 1}]
 
 
+def test_a_deleted_rule_and_a_version_that_was_replaced_are_not_said(phone):
+    p = do_save("custom", "Edited", {"max_names": 5})
+    do_save("custom", "Edited", {"max_names": 6}, pid=p["id"])
+    for v in (1, 2):
+        t = j("public.kb_helper_profile_trial_next()", HELPER)
+        assert t["version"] == v
+        j(_finish(t["id"], _row(p["id"], v)), HELPER)
+    assert [m["body"].split(":")[0] for m in _told()] == ["“Edited”, version 2"]
+    q = do_save("custom", "Gone", {"max_names": 7})
+    t = j("public.kb_helper_profile_trial_next()", HELPER)
+    psql(f"update kaibot.run_profile set archived_at = now() where id = {q['id']};", role=None)
+    assert j(_finish(t["id"], _row(q["id"], 1)), HELPER)["state"] == "done"
+    assert len(_told()) == 1
+
+
 def test_anothers_rule_is_not_said_and_a_broken_push_never_holds_the_finish(phone):
     p = do_save("custom", "c", {"max_names": 5})
     psql(f"set session_replication_role = replica; update kaibot.run_profile set owner = '{HELPER}' where id = {p['id']};", role=None)

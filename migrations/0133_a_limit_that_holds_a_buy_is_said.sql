@@ -30,7 +30,8 @@
 --    not "Orders go out in 10 minutes" ("... and kaibo is stopped" when it was stopped as planned). (R37-APP-2, in `kaibot.notify_handle`) a decision caught up after its own send window has the
 --    day on which its orders go out: "Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)", and lasts a day from then.
 -- 7) (R38-APP-1) one notification when the past test of a rule made in the builder is done or could not run (`kaibot.run_profile_trial`, 0107),
---    as 0101 sends for the older rule cards: a trigger that never fails or holds the finish. Only the owner's rules, once per version.
+--    as 0101 sends for the older rule cards: a trigger that never fails or holds the finish. Only the owner's rules, once per version, and only
+--    the newest version of a rule that is not deleted.
 -- Seven helpers are new, for these only, and the trigger's function. A plan that no limit holds back has the same words as before.
 --
 -- On a database with rows of today: a plan, a reminder or a summary that was said is not said again. A send of the last three days on which
@@ -1606,7 +1607,9 @@ declare
 begin
   begin
     perform set_config('lock_timeout', '250ms', true);  -- undone with the block's own subtransaction on any error, as in 0101
-    select p.name, p.owner into v_name, v_owner from kaibot.run_profile p where p.id = new.profile_id;
+    select p.name, p.owner into v_name, v_owner from kaibot.run_profile p
+     where p.id = new.profile_id and p.archived_at is null  -- a deleted rule cannot be run, and the page shows the newest version's test only
+       and not exists (select 1 from kaibot.run_profile_version v where v.profile_id = p.id and v.version > new.version);
     if exists (select 1 from kaibot.owner o where o.user_id = v_owner) then
       perform kaibot.notify_emit('rule_test:profile:' || new.id, 'rule_test',
         'Your rule''s test ' || case when new.state = 'could_not_run' then 'could not run' else 'is in' end,
