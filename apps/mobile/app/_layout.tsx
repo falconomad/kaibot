@@ -22,7 +22,7 @@ import { anchorFor } from "@kaibot/shared/glow";
 import { Held, PageWait } from "@/Held";
 import { AuthProvider, beforeSignOut, useAuth } from "@/auth";
 import { wireFocus, wireOnline } from "@/net";
-import { leave, onTap, recheck } from "@/notify";
+import { leave, onTap, startCheck } from "@/notify";
 import { makeQueryClient } from "@/queries";
 import { RunProvider, pageOfRun } from "@/run";
 import { ThemeProvider, useTheme } from "@/theme";
@@ -57,8 +57,8 @@ export default function Root() {
 
 function Frame() {
   const { state, snapshot } = useAuth(), path = usePathname(), inside = state.kind === "signedIn";
-  // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; at start this phone's address is checked
-  useEffect(() => { if (!inside) return; void recheck(); return onTap((page) => router.navigate(pageOfRun(page) as never)); }, [inside]);
+  // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; this phone's address and time zone are checked
+  useEffect(() => { if (!inside) return; const checks = startCheck(), taps = onTap((page) => router.navigate(pageOfRun(page) as never)); return () => { checks(); taps(); }; }, [inside]);
   // the logo stays until the stored session is read, so the first page on screen has something on it; not longer than a
   // moment: a slow answer gets the page's skeleton
   const waiting = state.kind === "loading";

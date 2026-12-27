@@ -42,7 +42,9 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
 - A large send means many notifications: up to one per order, so up to 54 on a Wednesday. Settings says so; turning
   "Each order" off keeps the summary.
 - Quiet hours (optional, per device, her time): everything but safety waits until they end; a reminder that would
-  arrive after its send is dropped.
+  arrive after its send is dropped. They follow the device's own time zone: after travelling, the app sends the settings again
+  with the new zone when it starts or comes to the front there (R25-APP-2); until it is opened there, the old zone stands. The
+  times written in the texts do not follow the device: they are `kaibot.notify_config.tz` (see Times).
 
 ## How it works (never touches the engine)
 

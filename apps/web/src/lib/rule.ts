@@ -24,9 +24,11 @@ export const LOCKED_ROWS: { label: string; value: string }[] = [
 ];
 export const LOCKED_WHY = "Why: these were tested together with the rule. Changing one by hand would make the test meaningless.";
 
-/** The pot times a share, rounded to the thousand (spec 3.1: "about $93,000"). */
+/** The pot times a share, rounded in steps that fit its size (spec 2.4: "about $93,000", "about $2,900", "about $450"): with
+ *  thousands for every pot, 30% of $1,000 was "about $0" (R25-APP-1). */
 export function about(pot: number, pct: number): number {
-  return Math.round((pot * pct) / 100 / 1000) * 1000;
+  const v = (pot * pct) / 100, step = v >= 20_000 ? 1000 : v >= 1000 ? 100 : 10;
+  return Math.round(v / step) * step;
 }
 const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 export const aboutText = (pot: number, pct: number) => `about ${usd0.format(about(pot, pct))}`;
