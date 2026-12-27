@@ -27,3 +27,12 @@ export const WHY: [Moment, string, string, string, boolean, ((a: Answers) => voi
   ["exits.end", "LLY", "2026-12-23", "take profit: half sold", false], ["exits.end", "AMZN", "2026-12-18", "stop loss", true], ["exits.end", "GOOGL", "2026-12-17", "longest time held", true],
   ["trims.sent", "CAT", "2026-12-16", "fell out of the top ranks", false, part], ["trims.evening", "CAT", "2026-12-16", "fell out of the top ranks", false, partHeld]];
 export const TO_CLOSED = "The result of the holding is under";
+const AT = { trims: "Wed 16 Dec", exits: "Wed 23 Dec" };
+const up = (a: Answers) => { for (const o of (a.plan as { rules: { orders: Json[] }[] }).rules[0].orders) if (o.symbol === "XOM") o.action = "resize"; };
+/** R31-APP-1, "At the close of ...": the moment, its day, and for each stock its line and its tag. */
+export const CLOSE: [Moment, string, [string, string, string][], ((a: Answers) => void)?][] = [
+  ["trims.sent", AT.trims, [["CAT", "Sell all 27 shares · fell out of the top ranks", "filled"], ["GOOGL", "Sell 11 shares", "5 of 11 sold so far"], ["NVDA", "Sell 12 shares", "refused by the broker"], ["V", "Sell 6 shares", "filled"]]],
+  ["trims.evening", AT.trims, [["CAT", "Sell all 27 shares · fell out of the top ranks", "filled"], ["GOOGL", "6 shares not filled · expired at the close", "5 of 11 sold"], ["KO", "19 shares not filled · expired at the close", "not filled"], ["NVDA", "Sell 12 shares", "refused by the broker"], ["V", "Sell 6 shares", "filled"]]],
+  ["exits.sent", AT.exits, [["KO", "Sell all 63 shares · longest time held", "filled"], ["LLY", "Sell 3 shares · take profit", "filled"], ["AMZN", "Buy 22 shares · bought at the close of Wed 23 Dec", "filled"]]],
+  ["exits.end", AT.exits, [["V", "Sell all 19 shares · longest time held", "filled"], ["LLY", "Sell 3 shares · take profit", "filled"], ["AMZN", "Buy 22 shares · bought at the close of Wed 23 Dec", "filled"], ["XOM", "Buy 52 shares · bought at the close of Wed 23 Dec", "filled"]]],
+  ["exits.end", AT.exits, [["XOM", "Buy 52 shares · bought at the close of Wed 23 Dec", "filled"]], up]];

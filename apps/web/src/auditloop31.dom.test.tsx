@@ -8,7 +8,7 @@ import { setYearClock } from "./lib/fmt";
 import { Tape } from "./pages/Activity";
 import { Positions } from "./pages/Positions";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
-import { TO_CLOSED, WHY, evening } from "./testkit.auditloop31";
+import { CLOSE, TO_CLOSED, WHY, evening } from "./testkit.auditloop31";
 
 vi.mock("./lib/api", async () => ({ ...(await import("./pages/testkit-api")), optionalRpc: async () => null }));
 beforeEach(() => { reducedMotionOn(); localStorage.clear(); });
@@ -36,4 +36,10 @@ it("R31-APP-2: Closed says why each holding was sold", async () => {
   const page = text(document.body);
   for (const [symbol, why] of [["KO", "longest time held"], ["V", "longest time held"], ["AMZN", "stop loss"], ["GOOGL", "longest time held"]]) expect(page).toMatch(new RegExp(`${symbol}(?:(?!shares).)*${why} · held`));
   expect(page).not.toMatch(/LLY|sold · held/);
+});
+it.each(CLOSE)("R31-APP-1: %s, the orders at the close of %s say what was sold and what was not", async (at, on, orders, change) => {
+  await open(<Positions />, evening(at, change));
+  const page = text(document.body), list = page.slice(page.indexOf(`At the close of ${on}`));
+  for (const [symbol, line, tag] of orders) expect(list).toContain(`${symbol} ${line}${tag}`);
+  expect(list).not.toMatch(/of -\d/);
 });

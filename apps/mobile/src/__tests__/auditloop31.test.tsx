@@ -2,7 +2,7 @@
 import type { ReactElement } from "react";
 import { fireEvent, screen } from "@testing-library/react-native";
 import { setYearClock } from "@kaibot/shared/fmt";
-import { TO_CLOSED, WHY, evening } from "../../../web/src/testkit.auditloop31";
+import { CLOSE, TO_CLOSED, WHY, evening } from "../../../web/src/testkit.auditloop31";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { PortfolioScreen } from "../portfolio/PortfolioScreen";
 import { RUN, overview } from "../testkit/fixtures";
@@ -33,4 +33,8 @@ test.each(WHY.map((c) => [`${c.slice(0, 4).join(", ")}, under Closed: ${c[4]}`, 
 test("R31-APP-2: Closed says why each holding was sold", async () => {
   __route.params = { show: "closed" }; await open(<PortfolioScreen />, evening("exits.end")); const page = said();
   expect(page.match(/longest time held · held/g)).toHaveLength(3); expect(page).toContain("stop loss · held"); expect(page).not.toMatch(/sold · held/);
+});
+test.each(CLOSE.map((c) => [`${c[0]}, ${c[2].length} orders`, c] as const))("R31-APP-1: %s say what was sold and what was not", async (_n, [at, on, orders, change]) => {
+  await open(<PortfolioScreen />, evening(at, change)); const page = said(), list = page.slice(page.indexOf(`At the close of ${on}`));
+  for (const [symbol, line, tag] of orders) expect(list).toContain(`${symbol} ${line} ${tag}`);
 });
