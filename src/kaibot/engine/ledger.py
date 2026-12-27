@@ -171,8 +171,9 @@ class Book:
     dividends_by: dict[str, float] = field(default_factory=dict)
     # T-3 (fourth audit): symbol -> the splits booked, in journal order: {"on": ex date, "ratio", "cil": the price of
     # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
-    # after it, "more": the shares it brought, "after": how many closes there were, "late": `_split_seen`}. A fill
-    # folded later that traded before `on` is booked in post-split terms (`in_split_terms`)
+    # after it, "more": the shares it brought, "after": how many closes there were, "late": `_split_seen`, "seen":
+    # the places in `closes` of all that were at the price of after it already (`true_closes`)}. A fill folded later
+    # that traded before `on` is booked in post-split terms (`in_split_terms`)
     splits: dict[str, list[dict]] = field(default_factory=dict)
     # #1446 (triage 4, seed 2797261547): (strategy, symbol) -> the fills folded into the open sleeve, as (trade day,
     # signed shares as booked). A split folded after a trade on or after its ex-date splits only the shares held over
@@ -245,6 +246,18 @@ class Book:
         counted the old shares at the new price. The close itself stays as it was booked."""
         marks = {p["symbol"]: float(p["mark"]) for p in (self.closes[-1].positions if self.closes else ())}
         return sum(x["more"] * px for sym, px in marks.items() for x in self._late_splits(sym))
+
+    def true_closes(self) -> list[tuple[str, float]]:
+        """R23-ENGINE-1: (session, `close_equity_venue`) of every close, with what a split booked after it left out: it
+        counted the old shares at the new price (as `late_split_value`, for any close). For the limits that compare
+        closes (`owner_limits.past_of`); the closes themselves stay as they were booked."""
+        out = [(c.session, float(c.close_equity_venue)) for c in self.closes]
+        for sym, splits in self.splits.items():
+            for x in splits:
+                for i in x["seen"]:
+                    px = next(float(p["mark"]) for p in self.closes[i].positions if p["symbol"] == sym)
+                    out[i] = (out[i][0], out[i][1] + x["more"] * px)
+        return out
 
     def qty_by_symbol(self) -> dict[str, float]:
         out: dict[str, float] = {}
@@ -530,7 +543,9 @@ class Ledger:
         b.splits.setdefault(e["symbol"], []).append({
             "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None, "exact": exact,
             "more": exact - sum(s.qty for s in b.holders(e["symbol"])), "after": len(b.closes),
-            "late": self._split_seen(b, str(e["symbol"]), on, ratio)})
+            "late": self._split_seen(b.closes, str(e["symbol"]), on, ratio),
+            "seen": [i for i, c in enumerate(b.closes) if on and c.session >= on
+                     and self._split_seen(b.closes[:i + 1], str(e["symbol"]), on, ratio)]})
         for s in b.holders(e["symbol"]):
             if s.known is not None and on > s.known:
                 s.splits.append((on, ratio))
@@ -558,14 +573,14 @@ class Ledger:
         self._close_split_out(b, e["symbol"])
 
     @staticmethod
-    def _split_seen(b: Book, symbol: str, on: str, ratio: float) -> bool:
-        """R22-ENGINE-1: was the last close at the price of after this split already? Its session is the split's first
-        day or a later one, and its price is nearer to the other side of the split than to the last close before
-        `on` (without one, the day decides)."""
-        if not b.closes or not on or on > b.closes[-1].session:
+    def _split_seen(closes: Sequence[Close], symbol: str, on: str, ratio: float) -> bool:
+        """R22-ENGINE-1: was the last of these closes at the price of after this split already? Its session is the
+        split's first day or a later one, and its price is nearer to the other side of the split than to the last
+        close before `on` (without one, the day decides)."""
+        if not closes or not on or on > closes[-1].session:
             return False
-        marks = [(c.session, float(p["mark"])) for c in b.closes for p in c.positions if p["symbol"] == symbol]
-        if not marks or marks[-1][0] != b.closes[-1].session:
+        marks = [(c.session, float(p["mark"])) for c in closes for p in c.positions if p["symbol"] == symbol]
+        if not marks or marks[-1][0] != closes[-1].session:
             return False
         before = [m for day, m in marks if day < on]
         if not before or not before[-1] > 0 or not marks[-1][1] > 0 or ratio == 1:

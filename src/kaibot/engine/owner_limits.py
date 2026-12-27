@@ -34,8 +34,9 @@ class Past:
 
 
 def past_of(book, strategy: str, before: Past | None = None) -> Past:
-    """`Past` from a ledger book (engine/ledger.Book); `before`: what a resumed account had already."""
-    closes = tuple((c.session, float(c.close_equity_venue)) for c in book.closes)
+    """`Past` from a ledger book (engine/ledger.Book); `before`: what a resumed account had already. The closes with
+    every split booked since (`Book.true_closes`): one booked a night late is no loss, and hides none."""
+    closes = tuple(book.true_closes())
     sales = tuple((s, sym, pnl) for st, sym, s, pnl in book.sold if st == strategy)
     if before is None:
         return Past(float(book.amount), closes, sales)

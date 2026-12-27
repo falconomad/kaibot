@@ -317,6 +317,12 @@ return can always be read back.
   too high from then on: with a large holding the book is sold and the run ends once the split is booked (a true
   doubling looks the same, and a limit must not wait for it).
 
+- **A split booked a night or more late** leaves closes that counted the old shares at the new price. They stay as they
+  were booked: the close, the next session's start equity, the statement and the pages. Only what compares with
+  them is put right, from the ledger, so a restart finds the same: the book's stop and the daily stop that morning
+  (R22-ENGINE-1), and Custom's week and month limits (R23-ENGINE-1, `Book.true_closes`; only once the split is
+  booked, and not for a book taken over from Supabase's rows after it).
+
 ## Drill: Supabase unreachable for 10 minutes
 
 `tests/test_ledger_engine.py::test_drill_supabase_unreachable_for_10_minutes_keeps_stops_and_the_flatten`: Supabase
