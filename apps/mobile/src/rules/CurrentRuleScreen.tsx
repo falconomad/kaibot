@@ -15,7 +15,7 @@ import { RETIRED_RULE, THEN_NEW } from "@kaibot/shared/retired";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
 import { dateWord } from "@kaibot/shared/fmt";
-import { etAt, nextAction, sessionsFrom } from "@kaibot/shared/nextaction";
+import { etAt, nextAction, saleAsked, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
 import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, lostLine, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
@@ -177,9 +177,10 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
   );
 }
 
-function NextBlock({ run, overview, next, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
+function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   const t = useTheme();
   if (!overview) return <Bar w="60%" h={16} />;
+  const next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
   const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
   if (!next) return <T tone="text2">{extra ? `${extra.charAt(0).toUpperCase()}${extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</T>;

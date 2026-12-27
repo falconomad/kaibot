@@ -13,6 +13,7 @@ import { parsePlan, parseSold, withExpired } from "./multiday";
 import { nextAction } from "./nextaction";
 import { daySummary, groupOrders, sessionOf, summaryText } from "./orders";
 import { carriedToday, carryNow, lastPlan, sessionDate } from "./plantoday";
+import { withStop } from "./planwords";
 import { STALE, poll, stackPoll } from "./poll";
 import { dedupeTape, nextTapeBefore } from "./results";
 import { type Fill, eventsFrom, healthSales, mergeSales } from "./tapesales";
@@ -47,7 +48,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily, ...poll(paper ? 300_000 : false) });
-  const plans = withExpired(parsePlan(planQ.data), gone), today = sessionDate();
+  const plans = withStop(withExpired(parsePlan(planQ.data), gone), run, overview?.pending_commands), today = sessionDate();
   const last = paper ? lastPlan(plans, unfilledFrom(health.data?.events, run.id), book.data, today,
     carriedToday(plans, carriesFrom(health.data?.events, run.id), today, carryNow(run, overview, heldBook(book.data, overview?.ledger)))) : null;
   // #884: sales the watchdog made, from kb_health while the tape does not list them (before 0056)
