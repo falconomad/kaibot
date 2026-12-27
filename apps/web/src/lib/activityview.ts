@@ -197,12 +197,12 @@ export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
   }
   if (r.kind === "order") {
     const o = r.o, sold = o.side === "sell";
-    if (o.fills.length === 1) return { ...fillSheet(o.fills[0]), title: orderView(o).head };
+    if (o.fills.length === 1) { const s = fillSheet(o.fills[0]); return { ...s, title: orderView(o).head, closed: s.closed && !(o.left && o.pnl === null) }; }
     return { ...blank(orderView(o).head), rule: o.strategy,
       rows: [{ k: sold ? "Sold" : "Bought", v: `${sharesText(o.qty)} at ${px(o.avgPx)} average`, num: true }, { k: sold ? "Proceeds" : "Cost", v: money(o.value), num: true }, { k: "Rule", v: ruleName(o.strategy) },
         ...(sold ? [{ k: "Why it sold", v: orderWhy(o) }] : []), ...(sold && o.pnl !== null ? [{ k: "Result", v: signedMoney(o.pnl), num: true, tone: tone(o.pnl) }] : [])],
       list: { title: `${o.fills.length} fills`, items: o.fills.map((f) => { const t = fillTime(f); return ["", `${sharesText(f.qty)} at ${px(f.venue_px)}`, `${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)${t.broker ? "" : `, booked by ${NAME}`}`]; }) },
-      closed: o.source === "multi_day" && sold && o.pnl === null, tradeId: o.tradeId ?? null };
+      closed: o.source === "multi_day" && sold && o.pnl === null && !o.left, tradeId: o.tradeId ?? null };
   }
   const it = r.it, ex = explainSignal(it, { taken: taken(it), roomWhy: roomWhy(it) });
   const cf = it.counterfactual ?? (!taken(it) ? it.room?.counterfactual ?? null : null);

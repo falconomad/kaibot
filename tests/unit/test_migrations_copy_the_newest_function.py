@@ -83,7 +83,9 @@ COPIED = {
              "kaibot.plan_left_out(bigint, text, date)": ("0127", "c5f9ef541f51"),
              "public.kb_book_closed(bigint, int)": ("0132", "afce22cc72fb"),
              "public.kb_multiday_plan(bigint)": ("0127", "ca625fa6d270"),
-             "public.kb_results(bigint, date, date)": ("0132", "7ecbbd1d6e86")},
+             "public.kb_results(bigint, date, date)": ("0132", "7ecbbd1d6e86"),
+             "public.kb_results_orders(bigint)": ("0132", "4687d36f8d4f"),
+             "public.kb_tape(bigint, int, timestamptz)": ("0132", "d594fe186b91")},
 }
 
 

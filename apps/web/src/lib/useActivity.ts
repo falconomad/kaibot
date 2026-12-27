@@ -11,7 +11,7 @@ import { experimentTag, experimentsFrom, findExperiment } from "./experiment";
 import { ruleName } from "./explain";
 import { parsePlan, parseSold, withExpired } from "./multiday";
 import { nextAction } from "./nextaction";
-import { daySummary, groupOrders, sessionOf, summaryText } from "./orders";
+import { daySummary, groupOrders, sessionOf, sharesLeft, summaryText } from "./orders";
 import { carriedToday, carryNow, lastPlan, sessionDate } from "./plantoday";
 import { withStop } from "./planwords";
 import { STALE, poll, stackPoll } from "./poll";
@@ -48,9 +48,9 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const paper = run.kind === "paper";
   const planQ = useQuery({ queryKey: ["md-plan", run.id], queryFn: () => api.multidayPlan(run.id), enabled: paper, retry: false, ...poll(60_000) });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily, ...poll(paper ? 300_000 : false) });
-  const plans = withStop(withExpired(parsePlan(planQ.data), gone), run, overview?.pending_commands), today = sessionDate();
+  const plans = withStop(withExpired(parsePlan(planQ.data), gone), run, overview?.pending_commands), today = sessionDate(), held = heldBook(book.data, overview?.ledger);
   const last = paper ? lastPlan(plans, unfilledFrom(health.data?.events, run.id), book.data, today,
-    carriedToday(plans, carriesFrom(health.data?.events, run.id), today, carryNow(run, overview, heldBook(book.data, overview?.ledger)))) : null;
+    carriedToday(plans, carriesFrom(health.data?.events, run.id), today, carryNow(run, overview, held))) : null;
   // #884: sales the watchdog made, from kb_health while the tape does not list them (before 0056)
   const all: Item[] = [...loaded.filter((it): it is Item => it.kind !== "event"),
     ...mergeSales(loaded, healthSales(health.data?.events, run.id), !q.hasNextPage)];
@@ -58,7 +58,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   // #1325: fills become orders; a multi-day sale's result comes from the closed holding (the same query as Positions')
   const soldQ = useQuery({ queryKey: ["md-sold", run.id, 50], queryFn: () => api.bookClosed(run.id, 50), enabled: paper, retry: false, ...poll(300_000) });
   const orders = groupOrders(all.filter((it): it is Fill => it.kind === "fill"), parseSold(soldQ.data));
-  const orderRows: Row[] = orders.map((o) => ({ kind: "order", o, ts: o.ts }));
+  const orderRows: Row[] = orders.map((o) => ({ kind: "order", o: { ...o, left: sharesLeft(o, held) }, ts: o.ts }));
   const signalRows: Row[] = all.filter((it): it is Signal => it.kind === "signal" && (testOnly || it.mode !== "shadow"))
     .map((it) => ({ kind: "item", it, ts: itemTs(it) }));
   const planRows: Row[] = plans.filter((p) => p.decidedAt && (p.decides !== false || p.orders.length || p.sellSoon.length)).map((p) => ({ kind: "plan", p, ts: p.decidedAt! }));
