@@ -274,7 +274,8 @@ export function fieldsFrom(raw: unknown): RuleFields {
   const u = obj(o.universe);
   const h = obj(o.holds);
   const c = obj(o.cadence);
-  const day = c && typeof c.day === "string" ? DAYS.indexOf(c.day) + 1 : numOr(o.weekday);
+  // the card names the day the orders go out, `weekday` the close before it (R39-APP-1): "wed" is Tuesday's close
+  const day = c && typeof c.day === "string" ? DAYS.indexOf(c.day) || 5 : numOr(o.weekday);
   return normalise({
     universe: (u ? u.kind : o.universe) === "list" ? "list" : "sp500",
     list: str(u?.list_name) ?? str(o.list) ?? str(o.list_name), listId: numOr(u?.list_id ?? o.listId),
@@ -290,7 +291,7 @@ export function toWire(name: string, f: RuleFields, why: string): Record<string,
   return {
     name: fitName(name, f), universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
     signals: f.signals, holds: { top: f.enterN, keep_until_rank: f.stayM },
-    cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday - 1] } : { every: "month" },
+    cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday % 5] } : { every: "month" },
     filter: f.filter, why: why.replace(/\s+/g, " ").trim() || null,
   };
 }

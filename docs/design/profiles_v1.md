@@ -66,7 +66,7 @@ say the same thing:
 | | One stock | "No stock above this share of the pot." | 15% |
 | | One sector | "No sector above this share of the pot." | 40% |
 | | Cash aside | "Always kept in cash, plus a 3% reserve for costs." | 1% (+3%) |
-| | Overnight gap test | "Skips a stock if a gap this size overnight would hurt the pot too much." | 15% |
+| | Overnight gap test | "Buys less, or not at all, when all stocks falling 10% overnight would cost more than this share of the pot." | 15% |
 | | Daily loss cap | "Stops new buys for the rest of the day after this loss. Nothing is sold." | 1.5% (Steady 0.75%, Hunter 3%) |
 | | Orders per pass | "A backstop: at most this many orders in one decision." | 120 |
 | Safety nets | Emergency stops | "If kaibo goes quiet, a stop order goes under each stock held, 10% below its last price." | on |

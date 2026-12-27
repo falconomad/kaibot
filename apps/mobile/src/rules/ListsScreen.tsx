@@ -8,12 +8,13 @@ import Animated, { LinearTransition, ZoomIn } from "react-native-reanimated";
 import { NAME } from "@kaibot/shared/brand";
 import { companyName, searchCompanies } from "@kaibot/shared/companies";
 import { type HistoryItem, NO_DB, QUESTION, WHEN, historyWords, toAsk, waiting } from "@kaibot/shared/history";
-import { type ListEditor, checkWords, fitShort, historySymbols } from "@kaibot/shared/hooks/useLists";
+import { type ListEditor, checkWords, fitLine, fitShort, historySymbols } from "@kaibot/shared/hooks/useLists";
 import { groupLook, hueOf } from "@kaibot/shared/hues";
 import { MIN, poll } from "@kaibot/shared/poll";
 import { listAsNewRule } from "@kaibot/shared/profiles/builder/paths";
+import { outside, outsideWords } from "@kaibot/shared/profiles/custom/universe";
 import { useWhileOpen } from "@kaibot/shared/profiles/useStart";
-import { LIST_MIN, listFit } from "@kaibot/shared/rules";
+import { LIST_MIN } from "@kaibot/shared/rules";
 import { FILTERS_ON, LISTS_INTRO, LIST_EDIT_NOTE, THEMES_INTRO } from "@kaibot/shared/ruleWords";
 import { VIEW_ICON } from "@kaibot/shared/rulesview";
 import { type Item, MAX_NAME, MAX_TICKERS, isMissingFunction, listWords, rpcErrorText, saveBlocker, savedSymbols } from "@kaibot/shared/tickers";
@@ -84,6 +85,7 @@ export function ListsScreen() {
 }
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const NotRead = ({ ed }: { ed: ListEditor }) => <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<Btn label="Try again" onPress={() => { void ed.lists.refetch(); }} />}>{rpcErrorText(ed.lists.error)}</StateCard>;
 /** New list, then each saved list as a row that opens its editor. */
 function MyLists({ ed, open }: { ed: ListEditor; open: (name: string) => void }) {
   const t = useTheme(), [filters, setFilters] = useState(false), missing = ed.lists.isError && isMissingFunction(ed.lists.error);
@@ -93,10 +95,10 @@ function MyLists({ ed, open }: { ed: ListEditor; open: (name: string) => void })
       <SectionHead count={ed.saved.length ? String(ed.saved.length) : undefined}>My lists</SectionHead>
       {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
         : missing ? <StateCard title="Saved lists are not ready yet">{"Saved lists need a database update that isn't applied yet. You can still check tickers and use them."}</StateCard>
-        : ed.lists.isError && !ed.saved.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<Btn label="Try again" onPress={() => { void ed.lists.refetch(); }} />}>{rpcErrorText(ed.lists.error)}</StateCard>
-        : !ed.saved.length ? <StateCard title="No lists yet">{`Your own tickers. A rule may buy only from the list it picks. Type any US stock and ${NAME} checks it.`}</StateCard>
+        : ed.lists.isError && !ed.saved.length ? <NotRead ed={ed} />
+        : !ed.saved.length ? <StateCard title="No lists yet">{`Your own tickers. A rule may buy only from the list it picks. Type a stock and ${NAME} checks it.`}</StateCard>
         : <ListCard label="Saved lists">{ed.saved.map((l) => {
-          const syms = savedSymbols(l), look = groupLook("", syms), h = t.hue(look.hue), used = ed.usedBy(l.name), meta = `${plural(syms.length, "stock")} · ${fitShort(syms.length)}`;
+          const syms = savedSymbols(l), look = groupLook("", syms), h = t.hue(look.hue), used = ed.usedBy(l.name), meta = `${plural(syms.length, "stock")} · ${fitShort(syms)}`;
           return <ListRow key={l.name} title={l.name} label={`${l.name}. ${[meta, used].filter(Boolean).join(" · ")}`} hint={syms.join(", ")} onPress={() => open(l.name)}
             lead={<View style={{ width: 36, height: 36, borderRadius: t.radius.input, borderWidth: 1, borderColor: h.hl, backgroundColor: h.ht, alignItems: "center", justifyContent: "center" }}><HueIcon name={look.icon} size={20} color={h.h} /></View>}
             sub={<View style={{ gap: t.space[1] }}><T size="cap" tone="text2">{meta}</T>{used && <T size="cap">{used}</T>}{syms.length > 0 && <TileStack symbols={syms} />}</View>} />;
@@ -118,9 +120,10 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
   const states = ed.items.map((i) => `${i.symbol}:${i.state}`).join(), heard = useRef(states);
   useEffect(() => { if (states === heard.current) return; const old = new Set(heard.current.split(",")); heard.current = states; say(checkWords(ed.items.filter((i) => !old.has(`${i.symbol}:${i.state}`)))); }, [states, ed.items]);
   const hue = t.hue(n.total ? hueOf([...have]) : "from"), tint = n.total ? hue : { h: t.c.text, ht: t.c.surface, hl: t.c.line }, busy = ed.del.kind === "busy";
-  const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted");
+  const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted"), accepted = good.map((i) => i.symbol), never = outside(accepted);
   const wait = !!name && ed.cur?.name !== name && ed.landed === null, back = (words?: string) => <Back label="My lists" onPress={onBack}>{words && <T size="xl" accessibilityRole="header">{words}</T>}</Back>;
   if (wait && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (wait && ed.lists.isError && !missing && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<NotRead ed={ed} /></>;
   if (wait && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <View style={{ gap: t.space[4] }}>
@@ -135,7 +138,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
         <View style={{ gap: t.space[2] }}>
           <Label>Add stocks</Label>
           <TextInput {...field} accessibilityLabel="Add stocks" value={ed.draft} editable={!n.full} autoCapitalize="none" autoComplete="off" autoCorrect={false} spellCheck={false} returnKeyType="done" submitBehavior="submit" onSubmitEditing={ed.commit}
-            placeholder={n.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"} onChangeText={ed.setDraft} style={[field.style, { borderRadius: t.radius.pill }]} />
+            placeholder={n.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NVDA, PLTR"} onChangeText={ed.setDraft} style={[field.style, { borderRadius: t.radius.pill }]} />
           <Btn label="Add" disabled={n.full || !q} onPress={ed.commit} />
           {hits.length > 0 && <View accessibilityLabel="Matching companies" style={{ borderWidth: 1, borderColor: t.c.line, borderRadius: t.radius.row, backgroundColor: t.c.surface }}>
             {hits.map((h) => <Press key={h.symbol} scale={0.99} accessibilityLabel={`Add ${h.symbol}, ${h.name}`} onPress={() => { buzz("tick"); ed.addSymbol(h.symbol); }} style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], minHeight: 48, paddingHorizontal: t.space[3] }}><CompanyTile symbol={h.symbol} size={28} /><T size="sm" weight="600">{h.symbol}</T><Note numberOfLines={1} style={{ flex: 1 }}>{h.name}</Note><T tone="text2">+</T></Press>)}</View>}
@@ -152,14 +155,15 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
         </View>
           : <View style={{ padding: t.space[4], borderRadius: t.radius.row, borderWidth: 1, borderStyle: "dashed", borderColor: t.c.lineStrong }}><Note>{`No tickers yet. A rule's list needs at least as many stocks as the rule holds (${LIST_MIN} to 30).`}</Note></View>}
         {ed.removed && <View accessibilityLiveRegion="polite" style={{ flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: t.space[3], paddingLeft: t.space[4], borderRadius: t.radius.pill, backgroundColor: t.c.text }}><T size="sm" style={{ color: t.c.bg }}>{`Removed ${ed.removed.item.symbol}`}</T><Press onPress={ed.undo} accessibilityLabel="Undo" style={{ minHeight: t.size.tap, paddingHorizontal: t.space[4], justifyContent: "center" }}><T size="sm" weight="600" style={{ color: t.c.bg, textDecorationLine: "underline" }}>Undo</T></Press></View>}
-        <Note>{!n.total ? "Nothing added yet" : `${n.accepted.length} accepted${n.refused.length ? ` · ${n.refused.length} refused` : ""}${n.checking.length ? ` · ${n.checking.length} checking` : ` · ${listFit(n.accepted.length)}`}`}</Note>
+        <Note>{!n.total ? "Nothing added yet" : `${n.accepted.length} accepted${n.refused.length ? ` · ${n.refused.length} refused` : ""}${n.checking.length ? ` · ${n.checking.length} checking` : ` · ${fitLine(accepted)}`}`}</Note>
+        {never.length > 0 && <Note tone="amber" accessibilityLiveRegion="polite">{outsideWords(never)}</Note>}
         <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: t.space[3] }}>
           <Button primary={canSave} label={ed.save.kind === "saving" ? "Saving…" : ed.same ? "Saved" : ed.cur ? "Save changes" : "Save list"} disabled={!canSave} onPress={onSave} />
           <Note tone={ed.save.kind === "error" ? "down" : "text2"} accessibilityLiveRegion="polite" style={{ flexGrow: 1, flexShrink: 1, flexBasis: 160 }}>{saveNote}</Note>
         </View>
         {ed.cur && !ed.deleteMissing() && <Button kind="link" label="Delete list" onPress={ed.askDelete} />}
-        {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(listAsNewRule(ed.cur!.name))} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
-        {ed.cur && historySymbols(ed.cur).length > 0 && <History symbols={historySymbols(ed.cur)} asked={ed.asked} />}
+        {ed.save.kind === "saved" && ed.cur && !outside(savedSymbols(ed.cur)).length && (savedSymbols(ed.cur).length >= LIST_MIN ? <Button primary go label="Use in a new rule" onPress={() => go(listAsNewRule(ed.cur!.name))} /> : <Note>{`Too small for a rule yet: add ${LIST_MIN - savedSymbols(ed.cur).length} more.`}</Note>)}
+        {ed.cur && historySymbols(ed.cur).some((s) => !outside([s]).length) && <History symbols={historySymbols(ed.cur).filter((s) => !outside([s]).length)} asked={ed.asked} />}
         {ed.cur && ed.deleteMissing() && <Note>{"Deleting a list needs a database update that isn't applied yet. The list stays saved."}</Note>}
         {ed.del.kind === "error" && <Alert>{ed.del.text}</Alert>}
       </View>

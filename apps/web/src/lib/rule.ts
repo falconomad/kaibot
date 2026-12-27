@@ -144,6 +144,16 @@ export function nextOrders(now: number, sessions: string[], multiDay: unknown, s
   const et = etAt(now), send = told && [due, told].find((d) => d && (d > et.day || (d === et.day && et.min < sendUntilMin(d))));
   return send ? { decide: sessionBefore(send, sessions), send } : standard ? nextWeekly(now, sessions) : null;
 }
+/** While the engine is down: what comes first when it is back. Orders already decided go out late; only when the next decision's day is over
+ *  as well is that one taken instead (R36-APP-1). */
+export function backWord(next: { decide: string; send: string }, now: number, multiDay: unknown): string {
+  const rows = Object.values(obj(obj(multiDay)?.rules) ?? {}).map(obj).filter((r) => r && r.retired !== true), row = rows.find((r) => str(obj(r?.standing)?.state) === "due") ?? rows[0], st = obj(row?.standing);
+  const fill = str(st?.state) === "due" ? st?.fill_session : null, told = date(row?.next_fill), et = etAt(now);
+  // `next` is past the decision after the reported one: that one was missed. The engine makes up the latest it missed, at most some days back
+  if (told && next.send > told) return `When ${NAME} is back: a decision it missed comes first, if it is not too old.`;
+  const over = et.day > next.decide || (et.day === next.decide && et.min >= closeMin(next.decide));
+  return `When ${NAME} is back: ${fill && (date(fill) === next.send || !over) ? "any orders already decided go out" : `next decision ${dateWord(next.decide)}`}.`;
+}
 /** Beside the decision's day: after that day's close it is taken once its orders are due, and waits for the prices until then. */
 export function decideWord(next: { decide: string; send: string }, now: number, multiDay: unknown): string {
   const due = Object.values(obj(obj(multiDay)?.rules) ?? {}).some((r) => { const st = obj(obj(r)?.standing); return str(st?.state) === "due" && date(st?.fill_session) === next.send; });

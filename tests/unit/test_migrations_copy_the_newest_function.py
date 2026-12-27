@@ -78,6 +78,14 @@ COPIED = {
              "public.kb_results_orders(bigint)": ("0121", "dfdc91f2aeda"),
              "public.kb_statement(bigint, date)": ("0121", "dd3fd2b98712"),
              "public.kb_tape(bigint, int, timestamptz)": ("0121", "66d785516362")},
+    "0133": {"kaibot.notify_due(timestamptz)": ("0130", "bfc0a285a11c"),
+             "kaibot.notify_handle(bigint, timestamptz)": ("0131", "66def89e589b"),
+             "kaibot.plan_left_out(bigint, text, date)": ("0127", "c5f9ef541f51"),
+             "public.kb_book_closed(bigint, int)": ("0132", "afce22cc72fb"),
+             "public.kb_multiday_plan(bigint)": ("0127", "ca625fa6d270"),
+             "public.kb_results(bigint, date, date)": ("0132", "7ecbbd1d6e86"),
+             "public.kb_results_orders(bigint)": ("0132", "4687d36f8d4f"),
+             "public.kb_tape(bigint, int, timestamptz)": ("0132", "d594fe186b91")},
 }
 
 

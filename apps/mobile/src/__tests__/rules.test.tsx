@@ -335,3 +335,22 @@ test("R4-APP-4: a rule whose test could not run can be retired; nothing says tha
   expect(await screen.findByText("Its test could not run. Missing: prices for CRWV.")).toBeTruthy();
   expect(screen.queryByText(/kept below|In numbers|Kept unseen|final check|^Tested /)).toBeNull();
 });
+describe("audit loop, round 33 (the web's: listsearch.dom.test.tsx)", () => {
+  const WHY = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off: a rule with it cannot be saved.";
+  const mixed = { max_tickers: 40, max_lists: 20, min_only: 5, lists: [{ name: "Chips", updated_at: null, symbols: ["NVDA", "AMD", "AVGO", "MU", "INTC", "CRWV"].map((symbol) => ({ symbol, status: "accepted", etf: "XLK", in_catalogue: true, reason: null })) }] };
+  test("R33-APP-1: a list with a stock no rule can have is not ready, and says which", async () => {
+    serve([]); server.__answers.kb_ticker_lists = mixed;
+    await draw(<ListsScreen />, { frame: makeFrame() });
+    await fireEvent.press(await screen.findByRole("button", { name: "Chips. 6 stocks · take 1 off for a rule" }));
+    expect(await screen.findByText(WHY)).toBeTruthy(); expect(screen.getByText("6 accepted · take 1 off for a rule")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove CRWV" }));
+    expect(screen.queryByText(WHY)).toBeNull(); expect(screen.getByText("5 accepted · a rule from it can hold up to 5")).toBeTruthy();
+  });
+  test("R33-APP-3: a list whose read failed is not called deleted; Try again opens it", async () => {
+    serve([]); server.__answers.kb_ticker_lists = () => { throw { code: "57014", message: "canceling statement due to statement timeout" }; };
+    route.params = { list: "Chips" }; await draw(<ListsScreen />, { frame: makeFrame() });
+    expect(await screen.findByText("Couldn't load your saved lists", {}, { timeout: 4000 })).toBeTruthy(); expect(screen.queryByText("This list is not saved here")).toBeNull();
+    server.__answers.kb_ticker_lists = mixed; await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("6 of 40 tickers")).toBeTruthy();
+  });
+});

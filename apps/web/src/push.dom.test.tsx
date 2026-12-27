@@ -8,6 +8,7 @@ import { auditNode, lines } from "./a11y/axe";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts } from "./lib/push";
 import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_OLD_IOS } from "./components/PushCard";
 import { PUSH_NOT_SET_UP } from "./lib/pushkinds";
+import { remember, remembered } from "./lib/pushcheck";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
 vi.mock("./lib/api", async () => {
@@ -63,7 +64,7 @@ describe("the Settings card", () => {
   const made = { endpoint: "https://web.push.apple.com/xyz", unsubscribe: vi.fn(async () => true), toJSON: () => ({ keys: { p256dh: "P", auth: "A" } }) };
   const subscribe = vi.fn(async () => { existing = made; return made; });
   beforeEach(() => {
-    reducedMotionOn();
+    reducedMotionOn(); localStorage.clear();
     existing = null; permission = "default";
     rec.status.mockReset().mockResolvedValue(STATUS);
     rec.sub.mockReset().mockResolvedValue({ ok: true }); rec.unsub.mockReset().mockResolvedValue({ ok: true });
@@ -143,6 +144,14 @@ describe("the Settings card", () => {
     await activate(button("Turn on for this device"));
     await settle();
     expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "rule_test", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
+  });
+
+  it("APP34-1: turned on again by hand after the subscription was lost: the kinds and quiet hours chosen on this device stand", async () => {
+    remember({ endpoint: "https://web.push.apple.com/old", device: "This computer", categories: ["summary", "rule_test", "safety"], quietFrom: "23:00", quietUntil: "06:30" });
+    await mount(<PushCard />); await settle();
+    await activate(button("Turn on for this device")); await settle();
+    expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ endpoint: made.endpoint, categories: ["summary", "rule_test", "safety"], quietFrom: "23:00", quietUntil: "06:30" }));
+    expect(remembered()).toMatchObject({ categories: ["summary", "rule_test", "safety"], quietFrom: "23:00" });
   });
 
   it("quiet hours without a time are not saved: the card asks for it (R2-APP-4)", async () => {
@@ -255,7 +264,7 @@ describe("devices: their push service, and a Remove for each", () => {
   const dev = (endpoint: string, device: string) => ({ endpoint, channel: "webpush" as const, device, categories: DEFAULT_CATEGORIES, quiet_from: null,
     quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null });
   beforeEach(() => {
-    reducedMotionOn();
+    reducedMotionOn(); localStorage.clear();
     rec.status.mockReset().mockResolvedValue({ ...STATUS, devices: [dev("https://web.push.apple.com/mine", "iPhone"), dev("https://collector.example/p", "iPhone")] });
     rec.unsub.mockReset().mockResolvedValue({ ok: true });
     Object.defineProperty(navigator, "userAgent", { value: MAC, configurable: true });

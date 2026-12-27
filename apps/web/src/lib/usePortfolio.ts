@@ -67,7 +67,8 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const notes = planNotes(plans, carries, today);
   const withCarry = tonight.map((o) => {
     const pl = current.find((x) => x.rule === o.rule);
-    return pl && !o.carriedFrom && (o.action === "buy" || o.action === "resize") ? { ...o, carry: buyState(pl, o, carries, b, today) } : o;
+    // R31-APP-1: only an order that buys; a sale, a trim or a part sale says the order's own state
+    return pl && !o.carriedFrom && o.sharesTarget > o.sharesNow ? { ...o, carry: buyState(pl, o, carries, b, today) } : o;
   });
   const unmatched = unfilled.filter((u) => !tonight.some((o) => o.rule === u.rule && o.symbol === u.symbol && (!o.fillsAt || o.fillsAt === u.session)));
   const exits = exitKinds(multiDayFrom(engineDetail(overview?.heartbeat)));

@@ -62,6 +62,15 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
     ("0132", "public.kb_book"): (7, "the stock under the name it has now; what a spin-off moved"),
     ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
+    # each of these lines is back: the buys that a limit holds back are taken out and said on their own (R30-APP-1)
+    ("0133", "kaibot.notify_due"): (9, "the buys that no limit holds back; what size changes make room for"),
+    ("0133", "kaibot.notify_handle"): (3, "size changes; the title and the life of a late plan (R37-APP-2)"),
+    ("0133", "kaibot.plan_left_out"): (1, "the statement goes on after its last sentence"),
+    ("0133", "public.kb_multiday_plan"): (1, "the event's id is read too"),
+    # each of these lines is back around the same cost, less what a spin-off took of it (the review of 0132)
+    ("0133", "public.kb_book_closed"): (5, "a share's cost after a spin-off; what is why it closed (R31-APP-2)"),
+    ("0133", "public.kb_results"): (2, "a share's cost after a spin-off booked before the sale"),
+    ("0133", "public.kb_tape"): (1, "the event's id is read too (R31-APP-2)"),
 }
 
 
