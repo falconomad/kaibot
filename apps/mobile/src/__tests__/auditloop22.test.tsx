@@ -43,3 +43,10 @@ test("a list that could not be read is said on the start page, not \"no run\"", 
   runs.mockRejectedValue(new Error("boom")); await open("/start", {}, <StartScreen />);
   expect(await screen.findByRole("button", { name: /again/i })).toBeTruthy(); expect(screen.queryByText("Start your first paper run")).toBeNull();
 });
+describe("Back at the builder's first step", () => {
+  const back = async () => { await open("/profiles/custom", { d: "k1" }, <NewBuilderScreen />); await fireEvent.press(await screen.findByRole("button", { name: "Back" })); };
+  test("without a run: the start page it came from, not a second one over the builder, which Back would leave for the builder again", async () => {
+    runs.mockResolvedValue([]); await back(); expect(router.dismissTo).toHaveBeenCalledWith("/start"); expect(router.navigate).not.toHaveBeenCalled();
+  });
+  test("the list of runs could not be read: Rules, as with a run", async () => { runs.mockRejectedValue(new Error("boom")); await back(); expect(router.navigate).toHaveBeenCalledWith("/rule/rules"); });
+});
