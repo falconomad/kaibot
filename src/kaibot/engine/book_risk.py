@@ -22,6 +22,7 @@ from kaibot.engine.core_common import (
     MD_BAR_MAX_AGE_MIN,
     MD_BROKER_MAX_AGE_S,
     MD_FAR_PCT,
+    MD_PEAK_STEP,
     MD_UNCONFIRMED_ALARM_MIN,
     _et,
     log,
@@ -200,6 +201,69 @@ class BookRisk:
                         best = v if best is None else max(best, v)
         return best
 
+    def _seen_marks(self, b) -> dict[str, dict]:
+        """R22-ENGINE-1: the prices of the book's last two closes as the engine saw them at the bell (their `mark`
+        entries), before the official close marked them again: session -> {(rule, symbol): price}."""
+        key = (b.run_id, *(c.session for c in b.closes[-2:]))
+        if self.__dict__.get("_seen_marks_of", (None,))[0] != key:
+            got = {}
+            for _, _, _, e in self.journal.entries(kinds=("mark",)):
+                if e.get("run_id") == b.run_id and str(e.get("session")) in key[1:]:
+                    got[str(e["session"])] = {tuple(k.split("|", 1)): _price(v)
+                                              for k, v in (e.get("prices") or {}).items()}
+            self._seen_marks_of = (key, got)
+        return self._seen_marks_of[1]
+
+    def _peak_marks(self, b) -> dict[tuple[str, str], float]:
+        """R22-ENGINE-1: the holdings whose last close alone must not raise the book's peak -> the price they count at
+        in it. One wrong official close, or that of a reverse split nobody has listed yet (the old shares at the new
+        price), moved the peak for good; the next morning the true price was a "fall" from it and the book was sold.
+
+        A close counts in full up to MD_FAR_PCT % above the prices known without it: the last one the session saw, and
+        the close of the session before. Not the one it saw when that was a step of MD_PEAK_STEP or more. Further up,
+        the holding stands at the higher of these until a live price of the next session shows it. With neither of
+        them (a book taken over) the close counts, as before. Read from the ledger and the journal: a restart finds
+        the same. All in the shares held now."""
+        if not b.closes:
+            return {}
+        seen, last, out = self._seen_marks(b), b.closes[-1], {}
+        prev = b.closes[-2] if len(b.closes) > 1 else None
+
+        def of(c, k) -> tuple[float | None, float | None]:
+            return next((_price(p["mark"]) for p in c.positions if (p["strategy"], p["symbol"]) == k), None), \
+                seen.get(c.session, {}).get(k)
+
+        for k, sl in b.sleeves.items():
+            px = b.close_mark(sl)
+            mark, bell = of(last, k)
+            if px is None or mark is None:
+                continue
+            known = []
+            if prev is not None:
+                r = math.prod(x["ratio"] for x in b.splits.get(k[1], ()) if x["on"] > prev.session)
+                known = [x / r for x in of(prev, k) if x is not None]
+            if not known and sl.opened == last.session:
+                known = [sl.avg_cost]
+            if bell is not None and not (known and bell * px / mark >= MD_PEAK_STEP * max(known)):
+                known.append(bell * px / mark)
+            if known and px > max(known) * (1 + MD_FAR_PCT / 100):
+                out[k] = max(known)
+        return out
+
+    def _above_known(self, b, doubt: Sequence[str], live: bool) -> tuple[float, list[str]]:
+        """R22-ENGINE-1: how much of the book's equity at this check does not count for a new peak, and in which
+        holdings: those at their last close whose close counts lower (`_peak_marks`)."""
+        from kaibot.engine.failsafe import multi_day_names
+
+        names, marks, over = set(multi_day_names()), self._peak_marks(b), {}
+        for k, sl in b.sleeves.items():
+            if k[0] not in names or not sl.qty > 1e-9:
+                continue
+            px = self._md_price_checked(k[1], sl)[0] if live and k[1] not in doubt else None
+            if px is None and k in marks:
+                over[k] = sl.qty * (self._close_base(sl) - marks[k])
+        return sum(over.values()), sorted({k[1] for k in over})
+
     def _nan_alarm(self, rid: int, now: datetime, why: str) -> None:
         """Audit 6, R6-5: one `multi_day_book_unchecked` event per run, day and reason when the book's equity is
         not a number."""
@@ -283,7 +347,7 @@ class BookRisk:
             return
         end = min(r.builder.limits.run_drawdown_end_pct for r in rules)
         now = self.now()
-        why = None
+        why, doubt, live = None, [], not at_close
         if not at_close:  # M9 1.1: holdings whose shares are in doubt (an unbooked split) are not measured live
             why, doubt = self._book_doubt(b)
             if why is not None:
@@ -311,7 +375,7 @@ class BookRisk:
         if not math.isfinite(equity) and not at_close:
             # audit 6, R6-5: a NaN never reads as "not ended" (every comparison with it is False: the breach was
             # cleared and the line could not fire). The book is measured at its last close marks instead, and named
-            equity = float(b.amount) + self._book_pnl(live=False)
+            equity, live = float(b.amount) + self._book_pnl(live=False), False
             self._nan_alarm(rid, now, "the book's equity at live prices is not a number: measured at the last close "
                                       "marks")
         if not math.isfinite(equity):  # not even at the marks: nothing is judged, a journalled breach stays
@@ -328,7 +392,14 @@ class BookRisk:
             self._book_peak_ts = now.isoformat()
             self._book_start = (rid, self._book_peak_ts)
             self.journal.append("md_book_peak", {"run_id": rid, "peak": round(peak, 2), "ts": self._book_peak_ts})
+        top = equity  # what counts for a new peak: a loss always counts in full, a rise only once it is known
         if equity > peak + 0.005:
+            over, waits = self._above_known(b, doubt, live)
+            top = equity - over
+            if waits and at_close:
+                log.warning("the multi-day book's peak: the last close of %s is far above every price known before it: "
+                            "it counts once the next session shows it", ", ".join(waits))
+        if top > peak + 0.005:
             # M9 1.1 (audit R1): the peak never comes down, so one high reading must not set it. At the close
             # marks it is taken at once; during the session only from two readings above it at least
             # BREACH_CONFIRM_S apart (the lower of the two), as the breach itself needs two checks.
@@ -338,13 +409,13 @@ class BookRisk:
                 # E26-4 (audit 6, #1536): only from the official closes. The close's first marks are the last
                 # minute bar, unchecked; the peak never comes down, so one bad print there would move the line for
                 # good. The official close (`_official_step`) marks the session again and calls here once more
-                new = equity if b.closes and b.closes[-1].official else None
+                new = top if b.closes and b.closes[-1].official else None
             elif t is None:
-                self._peak_try = (rid, now, equity)
+                self._peak_try = (rid, now, top)
             elif (now - t[1]).total_seconds() >= BREACH_CONFIRM_S:
-                new = min(t[2], equity)
+                new = min(t[2], top)
             else:
-                self._peak_try = (rid, t[1], min(t[2], equity))
+                self._peak_try = (rid, t[1], min(t[2], top))
             if new is not None:
                 peak, self._peak_try = new, None
                 self._book_peak_ts = now.isoformat()

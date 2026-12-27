@@ -177,3 +177,141 @@ def test_which_mark_a_split_booked_late_leaves(tmp_path):
     assert fold(DAY2, 100.0, 51.0) == (51.0, 510.0)  # late
     assert fold(DAY3, 100.0, 100.0) == (50.0, 0.0)  # on its own day
     assert fold(DAY2, 100.0, 99.0) == (49.5, 0.0)  # listed as of DAY2, but that close was the old shares' price
+
+
+# ---------------------------------------------------------------- the official close and the peak
+
+
+def late(tmp_path, monkeypatch, n, *, new_count=True, held=("A", "C"), sym="C"):
+    """A 1-for-n reverse split on DAY2 that is listed on the morning of DAY3."""
+    d = Drill(tmp_path, monkeypatch, held=held, paid=after(100.0 * n, sym), listed={DAY3: [split(sym, 1 / n)]})
+    if new_count:
+        d.count(sym, STOCKS[sym] / n)
+    return d
+
+
+@pytest.mark.parametrize("restart", [False, True])
+@pytest.mark.parametrize("n", [10, 4, 2])
+def test_a_reverse_split_listed_the_next_morning_never_moves_the_peak(tmp_path, monkeypatch, n, restart):
+    d = late(tmp_path, monkeypatch, n)
+    d.day(DAY2)
+    d.evening(DAY2)
+    assert d.peak() == pytest.approx(10_000) and d.book.closes[-1].official
+    if restart:
+        d.restart()
+        d.w.at(DAY2, "21:00")
+        d.restart()
+    d.day(DAY3, 0, 6)
+    assert d.peak() == pytest.approx(10_000) == d.equity() and not d.ended()
+    if restart:
+        d.restart()
+    d.day(DAY3, 6)
+    d.evening(DAY3)
+    d.day(DAY4, 0, 4)
+    assert d.peak() == pytest.approx(10_000) == d.equity() and not d.ended()
+
+
+def test_a_reverse_split_booked_the_same_evening_never_moves_the_peak(tmp_path, monkeypatch):
+    """Between the close and its official close, and with the second read after it."""
+    d = late(tmp_path, monkeypatch, 10)
+    d.day(DAY2)
+    d.evening(DAY2, "10:11")
+    d.eng._book_action(d.book, split("C", 0.1))
+    d.evening(DAY2, "10:45", "20:20")
+    assert d.peak() == pytest.approx(10_000) == d.equity()
+    d.day(DAY3, 0, 4)
+    assert d.peak() == pytest.approx(10_000) == d.equity() and not d.ended()
+
+
+WRONG = {"one x10": {("B", DAY2): 1000.0}, "all x4": {(s, DAY2): 400.0 for s in STOCKS},
+         "all x1.5": {(s, DAY2): 150.0 for s in STOCKS}, "all x1.3": {(s, DAY2): 130.0 for s in STOCKS}}
+
+
+@pytest.mark.parametrize("broker_down", [False, True])
+@pytest.mark.parametrize("what", WRONG)
+def test_a_wrong_official_close_never_moves_the_peak(tmp_path, monkeypatch, what, broker_down):
+    """`broker_down`: no price from the broker the next morning. The bars alone are not believed there (more than
+    10% from the last close), so the holdings stand at the wrong close: that is no new peak either."""
+    d = Drill(tmp_path, monkeypatch, held=("A", "B", "C"), closed=WRONG[what])
+    d.day(DAY2)
+    d.evening(DAY2)
+    d.restart()
+    if broker_down:
+        have = d.w.broker.positions
+        d.w.broker.positions = lambda: {s: {**p, "current_price": None} for s, p in have().items()}
+    d.day(DAY3, 0, 6)
+    assert d.peak() == pytest.approx(10_000) and not d.ended()
+    d.day(DAY3, 6)
+    d.evening(DAY3)
+    assert d.peak() == pytest.approx(10_000) == d.equity() and not d.ended()
+
+
+def test_a_close_ten_times_too_low_sells_nothing_and_hides_no_later_rise(tmp_path, monkeypatch):
+    """x0.1 of the largest holding on DAY2; on DAY3 the others rise 30%: the peak takes it at the second reading."""
+    d = Drill(tmp_path, monkeypatch, held=("A", "C"), closed={("C", DAY2): 10.0}, paid={("A", DAY3): 130.0})
+    d.day(DAY2)
+    d.evening(DAY2)
+    assert d.equity() == pytest.approx(4_600) and d.peak() == pytest.approx(10_000) and not d.ended()
+    d.day(DAY3, 0, 3)
+    assert d.equity() == d.peak() == pytest.approx(10_270) and not d.ended()
+
+
+# ---------------------------------------------------------------- true prices: the peak rises, a loss counts at once
+
+
+@pytest.mark.parametrize("held,rise", [(("A", "B"), {"B": 1.3}), (("A", "B", "C"), {s: 1.12 for s in STOCKS})])
+def test_a_true_rise_moves_the_peak_at_the_second_reading_and_the_official_close(tmp_path, monkeypatch, held, rise):
+    """One stock up 30%, or the whole book up 12%, from DAY2's open on, and 5% more in the closing auction."""
+    value = sum(STOCKS[s] * 100 * (x - 1) for s, x in rise.items())
+    more = sum(STOCKS[s] * 100 * x * 0.05 for s, x in rise.items())
+    d = Drill(tmp_path, monkeypatch, held=held, paid={(s, DAY2): 100 * x for s, x in rise.items()},
+              closed={(s, DAY2): 100 * x * 1.05 for s, x in rise.items()})
+    d.day(DAY2, 0, 1)
+    assert d.peak() == pytest.approx(10_000)  # seen once
+    d.day(DAY2, 1, 2)
+    assert d.peak() == pytest.approx(10_000 + value)
+    d.day(DAY2, 2)
+    d.evening(DAY2, "10:11")
+    assert d.peak() == pytest.approx(10_000 + value)
+    d.evening(DAY2, "10:45")
+    assert d.peak() == pytest.approx(10_000 + value + more) == d.equity()
+
+
+def test_a_true_jump_in_the_closing_auction_counts_the_next_morning(tmp_path, monkeypatch):
+    """25% up at the close, never seen in the session: one reading. The rest of the book's rise counts at once, the
+    jump at the second reading of the next session."""
+    d = Drill(tmp_path, monkeypatch, held=("A", "C"), closed={("C", DAY2): 125.0, ("A", DAY2): 109.0},
+              paid={("C", DAY3): 125.0, ("A", DAY3): 109.0})
+    d.day(DAY2)
+    d.evening(DAY2)
+    assert d.equity() == pytest.approx(11_581) and d.peak() == pytest.approx(10_081)
+    d.day(DAY3, 0, 1)
+    assert d.peak() == pytest.approx(10_081)
+    d.day(DAY3, 1, 2)
+    assert d.peak() == pytest.approx(11_581)
+
+
+def test_a_true_crash_of_half_with_no_split_ends_the_book_at_the_second_reading(tmp_path, monkeypatch):
+    d = Drill(tmp_path, monkeypatch, held=("A", "C"), paid=after(50))
+    d.day(DAY2, 0, 1)
+    assert not d.ended()
+    d.day(DAY2, 1, 2)
+    assert d.ended() and d.equity() == pytest.approx(7_000)
+
+
+def test_a_true_crash_after_a_wrong_close_ends_the_book(tmp_path, monkeypatch):
+    d = Drill(tmp_path, monkeypatch, held=("A", "C"), closed={("C", DAY2): 1000.0}, paid={("C", DAY3): 55.0})
+    d.day(DAY2)
+    d.evening(DAY2)
+    d.day(DAY3, 0, 3)
+    assert d.ended() and d.equity() == pytest.approx(7_300)
+
+
+def test_without_an_official_close_the_peak_waits_for_the_next_session(tmp_path, monkeypatch):
+    d = Drill(tmp_path, monkeypatch, paid={("A", DAY3): 120.0})
+    d.eng.official_closes = None
+    d.day(DAY2)
+    d.evening(DAY2)
+    assert d.peak() == pytest.approx(10_000)
+    d.day(DAY3, 0, 2)
+    assert d.peak() == pytest.approx(10_180) == d.equity()
