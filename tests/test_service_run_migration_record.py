@@ -267,7 +267,7 @@ def _live_bodies(tmp_path: Path, migrations: Path, rows: list[tuple[str, str]], 
 def _behind(tmp_path: Path, rows: list[tuple[str, str]], live: int | None = None) -> tuple[Path, dict[str, str]]:
     """`repo` pinned to an older release, its `origin` holding main: a 0121 that changes kaibot.r4_probe from 1 to 2,
     and a 0122 (pending) that changes it to 3. `live`: what the database's r4_probe answers, beside main's functions."""
-    rows = [r for r in rows if not "0121" < r[1][:4] < "0130"]  # this small world ends at its own 0122
+    rows = [r for r in rows if not "0121" < r[1][:4] < "0990"]  # this small world ends at its own 0122
     repo, env = _repo(tmp_path, rows)
     env["KAIBOT_MIGRATIONS_PGSERVICE"] = "kaibot-prod"
     shutil.copy2(ROOT / "scripts" / "migration_body_check.py", repo / "scripts")
@@ -345,10 +345,10 @@ def test_r4_ops_2_function_bodies_that_could_not_be_read_are_a_warning(tmp_path,
 
 
 def test_r4_ops_2_a_row_that_main_does_not_know_is_still_red(tmp_path):
-    repo, env = _behind(tmp_path, [*ROWS, ("20261225200000", "0130_m")])
+    repo, env = _behind(tmp_path, [*ROWS, ("20261225200000", "0990_m")])
     r = _daily(repo, env)
     log = (repo / "logs" / "migration_record.log").read_text()
-    assert r.returncode == 1 and "history: 0130 has a row" in log and "migration record: 1 differences" in log, log
+    assert r.returncode == 1 and "history: 0990 has a row" in log and "migration record: 1 differences" in log, log
 
 
 def test_r4_ops_2_without_github_it_warns_and_says_what_it_compared_with(tmp_path, pings):
