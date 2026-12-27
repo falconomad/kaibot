@@ -50,8 +50,9 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // the version this page started from: a newer one read later is only taken over when nothing here is lost by it (W10-2)
   const [saved, setSaved] = useState(now), qc = useQueryClient();
   const [first] = useState(() => goOn(caps, draftKey, now)), old = first.old, [from, setFrom] = useState(first.from);
-  const all = s === "all" && !wide, was = useRef(stepIndex(old?.step ?? null)), at = s && s !== "all" ? stepIndex(s) : was.current, adding = at === 1 && add === "1" && ownRuleLive(caps), step = STEPS[at], last = at === STEPS.length - 1;
-  was.current = at; // the list of steps goes back to the step it was opened from
+  const all = s === "all" && !wide, opened = useRef(stepIndex(old?.step ?? null)), was = useRef(opened.current),
+    at = s && s !== "all" ? stepIndex(s) : s ? was.current : opened.current, adding = at === 1 && add === "1" && ownRuleLive(caps), step = STEPS[at], last = at === STEPS.length - 1;
+  was.current = at; // the list of steps goes back to the step it was opened from; an address without a step is the one the page opened on (R21-APP-2)
   useEffect(() => { if (first.done) dropDraft(draftKey); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [seen, setSeen] = useState(Math.max(old?.seen ?? 0, saved ? STEPS.length : at + 1));
   const [typed, setTyped] = useState<string | null>(old?.name ?? saved?.name ?? null);
@@ -155,6 +156,6 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     name: shown, rename: (x: string) => { froze.current = false; setTouched(true); setTyped(x); }, nameBad: c.state.kind === "refused" && c.state.key === "name",
     /** the example of what it would pick stands on these steps */ picks: !last && !all && (wide || at === 1 || at === 4),
     /** a refusal of the save, said on the step it opened */ why: c.state.kind === "refused" && !last ? c.state.text : null,
-    cannotSave: busy || c.blocked || !shown.trim(), fix: c.blocked ? `Fix the values marked in red first. ${Object.values(c.errors).join(" ")}`.trim() : null,
+    cannotSave: busy || gone.current || c.blocked || !shown.trim(), fix: c.blocked ? `Fix the values marked in red first. ${Object.values(c.errors).join(" ")}`.trim() : null,
   };
 }

@@ -72,8 +72,8 @@ export function ValueSlider({ f, name = label(f), value, disabled, put, bad: set
         <StepButton by={1} label={`${name}: more`} disabled={disabled || value >= hi} onPress={() => nudge(1)} />
         <View style={{ justifyContent: "center" }}>
         <TextInput value={text} editable={!disabled} accessibilityLabel={`${name}, the number`} accessibilityHint={say ?? undefined} keyboardType="decimal-pad" returnKeyType="done" selectTextOnFocus maxFontSizeMultiplier={MAX_SCALE} keyboardAppearance={t.scheme} selectionColor={t.c.accent}
-          onBlur={() => { before.current = null; }}
-          onChangeText={(x) => { setText(x); const from = before.current ??= value; const r = checkTyped(f, x); if ("error" in r) { setBad(r.error); setInvalid(true); if (value !== from) { setSeen(from); put(from); } } else { setBad(null); setInvalid(false); put(r.value); } }}
+          onBlur={() => { before.current = null; if (!bad) setText(String(value)); }}
+          onChangeText={(x) => { setText(x); const from = before.current ??= value; const r = checkTyped(f, x); if ("error" in r) { setBad(r.error); setInvalid(true); if (value !== from) { setSeen(from); put(from); } } else { setBad(null); setInvalid(false); setSeen(r.value); put(r.value); } }}
           style={[fontBox, { width: wide ? 112 : 80, minHeight: t.size.tap, paddingVertical: 0, paddingLeft: t.space[2], paddingRight: unit ? t.space[6] + t.space[1] : t.space[2], textAlign: "right", borderWidth: 1, borderRadius: t.radius.input, borderColor: say ? t.c.loss : t.c.control, backgroundColor: t.c.bg, color: disabled ? t.c.text3 : t.c.text, fontSize: t.type.lg, fontFamily: face("700"), fontVariant: ["tabular-nums"] }]} />
         {unit !== "" && <View pointerEvents="none" style={{ position: "absolute", right: t.space[2], width: t.space[5], alignItems: "center" }}><T tone={disabled ? "text3" : "text2"} maxFontSizeMultiplier={1} accessibilityElementsHidden importantForAccessibility="no">{unit}</T></View>}
         </View>
