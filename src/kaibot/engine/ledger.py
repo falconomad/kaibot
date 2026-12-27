@@ -153,6 +153,9 @@ class Book:
     realized_venue: float = 0.0  # since the run began (fills only)
     day_realized: float = 0.0
     day_dividends: float = 0.0
+    # R19-ENGINE-4: the part of `day_dividends` that belongs to a session closed without it (`closed` in its entry): it
+    # is no gain of today, so it counts in the start equity, not in the day's result a loss limit goes by
+    late_dividends: float = 0.0
     booked: set = field(default_factory=set)  # refs of corporate actions already booked
     broker_cash0: float | None = None
     # #206: realised P&L and dividends since the run began, per strategy (the multi-day book's own P&L)
@@ -217,8 +220,9 @@ class Book:
         out = self.book_carried if names else 0.0
         out += sum(v - self.day_by.get(k, 0.0) for k, v in self.realized_by.items() if k in names)
         out += sum(v for k, v in self.dividends_by.items() if k in names)
-        return out - self.day_dividends + sum(float(p["qty"]) * (float(p["mark"]) - float(p["avg_cost"]))
-                                              for p in self.closes[-1].positions if p["strategy"] in names)
+        out += self.late_dividends - self.day_dividends
+        return out + sum(float(p["qty"]) * (float(p["mark"]) - float(p["avg_cost"]))
+                         for p in self.closes[-1].positions if p["strategy"] in names)
 
     def open_result(self, symbols=None) -> dict[str, float]:
         """Per rule: its open sleeves (of `symbols`; None: all) at their last close marks, else at cost, less their
@@ -285,7 +289,7 @@ class Ledger:
         b = self.book(run_id)
         if b is None:
             return None
-        return b.closes[-1].close_equity if b.closes else b.equity({})
+        return b.closes[-1].close_equity + b.late_dividends if b.closes else b.equity({})
 
     # ---------------------------------------------------------------- the fold
     def apply(self, kind: str, body: dict) -> None:
@@ -457,6 +461,8 @@ class Ledger:
         by = e.get("by")
         if isinstance(by, Mapping):  # #1307: a payment's difference to its accrual, in the accrual's split
             self._dividend_by(b, e["symbol"], float(e["amount"]), by)
+            if e.get("closed"):
+                b.late_dividends += float(e["amount"])
             return
         holders = b.holders(e["symbol"])
         total_qty = sum(s.qty for s in holders)
@@ -765,7 +771,7 @@ class Ledger:
                       "dividends": s.dividends} for s in b.sleeves.values()]
         b.closes.append(Close(str(e["session"]), start, b.equity({}), b.cash + invested, b.cash, invested,
                               b.day_realized, venue, shadow, b.day_dividends, positions, e.get("ts")))
-        b.day_realized = b.day_dividends = b.day_fees = 0.0
+        b.day_realized = b.day_dividends = b.late_dividends = b.day_fees = 0.0
         b.day_by, b.day_mark_by = {}, {}
 
     def _official_close(self, b: Book, e: dict) -> None:

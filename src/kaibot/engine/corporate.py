@@ -34,6 +34,7 @@ from kaibot.engine.ledger import (
     split_ex_date,
     split_key,
 )
+from kaibot.engine.session_hours import local_session
 
 
 def _trade_day(body: Mapping) -> str:
@@ -92,9 +93,11 @@ class CorporateActions:
         b = self.ledger.book(self._rid())
         if b is None:
             return
+        self._missed_dividends(b, today)
         due = self.corporate_actions is None and bool(open_accruals(self.journal.entries(kinds=("div_accrual",
                                                                                                 "div_paid"))))
         if not b.sleeves and not due:  # nothing held and no accrued dividend waiting for its payment
+            self._dividends_read(b, today)
             self._ca_fail, self._ca_split_wait = None, (today, {})
             if self.corporate_actions is None and self._traded_lately(b):
                 self._flat_dividends(b, today)  # #1547 (E46-3): a stock sold since may still pay into the run
@@ -1352,7 +1355,76 @@ class CorporateActions:
             except Exception:
                 log.exception("cash merger %s: its working orders not cancelled", x.symbol)
 
-    def _accrue_dividends(self, b, today: date) -> None:
+    def _dividends_read(self, b, day: date) -> None:
+        """R19-ENGINE-4: the ex-dates of the session `day` are read for this run (journalled once): `_missed_dividends`
+        never reads them again, so a rate that Alpaca corrects later is not booked beside the first."""
+        if self.corporate_actions is None and self.ex_dividends is not None and str(day) not in self._days_read(b):
+            self.journal.append("div_read", {"run_id": b.run_id, "day": str(day)})
+
+    def _days_read(self, b) -> set[str]:
+        return {str(e["day"]) for *_, e in self.journal.entries(kinds=("div_read",)) if e.get("run_id") == b.run_id}
+
+    MISSED_DAYS = 45  # an ex-date missed longer ago is not read any more (at most one request per session)
+
+    def _missed_dividends(self, b, before: date) -> None:
+        """R19-ENGINE-4: the ex-dates of the sessions before `before` whose dividends this run never read, because the
+        engine was off (or Alpaca unreadable) for all of them: each read and accrued as on its day, for the shares held
+        at its open (`_held_at_missed`), also of a stock sold since. Alpaca's paper account never pays them, so no
+        later payment would have booked them. Only sessions after the first one read: a run without any (from before
+        this was journalled, or taken over with a new journal) looks at nothing older than its next session.
+
+        The fills are read first (a fail-safe may have sold while the engine was off). While the venue's count of a
+        stock is not the books', what was held is not known: that session is read again at the next read. Never raises:
+        a failed read is said and tried again then, and holds nothing (today's own read has its rules)."""
+        if b is None or self.corporate_actions is not None or self.ex_dividends is None:
+            return
+        read = self._days_read(b)
+        if not read:
+            return
+        d = max(date.fromisoformat(min(read)), before - timedelta(days=self.MISSED_DAYS)) + timedelta(days=1)
+        days = [x for x in (d + timedelta(days=k) for k in range((before - d).days))
+                if str(x) not in read and x.weekday() < 5 and local_session(x) is not False]
+        if not days:
+            return
+        self._daily_step("sync", lambda: self.daily.sync(force=True))
+        try:
+            bpos = self.broker.positions()
+            other = {s for s, q in b.qty_by_symbol().items()
+                     if abs(float((bpos.get(s) or {}).get("qty") or 0) - q) > 1e-9}
+            for x in days:
+                if self._accrue_dividends(b, before, missed=x, unclear=other):
+                    self._dividends_read(b, x)
+        except Exception as e:
+            log.exception("the dividends of missed sessions (%s to %s) not read", days[0], days[-1])
+            self.store.event("corporate_actions_error", {
+                "day": str(before), "error": str(e)[:200],
+                "action": f"the dividends of the missed sessions {days[0]} to {days[-1]} are read again at the next "
+                          "session start"}, self._rid())
+
+    def _held_at_missed(self, b, symbol: str, on: str) -> dict[str, float]:
+        """R19-ENGINE-4: strategy -> the shares of `symbol` held at the open of the past ex-date `on`, in shares of
+        that day. From the run's fills before it when they tell all (`_all_bought`: then a split booked since does not
+        matter), else what is held now less the trades since (`_held_at_open`). A split of the days before `on` that
+        the engine missed too is on Alpaca's record and not in the books yet: the shares held over it are counted
+        after it. One on the day itself is not, as on any other ex-date (the dividend is booked first)."""
+        told = self._all_bought(b, symbol, on)
+        if not told and any(e.get("run_id") == b.run_id and e.get("symbol") == symbol and split_ex_date(e) > on
+                            for *_, e in self.journal.entries(kinds=("split",))):
+            log.warning("dividend of %s, ex-date %s: a split was booked since and the fills do not tell what was held: "
+                        "not booked", symbol, on)
+            return {}
+        out = self._held_over(b, symbol, on) if told else self._held_at_open(b, symbol, on)
+        if not out or self.recent_actions is None:
+            return out
+        for x in self.recent_actions(self.now().astimezone(_et()).date(), [symbol]) or ():
+            if x.kind == "split" and x.symbol == symbol and x.ratio and x.on < on \
+                    and split_key(symbol, x.on, x.ratio) not in b.booked:
+                for k, q in self._held_over(b, symbol, x.on).items():
+                    if k in out:
+                        out[k] += min(q, out[k]) * (float(x.ratio) - 1)
+        return out
+
+    def _accrue_dividends(self, b, today: date, missed: date | None = None, unclear=()) -> bool:
         """S78 (#118): the dividends going ex today, booked to the sleeves holding the stock at this open (they held
         it over the last close) and journalled as receivables until Alpaca pays them.
 
@@ -1360,16 +1432,33 @@ class CorporateActions:
         (`_late_actions` for a fresh holding, a restart), when the sleeves already hold the session's own buys: the
         accrual is taken on the shares as of the open (`_held_at_open`). Nothing held at the open: no accrual (the
         venue pays none). A book that traded the stock in the session is booked by amount in that split (`by`, the
-        ledger's #1307 form); an untouched book exactly as before (per share)."""
-        held = sorted({sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0})
+        ledger's #1307 form); an untouched book exactly as before (per share).
+
+        R19-ENGINE-4: `missed`, a past session instead of today (`_missed_dividends`): also for the stocks sold since,
+        always by amount. False when a dividend of a stock in `unclear` was left for the next read."""
+        held = {sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0}
+        if missed is not None:
+            held |= {str(f.get("symbol")) for *_, f in self.journal.entries(kinds=("fill",))
+                     if f.get("run_id") == b.run_id and _trade_day(f) >= str(missed)}
+        done = True
         known = {e[3]["ref"] for e in self.journal.entries(kinds=("div_accrual",))}  # ever accrued (review B3)
         booked = {(e.get("run_id"), e.get("symbol"), e.get("ex_date"), e.get("per_share"))
                   for *_, e in self.journal.entries(kinds=("div_accrual",))}
-        for x in self.ex_dividends(today, held) or ():
-            if x.ref in known or not b.holders(x.symbol):
+        for x in self.ex_dividends(missed or today, sorted(held)) or ():
+            if x.ref in known or (missed is None and not b.holders(x.symbol)):
+                continue
+            if missed is not None and venue_pays(self.broker) and any(
+                    e.get("run_id") == b.run_id and e.get("symbol") == x.symbol and str(e.get("ex_date")) >= x.ex_date
+                    and str(e.get("ref")).startswith("alpaca:") for *_, e in self.journal.entries(kinds=("dividend",))):
+                continue  # paid, and booked at its payment, before its ex-date could be read
+            if x.symbol in unclear:
+                log.warning("dividend %s: the broker's count of %s is not the books': read again later", x.ref,
+                            x.symbol)
+                done = False
                 continue
             now = {s.strategy: s.qty for s in b.holders(x.symbol)}
-            at_open = self._held_at_open(b, x.symbol, x.ex_date)
+            at_open = self._held_at_open(b, x.symbol, x.ex_date) if missed is None \
+                else self._held_at_missed(b, x.symbol, x.ex_date)
             tq = sum(at_open.values())
             if tq <= 1e-9:
                 log.info("dividend %s: no shares of %s held over the close before its ex-date %s: nothing accrued",
@@ -1384,13 +1473,20 @@ class CorporateActions:
                         "this one is too much")
                 log.warning("dividend %s: %s", x.ref, note)
             booked.add(what)
-            if at_open == now:
+            if missed is not None:  # a session closed already without it: no gain of today
+                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref,
+                                       note or f"the engine did not run on its ex-date {x.ex_date}: booked now",
+                                       closed=bool(b.closes) and b.closes[-1].session >= x.ex_date)
+            elif at_open == now:
                 self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref), note)
             else:
                 self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref, note)
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
                                                 "amount": round(amount, 6), "run_id": b.run_id, "by": by})
+        if missed is None:
+            self._dividends_read(b, today)
+        return done
 
     def _held_at_open(self, b, symbol: str, ex_date: str) -> dict[str, float]:
         """#1395: strategy -> the shares of `symbol` each sleeve held at the ex-date's open: its quantity now, less
@@ -1421,15 +1517,18 @@ class CorporateActions:
         return {k: q for k, q in out.items() if q > 1e-9}
 
     def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str,
-                          note: str | None = None) -> None:
+                          note: str | None = None, closed: bool = False) -> None:
         """#1395: an ex-date dividend booked as an amount in the split `by` (the ledger's `dividend` with `by`), with
-        the day's adjustment and the `dividend_booked` event of `_book_action`."""
+        the day's adjustment and the `dividend_booked` event of `_book_action`. `closed` (R19-ENGINE-4): it belongs to
+        a session that is closed, so it moves today's start equity, not today's result (`Book.late_dividends`)."""
         if ref in b.booked:
             return
         div0 = b.dividends_total
         self._book("dividend", {"run_id": b.run_id, "symbol": symbol, "ex_date": ex_date, "amount": amount,
-                                "ref": ref, "by": dict(by)})
-        if self.day is not None:
+                                "ref": ref, "by": dict(by), **({"closed": True} if closed else {})})
+        if self.day is not None and closed:
+            self.day.start_equity += b.dividends_total - div0
+        elif self.day is not None:
             self.day.adjust += b.dividends_total - div0
         if b.dividends_total != div0:
             self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,

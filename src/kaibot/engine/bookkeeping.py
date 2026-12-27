@@ -992,6 +992,7 @@ class Bookkeeping:
         self._restore_session(d)
         self.store.event("session_finalized_late", {"day": str(day), "positions": list(self.pos)}, self._rid())
         self._sync_orders()
+        self._missed_dividends(b, day + timedelta(days=1))  # R19-ENGINE-4: in the close of the day they belong to
         self._finalize_day()
 
     def _late_ledger_close(self, run: dict, day: date) -> None:

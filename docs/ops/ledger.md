@@ -340,6 +340,14 @@ enough outage still lets them act on their own rules.
   (`MultiDayDividendsError`, test `test_multi_day_holding_on_pay_date_dividends_is_refused_until_118`): #118 must
   replace this guard with ex-date accrual (Alpaca corporate actions: ex-date, rate, pay date; accrue a receivable
   at the ex-date for the holders at the previous close, settle it against the `DIV` activity on the pay date).
+- **An ex-date the engine slept through (R19-ENGINE-4).** Every session whose ex-dates were read is journalled
+  (`div_read`). A session after the first of those that has none (the engine was off, or Alpaca's record could not be
+  read all day) is read at the next session start, or before the close is written when the engine starts that evening,
+  at most 45 days back. Its dividends are booked for the shares held at its open, with a note in `dividend_booked`. A
+  session already closed without its dividend keeps its statement; the next one shows it, and it moves that day's start
+  equity, not its result, so it neither loosens nor trips the daily stop. While the broker's share count is not the
+  books', nothing is booked and the session is read again at the next start. After a takeover with a new journal, or a
+  change of ticker in between, a missed ex-date is not found: check the paper account's record by hand.
 - A split rescales the engine's position (shares, fill, stop, target) and says `split_booked`; re-creating the
   protective orders around the split is the order manager's job (S78).
 - **A stock dividend that is not booked (R17-QA-1): what to do.** Its shares arrive up to four weeks after the ex-date

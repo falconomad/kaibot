@@ -2173,7 +2173,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         elif (b := self.ledger.book(self.run["id"])) is not None:
             # R10-ENGINE-1: dividends booked since the last close (before a restart, or in the evening) are in the
             # book's P&L and not in the start equity: without them here the run would show a loss that is none
-            self.day.adjust = b.day_dividends
+            self.day.adjust = b.day_dividends - b.late_dividends  # R19-ENGINE-4: those are in `start_eq`
         self._start_tried = self.now()
         try:
             self._start_steps(today, open_utc, n_min, start_eq)
@@ -2245,7 +2245,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         # #133 (decision 15 section 11): a multi-day rule with a Gate B verdict (an experiment that failed it) is
         # named in the journal and the heartbeat so the dashboard labels it. Absent for intraday-only sessions.
         self.experiments = self._experiments()
-        start = {"day": str(today), "start_equity": start_eq, "level": self.level(), "minutes": n_min}
+        start = {"day": str(today), "start_equity": self.day.start_equity, "level": self.level(),
+                 "minutes": n_min}
         if self.experiments:
             start["experiments"] = self.experiments
         if self.day.profile is not None:  # M38 (#1907, decision 31 guardrail 5): the profile and every net off
