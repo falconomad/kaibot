@@ -25,7 +25,7 @@ from test_r18_real_corporate_actions import (
     undone,
 )
 
-from kaibot.broker.protocol import BrokerError
+from kaibot.broker.protocol import BrokerError, OrderRequest
 
 WHY = "B is in the ledger and gone from the broker, and Alpaca's record of the last 10 days names no action of it"
 
@@ -300,3 +300,37 @@ def test_a_long_read_that_fails_leaves_the_usual_one(tmp_path, monkeypatch):
     monkeypatch.setattr(a.broker, "activities", truncated)
     om = missed(a, monkeypatch, ("new", {"transaction_time": f"{DAY2}T14:00:00Z"}))
     assert set(om.foreign) == {"new"} and "truncated" in om.errors[-1][1]
+
+
+# ------------------------------------------------ whose sale it is
+
+def test_the_runs_own_sale_whose_fill_is_still_due_is_left_to_its_own_rules(tmp_path, monkeypatch):
+    """Its order is finished and its fill not listed yet: `daily.sync` and the owner (#529) have rules for that, so
+    nothing more is read for it here and the run's end does not wait for it."""
+    a = running(tmp_path, monkeypatch)
+    om = a.eng.daily._manager()
+    coid = om.next_coid(a.rid, MD, "B", DAY2, "target", side="sell")
+    om.submit(OrderRequest("B", "sell", QTY, "market", "day", coid), strategy=MD, purpose="target", session=DAY2,
+              override_block=True)
+    r = om.orders[coid]
+    a.broker.orders[r.order_id].update(status="filled", filled_qty=str(QTY), filled_avg_price="101.0")
+    a.broker.pos.pop("B")
+    monkeypatch.setattr(a.broker, "advance", lambda t: None)
+    monkeypatch.setattr(a.broker, "fills", [])
+    om._poll(r)
+    assert list(om.settling) == [coid]
+    monkeypatch.setattr(a.eng.daily, "sync", lambda **kw: pytest.fail("read again for the run's own sale"))
+    assert a.eng._adopt_actions(a.eng.ledger.book(a.rid), a.eng.day.day) is None
+    assert [e["why"] for e in said(a)] == [WHY] and om.look == {}
+
+
+def test_a_fail_safe_stop_that_filled_and_is_not_adopted_yet_is_not_called_a_sale_by_hand(tmp_path, monkeypatch):
+    a = running(tmp_path, monkeypatch)
+    sell(a, f"kbdm-{MD}-B-20260804-dmstop.g1")
+    a.broker.orders["w1"].update(type="stop", stop_price="101.0")
+    monkeypatch.setattr(a.eng.daily.stops, "adopt", lambda *args, **kw: [])
+    wait = a.eng._adopt_actions(a.eng.ledger.book(a.rid), a.eng.day.day)
+    assert a.eng.daily._failsafe_stops == {"w1": True} and wait[0] == "cash_due"
+    assert [e["why"] for e in said(a)] == [
+        f"{WHY}. The books do not have a sale of 40 B at $101.0 (order w1): the engine books it by itself and could "
+        "not yet: tried again"]
