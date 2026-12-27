@@ -142,6 +142,18 @@ describe("the e-mail and its code", () => {
 });
 
 describe("the second factor", () => {
+  test("R27-APP-1: with two apps on the account, the code of either one gets in", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } }), asked: string[] = [];
+    const two = [{ id: "f-old", factor_type: "totp", status: "verified" }, { id: "f-new", factor_type: "totp", status: "verified" }];
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: two, totp: two }, error: null } as never);
+    const right = o.auth.mfa.challengeAndVerify.getMockImplementation() as unknown as (a: unknown) => Promise<unknown>;
+    o.auth.mfa.challengeAndVerify.mockImplementation((async (a: { factorId: string }) => { asked.push(a.factorId); return a.factorId === "f-new" ? right(a) : { error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } }; }) as never);
+    await show(o.client);
+    await screen.findByText(/^Two-factor sign-in is on/);
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(asked).toEqual(["f-old", "f-new"]);
+    expect(screen.queryByText("inside")).toBeTruthy();
+  });
   test("asked for before anything of the dashboard; a wrong code is said, a right one opens the app", async () => {
     const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
     await show(o.client);
