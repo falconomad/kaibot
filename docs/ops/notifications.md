@@ -33,7 +33,9 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
   close of the decision (stocks or a sector above their limit, no cash apart from the reserve) and say so: "COST is not bought
   while stocks are 53% of the pot and the limit is 30%." After the orders the summary, or "No orders went out", says each
   reason the engine wrote (`multi_day_plan`.`sizing.left_out`): "Not bought: COST. Stocks were 53% of the pot, the limit is
-  30%." A limit that is only nearly reached is said afterwards.
+  30%." A limit that is only nearly reached is said afterwards. In a week in which the rule adjusts its sizes (every second
+  one; a Custom rule with "Bring sizes back in line" or "Hold half" at every decision) the trims go first and can make room:
+  then no buy is called off, and the plan and the reminder say "Buy up to 1 (COST) as far as the size changes make room."
 - Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
   longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
   buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan

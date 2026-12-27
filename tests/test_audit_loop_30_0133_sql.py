@@ -26,10 +26,11 @@ from kaibot.risk.profiles import load_book_limits
 ROOT = Path(__file__).resolve().parents[1]
 FILE = ROOT / "migrations" / "0133_a_limit_that_holds_a_buy_is_said.sql"
 KIT = ROOT / "apps/web/src/testkit.auditloop30.rows.json"
-ROWS = json.loads(KIT.read_text())
+KIT31 = KIT.with_name("testkit.auditloop31.rows.json")
+ROWS = json.loads(KIT.read_text()) | json.loads(KIT31.read_text())
 RULE = "trend_momentum"
-STOCKS = "stocks are 53% of the pot and the limit is 30%."
-COST = "Not bought: COST. Stocks were 53% of the pot, the limit is 30%."
+STOCKS = "stocks are 54% of the pot and the limit is 30%."
+COST = "Not bought: COST. Stocks were 54% of the pot, the limit is 30%."
 V = "Not bought: V. The limit for one sector was reached."
 
 
@@ -73,21 +74,21 @@ def rules(*steps: str) -> dict:
 
 @needs_pg
 def test_after_a_lower_level_the_buy_is_not_promised_and_its_reason_is_said():
-    day = "2027-01-13"
-    assert words(*book("level"), *put("level", upto="2027-01-12T22", since="2027-01-12T21"), tick("2027-01-12", "16:01"), tick(day, "15:40"), *put("level", since=day), tick(day, "15:51"), tick(day, "16:26"), tick(day, "16:27")) == [
-        ("plan", "Plan for Wed 13 Jan: no buys as it stands", f"COST is not bought while {STOCKS}"),
-        ("summary", "No orders went out", f"Wed 13 Jan. {COST}")]
+    day = "2027-01-20"
+    assert words(*book("level"), *put("level", upto="2027-01-19T22", since="2027-01-19T21"), tick("2027-01-19", "16:01"), tick(day, "15:40"), *put("level", since=day), tick(day, "15:51"), tick(day, "16:26"), tick(day, "16:27")) == [
+        ("plan", "Plan for Wed 20 Jan: no buys as it stands", f"COST is not bought while {STOCKS}"),
+        ("summary", "No orders went out", f"Wed 20 Jan. {COST}")]
 
 
 @needs_pg
 def test_with_a_sale_the_same_week_every_text_says_both():
     day = "2027-01-06"
     dec, rest = put("level", upto="2027-01-05T22", since="2027-01-05T21"), put("level", since=day, upto="2027-01-06T23")
-    waits = "COST is not bought while stocks are 57% of the pot and the limit is 30%."
+    waits = "COST is not bought while stocks are 58% of the pot and the limit is 30%."
     assert words(*book("level"), *dec, tick("2027-01-05", "16:01"), tick(day, "15:40"), *rest, tick(day, "16:26")) == [
         ("plan", "Plan for Wed 6 Jan, 21:50 (15:50 ET)", f"Sell 1 (AMZN). {waits}"),
         ("reminder", "Orders go out in 10 minutes: 1 sell", f"At 21:50 (15:50 ET). Sell AMZN. {waits}"),
-        ("summary", "Orders done: 1 sold, all filled", "Wed 6 Jan. Not bought: COST. Stocks were 57% of the pot, the limit is 30%. Activity has each order.")]
+        ("summary", "Orders done: 1 sold, all filled", "Wed 6 Jan. Not bought: COST. Stocks were 58% of the pot, the limit is 30%. Activity has each order.")]
 
 
 @needs_pg
@@ -102,11 +103,13 @@ def test_at_the_limit_of_a_sector_nothing_is_claimed_before_and_the_reason_is_sa
 
 @needs_pg
 def test_the_pages_get_it_before_and_after_and_their_tests_read_these_answers():
-    got = {"level": {"evening": rules(*book("level"), *put("level", upto="2027-01-12T22")), "after": rules(*book("level"), *put("level")),
-                     "sold": rules(*book("level"), *put("level", upto="2027-01-06T23"))},
+    got = {"level": {"evening": rules(*book("level"), *put("level", upto="2027-01-19T22")), "after": rules(*book("level"), *put("level")),
+                     "sold": rules(*book("level"), *put("level", upto="2027-01-06T23")),
+                     "resize": rules(*book("level"), *put("level", upto="2027-01-12T22"))},
            "sector": {"evening": rules(*book("sector"), *put("sector", upto="2026-11-24T22")), "after": rules(*book("sector"), *put("sector"))}}
-    stocks = {"why": "stocks", "symbols": ["COST"], "pct": 53, "max": 30}
-    assert got["level"]["evening"]["limits"] == got["level"]["after"]["limits"] == [stocks] and got["level"]["sold"]["limits"] == [{**stocks, "pct": 57}]
+    stocks = {"why": "stocks", "symbols": ["COST"], "pct": 54, "max": 30}
+    assert got["level"]["evening"]["limits"] == got["level"]["after"]["limits"] == [stocks] and got["level"]["sold"]["limits"] == [{**stocks, "pct": 58}]
+    assert got["level"]["resize"]["limits"] == [{**stocks, "pct": 55, "resize": True}]
     assert got["sector"]["evening"]["limits"] == [] and got["sector"]["after"]["limits"] == [{"why": "sector", "symbols": ["V"]}]
     assert {k: ROWS[k]["plans"] for k in got} == got
 
@@ -114,32 +117,32 @@ def test_the_pages_get_it_before_and_after_and_their_tests_read_these_answers():
 @needs_pg
 def test_an_engine_that_does_not_write_why_gets_what_the_book_says():
     """The engine of before Monday 28 Dec writes no `sizing`: over the limit at the close of the decision is known all the same, a full sector is not."""
-    assert rules(*book("level"), *put("level", sizing=False))["limits"] == [{"why": "stocks", "symbols": ["COST"], "pct": 53, "max": 30}]
+    assert rules(*book("level"), *put("level", sizing=False))["limits"] == [{"why": "stocks", "symbols": ["COST"], "pct": 54, "max": 30}]
     assert rules(*book("sector"), *put("sector", sizing=False))["limits"] == []
-    day = "2027-01-13"
-    assert ("summary", "No orders went out", f"Wed 13 Jan. {COST}") in words(*book("level"), *put("level", since="2027-01-12T21", sizing=False), tick(day, "16:26"))
+    day = "2027-01-20"
+    assert ("summary", "No orders went out", f"Wed 20 Jan. {COST}") in words(*book("level"), *put("level", since="2027-01-19T21", sizing=False), tick(day, "16:26"))
     # and a run without a book of that close (or without rows at all) claims nothing
     assert rules(*put("level", sizing=False))["limits"] == [] and rules(*put("level"))["limits"] == [{"why": "stocks", "symbols": ["COST"]}]
-    assert words(*put("level", since="2027-01-12T21"), tick(day, "16:26"))[-1][2] == "Wed 13 Jan. Not bought: COST. The limit for money in stocks was reached."
+    assert words(*put("level", since="2027-01-19T21"), tick(day, "16:26"))[-1][2] == "Wed 20 Jan. Not bought: COST. The limit for money in stocks was reached."
 
 
 # ---------------------------------------------------------------- what is known in the evening (the engine's rows, one thing in them changed)
 
 
 def evening(case: str, change=lambda t, r: r, more: tuple[str, ...] = (), dec=lambda p: p) -> list[tuple[str, str]]:
-    at, day, last = ("2027-01-12T2", "2027-01-13", "2027-01-12") if case == "level" else ("2026-11-24T2", "2026-11-25", "2026-11-24")
+    at, day, last = ("2027-01-19T2", "2027-01-20", "2027-01-19") if case == "level" else ("2026-11-24T2", "2026-11-25", "2026-11-24")
     return [(t, b) for _, t, b in words(*book(case, change), *more, *put(case, since=at, upto=at + "9", change=dec), tick(last, "16:02"), tick(day, "15:40"))]
 
 
 @needs_pg
 def test_only_a_limit_that_is_passed_is_claimed():
-    buy = [("Plan for Wed 13 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("Orders go out in 10 minutes: up to 1 buy", "At 21:50 (15:50 ET). Buy COST.")]
+    buy = [("Plan for Wed 20 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("Orders go out in 10 minutes: up to 1 buy", "At 21:50 (15:50 ET). Buy COST.")]
     level = lambda lv: lambda t, r: {**r, "level": lv} if t == "segment" else r  # noqa: E731
-    assert evening("level", level("balanced")) == buy  # 53% of 60%
-    # 50,193.55 in stocks: 30.15% is at the limit, from 30.25% on it is passed
-    assert evening("level", lambda t, r: {**r, "close_equity": 166500, "gross": 50193.55 / 166500} if t == "ledger_day" else r) == buy
-    got = evening("level", lambda t, r: {**r, "close_equity": 165800, "gross": 50193.55 / 165800} if t == "ledger_day" else r)
-    assert got == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while stocks are 30.3% of the pot and the limit is 30%.")]
+    assert evening("level", level("balanced")) == buy  # 54% of 60%
+    # 51,969.80 in stocks: 30.15% is at the limit, from 30.25% on it is passed
+    assert evening("level", lambda t, r: {**r, "close_equity": 172400, "gross": 51969.8 / 172400} if t == "ledger_day" else r) == buy
+    got = evening("level", lambda t, r: {**r, "close_equity": 171500, "gross": 51969.8 / 171500} if t == "ledger_day" else r)
+    assert got == [("Plan for Wed 20 Jan: no buys as it stands", "COST is not bought while stocks are 30.3% of the pot and the limit is 30%.")]
     # the sales of the plan make the room: all but two of its stocks go
     assert evening("level", dec=lambda p: {**p, "sell": dict.fromkeys([s for s in p["held"] if s not in ("KO", "V")], "rank")})[0][1].endswith("buy up to 1 (COST).")
 
@@ -147,7 +150,7 @@ def test_only_a_limit_that_is_passed_is_claimed():
 @needs_pg
 def test_the_reserve_and_a_sector_that_is_passed():
     cash = lambda t, r: {**r, "cash": 2400} if t == "ledger_day" else ({**r, "level": "aggressive"} if t == "segment" else r)  # noqa: E731
-    assert evening("level", cash) == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while the cash is used up, apart from the reserve the rule keeps.")]
+    assert evening("level", cash) == [("Plan for Wed 20 Jan: no buys as it stands", "COST is not bought while the cash is used up, apart from the reserve the rule keeps.")]
     # Technology a little over its 40%; the engine goes on with the next name of the list (made by hand: UNH is a sector of its own)
     over = lambda t, r: {**r, "mark": float(r["mark"]) * 1.05} if t == "ledger_position" else r  # noqa: E731
     assert evening("sector", over) == [("Plan for Wed 25 Nov: no buys as it stands", "V is not bought while its sector is over the limit of 40%.")]
@@ -160,36 +163,114 @@ def test_the_reserve_and_a_sector_that_is_passed():
 @needs_pg
 def test_a_lower_level_pressed_after_the_plan_is_in_the_reminder():
     """The evening was right to name the buy; ten minutes before the orders it no longer is."""
-    dec = put("level", since="2027-01-12T2", upto="2027-01-12T29")
+    dec = put("level", since="2027-01-19T2", upto="2027-01-19T29")
     before = [s for s in book("level", lambda t, r: {**r, "level": "aggressive"} if t == "segment" else r)]
-    press = "insert into kaibot.segment (run_id, level, from_session, policy_hash) values (:r1, 'conservative', '2027-01-13', 'x');"
-    assert words(*before, *dec, tick("2027-01-12", "16:01"), press, tick("2027-01-13", "15:40")) == [
-        ("plan", "Plan for Wed 13 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("reminder", "No buys today as it stands", f"COST is not bought while {STOCKS}")]
+    press = "insert into kaibot.segment (run_id, level, from_session, policy_hash) values (:r1, 'conservative', '2027-01-20', 'x');"
+    assert words(*before, *dec, tick("2027-01-19", "16:01"), press, tick("2027-01-20", "15:40")) == [
+        ("plan", "Plan for Wed 20 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("reminder", "No buys today as it stands", f"COST is not bought while {STOCKS}")]
 
 
 @needs_pg
 def test_a_pause_a_command_and_a_silent_engine_beside_it():
     paused = "update kaibot.run set status = 'paused' where id = :r1;"
-    assert evening("level", more=(paused,)) == [("Plan for Wed 13 Jan: no buys as it stands", f"COST is not bought while {STOCKS}")]
+    assert evening("level", more=(paused,)) == [("Plan for Wed 20 Jan: no buys as it stands", f"COST is not bought while {STOCKS}")]
     asked = "insert into kaibot.command (idempotency_key, kind) values ('k30-all', 'flatten_and_stop');"
-    assert evening("level", more=(asked,)) == [("Plan for Wed 13 Jan: no buys as it stands", "You asked kaibo to sell everything. While that waits, this run buys nothing.")]
+    assert evening("level", more=(asked,)) == [("Plan for Wed 20 Jan: no buys as it stands", "You asked kaibo to sell everything. While that waits, this run buys nothing.")]
     # no order is due, so none is late; with room for the buy it is
-    dec, day = put("level", since="2027-01-12T2", upto="2027-01-12T29"), "2027-01-13"
+    dec, day = put("level", since="2027-01-19T2", upto="2027-01-19T29"), "2027-01-20"
     late = lambda b: [m["title"] for m in told(*b, *dec, SILENT, tick(day, "15:51")) if m["category"] == "safety"]  # noqa: E731
     assert late(book("level")) == ["kaibo is not running"]
     assert late(book("level", lambda t, r: {**r, "level": "aggressive"} if t == "segment" else r)) == ["kaibo is not running", "Orders are due and kaibo is not running"]
 
 
-@needs_pg
-def test_a_custom_rules_own_limits_count():
-    def custom(**s) -> str:
-        return f"""insert into kaibot.run_profile (owner, kind, name) values ('{OWNER}', 'custom', 'own') returning id as p1 \\gset
+def custom(**s) -> str:
+    return f"""insert into kaibot.run_profile (owner, kind, name) values ('{OWNER}', 'custom', 'own') returning id as p1 \\gset
 insert into kaibot.run_profile_version (profile_id, version, settings, idem, created_at) values (:p1, 1, '{json.dumps(s)}'::jsonb, 'own-1', '2026-12-01');
 update kaibot.run set profile_id = :p1, profile_version = 1 where id = :r1;"""
+
+
+@needs_pg
+def test_a_custom_rules_own_limits_count():
     assert evening("level", more=(custom(level="conservative", max_exposure_pct=80),))[0][1] == "Buy up to 1 (COST)."
-    assert evening("level", more=(custom(level="aggressive", max_exposure_pct=45),)) == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while stocks are 53% of the pot and the limit is 45%.")]
+    assert evening("level", more=(custom(level="aggressive", max_exposure_pct=45),)) == [("Plan for Wed 20 Jan: no buys as it stands", "COST is not bought while stocks are 54% of the pot and the limit is 45%.")]
     off = custom(level="conservative", max_exposure_pct=None, max_sector_pct=None)
     assert evening("level", more=(off,))[0][1] == "Buy up to 1 (COST)."
+
+
+# ---------------------------------------------------------------- a week in which the rule adjusts its sizes (the review of 0133, M2)
+
+
+ROOM = " as far as the size changes make room."
+
+
+@needs_pg
+def test_in_a_week_that_adjusts_sizes_the_buy_may_come_and_the_reminder_goes_out():
+    """The engine's rows: on 13 Jan V is trimmed, and 55% in stocks stay too much for COST."""
+    day = "2027-01-13"
+    assert words(*book("level"), *put("level", upto="2027-01-12T22", since="2027-01-12T21"), tick("2027-01-12", "16:01"), tick(day, "15:40"), *put("level", since=day, upto="2027-01-13T23"), tick(day, "16:26")) == [
+        ("plan", "Plan for Wed 13 Jan, 21:50 (15:50 ET)", f"Buy up to 1 (COST){ROOM}"),
+        ("reminder", "Orders go out in 10 minutes: up to 1 buy", f"At 21:50 (15:50 ET). Buy COST{ROOM}"),
+        ("summary", "Orders done: 1 sold, all filled", "Wed 13 Jan. Not bought: COST. Stocks were 55% of the pot, the limit is 30%. Activity has each order.")]
+
+
+@needs_pg
+def test_the_trims_of_the_engine_do_make_room():
+    """The engine's rows of 16 Dec (apps/web/src/testkit.auditloop31.rows.json): 36% in stocks with 30% allowed; three trims, and XOM is bought."""
+    [plan_] = [e["payload"] for e in ROWS["room"]["events"] if e["type"] == "multi_day_plan"]
+    assert [(s, p) for s, _, _, p, _ in plan_["targets"]] == [("KO", "resize"), ("NVDA", "resize"), ("V", "resize"), ("XOM", "buy")]
+    evening_ = put("room", upto="2026-12-15T23")
+    assert words(*book("room"), *evening_, tick("2026-12-15", "16:01"), tick("2026-12-16", "15:40")) == [
+        ("plan", "Plan for Wed 16 Dec, 21:50 (15:50 ET)", f"Buy up to 1 (XOM){ROOM}"),
+        ("reminder", "Orders go out in 10 minutes: up to 1 buy", f"At 21:50 (15:50 ET). Buy XOM{ROOM}")]
+    assert rules(*book("room"), *evening_)["limits"] == [{"why": "stocks", "symbols": ["XOM"], "pct": 36, "max": 30, "resize": True}]
+    assert rules(*book("room"), *put("room"))["limits"] == []
+
+
+def sized_week(case: str, change=lambda t, r: r, more: tuple[str, ...] = (), dec=lambda p: p) -> list[tuple[str, str]]:
+    """`evening`, with the day of the orders in the week before (13 Jan), or after (2 Dec): the rule adjusts its sizes in it."""
+    day, last = ("2027-01-13", "2027-01-12") if case == "level" else ("2026-12-02", "2026-11-24")
+    at = f"{last}T2"
+    return [(t, b) for _, t, b in words(*book(case, change), *more, *put(case, since=at, upto=at + "9", change=lambda p: dec({**p, "fill_session": day})), tick(last, "16:02"), tick(day, "15:40"))]
+
+
+@needs_pg
+def test_every_limit_a_sale_and_a_pause_in_such_a_week():
+    cash = lambda t, r: {**r, "cash": 2400} if t == "ledger_day" else ({**r, "level": "aggressive"} if t == "segment" else r)  # noqa: E731
+    remind = "Orders go out in 10 minutes: up to 1 buy"
+    assert sized_week("level", cash) == [("Plan for Wed 13 Jan, 21:50 (15:50 ET)", f"Buy up to 1 (COST){ROOM}"), (remind, f"At 21:50 (15:50 ET). Buy COST{ROOM}")]
+    over = lambda t, r: {**r, "mark": float(r["mark"]) * 1.05} if t == "ledger_position" else r  # noqa: E731
+    assert sized_week("sector", over) == [("Plan for Wed 2 Dec, 21:50 (15:50 ET)", f"Buy up to 1 (V){ROOM}"), (remind, f"At 21:50 (15:50 ET). Buy V{ROOM}")]
+    # with a sale; without a limit; paused
+    sale = sized_week("level", dec=lambda p: {**p, "sell": {"AVGO": "rank"}})
+    assert sale == [("Plan for Wed 13 Jan, 21:50 (15:50 ET)", f"Sell 1 (AVGO), buy up to 1 (COST){ROOM}"), ("Orders go out in 10 minutes: 1 sell, up to 1 buy", f"At 21:50 (15:50 ET). Sell AVGO; buy COST{ROOM}")]
+    roomy = lambda t, r: {**r, "level": "balanced"} if t == "segment" else r  # noqa: E731
+    assert [b for _, b in sized_week("level", roomy)] == ["Buy up to 1 (COST).", "At 21:50 (15:50 ET). Buy COST."]
+    paused = sized_week("level", more=("update kaibot.run set status = 'paused' where id = :r1;",))
+    assert paused == [("Plan for Wed 13 Jan, 21:50 (15:50 ET)", f"Buy up to 1 (COST){ROOM} Buying is paused: no buy goes out until you resume."),
+                      ("Buying is paused: no buys today", "Planned for 21:50 (15:50 ET): buy COST. Nothing is bought unless you resume before then.")]
+
+
+@needs_pg
+def test_a_custom_rule_adjusts_its_sizes_when_its_own_settings_say_so():
+    """`resize_off_pct` and "Hold half": at every decision (strategies/momentum.py). The rule that sells by place alone does it in no week of its own."""
+    claims = [("Plan for Wed 20 Jan: no buys as it stands", f"COST is not bought while {STOCKS}")]
+    assert evening("level", more=(custom(level="conservative", max_exposure_pct=30),)) == claims
+    for own in ({"resize_off_pct": 10}, {"market_action": "hold_half"}):
+        assert evening("level", more=(custom(level="conservative", max_exposure_pct=30, **own),))[0][1] == f"Buy up to 1 (COST){ROOM}", own
+    band = lambda p: {**p, "strategy": "mom_12_1_band"}  # noqa: E731
+    assert evening("level", lambda t, r: {**r, "strategy": "mom_12_1_band"} if t == "ledger_position" else r, dec=lambda p: band({**p, "fill_session": "2027-01-20"})) == claims
+    assert sized_week("level", dec=band) == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while stocks are 55% of the pot and the limit is 30%.")]
+
+
+def test_the_weeks_are_the_engines_own():
+    from datetime import date, timedelta
+
+    from kaibot.strategies.momentum import MomBand, TrendMomentum
+    sql = FILE.read_text()
+    assert "(d - date '1969-12-29') / 7 % 2 = 0" in sql
+    for d in (date(2026, 12, 30) + timedelta(n) for n in range(400)):
+        assert TrendMomentum().resize_week(d) == ((d - date(1969, 12, 29)).days // 7 % 2 == 0), d
+        assert not MomBand().resize_week(d)
 
 
 # ---------------------------------------------------------------- every reason the engine's builder has

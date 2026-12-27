@@ -31,7 +31,7 @@ it.each(HELD30.map((c) => [c.name, c] as const))("the decision's row and sheet: 
 it.each(SENTENCE)("the sentence of %s", (why, says) => { expect(said(withLimit(why), HELD30[1].now)).toContain(`Not bought: COST. ${says}`); });
 it("a paused run and a run to be sold keep their own words beside it", () => {
   const evening = parsePlan(HELD30[0].plan), at = new Date(HELD30[0].now), of = (status: string, pending: { kind: string }[] = []) => { const [p] = withStop(evening, { status } as never, pending, at); return { kind: "plan" as const, p, ts: p.decidedAt! }; };
-  expect(viewOf(of("paused")).line).toBe("sell none · no buys as it stands · orders at the close of Wed 13 Jan");
+  expect(viewOf(of("paused")).line).toBe("sell none · no buys as it stands · orders at the close of Wed 20 Jan");
   expect(sheetOf(of("paused"), at).text.map((t) => t.t).join(" ")).not.toContain("Then it may buy");
   expect(viewOf(of("running", [{ kind: "flatten_and_stop" }])).line).toBe("everything is to be sold, as you asked · no buys");
   expect(sheetOf(of("running", [{ kind: "flatten_and_stop" }]), at).text.map((t) => t.t).join(" ")).not.toContain("COST");

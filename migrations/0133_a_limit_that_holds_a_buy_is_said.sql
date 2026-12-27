@@ -15,9 +15,10 @@
 --    out; before it: what is known in the evening. `add`: a stock it holds and would have bought more of.
 -- 3) `kaibot.notify_handle` (0131's body) and `kaibot.notify_due` (0130's body): the plan of the evening and the reminder do not promise a buy
 --    that a limit already holds back at the close of the decision, after the sales of the plan: stocks above their limit, no cash
---    apart from the reserve, a sector above its limit. In a week in which sizes are adjusted that can still make room, so the words are what is
---    so now ("COST is not bought while stocks are 53% of the pot and the limit is 30%"), and the plan's stocks are kept as before. A limit
---    that is only nearly reached depends on the price of a share and is said afterwards. "Orders are due and kaibo is not running" does not
+--    apart from the reserve, a sector above its limit ("COST is not bought while stocks are 53% of the pot and the limit is 30%"). In a week
+--    in which the rule adjusts its sizes the trims go first and can make room, so no buy is called off then: "Buy up to 1 (COST) as far as
+--    the size changes make room", with its reminder. The plan's stocks are kept as before. A limit that is only nearly reached depends on
+--    the price of a share and is said afterwards. "Orders are due and kaibo is not running" does not
 --    count such a buy.
 -- 4) `kb_book_closed` and `kb_results` (0132's bodies): they judged a sale on the cost at the last close before it, and the parent's row of
 --    that close is from before the spin-off. Now less what the engine moved to the new stock since (its event `spin_off_adopted`): in the
@@ -89,14 +90,15 @@ $$;
 
 -- What is known in the evening: which buys of a decision a limit holds back, by the book at its close less the plan's sales. `open`: the buys that
 -- can go out, best first, for the free places. `waits`: [{why, symbols, pct, max}], null when no limit is passed. A limit counts as passed from a quarter
--- of a percent of the pot above it (a dividend of the morning moves less), so at the limit nothing is claimed
+-- of a percent of the pot above it (a dividend of the morning moves less), so at the limit nothing is claimed. `resize` in `waits`: a week in which the rule
+-- adjusts its sizes. The trims go before the buys and can make room, so then `open` keeps the buys (the review of 0133, M2)
 create or replace function kaibot.plan_known(p_event bigint, out open text[], out waits jsonb)
 language plpgsql stable security definer set search_path = '' as $$
 declare
   e record; l record; r record;
   cands text[]; named text[]; sold text[]; over_ text[];
   n int; d date; eff jsonb; lim jsonb;
-  most numeric; sector_most numeric; kept numeric; all_ numeric; tol numeric; pct numeric;
+  most numeric; sector_most numeric; kept numeric; all_ numeric; tol numeric; pct numeric; sizes boolean;
 begin
   select ev.id, ev.run_id, ev.ts, ev.payload as p into e from kaibot.event ev where ev.id = p_event and ev.type = 'multi_day_decision';
   if not found then return; end if;
@@ -125,6 +127,9 @@ begin
     sector_most := (lim->>'max_sector_pct')::numeric;
   end if;
   if most is null or sector_most is null then return; end if;
+  -- every second week (strategies/momentum.py resize_week: even weeks since 1970; the band rule never), or a Custom rule's own setting at every decision
+  sizes := e.p->>'strategy' is distinct from 'mom_12_1_band' and (d - date '1969-12-29') / 7 % 2 = 0
+           or coalesce(eff->>'resize_off_pct' is not null or eff->>'market_action' = 'hold_half', false);
 
   -- a sale of a part counts as a sale of all: then nothing is claimed that its money could make untrue
   sold := array(select jsonb_object_keys(case when jsonb_typeof(e.p->'sell') = 'object' then e.p->'sell' else '{}'::jsonb end)
@@ -154,6 +159,10 @@ begin
       -- the engine goes on with the next name of its list
       open := coalesce((array(select s from unnest(cands) with ordinality u(s, o) where (e.p->'sectors'->>s = any (over_)) is not true order by o))[1:n], '{}');
     end if;
+  end if;
+  if sizes and waits is not null then
+    waits := jsonb_set(waits, '{0,resize}', 'true');
+    open := named;
   end if;
 exception when others then  -- a row that cannot be read claims nothing
   open := named; waits := null;
@@ -189,7 +198,7 @@ language sql stable security definer set search_path = '' as $$
     when p is null then e.waits
     -- an engine that does not say why: a limit that was passed in the evening already
     when jsonb_typeof(p->'sizing') is distinct from 'object' then (
-      select jsonb_agg(w || jsonb_build_object('symbols', y.l)) from jsonb_array_elements(e.waits) w
+      select jsonb_agg(w - 'resize' || jsonb_build_object('symbols', y.l)) from jsonb_array_elements(e.waits) w
         cross join lateral (select jsonb_agg(s order by o) as l from jsonb_array_elements_text(w->'symbols') with ordinality u(s, o)
                              where not exists (select 1 from target t where t.s = u.s)) y where y.l is not null)
     else (select jsonb_agg(jsonb_build_object('why', g.kind, 'symbols', g.l) || case when g.add then '{"add": true}'::jsonb else '{}'::jsonb end
@@ -200,10 +209,10 @@ language sql stable security definer set search_path = '' as $$
     from e
 $$;
 
--- the sentence of one of them. `p_now`: before the orders. The website has the same words (apps/web/src/lib/planwords.ts limitText)
+-- the sentence of one of them. `p_now`: before the orders; in a week that adjusts sizes that is no sentence but the end of the buy's own. The website has the same words (apps/web/src/lib/planwords.ts limitText)
 create or replace function kaibot.limit_words(x jsonb, p_now boolean) returns text
 language sql immutable set search_path = '' as $$
-  select case when p_now then s.names || case when s.n = 1 then ' is' else ' are' end || ' not bought while ' || case x->>'why'
+  select case when p_now and x ? 'resize' then ' as far as the size changes make room' when p_now then s.names || case when s.n = 1 then ' is' else ' are' end || ' not bought while ' || case x->>'why'
       when 'stocks' then 'stocks are ' || (x->>'pct') || '% of the pot and the limit is ' || (x->>'max') || '%.'
       when 'cash' then 'the cash is used up, apart from the reserve the rule keeps.'
       else case when s.n = 1 then 'its sector is' else 'their sector is' end || ' over the limit of ' || (x->>'max') || '%.' end
@@ -271,6 +280,7 @@ declare
   prev_id bigint;  -- 0128: the comparison that explains the close
   st text;      -- 0131: running, paused, or over
   words_ text;  -- 0133: the limit that holds buys back
+  room_ text;   -- 0133: or that the size changes of this week may make room for them
 begin
   select ev.id, ev.ts, ev.type, ev.payload, ev.run_id into e from kaibot.event ev where ev.id = p_event;
   if not found then
@@ -324,7 +334,9 @@ begin
         send_at = excluded.send_at, close_at = excluded.close_at, sells = excluded.sells, buys = excluded.buys,
         held = excluded.held;
     -- 0133 (R30-APP-1): no buy is promised that a limit holds back at this close already (`notify_send` keeps them: the reminder looks again)
-    select k.open, (select string_agg(kaibot.limit_words(w, true), ' ') from jsonb_array_elements(k.waits) w) into more, words_ from kaibot.plan_known(e.id) k;
+    select k.open, l.words, l.room into more, words_, room_ from kaibot.plan_known(e.id) k cross join lateral (
+      select string_agg(kaibot.limit_words(y.v, true), ' ') filter (where not y.v ? 'resize') as words, string_agg(kaibot.limit_words(y.v, true), '') filter (where y.v ? 'resize') as room
+        from jsonb_array_elements(k.waits) y(v)) l;
     if words_ is not null then buys := more; end if;
     if cardinality(sells) + cardinality(buys) = 0 then
       -- 0127 (R16-ENGINE-1): not "No orders" and "keeps all": in a week in which sizes are adjusted orders do go out
@@ -340,7 +352,7 @@ begin
       body := concat_ws(', ',
                 case when cardinality(sells) > 0 then 'sell ' || cardinality(sells) || ' (' || kaibot.notify_names(sells) || ')' end,
                 case when cardinality(buys) > 0 then 'buy up to ' || cardinality(buys) || ' (' || kaibot.notify_names(buys) || ')' end);
-      body := upper(left(body, 1)) || substr(body, 2) || '.'
+      body := upper(left(body, 1)) || substr(body, 2) || coalesce(room_, '') || '.'
               || case when run_st = 'paused' and cardinality(buys) > 0 then ' Buying is paused: no buy goes out until you resume.' else '' end;
     end if;
     if words_ is not null and cardinality(sells) + cardinality(buys) = 0 then
@@ -572,6 +584,7 @@ declare
   back_ timestamptz;
   open_ text[];  -- 0133: the plan's buys that no limit holds back
   words_ text;   -- 0133: the limit that does
+  room_ text;    -- 0133: or that the size changes of this week may make room for them
 begin
   -- the reminder: 10 minutes before the send window
   for s in select * from kaibot.notify_send ns
@@ -581,7 +594,9 @@ begin
     continue when st = 'over' or kaibot.notify_said('reminder', s.strategy, s.session, s.decision_event_id);
     stop_ := case when st <> 'paused' then kaibot.notify_buying_stopped(t) end;
     -- 0133 (R30-APP-1): a limit that holds buys back, by the book of the plan's evening and the limits in force today
-    select k.open, (select string_agg(kaibot.limit_words(w, true), ' ') from jsonb_array_elements(k.waits) w) into open_, words_ from kaibot.plan_known(s.decision_event_id) k;
+    select k.open, l.words, l.room into open_, words_, room_ from kaibot.plan_known(s.decision_event_id) k cross join lateral (
+      select string_agg(kaibot.limit_words(y.v, true), ' ') filter (where not y.v ? 'resize') as words, string_agg(kaibot.limit_words(y.v, true), '') filter (where y.v ? 'resize') as room
+        from jsonb_array_elements(k.waits) y(v)) l;
     if words_ is null then open_ := s.buys; end if;
     continue when cardinality(s.sells) + cardinality(open_) = 0 and exists (  -- the plan has said so
       select 1 from kaibot.notify_message p where p.key = 'plan:' || s.strategy || ':' || s.session and p.body like '%' || words_);
@@ -604,7 +619,7 @@ begin
                                    when cardinality(open_) > 0 then 'up to ' || kaibot.notify_count(cardinality(open_), 'buy', 'buys') end);
       body := concat_ws('; ', case when cardinality(s.sells) > 0 then 'sell ' || kaibot.notify_names(s.sells) end,
                               case when cardinality(open_) > 0 and not held_ then 'buy ' || kaibot.notify_names(open_) end);
-      body := 'At ' || kaibot.notify_clock(s.send_at, tz) || '. ' || upper(left(body, 1)) || substr(body, 2) || '.'
+      body := 'At ' || kaibot.notify_clock(s.send_at, tz) || '. ' || upper(left(body, 1)) || substr(body, 2) || case when held_ then '' else coalesce(room_, '') end || '.'
               || case when not held_ then '' when stop_ is null then ' Planned but paused: buy ' || kaibot.notify_names(open_) || '.'
                       else ' Planned but held back: buy ' || kaibot.notify_names(open_) || '. ' || stop_ || '.' end
               || coalesce(' ' || words_, '');

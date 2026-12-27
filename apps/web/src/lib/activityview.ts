@@ -76,7 +76,7 @@ export function planView(p: Plan): View {
   // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
   // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
   if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
-    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}` : may.text.length ? "no buys as it stands" : "buy none"}${at}`
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}${may.room ? ` as far as ${may.room}` : ""}` : may.text.length ? "no buys as it stands" : "buy none"}${at}`
       : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
     line: `sell ${list(sells)} · buy ${list(buys)}${at}${left}`, value: "", valueTone: "" };
@@ -189,7 +189,7 @@ export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
         ...(leftOut(p)?.text ?? []).map((t) => ({ t })),
         ...(stop ? [{ t: STOP_TEXT[stop] }] : []),
         ...(!stop && !p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
-        ...(!p.sized && !stop ? [...(may.names.length ? [{ t: `${p.stop ? "No buy goes out until you resume. Then it may" : "May"} buy, best first, as far as places and cash allow: ${may.names.join(", ")}.` }] : []), ...may.text.map((t) => ({ t })),
+        ...(!p.sized && !stop ? [...(may.names.length ? [{ t: `${p.stop ? "No buy goes out until you resume. Then it may" : "May"} buy, best first, as far as ${may.room ?? "places and cash allow"}: ${may.names.join(", ")}.` }] : []), ...may.text.map((t) => ({ t })),
           { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],
       notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,

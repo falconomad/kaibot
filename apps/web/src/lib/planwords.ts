@@ -71,9 +71,11 @@ const LIMIT: Record<string, [string, string]> = {
   market: ["the market was weak", "The rule buys nothing while the market is weak."], loss: ["a limit was reached", "The limit for a loss overnight was reached."],
   one: ["a limit was reached", "The limit for one stock was reached."], trade: ["too little is traded", "Too little is traded for an order of this size."], data: ["price data was missing", "The price data was not complete."] };
 const limitText = (l: Limit) => `Not ${l.add ? "added to" : "bought"}: ${some(l.symbols)}. ${l.pct ? `Stocks were ${l.pct}% of the pot, the limit is ${l.max}%.` : LIMIT[l.why]?.[1] ?? "A limit of the rule left no room."}`;
-/** Before the orders: the names it may still buy, and why the others are not bought as things stand. */
-export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[] } {
+/** Before the orders: the names it may still buy, and why the others are not bought as things stand. `room`: a limit is passed, but in a week
+ *  that adjusts sizes the trims go first and can make room, so no buy is called off (the push: 0133 kaibot.limit_words). */
+export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string } {
   const ls = p.limits ?? [], all = ls.some((l) => l.why !== "sector");
+  if (ls[0]?.resize) return { names: p.buySoon ?? [], text: [], room: "the size changes make room" };
   return { names: all ? [] : (p.buySoon ?? []).filter((s) => !ls.some((l) => l.symbols.includes(s))),
     text: ls.map(({ why, symbols: { length: n }, symbols, pct, max }) => `${some(symbols)} ${n > 1 ? "are" : "is"} not bought while ${why === "stocks" ? `stocks are ${pct}% of the pot and the limit is ${max}%.`
       : why === "cash" ? "the cash is used up, apart from the reserve the rule keeps." : `${n > 1 ? "their sector is" : "its sector is"} over the limit of ${max}%.`}`) };
