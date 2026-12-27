@@ -1,0 +1,455 @@
+"""Migration 0132 (audit loop, round 28, R28-APP-1): a held stock whose ticker changes is not a sale.
+
+First on the engine's own rows (the real engine on SimBroker, tests/ticker_change_rows.py), then on random books: a book with renames
+must give the answers of the same book without them, under the name each holding has now."""
+
+# ruff: noqa: E501  (the SQL and the expected rows read best whole)
+from __future__ import annotations
+
+import json
+import random
+import re
+from datetime import date, timedelta
+
+import pytest
+from test_audit_loop_7_0122_sql import _fn
+from test_run_profiles_sql import OTHER, OWNER, ROOT, needs_pg, psql
+from ticker_change_rows import engine_rows, rows_sql
+
+MIG = ROOT / "migrations"
+FILE = MIG / "0132_a_new_ticker_is_no_sale.sql"
+BEFORE = {"kb_book_closed": "0125", "kb_results": "0125", "kb_results_orders": "0121", "kb_book": "0129"}
+HELPERS = ("kaibot.symbol_changes(bigint)", "kaibot.symbol_now(jsonb, text, bigint, bigint)", "kaibot.positions_now(bigint, jsonb, date)", "kaibot.events_now(bigint, jsonb)")
+OWN = f"insert into auth.users (id) values ('{OWNER}'), ('{OTHER}') on conflict do nothing; insert into kaibot.owner (user_id) values ('{OWNER}') on conflict do nothing;\n"
+OWN_OFF = "set local role authenticated;\n"
+
+CLOSED, RESULTS, ORDERS, BOOK = "public.kb_book_closed({r})", "public.kb_results({r})", "public.kb_results_orders({r})", "public.kb_book({r})"
+ALL = (CLOSED, RESULTS, ORDERS, BOOK)
+
+
+def old_bodies() -> str:
+    """The four functions as they were before 0132, beside the new ones, as public.old_<name>."""
+    out = ""
+    for fn, nr in BEFORE.items():
+        [p] = MIG.glob(f"{nr}_*.sql")
+        out += _fn(p, fn).replace(f"public.{fn}(", f"public.old_{fn}(", 1)
+    return out + "grant execute on all functions in schema public to authenticated;\n"
+
+
+def raw(seed: str, calls, run=":r1", old: bool = False, both: bool = False) -> list[str]:
+    """The answers' bytes; `old`: of the bodies before 0132; `both`: first the new ones, then the old ones."""
+    calls = [c.format(r=run) for c in calls]
+    was = [c.replace("public.kb_", "public.old_kb_") for c in calls]
+    calls, old = calls + was if both else was if old else calls, old or both
+    out = psql("begin;\n" + OWN + seed + (old_bodies() if old else "") + OWN_OFF + "".join(f"select coalesce(({c})::text, 'null');\n" for c in calls) + "rollback;", role=None)
+    return out.stdout.splitlines()[-len(calls):]
+
+
+def ask(seed: str, *calls, run=":r1", old: bool = False) -> list:
+    return [json.loads(x) for x in raw(seed, calls, run, old)]
+
+
+def engine(*forced, plan=(("B", "C"), None, ("C",)), old=False, calls=ALL) -> list:
+    rows = engine_rows(plan, *forced)
+    return ask(rows_sql(rows), *calls, run=str(rows["run"][-1]["id"]), old=old)
+
+
+def page(start: dict | None, end: dict, orders: list, closed: list) -> dict[str, float]:
+    """What the page adds up for each stock from the four answers (contributions() in apps/web/src/lib/results.ts)."""
+    usd: dict[str, float] = {}
+
+    def add(s, v):
+        usd[s] = usd.get(s, 0) + v
+    for p in end["positions"]:
+        if p["qty"] > 0:  # as parseBook: a row without shares is no holding
+            add(p["symbol"], p["qty"] * p["mark"] + p["dividends"])
+    for p in (start or {"positions": []})["positions"]:
+        add(p["symbol"], -p["qty"] * p["mark"] - p["dividends"])
+    for c in closed:
+        add(c["symbol"], c["dividends"])
+    for o in orders:
+        add(o["symbol"], o["qty"] * o["avg_px"] * (1 if o["side"] == "sell" else -1))
+    return {s: round(v, 2) for s, v in usd.items()}
+
+
+def stocks(results: dict, *keys) -> dict:
+    return {s["symbol"]: tuple(s[k] for k in keys) for s in results["stocks"]}
+
+
+# ---------------------------------------------------------------- the file
+
+
+def test_the_file_replaces_four_functions_and_takes_nothing_away():
+    text = FILE.read_text().lower()
+    assert "if lvl > 132 then" in text and "0132 needs 0131" in text and "set local lock_timeout = '5s';" in text and text.rstrip().endswith("commit;")
+    # Supabase's connector asks the owner about these words wherever they stand, also in a comment or a body
+    assert not re.search(r"\b(delete|drop|truncate|alter|grant|insert|update)\b", text)
+    assert re.findall(r"create or replace function ([\w.]+)\(", text) == [h.split("(")[0] for h in HELPERS] + [f"public.{f}" for f in BEFORE]
+
+
+@needs_pg
+def test_nobody_calls_the_helpers_and_the_four_keep_their_rights():
+    def can(role, fn):
+        return psql(f"select has_function_privilege('{role}', '{fn}', 'execute');", role=None).stdout.strip() == "t"
+    for role in ("anon", "authenticated"):
+        assert not any(can(role, h) for h in HELPERS)
+    for fn in ("kb_book_closed(bigint, int)", "kb_results(bigint, date, date)", "kb_results_orders(bigint)", "kb_book(bigint, date)"):
+        assert can("authenticated", f"public.{fn}") and not can("anon", f"public.{fn}")
+        name = fn.split("(")[0]
+        call = f"select public.{name}(1);"
+        r = psql(OWN + "set role authenticated;" + call, uid=OTHER, role=None, check=False)
+        assert "not authorised" in r.stderr, name
+
+
+@needs_pg
+def test_it_is_refused_without_0131():
+    sql = FILE.read_text().replace("commit;", "rollback;")
+    r = psql("begin; do $x$ begin execute (select replace(pg_get_functiondef('kaibot.notify_handle(bigint, timestamptz)'::regprocedure), 'no buys as it stands', '')); end $x$;\n"
+             + sql.replace("begin;\n", "", 1), role=None, check=False)
+    assert r.returncode and "0132 needs 0131" in r.stderr, r.stderr
+    assert not psql(sql, role=None, check=False).returncode  # as it is, it can be applied again
+
+
+# ---------------------------------------------------------------- the engine's rows
+
+
+@needs_pg
+def test_the_engine_renames_a_held_stock_and_the_pages_read_one_holding():
+    renamed = (("ca_rename", "B|2026-08-04", "BN"),)
+    closed, res, orders, _ = engine(*renamed)
+    twin_closed, twin, _, _ = engine()
+    # the fault: the old name sold for nothing, the new one out of nothing
+    old = stocks(engine(*renamed, old=True)[1], "contribution_usd")
+    assert old["B"][0] < -2000 and old["BN"][0] > 2000
+    [c] = closed
+    [t] = twin_closed
+    assert c["symbol"] == "BN" and {k: v for k, v in c.items() if k not in ("symbol", "sales", "reason")} == {k: v for k, v in t.items() if k not in ("symbol", "sales", "reason")}
+    assert [(s["qty"], s["pnl_usd"]) for s in c["sales"]] == [(23, 28.47)]
+    keys = ("state", "contribution_usd", "contribution_pct", "realized_usd", "bought_usd", "sold_usd", "dividends")
+    want = stocks(twin, *keys)
+    want["BN"] = want.pop("B")
+    assert stocks(res, *keys) == want and res["total"] == twin["total"]
+    assert [(o["symbol"], o["side"]) for o in orders] == [("BN", "buy"), ("C", "buy"), ("BN", "sell")]
+
+
+@needs_pg
+@pytest.mark.parametrize("forced", [(), (("ca_rename", "B|2026-08-04", "BN"),), (("ca_dividend", "B|2026-08-04", 0.37), ("ca_rename", "B|2026-08-05", "BN")),
+                                    (("ca_split", "B|2026-08-04", 2), ("ca_rename", "B|2026-08-05", "BN"))])
+@pytest.mark.parametrize("since", [None, "2026-08-04"])
+def test_the_page_adds_up_what_the_database_says_from_the_start_and_from_a_later_day(forced, since):
+    calls = (CLOSED, f"public.kb_results({{r}}, {repr(since) if since else 'null'})", ORDERS, BOOK, "public.kb_book({r}, '2026-08-03')")
+    closed, res, orders, end, start = engine(*forced, calls=calls)
+    got = page(start if since else None, end, [o for o in orders if not since or o["session"] >= since], closed)
+    want = {s: v[0] for s, v in stocks(res, "contribution_usd").items()}
+    assert set(got) == set(want) == {"C", "BN" if len(forced) and forced[-1][0] == "ca_rename" else "B"}
+    assert all(abs(got[s] - want[s]) < 0.02 for s in want), (got, want)
+
+
+@needs_pg
+def test_a_dividend_and_a_split_from_before_the_new_name_are_kept_once():
+    closed, res, _, _ = engine(("ca_dividend", "B|2026-08-04", 0.37), ("ca_rename", "B|2026-08-05", "BN"))
+    assert [(c["symbol"], c["dividends"], c["pnl_usd"]) for c in closed] == [("BN", 8.51, 28.47)]
+    assert stocks(res, "dividends", "contribution_usd")["BN"] == (8.51, 36.98)
+    closed, res, _, _ = engine(("ca_split", "B|2026-08-04", 2), ("ca_rename", "B|2026-08-05", "BN"))
+    assert [(c["symbol"], c["qty"], c["pnl_usd"]) for c in closed] == [("BN", 46, 28.47)]
+    assert stocks(res, "realized_usd", "contribution_usd")["BN"] == (28.47, 28.47)
+
+
+@needs_pg
+def test_the_engine_takes_the_acquirers_shares_and_the_holding_goes_on():
+    closed, res, orders, book = engine(("ca_stock_merger", "B|2026-08-04", "BQ:0.35"), calls=(CLOSED, RESULTS, ORDERS, "public.kb_book({r}, '2026-08-03')"))
+    # 23 shares at $98.11 became 8 (and $14.01 for the rest), sold at $283.86
+    assert [(c["symbol"], c["qty"], c["avg_cost"], c["pnl_usd"], c["opened_session"]) for c in closed] == [("BQ", 8, 280.321, 28.29, "2026-08-03")]
+    s = stocks(res, "state", "contribution_usd", "realized_usd")
+    assert set(s) == {"BQ", "C"} and s["BQ"] == ("sold", 14.28, 28.29)
+    assert [(p["symbol"], p["qty"]) for p in book["positions"]] == [("BQ", 8.05), ("C", 39)]
+    assert [(o["symbol"], o["qty"]) for o in orders] == [("BQ", 23), ("C", 39), ("BQ", 8)]
+
+
+@needs_pg
+@pytest.mark.parametrize("forced", [(), (("ca_dividend", "B|2026-08-04", 0.37),), (("ca_split", "B|2026-08-04", 2),)])
+def test_the_engines_run_without_a_change_gets_the_same_bytes(forced):
+    rows = engine_rows((("B", "C"), None, ("C",)), *forced)
+    calls = [*ALL, "public.kb_results({r}, '2026-08-04', '2026-08-04')", "public.kb_book({r}, '2026-08-03')", "public.kb_book_closed({r}, 0)"]
+    rid = str(rows["run"][-1]["id"])
+    got = raw(rows_sql(rows), calls, rid, both=True)
+    assert got[:len(calls)] == got[len(calls):] and len(got) == 2 * len(calls)
+
+
+# ---------------------------------------------------------------- books made here
+
+
+def q(v) -> str:
+    return "'" + (v if isinstance(v, str) else json.dumps(v)).replace("'", "''") + "'"
+
+
+class Book:
+    """A small book kept as the engine keeps it: `day()` ends a session with one row for each holding."""
+
+    def __init__(self, run="r1"):
+        self.run, self.held, self.ev, self.pos, self.days = run, {}, [], [], []
+        self.d = date(2026, 1, 5)
+
+    def event(self, at: str, typ: str, body: dict):
+        self.ev.append((f"{self.d} {at}+00", typ, body))
+
+    def fill(self, side, sym, qty, px, rule="tm", at="20:51"):
+        self.event(at, "multi_day_fill", {"strategy": rule, "symbol": sym, "side": side, "qty": qty, "px": px, "purpose": side,
+                                          "coid": f"kb1-{rule}-{len(self.ev)}-{self.d:%Y%m%d}-{side}-1", "ts": f"{self.d}T{at}:00+00:00"})
+        k = (rule, sym)
+        if side == "buy":
+            self.held[k] = {"qty": qty, "cost": px, "px": px, "day": str(self.d), "div": 0.0}
+        else:
+            self.held[k]["qty"] -= qty
+            if not self.held[k]["qty"]:
+                del self.held[k]
+
+    def change(self, old, new, ratio=None, at="14:31"):
+        body = {"symbol": old, "new_symbol": new, "ex_date": str(self.d), "ref": "x", "qty": 1}
+        self.event(at, "symbol_change_adopted", body | ({"kind": "stock_merger", "ratio": ratio} if ratio else {}))
+        for k in [k for k in self.held if k[1] == old]:
+            h, r = self.held.pop(k), ratio or 1
+            h.update(qty=int(h["qty"] * r), cost=h["cost"] / r, px=h["px"] / r)
+            o = self.held.get((k[0], new))
+            if o:  # one line, with the other one's first day (SleeveLedger.rename)
+                o.update(cost=(o["qty"] * o["cost"] + h["qty"] * h["cost"]) / (o["qty"] + h["qty"]), qty=o["qty"] + h["qty"], div=o["div"] + h["div"])
+            else:
+                self.held[(k[0], new)] = h
+
+    def dividend(self, sym, cash, at="14:32"):
+        hs = [h for k, h in self.held.items() if k[1] == sym]
+        for h in hs:
+            h["div"] += round(cash * h["qty"] / sum(x["qty"] for x in hs), 4)
+        self.event(at, "dividend_booked", {"symbol": sym, "cash": cash, "ref": "d", "ex_date": str(self.d), "note": None, "ratio": None})
+
+    def split(self, sym, r, at="14:33"):
+        for k, h in self.held.items():
+            if k[1] == sym:
+                h.update(qty=h["qty"] * r, cost=h["cost"] / r, px=h["px"] / r)
+        self.event(at, "split_booked", {"symbol": sym, "ratio": r, "cash": 0, "ref": "s", "ex_date": str(self.d)})
+
+    def day(self, **px):
+        for (_, s), h in self.held.items():
+            h["px"] = px.get(s, h["px"])
+        self.days.append(self.d)
+        self.pos += [(self.d, rule, s, h["qty"], round(h["cost"], 4), round(h["px"], 4), h["day"], round(h["div"], 2)) for (rule, s), h in sorted(self.held.items())]
+        self.d += timedelta(3 if self.d.weekday() == 4 else 1)
+
+    def sql(self) -> str:
+        r = self.run
+        out = f"insert into kaibot.run (amount_usd, status) values (100000, 'ended') returning id as {r} \\gset\n"
+        out += "set local session_replication_role = replica;\n"
+        out += ("insert into kaibot.ledger_day (run_id, session, start_equity, close_equity, close_equity_venue, cash, invested, realized_venue, pnl_venue, pnl_shadow, gross, overnight, positions, ts) values "
+                + ",".join(f"(:{r}, '{d}', 100000, {100000 + 10 * i}, {100000 + 10 * i}, 5000, 1, 0, 0, 0, 0.5, 0.5, 1, '{d} 21:07:00+00')" for i, d in enumerate(self.days)) + ";\n")
+        if self.pos:
+            out += ("insert into kaibot.ledger_position (run_id, session, strategy, symbol, qty, avg_cost, mark, priced, opened_session, dividends, stop_state) values "
+                    + ",".join(f"(:{r}, '{d}', '{ru}', '{s}', {n}, {c}, {m}, true, '{o}', {v}, 'none_by_design')" for d, ru, s, n, c, m, o, v in self.pos) + ";\n")
+        out += ("insert into kaibot.event (ts, run_id, type, payload, hash) values "
+                + ",".join(f"('{t}', :{r}, '{ty}', {q(b)}, 'x')" for t, ty, b in sorted(self.ev, key=lambda e: e[0])) + ";\n")
+        return out + "set local session_replication_role = origin;\n"
+
+
+def random_book(seed: int, renames: int, days: int = 45) -> tuple[Book, dict]:
+    """The same book for a seed whatever `renames` is; the second value: the name each stock has at the end. A free name may be
+    taken by another company (`S<n>` of a stock never held before), and a change may go back."""
+    rnd, other = random.Random(seed), random.Random(seed + 1000)
+    b, stock, name = Book(), {f"S{i}": rnd.uniform(20, 400) for i in range(14)}, {f"S{i}": f"S{i}" for i in range(14)}
+    when = set(other.sample(range(3, days - 2), renames)) if renames else set()
+    used: set[str] = set()
+
+    def rows(rule=None):
+        return [(k[0], s) for s in stock for k in b.held if k[1] == name[s] and rule in (None, k[0])]
+    for i in range(days):
+        if i in when and rows():
+            s = other.choice(sorted({s for _, s in rows()}))
+            free = [n for n in sorted(used) if n not in name.values()]
+            new = other.choice(free) if free and other.random() < .5 else f"N{i}"  # back, or the name another one has left
+            was = name[s]
+            b.change(was, new)
+            used.add(was)
+            name[s] = new
+            never = [x for x in stock if x not in {k for _, k in rows()} and name[x] == x and not any(p[2] == x for p in b.pos)]
+            if never and other.random() < .4:
+                name[other.choice(never)] = was  # another company gets the old ticker, and may be bought from now on
+        for s in stock:
+            stock[s] *= rnd.gauss(1, .015)
+            for r, x in rows():
+                if x == s:
+                    b.held[(r, name[s])]["px"] = stock[s]
+        if rows() and rnd.random() < .3:
+            s = rnd.choice(sorted({s for _, s in rows()}))
+            b.dividend(name[s], round(rnd.uniform(1, 30), 2))
+        if rows() and rnd.random() < .08:
+            s = rnd.choice(sorted({s for _, s in rows()}))
+            b.split(name[s], 2)
+            stock[s] /= 2
+        if i % 2 == 0:
+            for rule in ("tm", "mom"):
+                sell = [s for _, s in sorted(rows(rule)) if rnd.random() < .3]
+                b.event("13:00", "multi_day_decision", {"strategy": rule, "fill_session": str(b.d), "sell": {name[s]: "rank" for s in sell}})
+                for s in sell:
+                    n = b.held[(rule, name[s])]["qty"]
+                    k = n // 2 if rnd.random() < .4 and n > 1 else n
+                    b.fill("sell", name[s], k, round(stock[s] * rnd.uniform(.99, 1.01), 6), rule)
+                for s in rnd.sample(sorted(stock), 14):
+                    if len(rows(rule)) < 4 and (rule, name[s]) not in b.held and s not in sell:
+                        b.fill("buy", name[s], rnd.randint(5, 40), round(stock[s], 6), rule, "20:52")
+        b.day()
+    return b, name
+
+
+def under(name: dict, answer):
+    """An answer with each stock's name of the end, in an order of its own (the names sort the rows of a day)."""
+    def go(v):
+        if isinstance(v, dict):
+            return {k: name.get(x, x) if k == "symbol" else go(x) for k, x in v.items() if k not in ("key", "coid", "run_id")}
+        return sorted((go(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True)) if isinstance(v, list) else v
+    return go(answer)
+
+
+@needs_pg
+@pytest.mark.parametrize("seed", range(24))
+def test_a_book_with_new_names_answers_like_the_same_book_without_them(seed):
+    b, _ = random_book(seed, 0)
+    r, name = random_book(seed, 6)
+    assert len([e for e in r.ev if e[1] == "symbol_change_adopted"]) >= 4 and len(b.pos) == len(r.pos)
+    assert b.sql() != r.sql()
+    d = b.days
+    # all the closed ones: with the 50 newest alone, the names of the last day decide which one is left out
+    calls = [*ALL[1:], "public.kb_book_closed({r}, 1000)", f"public.kb_results({{r}}, '{d[15]}', '{d[30]}')", f"public.kb_results({{r}}, '{d[25]}')", f"public.kb_book({{r}}, '{d[20]}')", f"public.kb_book({{r}}, '{d[7]}')"]
+    for call, x, y in zip(calls, ask(b.sql(), *calls), ask(r.sql(), *calls), strict=True):
+        assert under(name, x) == under({}, y), call
+
+
+@needs_pg
+@pytest.mark.parametrize("seed", range(4))
+def test_a_book_without_a_new_name_gets_the_same_bytes_beside_a_run_that_has_some(seed):
+    b, _ = random_book(seed, 0)
+    other, _ = random_book(seed + 20, 6)
+    other.run = "r2"
+    d = b.days
+    calls = [*ALL, f"public.kb_results({{r}}, '{d[15]}', '{d[30]}')", f"public.kb_book({{r}}, '{d[20]}')", "public.kb_book_closed({r}, 3)"]
+    got = raw(b.sql() + other.sql(), calls, both=True)
+    assert got[:len(calls)] == got[len(calls):] and len(got) == 2 * len(calls)
+
+
+@needs_pg
+def test_a_merger_a_chain_of_names_and_a_sale_on_the_day_itself():
+    b = Book()
+    b.fill("buy", "A", 100, 10.0)
+    b.day(A=11)
+    b.change("A", "B")
+    b.day()
+    b.fill("sell", "B", 40, 12.0)  # 40 of A's shares, before the merger
+    b.day(B=12)
+    b.change("B", "C", 0.5)  # 60 shares at $10 are 30 at $20
+    b.fill("sell", "C", 30, 26.0)
+    b.day()
+    closed, res, orders, _ = ask(b.sql(), *ALL)
+    [c] = closed
+    assert (c["symbol"], c["qty"], c["avg_cost"], c["pnl_usd"]) == ("C", 50, 20, 260)
+    assert [(s["qty"], s["pnl_usd"]) for s in c["sales"]] == [(20, 80), (30, 180)]
+    assert stocks(res, "state", "contribution_usd", "realized_usd") == {"C": ("sold", 260, 260)}
+    assert [(s["symbol"], s["qty"], s["avg_cost"], s["pnl_usd"], s["closed"]) for w in res["weeks"] for s in w["sales"]] == [("C", 40, 10, 80, False), ("C", 30, 20, 180, True)]
+    assert page(None, {"positions": []}, orders, closed) == {"C": 260}
+    old = ask(b.sql(), *ALL, old=True)
+    assert len(old[1]["stocks"]) == 3  # A, B and C before
+
+
+@needs_pg
+def test_two_stocks_that_become_one_are_neither_sold_nor_counted_twice():
+    for days_apart in (0, 1):
+        b = Book()
+        b.fill("buy", "A", 10, 100.0)
+        if days_apart:
+            b.day()
+        b.fill("buy", "B", 10, 50.0)
+        b.day()
+        b.dividend("A", 5.0)
+        b.dividend("B", 3.0)
+        b.day()
+        b.change("A", "B", 2)  # 20 of B for 10 of A
+        b.day(B=60)
+        closed, res, orders, book = ask(b.sql(), *ALL)
+        assert closed == []
+        assert [(p["symbol"], p["qty"], p["avg_cost"]) for p in book["positions"]] == [("B", 30, 50)]
+        assert stocks(res, "state", "contribution_usd", "dividends") == {"B": ("open", 308, 8)}
+        assert page(None, book, orders, closed) == {"B": 308}
+        b.fill("sell", "B", 30, 60.0)
+        b.day()
+        closed, res, orders, book = ask(b.sql(), *ALL)
+        assert [(c["symbol"], c["qty"], c["pnl_usd"], c["dividends"]) for c in closed] == [("B", 30, 300, 8)]
+        assert stocks(res, "state", "contribution_usd", "realized_usd") == {"B": ("sold", 308, 300)}
+        assert page(None, book, orders, closed) == {"B": 308}
+
+
+@needs_pg
+def test_a_ticker_that_another_company_gets_later_is_another_stock():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.day()
+    b.change("A", "AN")
+    b.fill("sell", "AN", 4, 110.0)
+    b.day()
+    b.fill("buy", "A", 5, 20.0)  # the other company
+    b.day(A=22, AN=120)
+    b.fill("sell", "A", 5, 21.0)
+    b.day()
+    closed, res, _, book = ask(b.sql(), *ALL)
+    assert [(c["symbol"], c["qty"], c["pnl_usd"]) for c in closed] == [("A", 5, 5)]
+    assert stocks(res, "state", "contribution_usd") == {"AN": ("open", 160), "A": ("sold", 5)}
+    assert [(p["symbol"], p["qty"]) for p in book["positions"]] == [("AN", 6)]
+
+
+@needs_pg
+def test_a_change_in_another_run_changes_nothing_here():
+    a, b = Book(), Book("r2")
+    for x in (a, b):
+        x.fill("buy", "A", 10, 100.0)
+        x.day()
+    b.change("A", "AN")
+    b.day()
+    a.day()
+    seed = a.sql() + b.sql()
+    assert [set(stocks(ask(seed, RESULTS, run=r)[0], "state")) for r in (":r1", ":r2")] == [{"A"}, {"AN"}]
+
+
+@needs_pg
+def test_a_strange_event_costs_no_answer():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.day()
+    for body in ({}, {"symbol": "A"}, {"symbol": "A", "new_symbol": None}, {"symbol": "A", "new_symbol": "A"}, {"symbol": None, "new_symbol": "X"}, {"new_symbol": 5}):
+        b.event("14:31", "symbol_change_adopted", body)
+    b.day()
+    got = raw(b.sql(), ALL, both=True)
+    assert got[:4] == got[4:]
+    for ratio in ("x", 0, -1, None, [2]):  # a ratio that cannot be read: one for one
+        c = Book()
+        c.fill("buy", "A", 10, 100.0)
+        c.day()
+        c.change("A", "B")
+        c.ev[-1][2].update(kind="stock_merger", ratio=ratio)
+        c.day()
+        [res] = ask(c.sql(), RESULTS)
+        assert stocks(res, "state", "contribution_usd") == {"B": ("open", 0)}, ratio
+
+
+# ---------------------------------------------------------------- what the web test reads (apps/web/src/auditloop28.test.ts)
+
+ANSWERS = ROOT / "apps/web/src/testkit.auditloop28.answers.json"
+
+
+def answers() -> dict:
+    """The engine's three days with B renamed to BN on the second: the page's answers from before 0132 (`old`) and from now (`new`)."""
+    calls = (BOOK, "public.kb_book({r}, '2026-08-03')", ORDERS, CLOSED)
+    out = {k: dict(zip(("book", "start", "orders", "closed"), engine(("ca_rename", "B|2026-08-04", "BN"), old=k == "old", calls=calls), strict=True)) for k in ("old", "new")}
+    for a in out.values():
+        for b in (a["book"], a["start"]):
+            b.pop("reconciled")
+    return out
+
+
+@needs_pg
+def test_the_web_test_reads_the_answers_of_this_database():
+    assert json.loads(ANSWERS.read_text()) == answers()
