@@ -1954,23 +1954,29 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
     def _order_refusals(self) -> None:
         """Audit 4, E-4: an order the venue refused for its own fault (400, 404, 405, 422: an asset not found or not
         active, a bad quantity; `OrderManager.refusals`) is final, never "lost": one ERROR line and one
-        `multi_day_error` event (step `order_refused`, critical: the alarm) per order and process. Never raises."""
+        `multi_day_error` event (step `order_refused`, critical: the alarm) per order and process. A refused SALE is
+        tried again under a new id at every pass (a flatten: every minute), so it is said once per stock and session
+        (R24-ENGINE-1: 360 pushes in one day). Never raises."""
         om = getattr(self.daily, "om", None) if self.daily is not None else None
         got = getattr(om, "refusals", None)
         if not got:
             return
         said = self.__dict__.setdefault("_refusals_said", set())
         for coid, why in sorted(got.items()):
-            if coid in said:
-                continue
-            said.add(coid)
             r = om.orders.get(coid)
+            sale = r is not None and r.side == "sell"
+            key = (r.symbol, r.session) if sale else coid
+            if key in said:
+                continue
+            said.add(key)
             log.error("order refused by the venue for its own fault: %s %s", coid, why)
             with contextlib.suppress(Exception):  # an alarm never stops the path
                 self.store.event("multi_day_error", {
                     "step": "order_refused", "coid": coid, "error": why[:200],
                     **({"symbol": r.symbol, "side": r.side} if r is not None else {}),
-                    "action": "the venue refused this order itself (not a lost order): it is not sent again "
+                    "action": "the venue refused this sale itself (not a lost order): it is tried again while it is "
+                              "due, and this is said once a day; check the symbol at the broker" if sale else
+                              "the venue refused this order itself (not a lost order): it is not sent again "
                               "today; check the symbol at the broker"}, self._rid())
 
     def data_block(self, symbol: str, index: bool = True) -> str | None:
