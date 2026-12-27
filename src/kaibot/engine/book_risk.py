@@ -46,10 +46,10 @@ class BookRisk:
         names = set(multi_day_names())
         prices = {}
         now = now or self.now()
-        if live:
-            for k, sl in b.sleeves.items():
-                if k[0] in names and sl.qty > 1e-9:  # A3 D2: the price `equity_now` counts it at
-                    prices[k] = self._md_live(k[1], sl.mark if sl.mark is not None else sl.avg_cost, now)[0]
+        for k, sl in b.sleeves.items():
+            if k[0] in names and sl.qty > 1e-9:  # A3 D2: the price `equity_now` counts it at
+                base = self._close_base(sl)
+                prices[k] = self._md_live(k[1], base, now)[0] if live else base
         return b.strategy_pnl(names, prices)
 
     def _book_pnl_at_start(self) -> float:
@@ -79,7 +79,10 @@ class BookRisk:
         names = set(multi_day_names())
         prices, rejected = {}, set()
         for k, sl in b.sleeves.items():
-            if k[0] in names and sl.qty > 1e-9 and k[1] not in at_mark:
+            if k[0] in names and sl.qty > 1e-9:
+                prices[k] = self._close_base(sl)
+                if k[1] in at_mark:
+                    continue
                 px, ok = self._md_price_checked(k[1], sl)
                 if px is not None:
                     prices[k] = px
@@ -112,7 +115,7 @@ class BookRisk:
         cp = _price(cp)  # audit 6, R6-5: a NaN broker price is no price
         if _price(self.market.last_close(symbol)) is None:  # no bar: `px` is the broker's price as last read
             return (float(px), True) if cp else (None, False)
-        ref = sl.mark if sl.mark is not None else sl.avg_cost
+        ref = self._close_base(sl)
         end = getattr(self.market, "last_bar_end", None)
         t = end(symbol) if end is not None else None
         age_ok = t is not None and (self.now() - t).total_seconds() <= MD_BAR_MAX_AGE_MIN * 60

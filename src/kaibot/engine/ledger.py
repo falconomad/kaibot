@@ -171,7 +171,8 @@ class Book:
     dividends_by: dict[str, float] = field(default_factory=dict)
     # T-3 (fourth audit): symbol -> the splits booked, in journal order: {"on": ex date, "ratio", "cil": the price of
     # a whole split's fraction paid in cash (None: kept, or not a whole split), "exact": the account's exact count
-    # after it}. A fill folded later that traded before `on` is booked in post-split terms (`in_split_terms`)
+    # after it, "more": the shares it brought, "after": how many closes there were, "late": `_split_seen`}. A fill
+    # folded later that traded before `on` is booked in post-split terms (`in_split_terms`)
     splits: dict[str, list[dict]] = field(default_factory=dict)
     # #1446 (triage 4, seed 2797261547): (strategy, symbol) -> the fills folded into the open sleeve, as (trade day,
     # signed shares as booked). A split folded after a trade on or after its ex-date splits only the shares held over
@@ -229,6 +230,21 @@ class Book:
                 mark = s.mark if s.mark is not None else s.avg_cost
                 out[strategy] = out.get(strategy, 0.0) + (s.qty * mark - s.cost)
         return out
+
+    def _late_splits(self, symbol: str) -> list[dict]:
+        return [x for x in self.splits.get(symbol, ()) if x["late"] and x["after"] == len(self.closes)]
+
+    def close_mark(self, s: Sleeve) -> float | None:
+        """R22-ENGINE-1: the price of the last close in the shares held now. It is `s.mark`, except after a split booked
+        since then whose first day that close already was: its price was the new shares' own, and booking the split
+        divided it a second time (2-for-1: half the holding seemed lost; 1-for-10: ten times its worth)."""
+        return None if s.mark is None else s.mark * math.prod(x["ratio"] for x in self._late_splits(s.symbol))
+
+    def late_split_value(self) -> float:
+        """R22-ENGINE-1: what the last close's equity is short of (+) or over (-), for the splits of `close_mark`: it
+        counted the old shares at the new price. The close itself stays as it was booked."""
+        marks = {p["symbol"]: float(p["mark"]) for p in (self.closes[-1].positions if self.closes else ())}
+        return sum(x["more"] * px for sym, px in marks.items() for x in self._late_splits(sym))
 
     def qty_by_symbol(self) -> dict[str, float]:
         out: dict[str, float] = {}
@@ -510,9 +526,11 @@ class Ledger:
             return
         on = split_ex_date(e)
         whole_cash = e.get("whole") and not e.get("kept") and e.get("price") is not None
+        exact = sum(b.split_exact(s, on, ratio) for s in b.holders(e["symbol"]))
         b.splits.setdefault(e["symbol"], []).append({
-            "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None,
-            "exact": sum(b.split_exact(s, on, ratio) for s in b.holders(e["symbol"]))})
+            "on": on, "ratio": ratio, "cil": float(e["price"]) if whole_cash else None, "exact": exact,
+            "more": exact - sum(s.qty for s in b.holders(e["symbol"])), "after": len(b.closes),
+            "late": self._split_seen(b, str(e["symbol"]), on, ratio)})
         for s in b.holders(e["symbol"]):
             if s.known is not None and on > s.known:
                 s.splits.append((on, ratio))
@@ -538,6 +556,21 @@ class Ledger:
             if s.mark is not None:
                 s.mark /= ratio
         self._close_split_out(b, e["symbol"])
+
+    @staticmethod
+    def _split_seen(b: Book, symbol: str, on: str, ratio: float) -> bool:
+        """R22-ENGINE-1: was the last close at the price of after this split already? Its session is the split's first
+        day or a later one, and its price is nearer to the other side of the split than to the last close before
+        `on` (without one, the day decides)."""
+        if not b.closes or not on or on > b.closes[-1].session:
+            return False
+        marks = [(c.session, float(p["mark"])) for c in b.closes for p in c.positions if p["symbol"] == symbol]
+        if not marks or marks[-1][0] != b.closes[-1].session:
+            return False
+        before = [m for day, m in marks if day < on]
+        if not before or not before[-1] > 0 or not marks[-1][1] > 0 or ratio == 1:
+            return ratio != 1
+        return abs(math.log(marks[-1][1] / before[-1] * ratio)) < abs(math.log(marks[-1][1] / before[-1]))
 
     def _split_whole(self, b: Book, e: dict, ratio: float, on: str = "") -> None:
         """Audit v1 #1: a live split that leaves fractions. The venue holds whole shares of the account's total

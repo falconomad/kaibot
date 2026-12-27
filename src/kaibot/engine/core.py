@@ -2392,7 +2392,8 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 unreal += (last - base) * p.qty
         for (_, sym), sl in self._md_sleeves().items():  # S80: multi-day sleeves, from the last close mark (the gap
             base = sl.mark if sl.mark is not None else sl.avg_cost  # since that close counts: audit B1 item 4)
-            last = self._md_live(sym, base, now)[0]  # A3 D2: a bar over 15 minutes old gives way to the broker's price
+            # A3 D2: a bar over 15 minutes old gives way to the broker's price
+            last = self._md_live(sym, self._close_base(sl), now)[0]
             unreal += (last - base) * sl.qty
         # audit 6, E46-1 and R11-ENGINE-1: what the multi-day fills and corporate actions since the last close changed
         # at its marks, and the venue's own fees since then, from the ledger (not the Day)
@@ -2409,7 +2410,11 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         d, pol = self.day, self.policy()
         self._md_blind_check(eq, now)  # A3 D2: holdings nobody can price now hold new buys
         cap = self.daily_loss_cap()  # the level's, or a Custom profile's own (#1909)
-        if cap is not None and not d.halted and eq <= d.start_equity * (1 - cap / 100):
+        b = self.ledger.book(self._rid())
+        # R22-ENGINE-1: a start equity that a split booked late made too low is put right; one it made too high is left
+        # (new buys stop sooner, and the day's sizes come from that same close)
+        start = d.start_equity + max(b.late_split_value() if b is not None else 0.0, 0.0)
+        if cap is not None and not d.halted and eq <= start * (1 - cap / 100):
             # S80 (#120): the day's change in mark-to-market equity, overnight gaps included. Entries are blocked;
             # intraday sleeves are flattened as before, multi-day sleeves keep their protective stops.
             self.flatten_all("daily_stop")

@@ -79,6 +79,14 @@ class Bookkeeping:
             return px
         return _price((self._bpos.get(symbol) or {}).get("current_price"))
 
+    def _close_base(self, sl) -> float:
+        """The price a multi-day holding stands at without a live one: its last close (`Book.close_mark`), else its
+        cost."""
+        ledger = getattr(self, "ledger", None)
+        b = ledger.book(self._rid() or (self.day.run_id if self.day else None)) if ledger is not None else None
+        px = b.close_mark(sl) if b is not None else sl.mark
+        return px if px is not None else sl.avg_cost
+
     def _md_live(self, symbol: str, base: float,
                  now: datetime | None = None) -> tuple[float, str, datetime | None, bool]:
         """Engine audit A3, D2: the price a multi-day holding counts at in this minute's equity (the daily loss stop,
@@ -177,7 +185,7 @@ class Bookkeeping:
         blind: dict[str, float] = {}
         split: set[str] = set()
         for (_, sym), sl in self._md_sleeves().items():
-            base = sl.mark if sl.mark is not None else sl.avg_cost
+            base = Bookkeeping._close_base(self, sl)
             px, _, _, fresh = self._md_live(sym, base, now)
             if not fresh:
                 blind[sym] = blind.get(sym, 0.0) + px * sl.qty
@@ -432,7 +440,7 @@ class Bookkeeping:
     def _md_mark(self, symbol: str, sl, b, now: datetime | None = None) -> tuple[float, str | None, str]:
         """#384: the price a multi-day sleeve is counted at in this minute's equity (`equity_now`: the same order),
         when that price is from, and where it comes from."""
-        px, src, t, _ = self._md_live(symbol, sl.mark if sl.mark is not None else sl.avg_cost, now)
+        px, src, t, _ = self._md_live(symbol, self._close_base(sl), now)
         if src != "base":
             return px, _iso(t), src
         if sl.mark is not None:
@@ -773,7 +781,7 @@ class Bookkeeping:
         for (strategy, sym), sl in md.items():  # S80: multi-day sleeves are marked at the close too (unpriced: last
             # mark), at the price the last minutes counted (R1-ENGINE-3: not a bar that stopped long before the close
             # while the broker's price went on); without a fresh one at the last price known, as before
-            live, _, _, fresh = self._md_live(sym, sl.mark if sl.mark is not None else sl.avg_cost, at)
+            live, _, _, fresh = self._md_live(sym, self._close_base(sl), at)
             px = live if fresh else self._md_price(sym)
             if px:
                 prices[price_key(strategy, sym)] = px
