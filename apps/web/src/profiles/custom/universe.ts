@@ -3,6 +3,8 @@
 // limits (the contract's ranges, checked before the server refuses) and the settings it saves.
 import type { Capabilities, Settings } from "./contract";
 import sectorFile from "../../data/sector_lists.json";
+import { NAME } from "../../brand/brand";
+import { listWords } from "../../lib/tickers";
 
 export type Mode = "sp500" | "sectors" | "list" | "picked";
 export interface Universe { mode: Mode; sectors: string[]; listId: number | null; picked: string[]; exclude: string[] }
@@ -16,6 +18,10 @@ export const SECTOR_WORDS: [code: string, name: string][] = [
 const FILE = (sectorFile as { sectors: Record<string, { label: string; symbols: string[] }> }).sectors;
 export const SECTOR_SYMBOLS: Record<string, string[]> = Object.fromEntries(SECTOR_WORDS.map(([c]) => [c, FILE[c]?.symbols ?? []]));
 export const SP500: string[] = Object.values(SECTOR_SYMBOLS).flat();
+const TRADED = new Set(SP500);
+/** The stocks a rule cannot have: the server refuses a list that holds one (0119, kaibot.profile_stock; lib/sectorlists.test.ts). */
+export const outside = (symbols: string[]) => symbols.filter((s) => !TRADED.has(s));
+export const outsideWords = (out: string[]) => `${NAME} does not trade ${listWords(out)}: a rule takes S&P 500 stocks only, one share class of each company. Take ${out.length === 1 ? "it" : "them"} off the list to use it in a rule.`;
 
 /** The contract's limits (0103): sectors 1-11, picked 1-50, exclude 0-100. */
 export const MAX_EXCLUDE = 100;

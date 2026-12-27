@@ -9,6 +9,7 @@ import { ctxFor, paperRun } from "./pages/testkit";
 import { StockLists } from "./pages/StockLists";
 import { searchCompanies } from "./lib/companies";
 import { fitShort, resolveTyped } from "./lib/hooks/useLists";
+import { SP500 } from "./profiles/custom/universe";
 
 const THEMES = {
   chips: { label: "AI chips", symbols: ["NVDA", "AMD", "AVGO", "QCOM", "TXN", "INTC", "MU", "ARM", "BADX"] },
@@ -18,14 +19,14 @@ const THEMES = {
 
 const db = vi.hoisted(() => ({
   lists: [] as { id: number; name: string; symbols: { symbol: string; status: string; in_catalogue?: boolean }[]; updated_at: string }[],
-  saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
+  fail: false, saves: [] as { name: string; symbols: string[] }[], rules: [] as Record<string, unknown>[], ruleSaves: [] as Record<string, unknown>[],
 }));
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api");
   const never = () => new Promise<never>(() => {});
   const api = {
     getConfig: async () => ({ themes: THEMES }),
-    tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists.map(({ id: _id, ...l }) => l) }),
+    tickerLists: async () => { if (db.fail) throw Object.assign(new Error("canceling statement due to statement timeout"), { code: "57014" }); return { max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists.map(({ id: _id, ...l }) => l) }; },
     checkTicker: async (symbol: string) => (symbol === "BADX"
       ? { symbol, status: "refused", reason: "not tradable at the broker" }
       : { symbol, status: "accepted", reason: null, in_catalogue: true }),
@@ -124,9 +125,9 @@ describe("B7-12: Undo for a removed ticker", () => {
 
 describe("B7-11: lists as rows, the editor named, the next step", () => {
   it("says each list's fit for a rule and which list is being edited; after a save offers a rule from it", async () => {
-    expect(fitShort(3)).toBe("needs 2 more for a rule");
-    expect(fitShort(24)).toBe("ready for a rule (up to 24)");
-    db.lists = [{ id: 1, name: "Small", updated_at: "t", symbols: ["A", "B", "C"].map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) }];
+    expect(fitShort(SP500.slice(0, 3))).toBe("needs 2 more for a rule");
+    expect(fitShort(SP500.slice(0, 24))).toBe("ready for a rule (up to 24)");
+    db.lists = [{ id: 1, name: "Small", updated_at: "t", symbols: ["A", "C", "D"].map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) }];
     await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" });
     await settle(); await settle();
     expect(page()).toContain("3 stocks · needs 2 more for a rule");
@@ -142,5 +143,42 @@ describe("B7-11: lists as rows, the editor named, the next step", () => {
     expect(document.querySelector("h1")?.textContent).toBe("Five");
     const go = [...document.querySelectorAll("a")].find((a) => a.textContent?.includes("Use in a new rule"));
     expect(go?.getAttribute("href")).toBe("/rule/rules/new?list=Five");
+  });
+});
+
+describe("audit loop, round 33", () => {
+  const WHY = "kaibo does not trade NBIS and CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take them off the list to use it in a rule.";
+  const list = (name: string, symbols: string[]) => ({ id: 1, name, updated_at: "t", symbols: symbols.map((s) => ({ symbol: s, status: "accepted", etf: "XLK", in_catalogue: true })) });
+  it("R33-APP-1: a list with a stock no rule can have is not ready, and says which; without it, it is", async () => {
+    await mount(<StockLists />, { ctx, path: "/rule/lists?new=1", route: "/rule/lists" }); await settle();
+    await typeIn(document.querySelector<HTMLInputElement>("#ml-name")!, "Mixed");
+    await typeIn(box(), "AAPL MSFT AMZN NVDA GOOGL NBIS CRWV "); await settle(); await settle();
+    expect(page()).toContain("7 accepted · take 2 off for a rule"); expect(page()).toContain(WHY);
+    await click(button("Save list")); await settle(); await settle(); // a list may hold them
+    expect(db.saves.at(-1)?.symbols).toHaveLength(7); expect(page()).not.toContain("Use in a new rule"); expect(page()).toContain(WHY);
+    await click(document.querySelector<HTMLButtonElement>('button[aria-label="Remove NBIS"]')!); await click(document.querySelector<HTMLButtonElement>('button[aria-label="Remove CRWV"]')!);
+    expect(page()).toContain("5 accepted · a rule from it can hold up to 5"); expect(page()).not.toContain("does not trade");
+    await click(button("Save changes")); await settle(); await settle(); expect(page()).toContain("Use in a new rule");
+  });
+  it("R33-APP-1: the row of such a list says it too", async () => {
+    db.lists = [list("Mixed", ["AAPL", "MSFT", "AMZN", "NVDA", "NBIS"])];
+    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" }); await settle(); await settle();
+    expect(page()).toContain("5 stocks · take 1 off for a rule"); expect(page()).not.toContain("ready for a rule (up to 5)");
+  });
+  it("R33-APP-2: no test is promised that a start does not ask for", async () => {
+    await mount(<StockLists />, { ctx, path: "/rule/lists", route: "/rule/lists" }); await settle();
+    expect(page()).toContain("Nothing trades from a list by itself: kaibo buys only after you start a rule that picks from it."); expect(page()).not.toContain("must first pass");
+  });
+  it("R33-APP-3: a list whose read failed is not called deleted; Try again opens it", async () => {
+    db.lists = [list("Five", ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL"])]; db.fail = true;
+    await mount(<StockLists />, { ctx, path: "/rule/lists?list=Five", route: "/rule/lists" }); await settle(1100); await settle(50);
+    expect(page()).toContain("Couldn't load your saved lists"); expect(page()).not.toContain("This list is not saved here");
+    db.fail = false; await click(button("Try again")); await settle(); await settle();
+    expect(page()).toContain("5 of 40 tickers"); expect(document.querySelector("h1")?.textContent).toBe("Five");
+  });
+  it("a list that is really gone is still said to be gone", async () => {
+    db.lists = [list("Five", ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL"])];
+    await mount(<StockLists />, { ctx, path: "/rule/lists?list=Six", route: "/rule/lists" }); await settle(); await settle();
+    expect(page()).toContain("This list is not saved here");
   });
 });

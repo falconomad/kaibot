@@ -9,17 +9,17 @@ import { engineDetail, multiDayFrom } from "../../lib/experiment";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "../custom/contract";
 import { changed, effective } from "../custom/model";
 import type { RowCtx } from "../custom/rowstate";
-import type { ListRef } from "../custom/universe";
 import { testOn, trialsKey } from "../custom/usePastTest";
 import { profileKey, useCaps } from "../custom/useCaps";
 import { NO_ANSWER_SAVE, takeNewer, useCustom, type Sent } from "../custom/useCustom";
+import { base as stocksOf, fromSettings, outside, outsideWords, type ListRef } from "../custom/universe";
 import { useLists } from "../custom/useUniverse";
 import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
-import { NEW_RUN, endsRun, notUsed, wholeIndex } from "./words";
+import { NEW_RUN, endsRun, notUsed, wholeIndex, type Running } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
@@ -95,7 +95,11 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // R32-APP-1: a run end that the pot's fall has already passed ends the running paper run and sells everything, as the Rule page's
   // level sheet says of a level; here it is said before Save, and Save says it too
   const runId = saved?.active_run_id ?? null, ov = useQuery({ queryKey: ["overview", runId ?? 0], queryFn: () => api.overview(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 });
-  const book = runId === null ? null : bookLine(multiDayFrom(engineDetail(ov.data?.heartbeat))?.raw, runId), ends = book && !book.ended ? endsRun(book.drawdownPct, c.eff.run_end_pct) : null;
+  const book = runId === null ? null : bookLine(multiDayFrom(engineDetail(ov.data?.heartbeat))?.raw, runId),
+    over = book?.ended === true, other = !!base && c.eff.rule !== base.rule,
+    // another rule is refused while the run owns stocks (engine/core.py _judge_profile): the saved run end holds then, or the new level's
+    end = !other ? c.eff.run_end_pct : saved!.settings.run_end_pct !== undefined ? saved!.settings.run_end_pct : effective(caps, { level: c.eff.level }).run_end_pct,
+    ends = book && !over ? endsRun(book.drawdownPct, end) : null;
   const change = (vals: Settings) => { setTouched(true); c.setMany(withRule(caps, c.eff, vals, base?.rule)); };
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
@@ -143,7 +147,9 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
 
   const builtIn = !!base && base.rule !== "own_rule" && ownRuleLive(caps); // its run needs a new start for other signals or checks
   const unused = at === 0 || last ? notUsed(caps, c.draft, true) : null;
+  const u = fromSettings(c.eff), never = outside(stocksOf(u, b.lists) ?? []).filter((x) => !u.exclude.includes(x)); // the server refuses them at Save (0119)
   const notes = [
+    ...(never.length && (at === 0 || last) ? [outsideWords(never)] : []),
     ...(unused ? [unused] : []),
     ...(builtIn && (at === 1 || at === 2 || last) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
@@ -153,7 +159,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   ];
 
   return {
-    b, c, saved, /** saving this ends the running paper run: the words for it */ ends, /** a paper run plays this rule */ running: runId !== null, /** what the page says above the step */ notes,
+    b, c, saved, /** saving this ends the running paper run: the words for it */ ends, /** what the paper run that plays this rule does with the change */ running: (runId === null ? "none" : over ? "over" : other ? "other" : "takes") as Running, /** what the page says above the step */ notes,
     /** the changes were made to an older version than the saved one: said, with the way to drop them */
     older: theirs && (own.current || !idle) ? { text: "This rule was changed in another tab. Changing or saving it here puts what you see in its place.", label: "Use the other tab's changes", drop: () => take(theirs) }
       : from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,

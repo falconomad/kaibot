@@ -335,10 +335,31 @@ it.each([["the run end is further away", {}, 9, {}], ["no run plays it", { level
   await open("/profiles/custom/1/edit?s=review"); await fall(line);
   expect(text()).not.toContain("ends the paper run"); expect(button(/^Save/)).toMatchObject({ textContent: "Save rule", className: "primary" });
   expect(text().includes("You pick the pot and start it on the next page.")).toBe(run === null);
+  expect(text().includes("Its paper run takes the change from the next session.")).toBe(run !== null && !("ended" in line));
+  expect(text().includes("Its paper run has ended: start a new run to use the change.")).toBe("ended" in line);
 });
 it("R32-APP-2: after a save the pages of its run read the version and the limits again", async () => {
   db.rules = [running({})]; await open("/profiles/custom/1/edit?s=review");
   await fall(); await doing(() => { client.setQueryData(PK.run(9), { profile: null }); });
   await type(q('input[maxlength="40"]'), "Mine too"); await save();
   expect(db.saves).toHaveLength(1); expect(client.getQueryState(PK.run(9))?.isInvalidated).toBe(true); expect(client.getQueryState(["overview", 9])?.isInvalidated).toBe(true);
+});
+
+// the engine refuses another rule while the run owns stocks (engine/core.py _judge_profile): the saved run end stays in force; a new level goes by its own command
+const OWN = { rule: "own_rule", own_signal: "calm", own_weight: 100, stop_loss_pct: 8 };
+it.each([["with a typed run end that the fall has passed", { level: "aggressive", run_end_pct: 13 }, {}, false], ["with a level whose run end it has passed", { level: "conservative" }, {}, true],
+  ["with such a level, but a run end of the rule's own", { level: "conservative", run_end_pct: 13 }, { run_end_pct: 25 }, false]] as const)("QA of round 32: a built-in rule made one's own, %s", async (_n, to, was, ends) => {
+  db.rules = [running(was)];
+  keepDraft({ key: editKey(1), id: 1, base: 1, name: "Mine", settings: { ...OWN, ...to }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review"); await fall();
+  expect(text()).toContain("Start a new run to use the change."); expect(text()).not.toContain("takes the change from the next session"); expect(text()).not.toContain("start it on the next page");
+  expect(text().includes("ends the paper run in the next session")).toBe(ends); expect(button(/^Save/)?.textContent).toBe(ends ? "Save and end the run" : "Save rule");
+});
+it("R33-APP-1: stocks that no rule can have are said on the first step and before Save, unless the rule never buys them", async () => {
+  const SAID = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off the list to use it in a rule.";
+  const five = { universe: "picked", universe_symbols: ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL", "CRWV"] };
+  for (const [s, more, said] of [["stocks", {}, true], ["review", {}, true], ["checks", {}, false], ["review", { universe_exclude: ["CRWV"] }, false]] as const) {
+    db.rules = [profileWith({ ...five, ...more, universe_exclude: [...("universe_exclude" in more ? more.universe_exclude : [])] }, { id: 1, name: "Mine", version: 1 })];
+    await open(`/profiles/custom/1/edit?s=${s}`); expect(text().includes(SAID), s).toBe(said); await unmount(); forgetDrafts();
+  }
 });

@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import themesJson from "../../data/themes.json";
 import sectorFile from "../../data/sector_lists.json";
+import { outside } from "../../profiles/custom/universe";
 import { companyName, searchCompanies } from "../companies";
 import type { Themes } from "../config";
-import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, usedByLine, type ListInfo } from "../rules";
+import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, listFit, usedByLine, type ListInfo } from "../rules";
 import type { Library } from "../rulesCore";
 import { SECTOR_NAME_PREFIX, isSectorKey, readySectors, withSectors, type ReadySector, type SectorFile } from "../sectorlists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "../themelists";
@@ -44,7 +45,12 @@ export function resolveTyped(raw: string): string | null {
   return hit && hit.name.toLowerCase().includes(t.toLowerCase()) ? hit.symbol : null;
 }
 /** B7-11 (#1628): a list's fit for a rule, in a few words for its row. */
-export const fitShort = (n: number) => (n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`);
+export const fitShort = (symbols: string[]) => {
+  const n = symbols.length, out = outside(symbols).length;
+  return out ? `take ${out} off for a rule` : n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`;
+};
+/** The same in the editor's tally. R33-APP-1: a list with a stock no rule can have was "ready", and Save of the rule refused it. */
+export const fitLine = (symbols: string[]) => (outside(symbols).length ? fitShort(symbols) : listFit(symbols.length));
 
 /** Whether the shipped names have a company whose name contains these words ("general mo"). */
 const nameHit = (v: string) => { const t = v.trim().toLowerCase(); return t.length >= 2 && searchCompanies(t, 3).some((h) => h.name.toLowerCase().includes(t)); };

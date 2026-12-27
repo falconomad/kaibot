@@ -11,7 +11,8 @@ export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one ge
 export const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
 export const NEW_RUN = "If you change the signals or the checks, a run that owns stocks still sells by the rule it has, stop loss included, but buys nothing more. Start a new run to use the change.";
 /** What stands under the review's list: what comes after Save. */
-export const afterSave = (running: boolean) => (running ? "Its paper run takes the change from the next session." : "You pick the pot and start it on the next page.");
+export type Running = "none" | "takes" | /** another rule: NEW_RUN says it */ "other" | /** its run end was reached */ "over";
+export const afterSave = (run: Running) => ({ none: "You pick the pot and start it on the next page.", takes: "Its paper run takes the change from the next session.", other: "", over: "Its paper run has ended: start a new run to use the change." })[run];
 /** The pot has already fallen past this run end: the engine ends the run in the next session and sells every stock. Else null. */
 export const endsRun = (fallPct: number, end: unknown): string | null => (typeof end === "number" && fallPct > 0 && fallPct >= end
   ? `The pot is ${pct1(fallPct)} below its peak: with a run end of ${end}% ${NAME} ends the paper run in the next session and sells every stock.` : null);

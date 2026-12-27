@@ -14,7 +14,8 @@ import { StockBadge } from "../components/StockBadge";
 import { TileStack } from "../components/TileStack";
 import { groupLook, hueOf } from "../lib/hues";
 import { companyName, searchCompanies } from "../lib/companies";
-import { checkWords, fitShort, historySymbols, type ListEditor } from "../lib/hooks/useLists";
+import { outside, outsideWords } from "../profiles/custom/universe";
+import { checkWords, fitLine, fitShort, historySymbols, type ListEditor } from "../lib/hooks/useLists";
 import { Link } from "react-router-dom";
 import { StockSummary } from "../components/StockSummary";
 import { MAX_NAME, MAX_TICKERS, isMissingFunction, rpcErrorText, saveBlocker, savedSymbols, type Item } from "../lib/tickers";
@@ -22,11 +23,13 @@ import { ListHistory } from "./ListHistory";
 import { FILTERS_ON, LIST_EDIT_NOTE } from "../lib/ruleWords";
 import { NAME } from "../brand/brand";
 import { VIEW_ICON } from "../lib/rulesview";
-import { LIST_MIN as RULE_LIST_MIN, listFit } from "../lib/rules";
+import { LIST_MIN as RULE_LIST_MIN } from "../lib/rules";
 import "./lists.css";
 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
+const NotRead = ({ ed }: { ed: ListEditor }) => (
+  <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<button type="button" onClick={() => { void ed.lists.refetch(); }}>Try again</button>}>{rpcErrorText(ed.lists.error)}</StateCard>);
 /** Rules › Lists: New list, then each saved list as a row that opens its editor (clean-up of 22 Dec 2026). */
 export function ListsPage({ ed }: { ed: ListEditor }) {
   const [filters, setFilters] = useState(false);
@@ -37,13 +40,13 @@ export function ListsPage({ ed }: { ed: ListEditor }) {
       <SectionHead count={ed.saved.length || undefined}>My lists</SectionHead>
       {ed.lists.isPending ? <ListLoading rows={2} label="Loading your lists" />
         : missing ? <StateCard title="Saved lists are not ready yet">Saved lists need a database update that isn't applied yet. You can still check tickers and use them.</StateCard>
-        : ed.lists.isError && !ed.saved.length ? <StateCard icon="warn" tone="amber" title="Couldn't load your saved lists" action={<button type="button" onClick={() => { void ed.lists.refetch(); }}>Try again</button>}>{rpcErrorText(ed.lists.error)}</StateCard>
-        : !ed.saved.length ? <StateCard title="No lists yet">Your own tickers. A rule may buy only from the list it picks. Type any US stock and {NAME} checks it.</StateCard>
+        : ed.lists.isError && !ed.saved.length ? <NotRead ed={ed} />
+        : !ed.saved.length ? <StateCard title="No lists yet">Your own tickers. A rule may buy only from the list it picks. Type a stock and {NAME} checks it.</StateCard>
         : <ListCard label="Saved lists">{ed.saved.map((l) => {
           const syms = savedSymbols(l), look = groupLook("", syms), used = ed.usedBy?.(l.name) ?? null;
           return <ListRow key={l.name} to={`/rule/lists?list=${encodeURIComponent(l.name)}`} testID="saved-list" title={l.name}
             lead={<span className={`lc-chip rv-hue ${look.hue}`} aria-hidden="true"><HueIcon name={look.icon} size={20} /></span>}
-            sub={<><span className="num">{plural(syms.length, "stock")} · {fitShort(syms.length)}</span>{used && <span className="rv-used">{used}</span>}<span className="sr-only">. {syms.join(", ")}</span>
+            sub={<><span className="num">{plural(syms.length, "stock")} · {fitShort(syms)}</span>{used && <span className="rv-used">{used}</span>}<span className="sr-only">. {syms.join(", ")}</span>
               {syms.length > 0 && <TileStack symbols={syms} className="kb-lstack" />}</>} />;
         })}</ListCard>}
       <ListCard label="Safety filters">
@@ -65,6 +68,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
     : ed.save.kind === "saved" ? (ed.same ? "Saved. Refused tickers were left out." : "Saved.")
     : ed.same ? "Saved lists stay here for next time."
     : blocker ?? (t.refused.length ? `Saves the ${t.accepted.length} accepted. Refused tickers are left out.` : `Saves ${plural(t.accepted.length, "ticker")}.`);
+  const good = t.accepted.map((i) => i.symbol), never = outside(good);
   const [about, setAbout] = useState<string | null>(null);
   const said = useAnnounce(ed.items, checkWords);
   const have = new Set(ed.items.map((i) => i.symbol));
@@ -75,6 +79,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
   useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew && name !== null) { had.current = false; onGone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = (title?: ReactNode) => <Back to="/rule/lists" label="My lists">{title}</Back>;
   if (waiting && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
+  if (waiting && ed.lists.isError && !listsMissing && !ed.saved.length) return <>{back(<h1 className="page-title">{name}</h1>)}<NotRead ed={ed} /></>;
   if (waiting && !ed.saved.some((l) => l.name === name)) return <>{back(<h1 className="page-title">{name}</h1>)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <section aria-labelledby="ml-h" className="kb-ml">
@@ -100,7 +105,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
         <label htmlFor="ml-add" className="kb-ml-label">Add stocks</label>
         <div className="kb-row kb-ml-addrow">
           <span className="kb-search"><input id="ml-add" type="text" value={ed.draft} disabled={t.full} autoCapitalize="none" autoComplete="off" spellCheck={false}
-            aria-describedby="ml-help" aria-controls={hits.length ? "ml-sugg" : undefined} placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NBIS, CRWV"}
+            aria-describedby="ml-help" aria-controls={hits.length ? "ml-sugg" : undefined} placeholder={t.full ? `Full: ${MAX_TICKERS} tickers` : "A company or ticker, or paste: NVDA, PLTR"}
             onChange={(e) => ed.setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); ed.commit(); } }} /></span>
           <button type="button" onClick={ed.commit} disabled={t.full || !ed.draft.trim()}>Add</button>
         </div>
@@ -134,8 +139,10 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
       {/* Each check and its answer is said once, politely (#327); the tally below is for the eye. */}
       <span id="ml-said" className="sr-only" role="status">{said}</span>
       <span className="num muted" style={{ fontSize: "var(--t-sm)" }}>
-        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}${!t.checking.length ? ` · ${listFit(t.accepted.length)}` : ""}`}
+        {!t.total ? "Nothing added yet" : `${t.accepted.length} accepted${t.refused.length ? ` · ${t.refused.length} refused` : ""}${t.checking.length ? ` · ${t.checking.length} checking` : ""}${!t.checking.length ? ` · ${fitLine(good)}` : ""}`}
       </span>
+
+      {never.length > 0 && <span className="kb-warn" style={{ fontSize: "var(--t-sm)" }} role="status">{outsideWords(never)}</span>}
 
       <div className="kb-row">
         <button type="button" className={canSave ? "primary" : undefined} disabled={!canSave} onClick={() => void ed.saveList()}>
@@ -154,7 +161,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
         )}
       </div>
       {/* B7-11: after a save, the next step: a rule from this list (the builder opens with it chosen) */}
-      {ed.save.kind === "saved" && ed.cur && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
+      {ed.save.kind === "saved" && ed.cur && !outside(savedSymbols(ed.cur)).length && (savedSymbols(ed.cur).length >= RULE_LIST_MIN
         ? <p className="kb-ml-next"><Link to={listAsNewRule(ed.cur.name)} className="btn rules-btn primary">Use in a new rule<Go /></Link></p>
         : <p className="kb-ml-next muted" role="status">Too small for a rule yet: add {RULE_LIST_MIN - savedSymbols(ed.cur).length} more.</p>)}
       {ed.cur && <ListHistory symbols={historySymbols(ed.cur)} asked={ed.asked ?? null} />}
