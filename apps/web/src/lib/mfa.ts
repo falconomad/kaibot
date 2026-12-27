@@ -40,14 +40,17 @@ export const cleanCode = (s: string): string => s.replace(/\s+/g, "");
 export const isCode = (s: string): boolean => /^\d{6}$/.test(cleanCode(s));
 
 type Tried = { error: (Error & { code?: string }) | null };
-/** The code against each confirmed app of the account until one takes it: any of them is a way in. */
+export const isGone = (e: Tried["error"]) => e?.code === "mfa_factor_not_found";
+/** The code against each confirmed app of the account until one takes it: any of them is a way in. R28-APP-2: an app that was
+ *  removed since is passed over; it is the answer only when no other one says something. */
 export async function tryCode(mfa: { challengeAndVerify: (o: { factorId: string; code: string }) => Promise<Tried> }, ids: string[], code: string): Promise<Tried> {
-  let r: Tried = { error: null };
+  let last: Tried = { error: null };
   for (const factorId of ids) {
-    r = await mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (!r.error || (r.error.code !== "mfa_verification_failed" && !/invalid totp/i.test(r.error.message))) return r;
+    const r = await mfa.challengeAndVerify({ factorId, code: cleanCode(code) }), gone = isGone(r.error);
+    if (!r.error || (!gone && r.error.code !== "mfa_verification_failed" && !/invalid totp/i.test(r.error.message))) return r;
+    if (!gone || !last.error) last = r;
   }
-  return r;
+  return last;
 }
 
 /** Audit 4, W4-13 (#1227): the way back in without the authenticator app (docs/ops/mfa.md, "Lost the phone?"). */

@@ -108,6 +108,10 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   }, [client]);
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
+  // R28-APP-2: the account's last app may have been removed elsewhere: the server's copy of the session says so. Once each time it is asked.
+  useEffect(() => {
+    if (code) client?.auth.mfa.listFactors().then(({ data }) => (data && !data.totp.length ? client.auth.refreshSession() : null)).catch(() => {});
+  }, [client, code]);
   const snap = useMemo(() => readSnapshot(uid), [uid]);
   // an answer from before the code is not the answer after it (lib/meorcode.ts)
   const [asked, setAsked] = useState(code);
@@ -180,7 +184,12 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     const { data, error: none } = await client.auth.mfa.listFactors();
     if (none) return words(none);
     const ids = (data?.totp ?? []).map((f) => f.id);
-    if (!ids.length) return NO_FACTOR;
+    if (!ids.length) { // R28-APP-2: removed since; the renewed session needs no code
+      const { data: { session: s }, error } = await client.auth.refreshSession();
+      if (!s || needsCode(aalOf(s))) return error && noConnection(error) ? words(error) : NO_FACTOR;
+      setSession(s);
+      return null;
+    }
     const { error } = await tryCode(client.auth.mfa, ids, typed);
     if (error) return noReply(error) ? NO_REPLY : codeError(error, "phone");
     setSession((await client.auth.getSession()).data.session);

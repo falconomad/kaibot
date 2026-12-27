@@ -142,9 +142,10 @@ function parts(raw: unknown, qty: number, pnl: number, dividends: number): Part[
   return ps.map((p, i) => { const v = i < ps.length - 1 ? cents(p.pnl + dividends * p.qty / qty) : cents(left); left -= v; return { ...p, pnl: v }; });
 }
 /** One sale's result, the same on Activity and on Results: its own part of the holding, by the order's id, else by its day;
- *  before 0122 the row's, on the day it closed. Null when no closed holding says it. */
+ *  before 0122 the row's, on the day it closed. Null when no closed holding says it.
+ *  R28-APP-1: Activity names a sale as the stock was called that day, a closed holding has the name of now: the order's id tells. */
 export function saleResult(sold: readonly Sold[], o: { symbol: string; rule?: string; session: string; coid?: string | null }): number | null {
-  const own = sold.filter((s) => s.symbol === o.symbol && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
+  const own = sold.filter((s) => (s.symbol === o.symbol || !!o.coid && !!s.parts?.some((p) => p.coid === o.coid)) && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
   const mine = split.filter((p) => o.coid && p.coid === o.coid), use = mine.length ? mine : split.filter((p) => p.session === o.session && !(o.coid && p.coid));
   return use.length ? cents(use.reduce((a, p) => a + p.pnl, 0)) : own.find((s) => !s.parts && s.closed === o.session)?.pnl ?? null;
 }
@@ -165,7 +166,7 @@ export const soldPct = (x: Pick<Sold, "pnl" | "qty" | "avgCost">) => (x.pnl !== 
 export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
-  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
+  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything", cash_merger: "taken over for cash",
   // a Custom rule's own exits (engine/daily.py PRICE_EXITS, engine/ledger.py PART_SALES), by the builder's names
   stop_loss: "stop loss", stop_swings: "stop by its own swings", break_even: "no loss after a gain: back at what you paid", trailing_stop: "trailing stop",
   take_profit: "take profit", max_hold: "longest time held", weak_market: "sell everything when the market is weak",

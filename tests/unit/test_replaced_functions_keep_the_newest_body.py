@@ -54,6 +54,14 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # only added to: the plan's words while everything is to be sold, and a held buy's reason (R23-APP-1)
     ("0131", "kaibot.notify_handle"): (0, "every line of 0128's body is there"),
     ("0131", "kaibot.notify_held_words"): (0, "every line of 0124's body is there"),
+    # each of these lines is back, reading `pos` and `ev` (the rows under the name a stock has now) in place of the
+    # two tables (R28-APP-1); tests/test_audit_loop_28_0132_sql.py runs both bodies beside each other
+    # and since round 29 which of two holdings of one name a row is of
+    ("0132", "public.kb_book_closed"): (44, "a holding's rows and events under the name it has now"),
+    ("0132", "public.kb_results"): (33, "a holding's rows and events under the name it has now"),
+    ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
+    ("0132", "public.kb_book"): (7, "the stock under the name it has now; what a spin-off moved"),
+    ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
 }
 
 
