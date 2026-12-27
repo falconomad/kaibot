@@ -49,6 +49,22 @@ it("R40-PHONE-1: a page left open counts from the visit before, not from its fir
   vi.restoreAllMocks();
 });
 
+it("the card (#724): the heading and the lines, each a link; the first visit ever records it and shows nothing", async () => {
+  const at = Date.now() - 60_000, seeds = [{ key: ["health"], data: { events: [{ type: "halt", ts: new Date(at).toISOString(), run_id: run.id, payload: { kind: "daily_stop", reason: "r" } }], halts: [], heartbeat: [] } },
+    { key: ["tape-since", run.id], data: [{ kind: "fill", ts: new Date(at).toISOString(), symbol: "NVDA", side: "sell", qty: 3, venue_px: 100, strategy: "trend_momentum", trade_id: 1, coid: "x" }] }];
+  const show = () => mount(<SinceLastLook run={run} />, { path: "/", route: "/", ctx: ctxFor(run, { overview: emptyOverview(run) }), seeds });
+  await show();
+  expect(q(".since-card")).toBeNull();
+  expect(JSON.parse(localStorage.getItem(`kb.lastLook.${run.id}`)!).prev).toBeNull();
+  await unmount();
+  localStorage.setItem(`kb.lastLook.${run.id}`, JSON.stringify({ at: at - 3_600_000 }));
+  await show();
+  expect(norm(q(".since-card"))).toContain("Halt: Daily stop: buying halted for today; the stop itself sells nothing");
+  expect(norm(q(".since-card"))).toContain("Sold NVDA");
+  expect(q(".since-row.red")).not.toBeNull();
+  expect(q('.since-row[href^="/activity?show=orders&at="]')).not.toBeNull();
+});
+
 it("the day is the viewer's, as the clock beside it", () => {
   const at = Date.parse("2026-12-29T03:00:00Z");
   expect([lookWords(at, "Europe/Berlin"), lookWords(at, "America/New_York")]).toEqual(["Tue 29 Dec, 04:00 (22:00 ET)", "Mon 28 Dec, 22:00 ET"]);

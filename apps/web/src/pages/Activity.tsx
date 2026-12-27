@@ -4,7 +4,7 @@
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
 import "./activity.css";
 import { Cross, Go } from "../components/Signs";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, rowKey, sheetOf, showParam } from "../lib/activityview";
 import { usePortfolio } from "../lib/usePortfolio";
 import { money } from "../lib/fmt";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
@@ -47,7 +47,7 @@ export function Tape() {
   const done = (k: "at" | "symbol") => { if (params.has(k)) setParams((p) => { const q = new URLSearchParams(p); q.delete(k); return q; }, { replace: true, preventScrollReset: true }); };
   const setSymbol = (v: string | null) => { setSymbolRaw(cleanSymbol(v)); done("symbol"); };
   const [testOnly, setTestOnly] = useState(false);
-  const [open, setOpen] = useState<Row | null>(null);
+  const [tapped, setOpen] = useState<Row | null>(null);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) });
   const { q, rows, loading } = a;
   useEffect(() => {
@@ -57,7 +57,7 @@ export function Tape() {
     setAt(null);
     done("at");
   }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sheet = open ? sheetOf(open) : null;
+  const open = tapped && (rows.find((r) => rowKey(r) === rowKey(tapped)) ?? tapped), sheet = open ? sheetOf(open) : null; // the sheet follows its row
   return (
     <>
       <section aria-labelledby="act-h" className="pos-head">

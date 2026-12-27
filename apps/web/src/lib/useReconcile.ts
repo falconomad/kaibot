@@ -37,7 +37,7 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
   // The engine answered this send with a refusal (a newer one than was on the screen when it was sent): the sheet
   // stops saying "Sent", says why, and the owner can look again and accept the new numbers.
   const answered = cmd.isSuccess && !waiting && !!state.refused && state.refused.ts !== refusedAtSend.current;
-  const sent = waiting || (cmd.isSuccess && !answered);
+  const sent = waiting || (cmd.isSuccess && !answered && JSON.stringify(cmd.variables.shown) === numbers);
   const ready = can && engineLive && checked && reason.trim().length >= REASON_MIN && !cmd.isPending && !sent;
   const book = unbooked.length > 0;
   return { reason, setReason, choice, setChoice, checked, tick: (on: boolean) => setTickedFor(on ? numbers : null), can, unbooked, views, sent, ready, busy: cmd.isPending,

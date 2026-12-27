@@ -2,9 +2,9 @@
 // passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, TextInput, View } from "react-native";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "@kaibot/shared/activityview";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, rowKey, sheetOf, showParam } from "@kaibot/shared/activityview";
 import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { money } from "@kaibot/shared/fmt";
@@ -77,7 +77,7 @@ export function ActivityScreen() {
         onEndReachedThreshold={0.6} onEndReached={() => { if (filter === "all" && !symbol && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }}
         initialNumToRender={14} windowSize={9} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: t.space[4], paddingBottom: t.space[2] }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} />} />
-      <DetailSheet row={open} exps={a.exps} close={() => setOpen(null)} />
+      <DetailSheet row={open && (rows.find((r) => rowKey(r) === rowKey(open)) ?? open)} exps={a.exps} close={() => setOpen(null)} />
     </Screen>
   );
 }
@@ -114,7 +114,7 @@ const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void 
 function DetailSheet({ row, exps, close }: { row: Row | null; exps: Experiment[]; close: () => void }) {
   const [last, setLast] = useState(row), r = row ?? last; // the words stay while the sheet leaves
   if (row && row !== last) setLast(row);
-  const s = useMemo(() => (r ? sheetOf(r) : null), [r]);
+  const s = r ? sheetOf(r) : null;
   return (
     <Sheet open={row !== null} onClose={close} title={s?.title ?? ""} testID="activity-sheet">
       {r && s && (r.kind === "halt" ? <HaltBody h={r.h} /> : <Details s={s} exp={s.rule ? findExperiment(s.rule, exps) : null} close={close} />)}

@@ -137,5 +137,5 @@ export function draftError(e: unknown): string {
 /** The refusal: what the sentence filler cannot set. The twelve steps have more signals and settings than it knows (R40-WEB-1). */
 export function refusalWords(text: string): string {
   const t = text.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, ""), what = t.toLowerCase().startsWith(NEEDS_PREFIX.toLowerCase()) ? t.slice(NEEDS_PREFIX.length).replace(/^\s*:\s*/, "") : t;
-  return `This cannot be filled in from a sentence: ${what.charAt(0).toLowerCase()}${what.slice(1)}. If the 12 steps have it, set it there: start from an empty rule. Or leave it out of the sentence.`;
+  return `This cannot be filled in from a sentence: ${/^[A-Z][a-z]/.test(what) ? what.charAt(0).toLowerCase() + what.slice(1) : what}. If the 12 steps have it, set it there: start from an empty rule. Or leave it out of the sentence.`;
 }

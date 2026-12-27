@@ -44,12 +44,13 @@ export function PortfolioScreen() {
 
 function Portfolio() {
   const t = useTheme(), { run, overview, stops } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
-  const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [only, setOnly] = useState<string | null>(null);
+  const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [picked, setOnly] = useState<string | null>(null);
   // the sheet keeps what it shows while it slides away
   const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false), [sorting, setSorting] = useState(false);
   const v = usePortfolio(run, overview, tab, page), { open, b, pot, invested, from, exps } = v, held = open.some((o) => o.kind === "book");
   const show1 = useCallback((o: Open | Trade) => { setSheet(o); setUp(true); }, []), close = useCallback(() => setUp(false), []);
   const go = useCallback((to: string) => { setUp(false); router.push(to as never); }, []);
+  const only = picked === null || picked === "cash" || open.some((o) => inFilter(picked, secOf(o))) || v.bought.some((o) => inFilter(picked, o.sector)) ? picked : null; // a sector that left the book filters nothing
   // the rows are memoised, so their handler reads the newest list from here
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; }, [open]);

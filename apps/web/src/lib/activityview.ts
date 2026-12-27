@@ -27,6 +27,8 @@ export type Signal = Extract<TapeItem, { kind: "signal" }>;
 export type Item = Exclude<TapeItem, { kind: "event" }>;
 export type Row = { kind: "item"; it: Signal; ts: string } | { kind: "order"; o: Order; ts: string } | { kind: "plan"; p: Plan; ts: string }
   | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string } | { kind: "unf"; u: Unfilled; ts: string };
+/** What stays the same of a row when it is read again: an open sheet follows its row by it (R41-PHONE-2). */
+export const rowKey = (r: Row): string => (r.kind === "order" ? `order:${r.o.key}` : r.kind === "plan" ? `plan:${r.p.rule}:${r.ts}` : r.kind === "item" ? `item:${r.it.signal_id ?? r.ts}:${r.it.symbol}` : r.kind === "unf" ? `unf:${r.u.rule}:${r.u.symbol}:${r.ts}` : `${r.kind}:${r.ts}`);
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 
 const taken = (it: Signal) => it.mode === "live" && !!it.approved && !it.veto && (it.qty ?? 0) > 0;

@@ -54,6 +54,7 @@ describe("draftFrom", () => {
     expect(a).toEqual({ kind: "refused", text: "That needs something kaibo does not have: options prices" });
     expect(refusalWords("That needs something kaibo does not have: options prices")).toBe("This cannot be filled in from a sentence: options prices. If the 12 steps have it, set it there: start from an empty rule. Or leave it out of the sentence.");
     expect(refusalWords("Earnings call transcripts.")).toMatch(/^This cannot be filled in from a sentence: earnings call transcripts\. /);
+    expect(refusalWords("That needs something kaibo does not have: VIX data")).toContain("sentence: VIX data. ");
   });
   it("only keys the drafter filled are marked, even if it lists more", () => {
     const a = draftFrom(answer({ filter: "none" }, { suggested: ["filter", "holds", "stop"] }), "x");

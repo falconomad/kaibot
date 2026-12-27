@@ -18,7 +18,7 @@ import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
+import { STEPS, autoName, isBand, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
 import { NEW_RUN, endsRun, inForce, notUsed, wholeIndex, type Running } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
@@ -155,7 +155,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     ...(unused ? [unused] : []),
     ...(((builtIn && (at === 1 || at === 2 || last)) || (other && !over && last)) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
-    ...(card && c.eff.trend_exit !== false && (at === 0 || last) ? ["Your old card sold a stock by its place only. This rule also sells one whose trend breaks, and does not buy it: switch Trend breaks off on the step Take profit to go by place only."] : []),
+    ...(card && !isBand(c.eff) && c.eff.trend_exit !== false && (at === 0 || last) ? ["Your old card sold a stock by its place only. This rule also sells one whose trend breaks, and does not buy it: switch Trend breaks off on the step Take profit to go by place only."] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),
     ...(!saved && touched && had.current && !here && !gone.current ? ["This draft was saved or deleted in another tab. Saving it here makes another rule."] : []),

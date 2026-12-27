@@ -57,9 +57,10 @@ export function Positions() {
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
-  const [only, setOnly] = useState<string | null>(null);
+  const [picked, setOnly] = useState<string | null>(null);
   const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, booksAgree, open, from,
     invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, held, bought, more, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
+  const only = picked === null || picked === "cash" || open.some((o) => inFilter(picked, secOf(o))) || bought.some((o) => inFilter(picked, o.sector)) ? picked : null; // a sector that left the book filters nothing (R41-PHONE-1)
   const openRef = useRef(open);
   openRef.current = open;
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);

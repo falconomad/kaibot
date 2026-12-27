@@ -326,6 +326,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const pseudo: SavedList | null = useMemo(() => (symbols.length ? { name: name || "these themes", updated_at: symbols.join(","), symbols: symbols.map((symbol) => ({ symbol, status: "unchecked" as const })) } : null),
       [name, symbols]);
     const check = useListCheck(pseudo);
+    // the name a save was tried under: after a lost answer the list of that name is this one, not another's
+    const tried = useRef<string | null>(null);
     const blocker = themeBlocker(keys, symbols)
       ?? (check.info?.checking ? "Waiting for the ticker check…" : null)
       ?? (check.info && check.info.accepted === 0 ? "No ticker of these themes passed the check." : null);
@@ -335,11 +337,13 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       setSave({ kind: "saving" });
       try {
         const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" }); // unread, it could replace one of the same name
-        const nm = freeName(name, lists.lists.map((l) => l.name));
+        const nm = freeName(name, lists.lists.map((l) => l.name).filter((n) => n !== tried.current));
+        tried.current = nm;
         const ok = check.items.filter((i) => i.state === "accepted").map((i) => i.symbol);
         await api.saveTickerList(nm, ok);
         await Promise.all([qc.invalidateQueries({ queryKey: ["tickerLists"] }), qc.invalidateQueries({ queryKey: ["rules"] })]);
         setSave({ kind: "idle" });
+        tried.current = null;
         setKeys([]);
         onSaved(nm);
       } catch (e) {
@@ -349,7 +353,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
 
     const refused = check.info?.refused.length ?? 0;
     const groups: ReadySector[] = useMemo(() => [...Object.entries(plain).map(([key, t]) => ({ key, label: t.label, symbols: t.symbols, fits: true })), ...SECTORS], [plain]);
-    const toggle = (key: string) => { setSave({ kind: "idle" }); setKeys((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : [...xs, key])); };
+    const toggle = (key: string) => { tried.current = null; setSave({ kind: "idle" }); setKeys((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : [...xs, key])); };
     return { keys, groups, toggle, symbols, name, check, blocker, save, saveIt, refused };
   }
   return { useListCheck, useSavedList, useListEditor, useThemePick };

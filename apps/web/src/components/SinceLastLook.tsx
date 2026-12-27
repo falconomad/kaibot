@@ -2,7 +2,7 @@
 // its CSS), like the market notices: nothing shows until it arrives, and nothing when there was no earlier visit or
 // nothing happened since. The lines come from lib/sincelast.ts; each opens its Activity row (or the Engine log).
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Run } from "../lib/api";
 import { engineDetail } from "../lib/experiment";
@@ -12,10 +12,12 @@ import { useRunCtx } from "./Shell";
 import "./since.css";
 
 export default function SinceLastLook({ run }: { run: Run }) {
-  // the last visit, and this one recorded (try/catch inside takeLook): when the card opens, and when the page is looked at again (R40-PHONE-1)
-  const [since, setSince] = useState(() => takeLook(run.id));
-  useEffect(() => {
+  // the last visit, and this one recorded (try/catch inside takeLook): each time Home is shown, and when the browser comes back to it
+  // (R40-PHONE-1, R41-WEB-1). In the effect only: Home is a kept page (KeptPages), built ahead and hidden with its state; hidden, no effect runs
+  const [since, setSince] = useState<number | null>(null);
+  useLayoutEffect(() => {
     const back = () => { if (document.visibilityState === "visible") setSince(takeLook(run.id)); };
+    back();
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [run.id]);
