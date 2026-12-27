@@ -380,6 +380,10 @@ enough outage still lets them act on their own rules.
   waits, buys are held, and "Flatten and stop" waits one full session at most. If support applied it without such rows,
   accept the difference on the Engine page: buys go on, but the stock stays in the run's books and its cash stays missing
   from them.
+- **A fail-safe's sale while the engine runs (round 19).** When the broker holds fewer shares than the books, with or
+  without an action on record, the engine reads the broker's fills at once, then every 5 minutes while they differ, and
+  books a fail-safe's sale, all or a part, at its own price. If it cannot yet, `corporate_action_not_adopted` says so and
+  "Flatten and stop" waits one full session at most. A sale by hand is named there and stays yours.
 
 ## Reconciliation with the broker (S78, #118)
 

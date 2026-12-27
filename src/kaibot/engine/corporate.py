@@ -584,11 +584,15 @@ class CorporateActions:
           Amendment 6, item 3: no sale because of the announcement).
         R18-ENGINE-4: when the record names a cash merger and one in shares for one stock, the one the venue shows
         (`_paid_in_cash`).
+        R19-ENGINE-1: where the venue holds fewer shares than the books, the fills are read first (`daily.sync`): with
+        no order of the run open nothing else reads them, and a fail-safe's sale (all or a part) stayed unbooked. Not
+        for a stock whose own finished order still waits for its fill: `daily.sync` and the owner (#529) have rules
+        for that. Both callers come here at most every `LATE_RETRY_MIN` minutes for a difference that stays.
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
         Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
         "record_unread" (the venue's positions or the record could not be read), "shares_due" (the record names a
         share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet) or
-        "cash_due" (`_cash_merger_waits`: Alpaca's payment, or the read of a sale's fill, is still due)."""
+        "cash_due" (`_cash_merger_waits`: Alpaca's payment is still due, or a sale the engine books by itself)."""
         self._record_unread = False
         unread = ("record_unread", "Alpaca's record of mergers, spin-offs and ticker changes could not be read")
         try:
@@ -600,6 +604,14 @@ class CorporateActions:
         intraday = {p.symbol for p in self.pos.values()}
         foreign = {s: p for s, p in bpos.items() if s not in mine and s not in intraday}
         gone = {s for s, q in mine.items() if q > 0 and s not in bpos}
+        short = {s for s, q in mine.items() if float((bpos.get(s) or {}).get("qty") or 0) + 1e-9 < q}
+        om = getattr(self.daily, "om", None)
+        own = {r.symbol for r in (list(om.settling.values()) if om is not None else ())}
+        if short - own:
+            self._daily_step("sync", lambda: self.daily.sync(force=True))
+            mine = b.qty_by_symbol()  # the sets only shrink: a fill later than `bpos` is no difference
+            foreign = {s: p for s, p in foreign.items() if s not in mine}
+            gone = {s for s in gone if mine.get(s, 0) > 0}
         if foreign:
             for s in self._adopt_split_credits(b, today, foreign):
                 foreign.pop(s, None)
@@ -627,8 +639,6 @@ class CorporateActions:
             wait = self._cash_merger_waits(b, x, today)
             if wait is not None:
                 unclear.add(x.symbol)
-                if not b.holders(x.symbol):  # its sale was booked instead: nothing of it waits
-                    gone.discard(x.symbol)
                 due_cash = due_cash or wait
                 continue
             self._book_cash_merger(b, x, today)
@@ -647,9 +657,11 @@ class CorporateActions:
             gone.discard(x.symbol)
             foreign.pop(x.new_symbol, None)
         for sym in sorted(gone - {y.symbol for y in links}):
-            self._say_not_adopted(today, "unknown", sym, "", f"gone:{sym}",
-                                  f"{sym} is in the ledger and gone from the broker, and Alpaca's record of the last "
-                                  f"{getattr(self.recent_actions, 'LOOKBACK_DAYS', 10)} days names no action of it")
+            wait, why = (None, "") if sym in own else self._sale_unbooked_waits(b, sym)
+            why = (f"{sym} is in the ledger and gone from the broker, and Alpaca's record of the last "
+                   f"{getattr(self.recent_actions, 'LOOKBACK_DAYS', 10)} days names no action of it{why}")
+            self._say_not_adopted(today, "unknown", sym, "", f"gone:{sym}", why)
+            due_cash = due_cash or (wait and (wait, why))
         for x in links:
             p = foreign.get(x.new_symbol)
             why = None
@@ -1201,8 +1213,9 @@ class CorporateActions:
 
     def _unbooked_sale(self, b, symbol: str) -> tuple[str, float | None] | None:
         """A sale of `symbol` at the venue, since the run holds it, that the books do not have: the reason its shares
-        are gone. (what, None) when the engine books it by itself (its own order, or a fail-safe's), else (what, the
-        shares of all such sales), else None. Raises when the venue's fills cannot be read."""
+        are gone. (what, None) when the engine books it by itself (its own order, or a fail-safe's; also while its
+        order cannot be read), else (what, the shares of all such sales), else None. Raises when the venue's fills
+        cannot be read."""
         om = getattr(self.daily, "om", None)
         orders = list(om.orders.values()) if om is not None else []
         if any(r.symbol == symbol and r.side == "sell" and r.cum > max(r.booked, r.waived) + 1e-9 for r in orders):
@@ -1217,9 +1230,12 @@ class CorporateActions:
                     or oid in booked:
                 continue
             own = oid in self._md_exits or (om is not None and oid in om.by_id) \
-                or oid in self.daily._watchdog_closes() or self.daily._failsafe_sale_id(oid, symbol) is not None
-            what = f"a sale of {a.get('qty')} {symbol} at ${a.get('price')} (order {oid})"
-            if own:
+                or oid in self.daily._watchdog_closes() or self.daily._failsafe_sale_id(oid, symbol) is not None \
+                or bool(self.daily._failsafe_stops.get(oid))
+            unread = not own and oid not in self.daily._failsafe_ids  # a failed read of the order: whose, not known yet
+            what = (f"a sale of {a.get('qty')} {symbol} at ${a.get('price')} (order {oid}"
+                    f"{', which could not be read' if unread else ''})")
+            if own or unread:
                 return what, None
             other[str(a.get("id"))] = what, float(a.get("qty") or 0)
         if not other:
@@ -1227,16 +1243,29 @@ class CorporateActions:
         first, total = next(iter(other.values()))[0], sum(q for _, q in other.values())
         return first if len(other) == 1 else f"sales of {total:g} {symbol} in all, the first {first}", total
 
+    def _sale_unbooked_waits(self, b, symbol: str) -> tuple[str | None, str]:
+        """R19-ENGINE-1: no action on record explains why `symbol` is gone from the venue, and the read of the fills
+        did not either. (the state in which the run's end waits, or None; what to add to the alarm)."""
+        try:
+            sale = self._unbooked_sale(b, symbol)
+        except Exception as e:
+            log.warning("%s is gone from the broker: its fills unreadable (%s)", symbol, type(e).__name__)
+            return "record_unread", ". The broker's sales could not be read: read again"
+        if sale is None:
+            return None, ""
+        if sale[1] is None:
+            return "cash_due", (f". The books do not have {sale[0]}: the engine books it by itself and could not yet: "
+                                "tried again")
+        return None, f". The books do not have {sale[0]}, and it is not the engine's or a fail-safe's: check who sold"
+
     def _cash_merger_waits(self, b, x, today: date) -> tuple[str, str] | None:
         """Round 18: the stock of the cash merger `x` is gone from the venue; must its cash wait? Not when Alpaca's MA
         rows show that it removed the shares. A merger that Alpaca left undone can be on record for weeks while the
         stock is sold at market (a fail-safe, or by hand): that sale explains the missing shares, and is never booked
         at the merger's price. One this run reported as not applied waits for the MA rows, because the fill of such a
-        sale can come late. Any other is booked before its rows show, as ever. A sale the engine books by itself is
-        booked here, by the daily path's own read of the fills (with no order of the run open, nothing else reads
-        them soon). None: book the merger. Else what `_adopt_actions` answers for a run about to end ("": the run's
-        end does not wait for it), said once a session unless that sale is now booked; read again at the next
-        check."""
+        sale can come late. Any other is booked before its rows show, as ever. A sale the engine books by itself was
+        tried just before (`_adopt_actions`). None: book the merger. Else what `_adopt_actions` answers for a run
+        about to end ("": the run's end does not wait for it), said once a session; read again at the next check."""
         end, sale, unread = "", None, False
         paid = removed = 0.0
         held = sum(s.qty for s in b.holders(x.symbol))
@@ -1254,14 +1283,7 @@ class CorporateActions:
             if sale is not None and removed + 1e-9 < held:
                 why = f"the books do not have {sale[0]}, which explains the missing shares"
                 if sale[1] is None:
-                    self._daily_step("sync", lambda: self.daily.sync(force=True))
-                    left = sum(s.qty for s in b.holders(x.symbol))
-                    if left <= 1e-9:
-                        log.warning("cash merger %s: %s: that sale is booked now", x.symbol, why)
-                        return "", why
-                    end = "cash_due"
-                    why = f"{why}. The engine books it by itself and could not yet: tried again" if left == held else (
-                        f"{sale[0]} is booked now, and {left:g} missing shares are left: looked at again")
+                    end, why = "cash_due", f"{why}. The engine books it by itself and could not yet: tried again"
                 elif sale[1] + 1e-9 < held:
                     why = (f"the books do not have {sale[0]}, which explains at most {sale[1]:g} of the {held:g} "
                            "missing shares")
