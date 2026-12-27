@@ -39,6 +39,17 @@ export const needsCode = (a: Aal): boolean => a.nextLevel === "aal2" && a.curren
 export const cleanCode = (s: string): string => s.replace(/\s+/g, "");
 export const isCode = (s: string): boolean => /^\d{6}$/.test(cleanCode(s));
 
+type Tried = { error: (Error & { code?: string }) | null };
+/** The code against each confirmed app of the account until one takes it: any of them is a way in. */
+export async function tryCode(mfa: { challengeAndVerify: (o: { factorId: string; code: string }) => Promise<Tried> }, ids: string[], code: string): Promise<Tried> {
+  let r: Tried = { error: null };
+  for (const factorId of ids) {
+    r = await mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
+    if (!r.error || (r.error.code !== "mfa_verification_failed" && !/invalid totp/i.test(r.error.message))) return r;
+  }
+  return r;
+}
+
 /** Audit 4, W4-13 (#1227): the way back in without the authenticator app (docs/ops/mfa.md, "Lost the phone?"). */
 export const LOST_AUTHENTICATOR = "Lost the phone with your authenticator app? In the Supabase dashboard open Authentication, "
   + "Users, this account, and delete its MFA factor. The next sign-in asks for the email only; then add a new app here in Settings.";
