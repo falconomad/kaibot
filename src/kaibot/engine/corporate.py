@@ -587,7 +587,8 @@ class CorporateActions:
         R19-ENGINE-1: where the venue holds fewer shares than the books, the fills are read first (`daily.sync`): with
         no order of the run open nothing else reads them, and a fail-safe's sale (all or a part) stayed unbooked. Not
         for a stock whose own finished order still waits for its fill: `daily.sync` and the owner (#529) have rules
-        for that. Both callers come here at most every `LATE_RETRY_MIN` minutes for a difference that stays.
+        for that. R19-ENGINE-3: with the sales since the run holds the shares, for one that Alpaca listed late.
+        Both callers come here at most every `LATE_RETRY_MIN` minutes for a difference that stays.
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
         Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
         "record_unread" (the venue's positions or the record could not be read), "shares_due" (the record names a
@@ -608,6 +609,8 @@ class CorporateActions:
         om = getattr(self.daily, "om", None)
         own = {r.symbol for r in (list(om.settling.values()) if om is not None else ())}
         if short - own:
+            if om is not None:
+                om.look = {s: self._held_from(b, s) for s in short - own}
             self._daily_step("sync", lambda: self.daily.sync(force=True))
             mine = b.qty_by_symbol()  # the sets only shrink: a fill later than `bpos` is no difference
             foreign = {s: p for s, p in foreign.items() if s not in mine}

@@ -64,7 +64,7 @@ import contextlib
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -286,6 +286,9 @@ class OrderManager:
         self.settling: dict[str, OrderRecord] = {}
         self.owner_booked: set[str] = set()  # #529: coids whose missing fill the owner booked from the order's view
         self.last_fill: datetime | None = None
+        # R19-ENGINE-3: for the next read of the fills only: a stock whose sale the books may have missed -> since when
+        # the run holds it (`_missed_sales`)
+        self.look: Mapping[str, datetime] = {}
         # #491: coid -> this process's last cancel request and how many it made (not folded)
         self.cancel_asked: dict[str, tuple[datetime, int]] = {}
         self.errors: list[tuple[str, str]] = []  # (coid, what failed) of the last calls, for the caller's events
@@ -1070,7 +1073,25 @@ class OrderManager:
             return found[-1]
         return int(tag) if tag.isdigit() and len(tag) < RUN_TAG_MAX else self.run_id  # an id not cut: the run itself
 
+    def _missed_sales(self, look: Mapping[str, datetime], before: datetime) -> list[dict]:
+        """R19-ENGINE-3: the sales `read_fills` no longer asks for, because Alpaca listed them later than FILL_LOOKBACK
+        after a newer fill was booked. Only sales of the stocks in `look` since the run holds them, on orders this
+        manager does not know (its own late fills have `settling`): no other old fill comes back. A read of its own, so
+        one that fails (years of fills are refused as truncated) costs the usual read nothing."""
+        if not look or min(look.values()) >= before:
+            return []
+        try:
+            rows = self.broker.activities(min(look.values()), types=("FILL",))
+        except BrokerError as e:
+            self.errors.append(("", f"activities since {min(look.values())}: {e.status}: {_reason(e)}"))
+            return []
+        return [a for a in (rows if isinstance(rows, list) else ()) if isinstance(a, dict)
+                and str(a.get("side")).startswith("sell") and a.get("symbol") in look
+                and str(a.get("order_id")) not in self.by_id
+                and (t := _ts_or_none(a.get("transaction_time"))) is not None and look[a["symbol"]] <= t < before]
+
     def read_fills(self) -> list[Fill]:
+        look, self.look = self.look, {}
         after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK
         # QA-Ops on #545: a refused fill (kept in `foreign`) may carry a time that cannot be read: it is left out of
         # the window instead of raising on every read (which froze the booking of every later fill)
@@ -1090,6 +1111,8 @@ class OrderManager:
         if not isinstance(rows, list):  # #545: an answer that is not a list of activities: nothing is read
             self.errors.append(("", f"activities: not a list ({type(rows).__name__})"))
             return []
+        if look and after is not None:
+            rows = self._missed_sales(look, after) + rows
         for a in rows:
             if not isinstance(a, dict):  # #545: cannot even be named: counted, nothing booked
                 self._refused(f"activity:{len(self.invalid)}", f"an activity is not an object: {a!r}"[:200],

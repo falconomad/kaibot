@@ -5,6 +5,8 @@ broker holds fewer shares of makes the engine read the fills first (`_adopt_acti
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import pytest
 from test_failsafe_drills import DAY1, DAY2, MD, QTY
 from test_r17_stock_dividend_paid_later import fill
@@ -224,3 +226,77 @@ def test_a_sale_by_hand_beside_a_cash_merger_does_not_hide_that_another_stocks_s
     b = a.eng.ledger.book(rid)
     assert a.eng.run is None and b_sales(a) == [] and b.qty_by_symbol() == {"B": QTY}
     assert b.cash == pytest.approx(cash + 101 * 10)
+
+
+# ------------------------------------------------ R19-ENGINE-3: Alpaca lists the sale later than a newer fill
+
+def own_sale_booked(a, at):
+    """The run's own sale of 1 A, filled at `at` and booked: the usual read asks for nothing older than 10 minutes
+    before it from now on."""
+    a.broker.pos["A"]["qty"] -= 1
+    a.eng._book("fill", {"run_id": a.rid, "strategy": MD, "symbol": "A", "side": "sell", "qty": 1.0, "px": 50.0,
+                         "fees": 0.0, "coid": f"kb{a.rid}-{MD}-A-20260804-sell-1", "session": DAY2, "ts": at,
+                         "activity": "own1"})
+    a.eng.daily._manager().last_fill = datetime.fromisoformat(at)
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_a_sale_listed_after_a_newer_fill_was_booked_is_booked_once(tmp_path, monkeypatch, restart):
+    """Sold at 13:50, listed at 14:06, after the run's own sale of 14:05 was booked: it was never read again."""
+    a = running(tmp_path, monkeypatch)
+    cash = a.eng.ledger.book(a.rid).cash
+    a.ticks(a.open2, 20, 35)
+    sell(a, activity=False)
+    a.ticks(a.open2, 35, 36)
+    own_sale_booked(a, f"{DAY2}T14:05:00+00:00")
+    a.ticks(a.open2, 36, 37)
+    assert b_sales(a) == [] and shares(a)["B"] == QTY
+    shows(a, at=f"{DAY2}T13:50:00Z")
+    if restart:
+        a.restart()
+    a.ticks(a.open2, 37, 45)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and shares(a) == {"A": 9.0}
+    a.restart()
+    a.ticks(a.open2, 45, 60)
+    assert b_sales(a) == [(QTY, 101.0, "fail-safe sale")] and a.eng.account_clean and a.eng.kill is None
+    assert a.eng.ledger.book(a.rid).cash == pytest.approx(cash + 50 + 101 * QTY)
+
+
+def missed(a, monkeypatch, *rows, last=f"{DAY2}T14:05:00+00:00"):
+    """The order manager's read with B looked for since DAY2 09:30, `rows` at the venue: the ids kept as not its own."""
+    om = a.eng.daily._manager()
+    om.last_fill = datetime.fromisoformat(last)
+    a.broker.fills += [{"activity_type": "FILL", "order_id": f"o-{i}", "symbol": "B", "side": "sell", "qty": "1",
+                        "price": "101.0", "id": i, **r} for i, r in rows]
+    om.look = {"B": datetime.fromisoformat(f"{DAY2}T13:30:00+00:00")}
+    om.read_fills()
+    return om
+
+
+def test_only_a_sale_of_the_missing_stock_since_the_run_holds_it_comes_back(tmp_path, monkeypatch):
+    a = running(tmp_path, monkeypatch)
+    om = a.eng.daily._manager()
+    om.by_id["own"] = "x"
+    om = missed(a, monkeypatch, ("yes", {"transaction_time": f"{DAY2}T13:45:00Z"}),
+                ("before", {"transaction_time": f"{DAY2}T13:29:59Z"}),
+                ("bought", {"transaction_time": f"{DAY2}T13:45:00Z", "side": "buy"}),
+                ("other", {"transaction_time": f"{DAY2}T13:45:00Z", "symbol": "A"}),
+                ("known", {"transaction_time": f"{DAY2}T13:45:00Z", "order_id": "own"}),
+                ("new", {"transaction_time": f"{DAY2}T14:00:00Z", "symbol": "A"}))
+    assert set(om.foreign) == {"yes", "new"}
+    om.foreign.clear()
+    om.read_fills()
+    assert set(om.foreign) == {"new"}, "one read only, not every read"
+
+
+def test_a_long_read_that_fails_leaves_the_usual_one(tmp_path, monkeypatch):
+    a = running(tmp_path, monkeypatch)
+    real = a.broker.activities
+
+    def truncated(after=None, types=("FILL",)):
+        if after < datetime.fromisoformat(f"{DAY2}T13:50:00+00:00"):
+            raise BrokerError(0, "activities truncated")
+        return real(after, types)
+    monkeypatch.setattr(a.broker, "activities", truncated)
+    om = missed(a, monkeypatch, ("new", {"transaction_time": f"{DAY2}T14:00:00Z"}))
+    assert set(om.foreign) == {"new"} and "truncated" in om.errors[-1][1]
