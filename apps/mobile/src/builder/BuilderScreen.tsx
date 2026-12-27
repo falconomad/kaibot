@@ -13,6 +13,7 @@ import { RULE_GONE, ruleGone } from "@kaibot/shared/profiles/errors";
 import { ICONS, STEPS } from "@kaibot/shared/profiles/builder/model";
 import { RULES_HOME, draftPath, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { useBuilder, useBuilderCapsQuery } from "@kaibot/shared/profiles/builder/useBuilder";
+import { SAVE_ENDS, afterSave } from "@kaibot/shared/profiles/builder/words";
 import type { Capabilities, ProfileDetail } from "@kaibot/shared/profiles/custom/contract";
 import { profilesRpc } from "@kaibot/shared/profiles/custom/profilesRpc";
 import { profileKey, testedWords } from "@kaibot/shared/profiles/custom/useCaps";
@@ -93,14 +94,15 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         <Card><StepRows words={x.words} edit={go} /></Card>
         <Would eff={c.eff} lists={b.lists} />
         <Card><Rows b={b} keys={["notify_trades"]} /></Card>
-        <Cap>{`${testedWords(x.tests)} You pick the pot and start it on the next page.`}</Cap>
+        <Cap>{`${testedWords(x.tests)} ${afterSave(x.running)}`}</Cap>
+        {x.ends && <T size="sm" tone="down" accessibilityRole="alert">{x.ends}</T>}
         {!x.nameBad && <SaveLine state={c.state} />}
         {x.fix && <T size="sm" tone="down" accessibilityRole="alert">{x.fix}</T>}
       </>);
   const foot = all ? undefined : (
     <View style={{ flexDirection: "row", gap: t.space[3] }}>
       <Button label="Back" disabled={busy} onPress={back} style={{ flex: 1, paddingHorizontal: t.space[2] }} />
-      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
+      {last ? <Button kind={x.ends ? "destructive" : "primary"} label={busy ? "Saving…" : x.ends ? SAVE_ENDS : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
         : <Button primary label={`Next: ${STEPS[at + 1].name}`} onPress={() => go(at + 1)} style={{ flex: 2, paddingHorizontal: t.space[2] }} />}
     </View>
   );

@@ -315,3 +315,30 @@ it("R4-APP-5: a saved rule that no run plays now is not running, whether it ran 
   db.rules = [profileWith({}, { id: 1, name: "Saved" })];
   await open("/profiles/custom/1"); expect(text()).toContain("Not running · version"); expect(text()).not.toMatch(/not started/i);
 });
+
+// Audit loop, round 32: a paper run plays this rule, and the pot is 17.1% below its peak
+const running = (settings: ProfileDetail["settings"]) => profileWith({ level: "aggressive", ...settings }, { id: 1, name: "Mine", version: 1, active_run_id: 9 });
+const fall = async (line: object = {}) => { await doing(() => { client.setQueryData(["overview", 9], { heartbeat: [{ process: "engine", detail: { multi_day: { book_line: { run_id: 9, equity: 82_900, peak: 100_000, drawdown_pct: 17.1, end_pct: 27, ended: false, ...line } } } }] }); }); await settle(10); };
+const ENDS = "The pot is 17.1% below its peak: with a run end of 13% kaibo ends the paper run in the next session and sells every stock.";
+it("R32-APP-1: a run end that the fall has passed is said before Save, and Save says that it ends the run", async () => {
+  db.rules = [running({})];
+  keepDraft({ key: editKey(1), id: 1, base: 1, name: "Mine", settings: { level: "conservative" }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review"); expect(text()).not.toContain("ends the paper run"); // not known yet
+  await fall();
+  expect(q('[role="alert"]')?.textContent).toBe(ENDS); expect(button(/^Save/)).toMatchObject({ textContent: "Save and end the run", className: "destructive" });
+  expect(text()).toContain("Its paper run takes the change from the next session."); expect(text()).not.toContain("start it on the next page");
+  await click(button(/^Save/)); expect(db.rules[0]).toMatchObject({ version: 2, settings: { level: "conservative" } });
+});
+it.each([["the run end is further away", {}, 9, {}], ["no run plays it", { level: "conservative" }, null, {}], ["the run never ends by itself", { run_end_pct: null }, 9, {}],
+  ["the run has ended already", { level: "conservative" }, 9, { ended: true }], ["the line is another run's", { level: "conservative" }, 9, { run_id: 8 }]] as const)("R32-APP-1: nothing of it when %s", async (_n, settings, run, line) => {
+  db.rules = [{ ...running(settings), active_run_id: run }];
+  await open("/profiles/custom/1/edit?s=review"); await fall(line);
+  expect(text()).not.toContain("ends the paper run"); expect(button(/^Save/)).toMatchObject({ textContent: "Save rule", className: "primary" });
+  expect(text().includes("You pick the pot and start it on the next page.")).toBe(run === null);
+});
+it("R32-APP-2: after a save the pages of its run read the version and the limits again", async () => {
+  db.rules = [running({})]; await open("/profiles/custom/1/edit?s=review");
+  await fall(); await doing(() => { client.setQueryData(PK.run(9), { profile: null }); });
+  await type(q('input[maxlength="40"]'), "Mine too"); await save();
+  expect(db.saves).toHaveLength(1); expect(client.getQueryState(PK.run(9))?.isInvalidated).toBe(true); expect(client.getQueryState(["overview", 9])?.isInvalidated).toBe(true);
+});

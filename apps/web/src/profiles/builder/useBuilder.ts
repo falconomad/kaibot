@@ -3,6 +3,9 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NAME } from "../../brand/brand";
+import { api } from "../../lib/api";
+import { bookLine } from "../../lib/bookline";
+import { engineDetail, multiDayFrom } from "../../lib/experiment";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "../custom/contract";
 import { changed, effective } from "../custom/model";
 import type { RowCtx } from "../custom/rowstate";
@@ -16,7 +19,7 @@ import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
-import { NEW_RUN, notUsed, wholeIndex } from "./words";
+import { NEW_RUN, endsRun, notUsed, wholeIndex } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
@@ -66,6 +69,8 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     gone.current = true; dropDraft(draftKey); if (!saved) finishDraft(draftKey, r.id);
     qc.setQueryData(profileKey(r.id), (o: ProfileDetail | undefined) => ({ ...(o ?? saved ?? {}), ...r, versions: o?.versions ?? saved?.versions ?? [] } as ProfileDetail));
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
+    // the pages of the run that plays this rule name its version, its nets and its limits (R32-APP-2)
+    void qc.invalidateQueries({ queryKey: ["runProfile"] }); void qc.invalidateQueries({ queryKey: ["overview"] });
     leave(r, mine);
   };
   const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [];
@@ -87,6 +92,10 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   useEffect(() => { if (c.state.kind === "saved" && now && !gone.current) onSaved({ ...now, saved: true, level_change_queued: false } as SaveResult, true); }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = c.title, busy = c.state.kind === "saving";
   const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
+  // R32-APP-1: a run end that the pot's fall has already passed ends the running paper run and sells everything, as the Rule page's
+  // level sheet says of a level; here it is said before Save, and Save says it too
+  const runId = saved?.active_run_id ?? null, ov = useQuery({ queryKey: ["overview", runId ?? 0], queryFn: () => api.overview(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 });
+  const book = runId === null ? null : bookLine(multiDayFrom(engineDetail(ov.data?.heartbeat))?.raw, runId), ends = book && !book.ended ? endsRun(book.drawdownPct, c.eff.run_end_pct) : null;
   const change = (vals: Settings) => { setTouched(true); c.setMany(withRule(caps, c.eff, vals, base?.rule)); };
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
@@ -144,7 +153,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   ];
 
   return {
-    b, c, saved, /** what the page says above the step */ notes,
+    b, c, saved, /** saving this ends the running paper run: the words for it */ ends, /** a paper run plays this rule */ running: runId !== null, /** what the page says above the step */ notes,
     /** the changes were made to an older version than the saved one: said, with the way to drop them */
     older: theirs && (own.current || !idle) ? { text: "This rule was changed in another tab. Changing or saving it here puts what you see in its place.", label: "Use the other tab's changes", drop: () => take(theirs) }
       : from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,
