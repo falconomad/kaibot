@@ -5,6 +5,7 @@ import { parseBook } from "./lib/book";
 import { parseSold, reasonText } from "./lib/multiday";
 import { groupOrders } from "./lib/orders";
 import { contributions, type OrderRow, ordersOf } from "./lib/results";
+import { RUNS_WORDS } from "./lib/settingsview";
 import { fillsCsv, parseStatement } from "./lib/statement";
 import type { Fill } from "./lib/tapesales";
 import answers from "./testkit.auditloop29.answers.json";
@@ -55,4 +56,8 @@ describe("R29-APP-2: a spin-off", () => {
     for (const bad of [undefined, null, "x", {}, [null, 5, {}, { parent: "B", symbol: "BW", usd: "x" }, { parent: "B", symbol: "NOT HERE", usd: 5 }]])
       expect(contributions(null, { ...end, spinOffs: bad }, []).map((c) => c.usd)).toEqual(at(answers.spun.book.spin_offs));
   });
+});
+
+it("R29-APP-3: Settings promises no results of their own after a level change", () => {
+  expect(RUNS_WORDS.change).toBe("A level change never applies mid-session: it applies from the next open. Pause buying or sell everything on");
 });
