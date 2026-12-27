@@ -8,7 +8,7 @@ export const CATEGORIES = [
   { id: "reminder", label: "10 minutes before the orders go out", hint: "Orders go out in 10 minutes: 2 sells, 3 buys" },
   { id: "order", label: "Each order: bought, sold, or not filled and why", hint: "Bought 6 COST at $912.40 · Sold 140 PFE at $28.38 · ▼ −$17.35" },
   { id: "summary", label: "When all orders of a send are done", hint: "Orders done: 2 sold, 3 bought, all filled" },
-  { id: "rule_test", label: "When the test of a rule you made is done", hint: "Your rule's test is in: “Calm momentum” did not pass its test" },
+  { id: "rule_test", label: "When the test of a rule you made is done", hint: "Your rule's test is in: “Calm momentum”, version 1: it beat the S&P 500 on past prices" },
   { id: "safety", label: `Safety: a halt, a last-resort stop, a sale not sent, ${NAME} not running`, hint: "While this is on, what is urgent also comes in quiet hours. A failed fetch, backup or nightly job waits until they end." },
 ] as const;
 export const PUSH_NOT_SET_UP = "Not set up yet: the database update for notifications (migration 0074) is not applied. Nothing to do on this phone; check again later.";

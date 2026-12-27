@@ -27,9 +27,11 @@
 --    they were sold, from the engine's own rows: they said "sold", or the reason of a decision that was not what sold them.
 --    A weekly sale filled in part, whose rest something else sold in the same session, closed for that other reason, as in 0132.
 -- 6) (R37-APP-1, in `kaibot.notify_due`) with kaibo down the reminder says so: "Orders are due in 10 minutes and kaibo is not running", and
---    not "Orders go out in 10 minutes". (R37-APP-2, in `kaibot.notify_handle`) a decision caught up after its own send window has the
+--    not "Orders go out in 10 minutes" ("... and kaibo is stopped" when it was stopped as planned). (R37-APP-2, in `kaibot.notify_handle`) a decision caught up after its own send window has the
 --    day on which its orders go out: "Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)", and lasts a day from then.
--- Seven helpers are new, for these only. A plan that no limit holds back has the same words as before.
+-- 7) (R38-APP-1) one notification when the past test of a rule made in the builder is done or could not run (`kaibot.run_profile_trial`, 0107),
+--    as 0101 sends for the older rule cards: a trigger that never fails or holds the finish. Only the owner's rules, once per version.
+-- Seven helpers are new, for these only, and the trigger's function. A plan that no limit holds back has the same words as before.
 --
 -- On a database with rows of today: a plan, a reminder or a summary that was said is not said again. A send of the last three days on which
 -- nothing went out and nothing was said gets its "No orders went out" in the first minute, once for each.
@@ -643,8 +645,9 @@ begin
       exception when others then
         live := null;
       end;
-      if live->>'verdict' in ('stale', 'error', 'missing') then
-        title := 'Orders are due in ' || mins || ' minute' || case when mins = 1 then '' else 's' end || ' and kaibo is not running';
+      if live->>'verdict' in ('stale', 'error', 'missing', 'planned_stop') then
+        title := 'Orders are due in ' || mins || ' minute' || case when mins = 1 then '' else 's' end || ' and kaibo is '
+                 || case when live->>'verdict' = 'planned_stop' then 'stopped' else 'not running' end;
         body := body || ' Nothing goes out until kaibo is back.';
       end if;
     end if;
@@ -1593,6 +1596,37 @@ begin
     ) u order by u.ts desc limit lim
   ) x), '[]'::jsonb);
 end $$;
+
+-- ---------------------------------------------------------------- 7. the test of a rule made in the builder is done (R38-APP-1)
+create or replace function kaibot.notify_profile_trial_finished() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_name text;
+  v_owner uuid;
+begin
+  begin
+    perform set_config('lock_timeout', '250ms', true);  -- undone with the block's own subtransaction on any error, as in 0101
+    select p.name, p.owner into v_name, v_owner from kaibot.run_profile p where p.id = new.profile_id;
+    if exists (select 1 from kaibot.owner o where o.user_id = v_owner) then
+      perform kaibot.notify_emit('rule_test:profile:' || new.id, 'rule_test',
+        'Your rule''s test ' || case when new.state = 'could_not_run' then 'could not run' else 'is in' end,
+        '“' || kaibot.notify_clip(coalesce(nullif(btrim(v_name), ''), 'Your rule'), 40) || '”, version ' || new.version || ': '
+          || case when new.state = 'could_not_run' then 'open it to see why. You can still run it on paper.'
+                  when new.outcome = 'passed' then 'it beat the S&P 500 on past prices. One look at the past; it can be luck.'
+                  else 'it did not beat the S&P 500 on past prices. You can still run it on paper.' end,
+        '/profiles/custom/' || new.profile_id, 'rule_test_p' || new.profile_id, null, now() + interval '3 days');
+    end if;
+    perform set_config('lock_timeout', '0', true);
+  exception when others then
+    raise warning 'kaibot.notify_profile_trial_finished: test % finished, notification not sent: %', new.id, sqlerrm;
+  end;
+  return null;
+end $$;
+revoke all on function kaibot.notify_profile_trial_finished() from public, anon, authenticated, service_role;
+
+create or replace trigger profile_trial_notify after update of state on kaibot.run_profile_trial for each row
+  when (old.state = 'running' and new.state in ('done', 'could_not_run'))
+  execute function kaibot.notify_profile_trial_finished();
 
 revoke all on function kaibot.plan_left_out(bigint, text, date), kaibot.notify_handle(bigint, timestamptz), kaibot.notify_due(timestamptz)
   from public, anon, authenticated;

@@ -1,8 +1,10 @@
 """M38 B5 (#1909, migration 0107): each saved Custom version queues one replay; the helper takes it and writes its
 trial row; the owner reads it. Needs KAIBOT_TEST_PG (KAIBOT_TEST_PG_AUTO=1 builds it)."""
 
+# ruff: noqa: E501  (the messages read best whole)
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -199,3 +201,48 @@ def test_nothing_in_the_database_reads_the_test_but_its_own_functions(db):
                "and pronamespace in ('public'::regnamespace, 'kaibot'::regnamespace);", role=None).stdout.strip()
     assert set(got.split(",")) == {"kb_helper_profile_trial_finish", "kb_helper_profile_trial_next",
                                    "kb_profile_test_now", "kb_profile_trials", "run_profile_trial_queue"}
+
+
+# ---------------------------------------------------------------- 0133 (R38-APP-1): the owner hears that the test is done
+
+
+def _told() -> list[dict]:
+    return json.loads(psql("select coalesce(jsonb_agg(jsonb_build_object('title', title, 'body', body, 'url', url, 'to', "
+                           "(select count(*) from kaibot.notify_delivery d where d.message_id = m.id)) order by id), '[]') "
+                           "from kaibot.notify_message m where category = 'rule_test';", role=None).stdout)
+
+
+@pytest.fixture
+def phone(db):
+    clear = "delete from kaibot.notify_delivery; delete from kaibot.notify_message; delete from kaibot.notify_device;"
+    psql(f"""{clear} insert into kaibot.notify_device (user_id, channel, endpoint, p256dh, auth, categories)
+      values ('{OWNER}', 'webpush', 'https://web.push.apple.com/r38', '{"B" * 87}', '{"a" * 22}', array['rule_test']);""", role=None)
+    yield
+    psql(clear, role=None)
+
+
+@pytest.mark.parametrize(("state", "result", "title", "says"), [
+    ("done", {"outcome": "passed"}, "Your rule's test is in", "it beat the S&P 500 on past prices. One look at the past; it can be luck."),
+    ("done", {"outcome": "did_not_pass"}, "Your rule's test is in", "it did not beat the S&P 500 on past prices. You can still run it on paper."),
+    ("could_not_run", {"missing": "no prices"}, "Your rule's test could not run", "open it to see why. You can still run it on paper.")])
+def test_a_finished_test_is_said_once_to_the_owner(phone, state, result, title, says):
+    p = do_save("custom", "Calm one", {"max_names": 5})
+    t = j("public.kb_helper_profile_trial_next()", HELPER)
+    assert _told() == []  # waiting and running are not said
+    j(_finish(t["id"], _row(p["id"], 1), state, {"label": LABEL, **result}), HELPER)
+    assert _told() == [{"title": title, "body": f"“Calm one”, version 1: {says}", "url": f"/profiles/custom/{p['id']}", "to": 1}]
+
+
+def test_anothers_rule_is_not_said_and_a_broken_push_never_holds_the_finish(phone):
+    p = do_save("custom", "c", {"max_names": 5})
+    psql(f"set session_replication_role = replica; update kaibot.run_profile set owner = '{HELPER}' where id = {p['id']};", role=None)
+    t = j("public.kb_helper_profile_trial_next()", HELPER)
+    assert j(_finish(t["id"], _row(p["id"], 1)), HELPER)["state"] == "done" and _told() == []
+    q = do_save("custom", "d", {"max_names": 6})
+    t = j("public.kb_helper_profile_trial_next()", HELPER)
+    psql("alter table kaibot.notify_message rename to notify_message_away;", role=None)
+    try:
+        assert j(_finish(t["id"], _row(q["id"], 1)), HELPER)["state"] == "done"
+    finally:
+        psql("alter table kaibot.notify_message_away rename to notify_message;", role=None)
+    assert _told() == []

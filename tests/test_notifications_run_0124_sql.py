@@ -447,8 +447,9 @@ def test_the_reminder_says_that_kaibo_is_not_running():
     [(up, was)] = say(fresh)
     assert up == "Orders go out in 10 minutes: 1 sell, up to 1 buy" and was == body.removesuffix(" Nothing goes out until kaibo is back.")
     assert [t for t, _ in say(down, "update kaibot.run set status = 'paused' where id = :r1;", sells=())] == ["Buying is paused: no buys today"]  # true either way
-    # a stop that was planned is no outage: as before
-    assert [t for t, _ in say(down, f"insert into kaibot.planned_stop (ts, until) values ('{DAY} 12:00:30+00', '{DAY} 23:00:00+00');")] == [up]
+    # stopped as planned: nothing goes out either
+    [(title, body)] = say(down, f"insert into kaibot.planned_stop (ts, until) values ('{DAY} 12:00:30+00', '{DAY} 23:00:00+00');")
+    assert title == "Orders are due in 10 minutes and kaibo is stopped" and body.endswith(" Nothing goes out until kaibo is back.")
 
 
 @needs_pg
