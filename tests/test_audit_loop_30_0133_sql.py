@@ -456,3 +456,24 @@ def test_nothing_is_dropped_and_the_page_says_the_same_words():
     page = (ROOT / "apps/web/src/lib/planwords.ts").read_text()
     for says in [*(s for _, s in SAYS.values()), " not bought while ", "% of the pot and the limit is ", "% of the pot, the limit is ", "the cash is used up, apart from the reserve the rule keeps.", "its sector is", " over the limit of ", "The limit for one stock was reached."]:
         assert says in sql and says in page, says
+
+
+@needs_pg
+@pytest.mark.parametrize("sizing", [True, False])
+@pytest.mark.parametrize(("why", "said"), [({"over_orders_max": ["XOM"]}, "your rule's limit of orders a day"), ({"paused": "week_loss"}, "Your rule had paused buying")])
+def test_without_sizing_the_pause_or_the_order_limit_is_the_reason_and_no_limit_beside_it(why, said, sizing):
+    """The engine's rows of 16 Dec: XOM had its full size, so the plan has no `sizing`; the rule's own pause or order limit takes the buy out."""
+    def left_out(p):
+        p = {**p, "sent": [o for o in p["sent"] if o["symbol"] != "XOM"]} if "sent" in p else p
+        if "targets" not in p:
+            return p
+        p = {**p, **why, "targets": [t for t in p["targets"] if t[0] != "XOM"]}
+        return p if sizing else {k: v for k, v in p.items() if k != "sizing"}
+
+    before, day = put("room", upto="2026-12-15T23"), [e for e in ROWS["room"]["events"] if "2026-12-16" <= e["ts"] <= "2026-12-16T23"]
+    orders = [ev(e["ts"], e["type"], left_out(e["payload"])) for e in day if (e["type"], e["payload"].get("symbol")) != ("multi_day_fill", "XOM")]
+    assert any('"sizing"' in x for x in orders) is sizing
+    rows = [*book("room"), custom(level="conservative", max_exposure_pct=30), *before]
+    assert rules(*rows, *orders)["limits"] == []
+    [text] = [m[2] for m in words(*rows, tick("2026-12-15", "16:02"), *orders, tick("2026-12-16", "16:26")) if m[0] == "summary"]
+    assert said in text and "limit is 30%" not in text and "limit for money in stocks" not in text

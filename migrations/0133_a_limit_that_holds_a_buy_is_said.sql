@@ -202,7 +202,9 @@ language sql stable security definer set search_path = '' as $$
     when jsonb_typeof(p->'sizing') is distinct from 'object' then (
       select jsonb_agg(w - 'resize' || jsonb_build_object('symbols', y.l)) from jsonb_array_elements(e.waits) w
         cross join lateral (select jsonb_agg(s order by o) as l from jsonb_array_elements_text(w->'symbols') with ordinality u(s, o)
-                             where not exists (select 1 from target t where t.s = u.s)) y where y.l is not null)
+                             where not exists (select 1 from target t where t.s = u.s)
+                               -- the engine since 28 Dec writes no `sizing` either when every buy got its full size: then the pause or the order limit took it out
+                               and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p))) y where y.l is not null)
     else (select jsonb_agg(jsonb_build_object('why', g.kind, 'symbols', g.l) || case when g.add then '{"add": true}'::jsonb else '{}'::jsonb end
               || case when g.kind = 'stocks' and e.waits->0->>'why' = 'stocks' then jsonb_build_object('pct', e.waits->0->'pct', 'max', e.waits->0->'max') else '{}'::jsonb end
               order by g.add, g.o, g.kind)
@@ -1093,7 +1095,7 @@ begin
       select sum(f.qty * f.px) filter (where f.closing) / nullif(sum(f.qty * f.later) filter (where f.closing), 0) as px,
              sum(f.qty * f.later) filter (where f.counted and f.closing) as sold_qty,
              max(f.flatten) as flatten, max(f.day) filter (where f.closing) as fill_day,
-             (array_agg(f.reason order by f.ts) filter (where f.reason is not null and f.closing))[1] as fill_reason,
+             (array_agg(f.reason order by f.ts) filter (where f.reason not in ('resize', 'half_stop', 'half_profit', 'third_profit') and f.closing))[1] as fill_reason,  -- 0133: a part sold is not what closed it
              sum(f.qty * f.later) filter (where not f.closing) as early_qty, sum(f.qty * f.px) filter (where not f.closing) as early_usd,
              sum(f.qty * f.cost) filter (where not f.closing) as early_cost, max(f.id) filter (where f.counted) as last_id,
              (select coalesce(jsonb_agg(jsonb_build_object('coid', o.coid, 'session', o.day, 'qty', o.qty, 'pnl_usd', o.usd) order by o.id), '[]'::jsonb)

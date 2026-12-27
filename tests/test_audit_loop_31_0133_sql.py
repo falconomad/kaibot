@@ -166,3 +166,39 @@ def test_nobody_but_the_database_calls_the_helper_and_activity_keeps_its_rights(
     fn = "kaibot.sold_why(bigint, text, text, date, text, bigint)"
     assert psql(f"select has_function_privilege(r, '{fn}', 'execute') from unnest(array['anon', 'authenticated']) r;").split() == ["f", "f"]
     assert psql("select has_function_privilege('anon', 'public.kb_tape(bigint, int, timestamptz)', 'execute'), has_function_privilege('authenticated', 'public.kb_tape(bigint, int, timestamptz)', 'execute');") == "f|t"
+
+
+def _closed_in_one_session(part: str, qty: int, last: dict) -> Book:
+    """20 AAA; in the session that closes the holding a part is sold first (booked first), then the rest by `last`."""
+    b = Book()
+    b.fill("buy", "AAA", 20, 100)
+    b.fill("buy", "ZZZ", 5, 10)
+    b.day()
+    day = str(b.d)
+    b.event("20:50", "multi_day_plan", {"strategy": "tm", "session": day, "targets": [["AAA", 20.0, 20 - qty, part, 20 - qty]]})
+    if last.get("decided"):  # the part's fill arrives a day late, on the day of the sale
+        b.event("21:01", "multi_day_decision", {"strategy": "tm", "session": day, "fill_session": last["decided"], "decides": True, "sell": {"AAA": "rank"}})
+        b.day()
+        assert str(b.d) == last["decided"]
+        b.event("20:50", "multi_day_plan", {"strategy": "tm", "session": str(b.d), "targets": [["AAA", 20.0 - qty, 0, "sell", "rank"]]})
+    for n, purpose, at, coid in ((qty, part, "14:00" if last.get("decided") else "20:51", None), (20 - qty, last.get("purpose"), "20:56", last.get("coid"))):
+        b.fill("sell", "AAA", n, 110, "tm", at)
+        p = b.ev[-1][2]
+        p["purpose"], p["coid"] = purpose, coid or p["coid"].replace("-sell-1", f"-{purpose}-1")
+        if purpose is None:
+            del p["purpose"]
+        if purpose == part and last.get("decided"):
+            p["ts"] = f"{day}T20:51:00+00:00"
+    b.day()
+    return b
+
+
+@needs_pg
+@pytest.mark.parametrize(("part", "qty", "last", "want"), [
+    ("resize", 5, {"purpose": "flatten"}, "flatten"),
+    ("resize", 5, {"purpose": "sell", "decided": "2026-01-07"}, "rank"),
+    ("half_profit", 10, {"coid": "kbdm-tm-AAA-20260106-stop.g0"}, "failsafe_stop"),
+])
+def test_a_part_sold_in_the_closing_session_is_not_why_it_closed(part, qty, last, want):
+    [closed] = ask(_closed_in_one_session(part, qty, last).sql(), CLOSED)
+    assert [(c["symbol"], c["reason"]) for c in closed] == [("AAA", want)]
