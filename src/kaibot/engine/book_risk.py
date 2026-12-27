@@ -409,7 +409,12 @@ class BookRisk:
                 # E26-4 (audit 6, #1536): only from the official closes. The close's first marks are the last
                 # minute bar, unchecked; the peak never comes down, so one bad print there would move the line for
                 # good. The official close (`_official_step`) marks the session again and calls here once more
-                new = top if b.closes and b.closes[-1].official else None
+                # R25-ENGINE-1: at most the book's worth at that close. A start in a session comes here too (its first
+                # heartbeat): what was booked since the close (a sale's gain, a dividend) then stands beside marks
+                # that are a day old, and today's falls elsewhere are not seen
+                if b.closes and b.closes[-1].official:
+                    new = min(top, float(b.amount) + self._book_pnl_at_start())
+                    new = new if new > peak + 0.005 else None
             elif t is None:
                 self._peak_try = (rid, now, top)
             elif (now - t[1]).total_seconds() >= BREACH_CONFIRM_S:
