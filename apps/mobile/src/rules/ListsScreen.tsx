@@ -42,6 +42,16 @@ import { ThemeGrid, ThemeSave, usePick } from "./Themes";
 import { Btn, Alert, HueIcon, Label, Note, say } from "./parts";
 import { go } from "./nav";
 
+/** The new list that is being typed, kept on this phone until it is saved: the phone may end the app meanwhile. */
+const TYPED = "kb.list-typed.v1";
+const typed = (): { name: string; symbols: string[] } | null => {
+  try {
+    const x = JSON.parse(localStorage.getItem(TYPED) ?? "null");
+    return x && Array.isArray(x.symbols) ? { name: String(x.name ?? ""), symbols: x.symbols.map(String) } : null;
+  } catch { return null; }
+};
+const keepTyped = (x: string | null) => { try { if (x) localStorage.setItem(TYPED, x); else localStorage.removeItem(TYPED); } catch { /* kept for this visit */ } };
+
 /** The lists and the themes; a list's editor is a step of its own (`at`: the saved list it edits, "" a new one), and Android's
  *  back returns from it to the lists. */
 export function ListsScreen() {
@@ -58,10 +68,22 @@ export function ListsScreen() {
       return;
     }
     if (at === opened.current) return;
-    if (at === "") { opened.current = ""; ed.pick(null); return; }
+    if (at === "") {
+      const was = typed();
+      opened.current = ""; ed.pick(null);
+      if (was) { ed.setName(was.name); if (was.symbols.length) ed.addSymbol(was.symbols.join(" ")); }
+      return;
+    }
     const l = ed.saved.find((x) => x.name === at);
     if (l) { opened.current = at; if (ed.sel !== at) ed.pick(l); }
   }, [at, ed.saved, ed.landed]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the new list as it is typed, for the next start of the app; gone once it is saved, emptied or left for another list
+  const typing = JSON.stringify({ name: ed.name, symbols: ed.items.map((i) => i.symbol) }), kept = useRef(false);
+  useEffect(() => {
+    const some = opened.current === "" && ed.isNew && (ed.name !== "" || ed.items.length > 0);
+    if (some || kept.current) keepTyped(some ? typing : null);
+    kept.current = some;
+  }, [typing, ed.isNew, at]); // eslint-disable-line react-hooks/exhaustive-deps
   // back on the lists the address names no list any more, so the same one can be asked for again
   useEffect(() => { if (at === null && (p.list || p.new)) router.setParams({ list: undefined, new: undefined }); }, [at, p.list, p.new]);
   const close = () => setAt(null), [had, setHad] = useState(false), [saving, setSaving] = useState<string | null>(null);

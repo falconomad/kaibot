@@ -1,7 +1,7 @@
 // Accepting a difference between the books and the broker (M9 1.14, #439; #529): what is sent, when it may be sent and
 // what the sheet says about it. No DOM: the web's ReconcileAccept and the phone app's run this one hook.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api } from "./api";
 import { mayHaveArrived } from "./errorwords";
@@ -30,6 +30,8 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
     onSuccess: (_r, payload) => { keys.done("accept_reconcile", payload); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
     onError: (e) => { if (mayHaveArrived(e)) void qc.invalidateQueries({ queryKey: ["health"] }); }, // it may be waiting already: show what is true now
   });
+  const over = state.ok && cmd.isSuccess;
+  useEffect(() => { if (over) cmd.reset(); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps -- the books agree again: the same difference later is a new one
   const can = acceptable(state);
   const unbooked = unbookedOf(state);
   const views = state.diffs.map(diffView);

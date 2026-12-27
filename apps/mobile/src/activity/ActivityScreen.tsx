@@ -48,10 +48,11 @@ export function ActivityScreen() {
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => same(x.ts, at) || (x.kind === "item" && same(x.it.ts, at)));
+    if (!r && q.isFetching) return; // the rows of an earlier visit: the one it names may be on its way
     if (r) setOpen(r); // eslint-disable-line react-hooks/set-state-in-effect -- the row a link names, once the rows are there
     setAt(null);
     if (p.at) router.setParams({ at: undefined }); // the same link works a second time (audit 8, round 13)
-  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, loading, q.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => { setPulling(true); void qc.refetchQueries({ type: "active" }).finally(() => setPulling(false)); };
   const head = (
     <View style={{ gap: t.space[4], paddingBottom: t.space[4] }}>

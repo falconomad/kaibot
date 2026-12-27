@@ -95,20 +95,20 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
         <SectionHead>What you can do</SectionHead>
         <ListCard label="What you can do">
           {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={USE} sub="Its settings, filled in to the 12 steps" onPress={use} />}
-          {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => setAsk(true)} />}
+          {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => { retireIt.reset(); setAsk(true); }} />}
           {waits && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
           {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
         </ListCard>
-        {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
-        {retireIt.isError && <Alert>{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</Alert>}
       </>}
       <Sheet open={sheet === "bar"} onClose={() => setSheet(null)} title="How high the bar is">
         <T>{`This is your idea number ${r.ideaNo}, and number ${res?.ideaProgramme} tested in ${NAME} so far${res?.passMark ? `. To count as more than luck, a result now has to clear ${res.passMark}` : ""}. The more ideas are tested, the higher that bar: with many tries, one of them looks good by chance.`}</T>
       </Sheet>
       <Sheet open={sheet === "path"} onClose={() => setSheet(null)} title="Where this rule stands"><Steps rows={track(r.state).map((x, i) => ({ title: x.title, text: ROAD_DETAIL[i] }))} /></Sheet>
       <Sheet open={sheet === "mark"} onClose={() => setSheet(null)} title={mark?.title ?? ""}>{mark && <T><T weight="600">{`${markWord(mark.met)[0].toUpperCase()}${markWord(mark.met).slice(1)}.`}</T>{` ${mark.found} `}<T tone="text2">{mark.ask}</T></T>}</Sheet>
-      <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?" busy={retireIt.isPending}>
+      <Sheet open={ask && r.state !== "retired"} onClose={() => setAsk(false)} title="Retire this rule?" busy={retireIt.isPending}>
         <T>{`Retire “${r.name}”? It stays in Retired${withResult}; the test it used is not given back.`}</T>
+        {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
+        {retireIt.isError && <Alert>{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</Alert>}
         <Button full label="Keep it" onPress={() => setAsk(false)} /><Button full kind="danger" label={retireIt.isPending ? "Retiring…" : "Retire the rule"} disabled={retireIt.isPending} onPress={() => retireIt.mutate()} />
       </Sheet>
     </Screen>

@@ -4,13 +4,13 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { codeError, plainError } from "./errorwords";
 import { dateWord } from "./fmt";
-import { cleanCode, isCode } from "./mfa";
+import { cleanCode, isCode, isGone } from "./mfa";
 
 /** What of Supabase's auth client this uses. */
 export interface MfaAuth { refreshSession: () => Promise<unknown>; mfa: {
   listFactors: () => Promise<{ data: { all: Factor[] } | null; error: Error | null }>;
   enroll: (o: { factorType: "totp"; friendlyName: string }) => Promise<{ data: { id: string; totp: { qr_code: string; secret: string; uri: string } } | null; error: Error | null }>;
-  unenroll: (o: { factorId: string }) => Promise<{ error: Error | null }>;
+  unenroll: (o: { factorId: string }) => Promise<{ error: (Error & { code?: string }) | null }>;
   challengeAndVerify: (o: { factorId: string; code: string }) => Promise<{ error: (Error & { code?: string }) | null }> } }
 
 export type Factor = { id: string; friendly_name?: string; factor_type: string; status: string; created_at: string };
@@ -33,7 +33,7 @@ export const factorName = (f: Factor) => f.friendly_name || "Authenticator app";
 /** Remove one app; the words for how it went. */
 export async function removeFactor(auth: MfaAuth, f: Factor, last: boolean): Promise<{ msg: string; ok: boolean }> {
   const { error } = await auth.mfa.unenroll({ factorId: f.id });
-  if (error) return { msg: plainError(error), ok: false };
+  if (error && !isGone(error)) return { msg: plainError(error), ok: false }; // gone: an earlier press removed it, its answer was lost
   // The session still says aal2 until its token is renewed; renew it so it matches the account (best effort).
   await auth.refreshSession().catch(() => {});
   return { ok: true, msg: last && f.status === "verified" ? `${factorName(f)} removed. Sign-in no longer asks for a code.` : `${factorName(f)} removed.` };
@@ -78,7 +78,7 @@ export function useMfa(auth: MfaAuth) {
     void refresh();
   }
 
-  function afterRemove(msg: string, ok: boolean) { setNote({ msg, ok }); if (ok) void refresh(); }
+  function afterRemove(msg: string, ok: boolean) { setNote({ msg, ok }); void refresh(); } // a no may be a lost answer: the list says what is there
 
   return { list, enrolling, code, setCode, state, err, note, factors, verified, start, cancel, confirm, afterRemove,
     lead: list.isPending ? "Sign-in can also ask for the 6-digit code from an authenticator app."

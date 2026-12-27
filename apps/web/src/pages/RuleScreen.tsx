@@ -180,20 +180,20 @@ export function RuleResult({ rule: r, already = false }: { rule: StoredRule; alr
           <SectionHead id="wd-h">What you can do</SectionHead>
           <ListCard label="What you can do">
             {(mayExperiment(r) || !hasResult) && <ListRow icon={VIEW_ICON.doc} tone="blue" title={use.label} sub="Its settings, filled in to the 12 steps" onPress={use.run} />}
-            {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => setAsk(true)} />}
+            {!waits && r.state !== "experiment" && <ListRow icon={VIEW_ICON.box} tone="red" danger title="Retire…" sub={`It stays in Retired${withResult}`} onPress={() => { retireIt.reset(); setAsk(true); }} />}
             {waits && <ListRow icon={VIEW_ICON.info} title={small("A rule in its test can be retired once its result is in.")} />}
             {!mayExperiment(r) && r.state !== "experiment" && !(r.experiment && r.experiment.state !== "stopped") && <ListRow icon={VIEW_ICON.lock} title="On paper" sub={whyNoExperiment(r)} />}
           </ListCard>
           {/* W6-34 (#1599): a real sheet: focus moves into it, Escape and the backdrop close it */}
           <Sheet open={ask} onClose={() => setAsk(false)} title="Retire this rule?">
             <p style={{ marginTop: 0 }}>Retire “{r.name}”? It stays in Retired{withResult}; the test it used is not given back.</p>
+            {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
+            {retireIt.isError && <p className="loss" role="alert">{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</p>}
             <div className="rule-sheet-actions">
               <button type="button" onClick={() => setAsk(false)} data-autofocus="">Keep it</button>
               <button type="button" className="danger" disabled={retireIt.isPending} onClick={() => retireIt.mutate()}>{retireIt.isPending ? "Retiring…" : "Retire the rule"}</button>
             </div>
           </Sheet>
-          {retireIt.data === false && <p className="muted" role="status">Retiring needs the rule storage, which is not ready yet.</p>}
-          {retireIt.isError && <p className="loss" role="alert">{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</p>}
         </section>
       )}
 

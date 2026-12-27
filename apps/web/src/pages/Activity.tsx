@@ -53,10 +53,11 @@ export function Tape() {
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
+    if (!r && q.isFetching) return; // the rows of an earlier visit: the one it names may be on its way (R42-PHONE-1)
     if (r) setOpen(r);
     setAt(null);
     done("at");
-  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, loading, q.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
   const open = tapped && (rows.find((r) => rowKey(r) === rowKey(tapped)) ?? tapped), sheet = open ? sheetOf(open) : null; // the sheet follows its row
   return (
     <>

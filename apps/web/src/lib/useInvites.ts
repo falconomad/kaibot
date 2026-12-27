@@ -51,8 +51,8 @@ export function useInvites() {
 
   function afterRevoke(msg: string, ok: boolean, email: string) {
     setRevoked({ msg, ok });
+    void qc.invalidateQueries({ queryKey: ["invites"] }); // also after a no: a lost answer may have revoked it
     if (!ok) return;
-    void qc.invalidateQueries({ queryKey: ["invites"] });
     if (made?.email === email) setMade(null);  // the link shown above no longer works
   }
 

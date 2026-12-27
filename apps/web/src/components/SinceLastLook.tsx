@@ -13,21 +13,22 @@ import "./since.css";
 
 export default function SinceLastLook({ run }: { run: Run }) {
   // the last visit, and this one recorded (try/catch inside takeLook): each time Home is shown, and when the browser comes back to it
-  // (R40-PHONE-1, R41-WEB-1). In the effect only: Home is a kept page (KeptPages), built ahead and hidden with its state; hidden, no effect runs
-  const [since, setSince] = useState<number | null>(null);
+  // (R40-PHONE-1, R41-WEB-1). In the effect only: Home is a kept page (KeptPages), built ahead and hidden with its state; hidden, no effect runs.
+  // Until it ran (undefined) the card waits, so Home keeps its space and puts nothing under it that would move
+  const [since, setSince] = useState<number | null | undefined>(undefined);
   useLayoutEffect(() => {
     const back = () => { if (document.visibilityState === "visible") setSince(takeLook(run.id)); };
     back();
     document.addEventListener("visibilitychange", back);
     return () => document.removeEventListener("visibilitychange", back);
   }, [run.id]);
-  const on = since !== null;
+  const on = typeof since === "number";
   // the same cache as Engine's and Activity's health query; the tape's first page under its own key
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: on, retry: false, staleTime: 60_000 });
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
   const { filling = false, close } = useRunCtx() ?? {}; // what the owner accepted comes with the book: no line says "differ" before it is read
-  useHold(health.isLoading || tape.isLoading || filling); // Home keeps the card's space until both answers are in
-  if (since === null || filling || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
+  useHold(since === undefined || health.isLoading || tape.isLoading || filling); // Home keeps the card's space until both answers are in
+  if (typeof since !== "number" || filling || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
   const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts, engineDetail(health.data?.heartbeat), close?.rec.told);
   if (!d.lines.length) return null;
   return (
