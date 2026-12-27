@@ -10,7 +10,7 @@ import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
 import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
 import { type Plan, reasonText } from "./multiday";
-import { STOP_ROW, STOP_TEXT, closeOver, leftOut, stateText } from "./planwords";
+import { STOP_ROW, STOP_TEXT, closeOver, leftOut, mayBuy, stateText } from "./planwords";
 import { type Order, sessionOf, sharesText } from "./orders";
 import { roomOutcome } from "./roomview";
 import { FAILSAFE_STOP, type Fill, failsafeCoid, fillTime } from "./tapesales";
@@ -72,11 +72,11 @@ export function planView(p: Plan): View {
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
   const at = p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : "";
-  const why = leftOut(p)?.short, left = why ? ` · ${why}` : "";
+  const why = leftOut(p)?.short, left = why ? ` · ${why}` : "", may = mayBuy(p);
   // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
   // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
   if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
-    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${p.buySoon?.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(p.buySoon)}` : "buy none"}${at}`
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : p.sellSoon.length || p.buySoon?.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}` : may.text.length ? "no buys as it stands" : "buy none"}${at}`
       : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
     line: `sell ${list(sells)} · buy ${list(buys)}${at}${left}`, value: "", valueTone: "" };
@@ -107,7 +107,7 @@ export function rowHas(r: Row, sym: string) {
     case "order": return is(r.o.symbol);
     case "ca": return is(r.c.symbol);
     case "unf": return is(r.u.symbol);
-    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is) || (!r.p.sized && !!r.p.buySoon?.some(is));
+    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is) || !!r.p.limits?.some((l) => l.symbols.some(is)) || (!r.p.sized && !!r.p.buySoon?.some(is));
     default: return false;
   }
 }
@@ -183,13 +183,13 @@ export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
     { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],
     notes: [{ t: `${ruleName(u.rule)}${u.session ? ` · close of ${day(u.session)}` : ""} · reported ${dateEt(u.ts)} ${clock(u.ts)}` }] }; }
   if (r.kind === "plan") {
-    const p = r.p, stop = p.sized || p.stop === "paused" ? undefined : p.stop, go = closeOver(p.fillsAt, now) ? "were due" : "go out";
+    const p = r.p, stop = p.sized || p.stop === "paused" ? undefined : p.stop, go = closeOver(p.fillsAt, now) ? "were due" : "go out", may = mayBuy(p);
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt && !stop ? `; ${p.sized && !p.orders.length ? `it ${leftOut(p) ? "had" : "needed"} no orders` : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt && !stop ? `; ${p.sized && !p.orders.length ? `it ${leftOut(p) || p.buySoon?.length ? "had" : "needed"} no orders` : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
         ...(leftOut(p)?.text ?? []).map((t) => ({ t })),
         ...(stop ? [{ t: STOP_TEXT[stop] }] : []),
         ...(!stop && !p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
-        ...(!p.sized && !stop ? [...(p.buySoon?.length ? [{ t: `${p.stop ? "No buy goes out until you resume. Then it may" : "May"} buy, best first, as far as places and cash allow: ${p.buySoon.join(", ")}.` }] : []),
+        ...(!p.sized && !stop ? [...(may.names.length ? [{ t: `${p.stop ? "No buy goes out until you resume. Then it may" : "May"} buy, best first, as far as places and cash allow: ${may.names.join(", ")}.` }] : []), ...may.text.map((t) => ({ t })),
           { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],
       notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,

@@ -62,6 +62,10 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
     ("0132", "public.kb_book"): (7, "the stock under the name it has now; what a spin-off moved"),
     ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
+    # each of these lines is back: the buys that a limit holds back are taken out and said on their own (R30-APP-1)
+    ("0133", "kaibot.notify_due"): (8, "the buys that no limit holds back, in place of `s.buys`"),
+    ("0133", "kaibot.plan_left_out"): (1, "the statement goes on after its last sentence"),
+    ("0133", "public.kb_multiday_plan"): (1, "the event's id is read too"),
 }
 
 

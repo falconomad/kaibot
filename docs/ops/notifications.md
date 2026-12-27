@@ -29,6 +29,11 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
   waits, this run buys nothing. It says what was asked, not what will be: when the command is refused, the reminder names the
   orders that go out. Of a run that has ended: **No orders on Wed 30 Dec: the run has ended**. A plan that was sent before the
   press stays as it was. A paused run's plan says that no buy goes out until you resume.
+- A limit holds a buy back (0133, R30-APP-1): the plan and the reminder take out a buy that a limit already holds back at the
+  close of the decision (stocks or a sector above their limit, no cash apart from the reserve) and say so: "COST is not bought
+  while stocks are 53% of the pot and the limit is 30%." After the orders the summary, or "No orders went out", says each
+  reason the engine wrote (`multi_day_plan`.`sizing.left_out`): "Not bought: COST. Stocks were 53% of the pot, the limit is
+  30%." A limit that is only nearly reached is said afterwards.
 - Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
   longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
   buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan

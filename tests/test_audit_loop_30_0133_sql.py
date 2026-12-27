@@ -1,0 +1,294 @@
+"""Migration 0133 (audit loop, R30-APP-1): a buy that a limit of the level or of the rule holds back is said afterwards, in the
+pushes and to the pages, and it is not promised before the orders when the limit was passed at the close of the decision.
+
+The rows are the real engine's with SimBroker (apps/web/src/testkit.auditloop30.rows.json, which the pages' tests read too): "level" is
+the first two weeks after Hunter to Steady with more in stocks than Steady allows, "sector" a pot whose Technology stocks are at their 40%.
+Where a row is made by hand the test says so; the reasons themselves are asked from the engine's own builder."""
+
+# ruff: noqa: E501  (the SQL and the expected texts read best whole)
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+from test_audit_loop_15_0126_sql import plan, said
+from test_notifications_run_0124_sql import AFTER, DAY, NEW_RUN, REMIND, SILENT, decided, ev, told
+from test_push_notifications_sql import OWNER, SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+
+from kaibot.risk.portfolio import Instrument, PortfolioBuilder, TargetList
+from kaibot.risk.profiles import load_book_limits
+
+ROOT = Path(__file__).resolve().parents[1]
+FILE = ROOT / "migrations" / "0133_a_limit_that_holds_a_buy_is_said.sql"
+KIT = ROOT / "apps/web/src/testkit.auditloop30.rows.json"
+ROWS = json.loads(KIT.read_text())
+RULE = "trend_momentum"
+STOCKS = "stocks are 53% of the pot and the limit is 30%."
+COST = "Not bought: COST. Stocks were 53% of the pot, the limit is 30%."
+V = "Not bought: V. The limit for one sector was reached."
+
+
+def table(name: str, rows: list[dict]) -> str:
+    cols = ", ".join(rows[0])
+    body = json.dumps(rows).replace("'", "''")
+    return f"insert into kaibot.{name} (run_id, {cols}) select :r1, {cols} from jsonb_populate_recordset(null::kaibot.{name}, '{body}'::jsonb);"
+
+
+def book(case: str, change=lambda table, row: row) -> list[str]:
+    """The run's level, its level changes and its book at the closes of the decisions."""
+    x = ROWS[case]
+    return [f"update kaibot.run set level = '{x['level']}' where id = :r1; delete from kaibot.segment where run_id = :r1;",
+            *(table(t, [change(t, dict(r)) for r in x[t]]) for t in ("segment", "ledger_day", "ledger_position"))]
+
+
+def put(case: str, upto: str = "9999", sizing: bool = True, since: str = "0000", change=lambda e: e) -> list[str]:
+    out = []
+    for e in ROWS[case]["events"]:
+        if since <= e["ts"] <= upto:
+            p = {k: v for k, v in e["payload"].items() if sizing or k != "sizing"}
+            out.append(ev(e["ts"], e["type"], change(dict(p)) if e["type"] == "multi_day_decision" else p))
+    return out
+
+
+def tick(day: str, ny: str) -> str:
+    return f"select kaibot.notify_tick('{day} {ny}'::timestamp at time zone 'America/New_York');"
+
+
+def words(*steps: str) -> list[tuple[str, str, str]]:
+    return [(m["category"], m["title"], m["body"]) for m in told(*steps) if m["category"] in ("plan", "reminder", "summary")]
+
+
+def rules(*steps: str) -> dict:
+    out = psql("begin;\n" + SEED + "\n".join(steps) + f"\nset local test.uid = '{OWNER}'; set local role authenticated;\nselect public.kb_multiday_plan(:r1)::text;\nrollback;").splitlines()[-1]
+    return json.loads(out)["rules"][0]
+
+
+# ---------------------------------------------------------------- the two cases of the finding, minute by minute
+
+
+@needs_pg
+def test_after_a_lower_level_the_buy_is_not_promised_and_its_reason_is_said():
+    day = "2027-01-13"
+    assert words(*book("level"), *put("level", upto="2027-01-12T22", since="2027-01-12T21"), tick("2027-01-12", "16:01"), tick(day, "15:40"), *put("level", since=day), tick(day, "15:51"), tick(day, "16:26"), tick(day, "16:27")) == [
+        ("plan", "Plan for Wed 13 Jan: no buys as it stands", f"COST is not bought while {STOCKS}"),
+        ("summary", "No orders went out", f"Wed 13 Jan. {COST}")]
+
+
+@needs_pg
+def test_with_a_sale_the_same_week_every_text_says_both():
+    day = "2027-01-06"
+    dec, rest = put("level", upto="2027-01-05T22", since="2027-01-05T21"), put("level", since=day, upto="2027-01-06T23")
+    waits = "COST is not bought while stocks are 57% of the pot and the limit is 30%."
+    assert words(*book("level"), *dec, tick("2027-01-05", "16:01"), tick(day, "15:40"), *rest, tick(day, "16:26")) == [
+        ("plan", "Plan for Wed 6 Jan, 21:50 (15:50 ET)", f"Sell 1 (AMZN). {waits}"),
+        ("reminder", "Orders go out in 10 minutes: 1 sell", f"At 21:50 (15:50 ET). Sell AMZN. {waits}"),
+        ("summary", "Orders done: 1 sold, all filled", "Wed 6 Jan. Not bought: COST. Stocks were 57% of the pot, the limit is 30%. Activity has each order.")]
+
+
+@needs_pg
+def test_at_the_limit_of_a_sector_nothing_is_claimed_before_and_the_reason_is_said_after():
+    """Technology is at 39.9% of its 40%: whether a share of V fits depends on its price, so the evening does not know it."""
+    day = "2026-11-25"
+    assert words(*book("sector"), *put("sector", upto="2026-11-24T22"), tick("2026-11-24", "16:01"), tick(day, "15:40"), *put("sector", since=day), tick(day, "16:26")) == [
+        ("plan", "Plan for Wed 25 Nov, 21:50 (15:50 ET)", "Buy up to 1 (V)."),
+        ("reminder", "Orders go out in 10 minutes: up to 1 buy", "At 21:50 (15:50 ET). Buy V."),
+        ("summary", "No orders went out", f"Wed 25 Nov. {V}")]
+
+
+@needs_pg
+def test_the_pages_get_it_before_and_after_and_their_tests_read_these_answers():
+    got = {"level": {"evening": rules(*book("level"), *put("level", upto="2027-01-12T22")), "after": rules(*book("level"), *put("level")),
+                     "sold": rules(*book("level"), *put("level", upto="2027-01-06T23"))},
+           "sector": {"evening": rules(*book("sector"), *put("sector", upto="2026-11-24T22")), "after": rules(*book("sector"), *put("sector"))}}
+    stocks = {"why": "stocks", "symbols": ["COST"], "pct": 53, "max": 30}
+    assert got["level"]["evening"]["limits"] == got["level"]["after"]["limits"] == [stocks] and got["level"]["sold"]["limits"] == [{**stocks, "pct": 57}]
+    assert got["sector"]["evening"]["limits"] == [] and got["sector"]["after"]["limits"] == [{"why": "sector", "symbols": ["V"]}]
+    assert {k: ROWS[k]["plans"] for k in got} == got
+
+
+@needs_pg
+def test_an_engine_that_does_not_write_why_gets_what_the_book_says():
+    """The engine of before Monday 28 Dec writes no `sizing`: over the limit at the close of the decision is known all the same, a full sector is not."""
+    assert rules(*book("level"), *put("level", sizing=False))["limits"] == [{"why": "stocks", "symbols": ["COST"], "pct": 53, "max": 30}]
+    assert rules(*book("sector"), *put("sector", sizing=False))["limits"] == []
+    day = "2027-01-13"
+    assert ("summary", "No orders went out", f"Wed 13 Jan. {COST}") in words(*book("level"), *put("level", since="2027-01-12T21", sizing=False), tick(day, "16:26"))
+    # and a run without a book of that close (or without rows at all) claims nothing
+    assert rules(*put("level", sizing=False))["limits"] == [] and rules(*put("level"))["limits"] == [{"why": "stocks", "symbols": ["COST"]}]
+    assert words(*put("level", since="2027-01-12T21"), tick(day, "16:26"))[-1][2] == "Wed 13 Jan. Not bought: COST. The limit for money in stocks was reached."
+
+
+# ---------------------------------------------------------------- what is known in the evening (the engine's rows, one thing in them changed)
+
+
+def evening(case: str, change=lambda t, r: r, more: tuple[str, ...] = (), dec=lambda p: p) -> list[tuple[str, str]]:
+    at, day, last = ("2027-01-12T2", "2027-01-13", "2027-01-12") if case == "level" else ("2026-11-24T2", "2026-11-25", "2026-11-24")
+    return [(t, b) for _, t, b in words(*book(case, change), *more, *put(case, since=at, upto=at + "9", change=dec), tick(last, "16:02"), tick(day, "15:40"))]
+
+
+@needs_pg
+def test_only_a_limit_that_is_passed_is_claimed():
+    buy = [("Plan for Wed 13 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("Orders go out in 10 minutes: up to 1 buy", "At 21:50 (15:50 ET). Buy COST.")]
+    level = lambda lv: lambda t, r: {**r, "level": lv} if t == "segment" else r  # noqa: E731
+    assert evening("level", level("balanced")) == buy  # 53% of 60%
+    # 50,193.55 in stocks: 30.15% is at the limit, from 30.25% on it is passed
+    assert evening("level", lambda t, r: {**r, "close_equity": 166500, "gross": 50193.55 / 166500} if t == "ledger_day" else r) == buy
+    got = evening("level", lambda t, r: {**r, "close_equity": 165800, "gross": 50193.55 / 165800} if t == "ledger_day" else r)
+    assert got == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while stocks are 30.3% of the pot and the limit is 30%.")]
+    # the sales of the plan make the room: all but two of its stocks go
+    assert evening("level", dec=lambda p: {**p, "sell": dict.fromkeys([s for s in p["held"] if s not in ("KO", "V")], "rank")})[0][1].endswith("buy up to 1 (COST).")
+
+
+@needs_pg
+def test_the_reserve_and_a_sector_that_is_passed():
+    cash = lambda t, r: {**r, "cash": 2400} if t == "ledger_day" else ({**r, "level": "aggressive"} if t == "segment" else r)  # noqa: E731
+    assert evening("level", cash) == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while the cash is used up, apart from the reserve the rule keeps.")]
+    # Technology a little over its 40%; the engine goes on with the next name of the list (made by hand: UNH is a sector of its own)
+    over = lambda t, r: {**r, "mark": float(r["mark"]) * 1.05} if t == "ledger_position" else r  # noqa: E731
+    assert evening("sector", over) == [("Plan for Wed 25 Nov: no buys as it stands", "V is not bought while its sector is over the limit of 40%.")]
+    two = lambda p: {**p, "buy_candidates": ["V", "PG"], "sectors": {**p["sectors"], "PG": "PG"}}  # noqa: E731
+    assert evening("sector", over, dec=two) == [
+        ("Plan for Wed 25 Nov, 21:50 (15:50 ET)", "Buy up to 1 (PG). V is not bought while its sector is over the limit of 40%."),
+        ("Orders go out in 10 minutes: up to 1 buy", "At 21:50 (15:50 ET). Buy PG. V is not bought while its sector is over the limit of 40%.")]
+
+
+@needs_pg
+def test_a_lower_level_pressed_after_the_plan_is_in_the_reminder():
+    """The evening was right to name the buy; ten minutes before the orders it no longer is."""
+    dec = put("level", since="2027-01-12T2", upto="2027-01-12T29")
+    before = [s for s in book("level", lambda t, r: {**r, "level": "aggressive"} if t == "segment" else r)]
+    press = "insert into kaibot.segment (run_id, level, from_session, policy_hash) values (:r1, 'conservative', '2027-01-13', 'x');"
+    assert words(*before, *dec, tick("2027-01-12", "16:01"), press, tick("2027-01-13", "15:40")) == [
+        ("plan", "Plan for Wed 13 Jan, 21:50 (15:50 ET)", "Buy up to 1 (COST)."), ("reminder", "No buys today as it stands", f"COST is not bought while {STOCKS}")]
+
+
+@needs_pg
+def test_a_pause_a_command_and_a_silent_engine_beside_it():
+    paused = "update kaibot.run set status = 'paused' where id = :r1;"
+    assert evening("level", more=(paused,)) == [("Plan for Wed 13 Jan: no buys as it stands", f"COST is not bought while {STOCKS}")]
+    asked = "insert into kaibot.command (idempotency_key, kind) values ('k30-all', 'flatten_and_stop');"
+    assert evening("level", more=(asked,)) == [("Plan for Wed 13 Jan: no buys as it stands", "You asked kaibo to sell everything. While that waits, this run buys nothing.")]
+    # no order is due, so none is late; with room for the buy it is
+    dec, day = put("level", since="2027-01-12T2", upto="2027-01-12T29"), "2027-01-13"
+    late = lambda b: [m["title"] for m in told(*b, *dec, SILENT, tick(day, "15:51")) if m["category"] == "safety"]  # noqa: E731
+    assert late(book("level")) == ["kaibo is not running"]
+    assert late(book("level", lambda t, r: {**r, "level": "aggressive"} if t == "segment" else r)) == ["kaibo is not running", "Orders are due and kaibo is not running"]
+
+
+@needs_pg
+def test_a_custom_rules_own_limits_count():
+    def custom(**s) -> str:
+        return f"""insert into kaibot.run_profile (owner, kind, name) values ('{OWNER}', 'custom', 'own') returning id as p1 \\gset
+insert into kaibot.run_profile_version (profile_id, version, settings, idem, created_at) values (:p1, 1, '{json.dumps(s)}'::jsonb, 'own-1', '2026-12-01');
+update kaibot.run set profile_id = :p1, profile_version = 1 where id = :r1;"""
+    assert evening("level", more=(custom(level="conservative", max_exposure_pct=80),))[0][1] == "Buy up to 1 (COST)."
+    assert evening("level", more=(custom(level="aggressive", max_exposure_pct=45),)) == [("Plan for Wed 13 Jan: no buys as it stands", "COST is not bought while stocks are 53% of the pot and the limit is 45%.")]
+    off = custom(level="conservative", max_exposure_pct=None, max_sector_pct=None)
+    assert evening("level", more=(off,))[0][1] == "Buy up to 1 (COST)."
+
+
+# ---------------------------------------------------------------- every reason the engine's builder has
+
+
+SAYS = {"gross": ("stocks", "The limit for money in stocks was reached."), "cash": ("cash", "The cash was used up, apart from the reserve the rule keeps."),
+        "sector": ("sector", "The limit for one sector was reached."), "max_names": ("places", "All places for stocks were taken."),
+        "guard:overnight": ("stocks", "The limit for money in stocks was reached."), "guard:gap": ("loss", "The limit for a loss overnight was reached."),
+        "refused": ("data", "The price data was not complete."), "no_data": ("data", "The price data was not complete."),
+        "guard:adv": ("trade", "Too little is traded for an order of this size."), "trend": ("market", "The rule buys nothing while the market is weak."),
+        "a_new_one": ("other", "A limit of the rule left no room.")}
+
+
+def record(held: dict, wants: tuple[str, ...], cash: float, market=None, names: int = 30, **kw) -> dict:
+    """`sizing` of the plan event for a pot of $10,000 in stocks of $100, from the engine's own builder (engine/daily.py `_plan_record`, `sizing_reasons`)."""
+    from dataclasses import replace
+
+    lim = replace(load_book_limits(research=True)["aggressive"], max_names=names, atr_risk_pct=0.1, **kw.pop("limits", {}))
+    m = {s: Instrument(100.0, 2.0, s) for s in (*held, *wants)} | (market or {})
+    b = PortfolioBuilder(lim, k=0.001, band=0.1, fill="ranked", cash_reserve=0.03, size_by="equal" if kw.pop("equal", False) else "swings", **kw)
+    p = b.build([TargetList(RULE, None, dict.fromkeys([*held, *wants], 1.0), resize=False)], {(RULE, s): q for s, q in held.items()}, m, equity=10_000.0, cash=cash)
+    left = {x.symbol: x.reason for x in p.skipped}
+    cut = {s: w for (_, s), w in p.binding.items() if w not in ("vol", "hold", "band", "resize", "exit", "equal") and s not in left}
+    by: dict = {"left_out": {}, "cut": {}}
+    for kind, whys in (("left_out", left), ("cut", cut)):
+        for s, w in whys.items():
+            by[kind].setdefault(w, []).append(s)
+    return {k: v for k, v in by.items() if v}
+
+
+def test_the_builder_gives_these_reasons():
+    full = {"KO": 97}
+    assert record(full, ("NEE",), 300.0) == {"left_out": {"cash": ["NEE"]}}
+    assert record({"KO": 1}, ("NEE", "XOM"), 9900.0, names=1) == {"left_out": {"max_names": ["NEE", "XOM"]}}
+    assert record({"KO": 40}, ("NEE",), 6000.0, {"NEE": Instrument(100.0, 2.0, "KO"), "KO": Instrument(100.0, 2.0, "KO")}) == {"left_out": {"sector": ["NEE"]}}
+    assert record({}, ("NEE",), 10_000.0, {"NEE": Instrument(100.0, 2.0, "NEE", can_open=False)}) == {"left_out": {"refused": ["NEE"]}}
+    # and no reason that risk/portfolio.py can write is without a sentence of its own
+    src = (ROOT / "src/kaibot/risk/portfolio.py").read_text()
+    ranked = src[src.index("        cap = book_cap if self.sleeve_budget_pct is None"):]
+    reasons = set(re.findall(r'(?:Skip\([^)]*?"|binding\[\w+\] = "|stopped = "|return "cash" if|else ")(\w+)"', ranked)) | {"cash", "guard:adv"} \
+        | {f"guard:{x}" for x in re.findall(r'\("(\w+)", lambda k', ranked)} | {f"{x}" for x in re.findall(r'rooms(?: = \{|\[)"(\w+)"', ranked)}
+    reasons -= {"exit", "hold", "band", "resize", "vol", "index_band", "unaffordable", "guard:budget", "swings"}
+    sql = FILE.read_text()
+    kinds = sql[sql.index("function kaibot.limit_kind"):sql.index("function kaibot.plan_places")]
+    assert {"gross", "sector", "max_names", "trend", "no_data", "refused", "guard:gross", "guard:overnight", "guard:gap", "guard:name_cap"} <= reasons
+    assert not [r for r in reasons if f"when '{r.removeprefix('guard:')}' then" not in kinds]
+
+
+@needs_pg
+@pytest.mark.parametrize("why", SAYS)
+def test_each_reason_has_its_sentence(why):
+    kind, says = SAYS[why]
+    sizing = {"cut" if why.startswith("guard:") else "left_out": {why: ["NEE", "XOM"], "unaffordable": ["LLY"]}}
+    # (kaibo's own 30 places: made by hand, the plan of a day on which two buys were named)
+    steps = [decided(("NEE", "XOM")), plan(sizing=sizing)]
+    assert said("summary", *steps, f"select kaibot.notify_tick('{AFTER}');")[0][1].endswith(f"Not bought: NEE, XOM. {says}")
+    assert rules(*steps)["limits"] == [{"why": kind, "symbols": ["NEE", "XOM"]}]
+
+
+@needs_pg
+def test_only_the_buys_the_plan_named_are_said_and_never_one_that_has_its_order():
+    named = [f"S{i}" for i in range(1, 41)]  # 28 places are free: two stocks are held
+    steps = [decided(named), plan([["S1", 0, 3, "buy", 3], ["S2", 0, 1, "buy", 1]], sizing={"left_out": {"cash": named[2:], "x": "S3"}, "cut": {"cash": ["S2"], "gross": ["KO"], "name_cap": ["S1"]}})]
+    limits = rules(*steps)["limits"]
+    assert limits == [{"why": "cash", "symbols": named[2:28]}, {"why": "stocks", "symbols": ["KO"], "add": True}]  # KO is held: it wanted more of it
+    [(_, body)] = said("summary", *steps, ev(f"{DAY} 20:50:12+00", "multi_day_orders", {"session": DAY, "sent": [{"symbol": s, "side": "buy", "qty": 3, "state": "accepted", "coid": s} for s in ("S1", "S2")]}), f"select kaibot.notify_tick('{AFTER}');")
+    assert body == "Wed 30 Dec. Not bought: S3, S4, S5, S6, S7, S8, …. The cash was used up, apart from the reserve the rule keeps. Activity has each order."
+
+
+@needs_pg
+def test_with_every_place_taken_the_page_says_so_and_no_push_goes_out():
+    held = {f"H{i}": 1 for i in range(30)}
+    dec = ev("2026-12-30 02:56:12+00", "multi_day_decision", {"decides": True, "fill_session": DAY, "held": held, "sell": {}, "buy_candidates": ["NEE", "XOM"]})
+    steps = [dec, plan(sizing={"left_out": {"max_names": ["NEE", "XOM"]}})]
+    assert rules(*steps)["limits"] == [{"why": "places", "symbols": ["NEE", "XOM"]}]
+    assert [m["category"] for m in told(*steps, f"select kaibot.notify_tick('{REMIND}');", f"select kaibot.notify_tick('{AFTER}');")] == ["plan"]
+
+
+@needs_pg
+def test_a_plan_without_such_a_reason_and_shapes_that_are_not_known_change_nothing():
+    for sizing in ({}, "x", {"left_out": "cash"}, {"left_out": {"cash": "NEE"}}, {"left_out": {"cash": []}}, {"cut": {"vol": ["PFE"]}}, {"left_out": {"unaffordable": ["LLY"]}}):
+        steps = [decided(), plan(sizing=sizing)]
+        assert rules(*steps)["limits"] == [], sizing
+        assert said("summary", *steps, f"select kaibot.notify_tick('{AFTER}');") == ([("No orders went out", "Wed 30 Dec. Not bought: LLY. One share costs more than the rule puts in a stock with this pot.")] if "unaffordable" in str(sizing) else []), sizing
+    # another run's plan and book say nothing of this one
+    assert rules(NEW_RUN, decided(), plan(sizing={"left_out": {"cash": ["NEE"]}}, run=":r2"))["limits"] == []
+
+
+# ---------------------------------------------------------------- the file
+
+
+@needs_pg
+def test_nobody_but_the_database_calls_the_helpers():
+    fns = ("limit_kind(text)", "plan_places(bigint)", "plan_known(bigint)", "plan_limits(bigint, jsonb, boolean)", "limit_words(jsonb, boolean)", "plan_left_out(bigint, text, date)", "notify_due(timestamptz)", "notify_handle(bigint, timestamptz)")
+    assert psql(f"select has_function_privilege(r, 'kaibot.' || f, 'execute') from unnest(array['anon', 'authenticated']) r, unnest(array{list(fns)}) f;").split() == ["f"] * 2 * len(fns)
+    assert psql("select has_function_privilege('anon', 'public.kb_multiday_plan(bigint)', 'execute'), has_function_privilege('authenticated', 'public.kb_multiday_plan(bigint)', 'execute');") == "f|t"
+
+
+def test_nothing_is_dropped_and_the_page_says_the_same_words():
+    sql = FILE.read_text()
+    assert not re.search(r"\b(drop|delete|truncate)\b", sql, re.I)
+    assert "set local lock_timeout = '5s';" in sql and "lvl > 133" in sql and "0133 needs 0132" in sql
+    page = (ROOT / "apps/web/src/lib/planwords.ts").read_text()
+    for says in [*(s for _, s in SAYS.values()), " not bought while ", "% of the pot and the limit is ", "% of the pot, the limit is ", "the cash is used up, apart from the reserve the rule keeps.", "its sector is", " over the limit of ", "The limit for one stock was reached."]:
+        assert says in sql and says in page, says
