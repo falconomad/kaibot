@@ -86,7 +86,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       {unused && <p className="bld-note muted">{unused}</p>}
       <div className="bld-acts">
         {!main && <button type="button" className="primary" onClick={() => setStart(true)}><Icon d={ICONS.play} size={18} /> Start on paper</button>}
-        <Link className="btn" to={editPath(p.id)}>{draft ? "Go on editing" : "Edit"}</Link>
+        <Link className="btn" to={editPath(p.id, draft?.step ?? "stocks")}>{draft ? "Go on editing" : "Edit"}</Link>
         <button type="button" onClick={() => open(p.settings, "stocks", true)}>Copy</button>
       </div>
       <div className="bld-cols">
