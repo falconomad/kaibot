@@ -235,8 +235,10 @@ def _same_run(book_line: Mapping, rid: int) -> bool:
 
 def _peaks(run: Mapping, days: list[Mapping], book_line: Mapping | None, amount: float) -> tuple[list[dict], str]:
     """The book's start (its first peak: the pot, at the run's first session) and its peak: the old engine's own
-    (its heartbeat's `book_line.peak`, the journalled figure), else the highest venue equity of a close (each close
-    the old engine booked raised its peak to at least that) and never below the pot."""
+    (its heartbeat's `book_line.peak`, the journalled figure), else the highest venue equity of a close, never below
+    the pot. That may be below the old peak (one seen within a session) or above it: the old engine did not count a
+    close far above every price known before it until the next session showed it (R22-ENGINE-1), and the rows here do
+    not say which close that was."""
     rid = int(run["id"])
     first = str(run.get("started_on") or days[0]["session"])[:10]
     start = {"run_id": rid, "peak": round(amount, 2), "ts": datetime.combine(date.fromisoformat(first), time(9, 30),

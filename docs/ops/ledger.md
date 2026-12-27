@@ -171,7 +171,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
    - `state_source: close`, `not_known` and `notes` empty: what was sold in part and the past sales came over whole.
      Otherwise `notes` says what did not; check those holdings after the start;
    - `peak_source: heartbeat` (the old engine's own peak). `closes` means the heartbeat had no book line: the
-     peak is the highest close, which may be below the true one; `book_ended: true` if the book had ended.
+     peak is the highest close, which may be below the true one, or above it after a wrong official close or a
+     reverse split listed late; `book_ended: true` if the book had ended.
 3. On the new machine, start with **no** `journal.sqlite` (move an old one aside, never delete it): the new
    journal copies the active run from Supabase, records the journal it takes over from, imports the book and
    starts. In its log: `takeover: run <id> imported as of <session> (<n> sleeves); broker matches`; in the journal
@@ -303,10 +304,18 @@ return can always be read back.
   entries, and writes nothing.
 - **Not here.** Supabase keeps `spy_ret` to six decimals (`numeric(10,6)`), so the dashboard's compounding can
   differ from the engine's by a few cents (3 cents on the nine sessions above). The provisional return of a
-  session's first half hour is the price's alone (no dividend). The multi-day book's peak is taken
-  at the provisional close marks (`_book_line_marked`) and again at the official ones; a peak never comes down, so
-  it can stand above the official close by the size of the correction. An engine without the source (replays,
+  session's first half hour is the price's alone (no dividend). An engine without the source (replays,
   SimBroker research, tests: `official_closes=None`) books what it always did.
+- **The multi-day book's peak** never comes down. Within a session it moves on two readings at least a minute apart
+  (the lower one), after the close only at the official closes. One official close alone does not carry it far
+  (R22-ENGINE-1): a holding's close up to 10% above the prices known without it (the last one the session saw, the
+  close before) counts in full; one further above counts at the higher of those prices until the second reading of
+  the next session. It is a step: a close 9.9% above counts whole, one 10.1% above not at all. So a true jump of
+  more than 10% that only the closing auction showed and that is gone the next morning never enters the peak. The
+  book's equity and every loss count at once. Not covered: a reverse split that is not listed yet while the broker
+  shows the old share count. Bars and broker then agree on the new price, two readings confirm it, and the peak is
+  too high from then on: with a large holding the book is sold and the run ends once the split is booked (a true
+  doubling looks the same, and a limit must not wait for it).
 
 ## Drill: Supabase unreachable for 10 minutes
 

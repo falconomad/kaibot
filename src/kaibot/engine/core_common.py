@@ -72,9 +72,10 @@ MD_BAR_MAX_AGE_MIN, MD_FAR_PCT, MD_AGREE_PCT, MD_BROKER_MAX_AGE_S = 5.0, 10.0, 2
 # broker's price of this tick is then used alone, as for a holding without bars. A holding measured at its last
 # close mark for MD_UNCONFIRMED_ALARM_MIN minutes on end raises an event (`multi_day_book_unconfirmed`).
 MD_BAR_DEAD_MIN, MD_UNCONFIRMED_ALARM_MIN = 15.0, 5.0
-# R22-ENGINE-1: the book's peak never comes down, so a holding that at least doubled since its last close (a 1-for-2
-# reverse split or more, less the 4% of entry_checks.SPLIT_TOL) counts in it only from the next session on: by then a
-# split is on record. The equity and every loss count at once, as before.
+# R22-ENGINE-1: the book's peak never comes down, so the price a session ended at does not vouch for an official close
+# when it is itself this many times the close before (a 1-for-2 reverse split or more, less the 4% of
+# entry_checks.SPLIT_TOL): the close then waits for the next session (`BookRisk._peak_marks`). Two readings within the
+# session count as always, a true doubling and an unlisted reverse split at the old share count alike.
 MD_PEAK_STEP = 1.92
 # Engine audit A3, D2: the daily loss stop reads the same two sources (`Bookkeeping._md_live`): a bar up to
 # MD_BAR_DEAD_MIN old, else the broker's price of this tick. Holdings with neither are valued at the lowest price
