@@ -145,7 +145,14 @@ def test_the_answers_the_pages_are_tested_with_are_the_databases_own():
     for case, moments in MOMENTS.items():
         for name, upto in moments.items():
             got = dict(zip(("plan", "book", "tape", "closed"), ask(seed(case, upto), PLAN, BOOK, TAPE, CLOSED), strict=True))
-            assert json.dumps(kit[case]["answers"][name], sort_keys=True) == json.dumps(neutral(got), sort_keys=True), (case, name)
+            assert [x["ts"] for x in got["tape"]] == sorted((x["ts"] for x in got["tape"]), reverse=True)
+            assert json.dumps(ties(kit[case]["answers"][name]), sort_keys=True) == json.dumps(ties(neutral(got)), sort_keys=True), (case, name)
+
+
+def ties(answers: dict) -> dict:
+    """Activity's rows of one and the same moment in a fixed order: the tape orders by the time alone, so theirs is the plan's of the day."""
+    rows = sorted(answers["tape"], key=lambda x: json.dumps(x, sort_keys=True))
+    return {**answers, "tape": sorted(rows, key=lambda x: x["ts"], reverse=True)}
 
 
 def neutral(x):
