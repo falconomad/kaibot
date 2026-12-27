@@ -123,7 +123,7 @@ function Editor({ ed, name, onBack, onSave }: { ed: ListEditor; name: string; on
   const usedBy = ed.cur ? ed.usedBy(ed.cur.name) : null, bad = ed.items.filter((i) => i.state !== "accepted"), good = ed.items.filter((i) => i.state === "accepted"), accepted = good.map((i) => i.symbol), never = outside(accepted);
   const wait = !!name && ed.cur?.name !== name && ed.landed === null, back = (words?: string) => <Back label="My lists" onPress={onBack}>{words && <T size="xl" accessibilityRole="header">{words}</T>}</Back>;
   if (wait && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
-  if (wait && ed.lists.isError && !missing && !ed.saved.length) return <>{back(name)}<NotRead ed={ed} /></>;
+  if (wait && ed.lists.isError && !missing && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<NotRead ed={ed} /></>;
   if (wait && !ed.saved.some((l) => l.name === name)) return <>{back(name)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <View style={{ gap: t.space[4] }}>

@@ -19,7 +19,7 @@ import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
 import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
-import { NEW_RUN, endsRun, notUsed, wholeIndex, type Running } from "./words";
+import { NEW_RUN, endsRun, inForce, notUsed, wholeIndex, type Running } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
@@ -95,10 +95,12 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // R32-APP-1: a run end that the pot's fall has already passed ends the running paper run and sells everything, as the Rule page's
   // level sheet says of a level; here it is said before Save, and Save says it too
   const runId = saved?.active_run_id ?? null, ov = useQuery({ queryKey: ["overview", runId ?? 0], queryFn: () => api.overview(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 });
+  const rp = useQuery({ queryKey: PK.run(runId ?? 0), queryFn: () => profiles.runProfile(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 }),
+    plays = saved && runId !== null ? inForce(caps, saved, rp.data?.profile?.started_version ?? null) : null;
   const book = runId === null ? null : bookLine(multiDayFrom(engineDetail(ov.data?.heartbeat))?.raw, runId),
-    over = book?.ended === true, other = !!base && c.eff.rule !== base.rule,
+    over = book?.ended === true, other = !!plays && c.eff.rule !== effective(caps, plays).rule,
     // another rule is refused while the run owns stocks (engine/core.py _judge_profile): the saved run end holds then, or the new level's
-    end = !other ? c.eff.run_end_pct : saved!.settings.run_end_pct !== undefined ? saved!.settings.run_end_pct : effective(caps, { level: c.eff.level }).run_end_pct,
+    end = !other ? c.eff.run_end_pct : plays!.run_end_pct !== undefined ? plays!.run_end_pct : effective(caps, { level: c.eff.level }).run_end_pct,
     ends = book && !over ? endsRun(book.drawdownPct, end) : null;
   const change = (vals: Settings) => { setTouched(true); c.setMany(withRule(caps, c.eff, vals, base?.rule)); };
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
@@ -151,7 +153,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   const notes = [
     ...(never.length && (at === 0 || last) ? [outsideWords(never)] : []),
     ...(unused ? [unused] : []),
-    ...(builtIn && (at === 1 || at === 2 || last) && !adding ? [NEW_RUN] : []),
+    ...(((builtIn && (at === 1 || at === 2 || last)) || (other && !over && last)) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),

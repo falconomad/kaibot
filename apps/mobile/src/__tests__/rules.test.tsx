@@ -336,7 +336,7 @@ test("R4-APP-4: a rule whose test could not run can be retired; nothing says tha
   expect(screen.queryByText(/kept below|In numbers|Kept unseen|final check|^Tested /)).toBeNull();
 });
 describe("audit loop, round 33 (the web's: listsearch.dom.test.tsx)", () => {
-  const WHY = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off the list to use it in a rule.";
+  const WHY = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off: a rule with it cannot be saved.";
   const mixed = { max_tickers: 40, max_lists: 20, min_only: 5, lists: [{ name: "Chips", updated_at: null, symbols: ["NVDA", "AMD", "AVGO", "MU", "INTC", "CRWV"].map((symbol) => ({ symbol, status: "accepted", etf: "XLK", in_catalogue: true, reason: null })) }] };
   test("R33-APP-1: a list with a stock no rule can have is not ready, and says which", async () => {
     serve([]); server.__answers.kb_ticker_lists = mixed;

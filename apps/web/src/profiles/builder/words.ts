@@ -10,6 +10,13 @@ export const DAILY = "Checked every trading day on the closing price, sold near 
 export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
 export const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
 export const NEW_RUN = "If you change the signals or the checks, a run that owns stocks still sells by the rule it has, stop loss included, but buys nothing more. Start a new run to use the change.";
+/** The settings a run plays: of the newest version with the rule of the version it began with (`began`). A version with another rule is
+ *  refused while the run owns stocks (engine/core.py _judge_profile), so the one saved last may not be in force. */
+export function inForce(caps: Capabilities, saved: ProfileDetail, began: number | null): Settings {
+  const first = saved.versions.find((v) => v.version === began), ruleOf = (s: Settings) => effective(caps, s).rule;
+  if (!first) return saved.settings;
+  return saved.versions.filter((v) => v.version >= first.version && ruleOf(v.settings) === ruleOf(first.settings)).reduce((a, v) => (v.version > a.version ? v : a), first).settings;
+}
 /** What stands under the review's list: what comes after Save. */
 export type Running = "none" | "takes" | /** another rule: NEW_RUN says it */ "other" | /** its run end was reached */ "over";
 export const afterSave = (run: Running) => ({ none: "You pick the pot and start it on the next page.", takes: "Its paper run takes the change from the next session.", other: "", over: "Its paper run has ended: start a new run to use the change." })[run];

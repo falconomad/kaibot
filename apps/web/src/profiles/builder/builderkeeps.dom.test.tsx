@@ -12,7 +12,7 @@ import { withBuilder } from "./fields";
 import { startDraft } from "./idea";
 import { builderCaps } from "./testkit-builder";
 
-const db = vi.hoisted(() => ({ caps: null as unknown as Capabilities, rules: [] as ProfileDetail[], keys: new Map<string, number>(), saves: [] as SaveArgs[], lose: false, losing: 0 }));
+const db = vi.hoisted(() => ({ began: null as number | null, caps: null as unknown as Capabilities, rules: [] as ProfileDetail[], keys: new Map<string, number>(), saves: [] as SaveArgs[], lose: false, losing: 0 }));
 vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
   capabilities: async () => db.caps, trials: async () => [], testNow: async () => null,
   profile: async (id: number) => db.rules.find((r) => r.id === id) ?? null,
@@ -32,7 +32,7 @@ vi.mock("../custom/profilesRpc", () => ({ profilesRpc: {
     return { ...db.rules.find((r) => r.id === id)!, saved, level_change_queued: false };
   },
 } }));
-vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => db.rules, capabilities: async () => db.caps, sides: async () => [] } }));
+vi.mock("../rpc", async (orig) => ({ ...(await orig<object>()), profilesRpc: { list: async () => db.rules, capabilities: async () => db.caps, sides: async () => [], runProfile: async () => (db.began === null ? null : { run_id: 9, profile: { started_version: db.began } }) } }));
 vi.mock("../../lib/api", async () => import("../../pages/testkit-api"));
 vi.mock("../../lib/rulesRpc", () => ({ rulesRpc: { rules: async () => ({ budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [] }), rule: async () => null } }));
 const { EditBuilder, NewBuilder, SavedRule } = await import("./index");
@@ -57,7 +57,7 @@ const NEW = "/profiles/custom?d=x&s=review";
 beforeEach(() => {
   reducedMotionOn(); forgetDrafts(); localStorage.clear();
   window.matchMedia = ((query: string) => ({ matches: /prefers-reduced-motion|min-width: 761px/.test(query), media: query, onchange: null, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {}, dispatchEvent: () => false })) as typeof window.matchMedia;
-  Object.assign(db, { caps: builderCaps(), rules: [], keys: new Map(), saves: [], lose: false, losing: 0 });
+  Object.assign(db, { began: null, caps: builderCaps(), rules: [], keys: new Map(), saves: [], lose: false, losing: 0 });
 });
 afterEach(async () => { await unmount(); });
 
@@ -340,9 +340,10 @@ it.each([["the run end is further away", {}, 9, {}], ["no run plays it", { level
 });
 it("R32-APP-2: after a save the pages of its run read the version and the limits again", async () => {
   db.rules = [running({})]; await open("/profiles/custom/1/edit?s=review");
-  await fall(); await doing(() => { client.setQueryData(PK.run(9), { profile: null }); });
+  await fall(); await doing(() => { client.setQueryData(PK.run(9), { profile: null }); }); const before = client.getQueryState(PK.run(9))!.dataUpdateCount;
   await type(q('input[maxlength="40"]'), "Mine too"); await save();
-  expect(db.saves).toHaveLength(1); expect(client.getQueryState(PK.run(9))?.isInvalidated).toBe(true); expect(client.getQueryState(["overview", 9])?.isInvalidated).toBe(true);
+  expect(db.saves).toHaveLength(1); expect(client.getQueryState(PK.run(9))!.dataUpdateCount).toBeGreaterThan(before); // read again at once, the builder reads it too
+  expect(client.getQueryState(["overview", 9])?.isInvalidated).toBe(true);
 });
 
 // the engine refuses another rule while the run owns stocks (engine/core.py _judge_profile): the saved run end stays in force; a new level goes by its own command
@@ -355,8 +356,19 @@ it.each([["with a typed run end that the fall has passed", { level: "aggressive"
   expect(text()).toContain("Start a new run to use the change."); expect(text()).not.toContain("takes the change from the next session"); expect(text()).not.toContain("start it on the next page");
   expect(text().includes("ends the paper run in the next session")).toBe(ends); expect(button(/^Save/)?.textContent).toBe(ends ? "Save and end the run" : "Save rule");
 });
+// a version with another rule is refused while the run owns stocks, so what is saved last may not be what the run plays
+it.each([["it began built in, own signals are saved, the stop is changed", 1, { ...OWN, stop_loss_pct: 5 }, "new"], ["the same with a run end the fall has passed", 1, { ...OWN, run_end_pct: 13 }, "new"],
+  ["it began with own signals, back to the built-in version", 2, {}, "new"], ["it began built in, back to that version", 1, {}, "takes"], ["the same with a run end the fall has passed", 1, { run_end_pct: 13 }, "ends"],
+  ["it began with own signals, the stop is changed", 2, { ...OWN, stop_loss_pct: 5 }, "takes"]] as const)("QA of round 33, a run whose rule was changed since: %s", async (_n, began, to, want) => {
+  const HUNTER = { level: "aggressive" }, v = (version: number, settings: ProfileDetail["settings"]) => ({ version, created_at: "2026-12-20T20:00:00Z", settings, nets_off: [] });
+  db.began = began; db.rules = [{ ...running(OWN), version: 2, versions: [v(1, HUNTER), v(2, { ...HUNTER, ...OWN })] }];
+  keepDraft({ key: editKey(1), id: 1, base: 2, name: "Mine", settings: { ...HUNTER, ...to }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review"); await fall();
+  expect(text().includes("Start a new run to use the change.")).toBe(want === "new"); expect(text().includes("Its paper run takes the change from the next session.")).toBe(want !== "new");
+  expect(button(/^Save/)?.textContent).toBe(want === "ends" ? "Save and end the run" : "Save rule");
+});
 it("R33-APP-1: stocks that no rule can have are said on the first step and before Save, unless the rule never buys them", async () => {
-  const SAID = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off the list to use it in a rule.";
+  const SAID = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off: a rule with it cannot be saved.";
   const five = { universe: "picked", universe_symbols: ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL", "CRWV"] };
   for (const [s, more, said] of [["stocks", {}, true], ["review", {}, true], ["checks", {}, false], ["review", { universe_exclude: ["CRWV"] }, false]] as const) {
     db.rules = [profileWith({ ...five, ...more, universe_exclude: [...("universe_exclude" in more ? more.universe_exclude : [])] }, { id: 1, name: "Mine", version: 1 })];

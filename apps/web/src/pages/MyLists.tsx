@@ -79,7 +79,7 @@ export function ListEditorPage({ ed, name, onGone }: { ed: ListEditor; name: str
   useEffect(() => { if (ed.cur) had.current = true; else if (had.current && ed.isNew && name !== null) { had.current = false; onGone(); } }, [ed.cur, ed.isNew]); // eslint-disable-line react-hooks/exhaustive-deps
   const back = (title?: ReactNode) => <Back to="/rule/lists" label="My lists">{title}</Back>;
   if (waiting && ed.lists.isPending) return <>{back()}<ListLoading rows={4} label="Loading your lists" /></>;
-  if (waiting && ed.lists.isError && !listsMissing && !ed.saved.length) return <>{back(<h1 className="page-title">{name}</h1>)}<NotRead ed={ed} /></>;
+  if (waiting && ed.lists.isError && !listsMissing && !ed.saved.some((l) => l.name === name)) return <>{back(<h1 className="page-title">{name}</h1>)}<NotRead ed={ed} /></>;
   if (waiting && !ed.saved.some((l) => l.name === name)) return <>{back(<h1 className="page-title">{name}</h1>)}<StateCard title="This list is not saved here">It may have been renamed or deleted.</StateCard></>;
   return (
     <section aria-labelledby="ml-h" className="kb-ml">

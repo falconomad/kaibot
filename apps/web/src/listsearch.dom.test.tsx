@@ -4,7 +4,7 @@
 // list offers "Use in a new rule"; B7-12 a removed ticker can be put back for 5 seconds.
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount, reducedMotionOn, unmount } from "./a11y/dom";
+import { client, mount, reducedMotionOn, unmount } from "./a11y/dom";
 import { ctxFor, paperRun } from "./pages/testkit";
 import { StockLists } from "./pages/StockLists";
 import { searchCompanies } from "./lib/companies";
@@ -69,7 +69,7 @@ const typeIn = async (el: HTMLInputElement, value: string) => act(async () => {
 const box = () => document.querySelector<HTMLInputElement>("#ml-add")!;
 const chips = () => [...document.querySelectorAll(".kb-chips > li")].map((li) => li.querySelector(".kb-chip-sym")?.textContent);
 
-beforeEach(() => { db.lists = []; db.saves = []; db.rules = []; db.ruleSaves = []; reducedMotionOn(); localStorage.clear(); });
+beforeEach(() => { db.fail = false; db.lists = []; db.saves = []; db.rules = []; db.ruleSaves = []; reducedMotionOn(); localStorage.clear(); });
 afterEach(async () => { await unmount(); vi.useRealTimers(); });
 
 describe("B7-10 / C7-8: a company by its name", () => {
@@ -147,7 +147,7 @@ describe("B7-11: lists as rows, the editor named, the next step", () => {
 });
 
 describe("audit loop, round 33", () => {
-  const WHY = "kaibo does not trade NBIS and CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take them off the list to use it in a rule.";
+  const WHY = "kaibo does not trade NBIS and CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take them off: a rule with them cannot be saved.";
   const list = (name: string, symbols: string[]) => ({ id: 1, name, updated_at: "t", symbols: symbols.map((s) => ({ symbol: s, status: "accepted", etf: "XLK", in_catalogue: true })) });
   it("R33-APP-1: a list with a stock no rule can have is not ready, and says which; without it, it is", async () => {
     await mount(<StockLists />, { ctx, path: "/rule/lists?new=1", route: "/rule/lists" }); await settle();
@@ -175,6 +175,12 @@ describe("audit loop, round 33", () => {
     expect(page()).toContain("Couldn't load your saved lists"); expect(page()).not.toContain("This list is not saved here");
     db.fail = false; await click(button("Try again")); await settle(); await settle();
     expect(page()).toContain("5 of 40 tickers"); expect(document.querySelector("h1")?.textContent).toBe("Five");
+  });
+  it("nor is one that an older copy of the lists does not hold", async () => {
+    db.lists = [list("Five", ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL"])]; db.fail = true;
+    await mount(<StockLists />, { ctx, path: "/rule/lists?list=Five", route: "/rule/lists", seeds: [{ key: ["tickerLists"], data: { lists: [list("Old", ["AAPL"])] } }] });
+    await act(async () => { void client.refetchQueries({ queryKey: ["tickerLists"] }); }); await settle(1200);
+    expect(page()).toContain("Couldn't load your saved lists"); expect(page()).not.toContain("This list is not saved here");
   });
   it("a list that is really gone is still said to be gone", async () => {
     db.lists = [list("Five", ["AAPL", "MSFT", "AMZN", "NVDA", "GOOGL"])];

@@ -21,7 +21,7 @@ export const SP500: string[] = Object.values(SECTOR_SYMBOLS).flat();
 const TRADED = new Set(SP500);
 /** The stocks a rule cannot have: the server refuses a list that holds one (0119, kaibot.profile_stock; lib/sectorlists.test.ts). */
 export const outside = (symbols: string[]) => symbols.filter((s) => !TRADED.has(s));
-export const outsideWords = (out: string[]) => `${NAME} does not trade ${listWords(out)}: a rule takes S&P 500 stocks only, one share class of each company. Take ${out.length === 1 ? "it" : "them"} off the list to use it in a rule.`;
+export const outsideWords = (out: string[]) => `${NAME} does not trade ${listWords(out)}: a rule takes S&P 500 stocks only, one share class of each company. Take ${out.length === 1 ? "it" : "them"} off: a rule with ${out.length === 1 ? "it" : "them"} cannot be saved.`;
 
 /** The contract's limits (0103): sectors 1-11, picked 1-50, exclude 0-100. */
 export const MAX_EXCLUDE = 100;
