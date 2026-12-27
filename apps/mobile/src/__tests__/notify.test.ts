@@ -1,6 +1,6 @@
 // Notifications: only the installed Android app registers, only after a tap, only with the web's function; a tap opens a
 // page of the app and nothing else.
-import { Platform } from "react-native";
+import { AppState, Platform } from "react-native";
 
 const mockConst = { expoConfig: { extra: { eas: { projectId: "p1" } } } as unknown, executionEnvironment: "standalone", easConfig: null };
 jest.mock("expo-constants", () => ({ __esModule: true, default: mockConst, ExecutionEnvironment: { StoreClient: "storeClient" } }));
@@ -16,7 +16,7 @@ const mockApi = { notifySubscribe: jest.fn(async (_: unknown): Promise<unknown> 
 jest.mock("../webapi", () => ({ api: mockApi }));
 // after the stand-ins above have their values
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { leave, onTap, pageOf, recheck, saved, turnOff, turnOn, where } = require("../notify") as typeof import("../notify");
+const { leave, onTap, pageOf, recheck, saved, startCheck, turnOff, turnOn, where } = require("../notify") as typeof import("../notify");
 
 const phone = Platform.OS === "android" ? describe : describe.skip, iphone = Platform.OS === "ios" ? describe : describe.skip;
 beforeEach(() => { jest.clearAllMocks(); localStorage.clear(); mockConst.executionEnvironment = "standalone"; });
@@ -79,6 +79,38 @@ phone("on Android", () => {
     expect((await turnOn()).ok).toBe(true); expect(saved()!.removed).toBeUndefined();
     mockApi.notifyStatus.mockResolvedValueOnce({ devices: [{ endpoint: "ExponentPushToken[a]", active: false }] }); // the push service gave it up: sent again, as before
     expect(await recheck()).toBe("sent");
+  });
+  describe("R25-APP-2: the phone travelled, so its quiet hours follow its clock", () => {
+    const here = { zone: "America/New_York" }, A = "ExponentPushToken[a]", tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+    const known = (over: object = {}) => ({ devices: [{ endpoint: A, active: true, categories: ["plan", "safety"], quiet_from: "22:00", quiet_until: "07:00", tz: "Europe/Berlin", ...over }] });
+    beforeEach(async () => { here.zone = "America/New_York"; jest.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(() => ({ timeZone: here.zone }) as Intl.ResolvedDateTimeFormatOptions); await turnOn(); mockApi.notifySubscribe.mockClear(); });
+    afterEach(() => { jest.restoreAllMocks(); });
+    test("another zone than the database has: sent once, with the kinds and the quiet hours that stand there", async () => {
+      mockApi.notifyStatus.mockResolvedValueOnce(known());
+      expect(await recheck()).toBe("sent");
+      expect(mockApi.notifySubscribe.mock.calls).toEqual([[{ channel: "expo", endpoint: A, p256dh: null, auth: null, device: "Android phone", categories: ["plan", "safety"], quietFrom: "22:00", quietUntil: "07:00", tz: "America/New_York" }]]);
+      mockApi.notifyStatus.mockResolvedValueOnce(known({ tz: "America/New_York" }));
+      expect(await recheck()).toBe("ok"); expect(mockApi.notifySubscribe).toHaveBeenCalledTimes(1);
+    });
+    test("removed, turned off or saved while it asked, or without a connection: nothing is sent", async () => {
+      mockApi.notifyStatus.mockRejectedValueOnce(new Error("Network request failed")); expect(await recheck()).toBe("error");
+      mockApi.notifyStatus.mockImplementationOnce(async () => { localStorage.setItem("kb.push.device", JSON.stringify({ ...saved()!, categories: ["order"] })); return known(); }); expect(await recheck()).toBe("none");
+      mockApi.notifyStatus.mockImplementationOnce(async () => { localStorage.clear(); return known(); }); expect(await recheck()).toBe("none");
+      await turnOn(); mockApi.notifySubscribe.mockClear();
+      mockApi.notifyStatus.mockResolvedValueOnce(known({ endpoint: "https://web.push.apple.com/abc" })); expect(await recheck()).toBe("off");
+      expect(mockApi.notifySubscribe).not.toHaveBeenCalled();
+    });
+    test("an app that stays open asks again when it comes to the front in another zone, or when the last check failed; not otherwise", async () => {
+      const on: ((s: string) => void)[] = [], remove = jest.fn(), front = async () => { on.at(-1)!("active"); await tick(); };
+      jest.spyOn(AppState, "addEventListener").mockImplementation(((_: string, f: (s: string) => void) => { on.push(f); return { remove }; }) as never);
+      here.zone = "Europe/Berlin"; mockApi.notifyStatus.mockResolvedValue(known());
+      const stop = startCheck(); await tick(); await front(); expect(mockApi.notifyStatus).toHaveBeenCalledTimes(1);
+      here.zone = "Asia/Tokyo"; on.at(-1)!("background"); await tick(); expect(mockApi.notifyStatus).toHaveBeenCalledTimes(1);
+      mockApi.notifyStatus.mockRejectedValueOnce(new Error("Network request failed")); await front(); expect(mockApi.notifySubscribe).not.toHaveBeenCalled();
+      on.at(-1)!("active"); await front(); await front();
+      expect(mockApi.notifyStatus).toHaveBeenCalledTimes(3); expect(mockApi.notifySubscribe.mock.calls).toEqual([[expect.objectContaining({ tz: "Asia/Tokyo", quietFrom: "22:00" })]]);
+      stop(); expect(remove).toHaveBeenCalledTimes(1); mockApi.notifyStatus.mockResolvedValue({ devices: [] });
+    });
   });
   test("signing out takes the phone off the list, and does not wait for a database that does not answer", async () => {
     await turnOn();

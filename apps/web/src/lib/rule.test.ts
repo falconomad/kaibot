@@ -10,6 +10,16 @@ describe("levels in dollars", () => {
     expect(about(93_210, 30)).toBe(28_000);
     expect(aboutText(93_210, 30)).toBe("about $28,000");
   });
+  it("R25-APP-1: a small pot has finer steps, so the figure is never off by more than a twentieth", () => {
+    expect([30, 60, 100].map((c) => about(1_000, c))).toEqual([300, 600, 1_000]); // it said "about $0" and "about $1,000"
+    expect([30, 60, 100].map((c) => about(1_500, c))).toEqual([450, 900, 1_500]);
+    expect([30, 60, 100].map((c) => about(5_000, c))).toEqual([1_500, 3_000, 5_000]);
+    expect([30, 60, 100].map((c) => about(100_000, c))).toEqual([30_000, 60_000, 100_000]);
+    expect(aboutText(1_037.42, 30)).toBe("about $310"); expect(aboutText(4_812.6, 60)).toBe("about $2,900");
+    for (let pot = 700; pot < 120_000; pot = pot * 1.01) for (const c of [20, 30, 60, 100]) expect(Math.abs(about(pot, c) / (pot * c / 100) - 1)).toBeLessThanOrEqual(0.05);
+    expect(levelCardLines("conservative", 1_000).invested).toBe("Up to 30% of the pot in stocks (about $300)");
+    expect(levelOptionLines("balanced", 1_000)[0]).toBe("Up to 60% of the pot in stocks (about $600).");
+  });
   it("the level card at Hunter, the engine's end line winning", () => {
     expect(levelCardLines("aggressive", 93_210, 27)).toEqual({ invested: "Up to 100% of the pot in stocks (about $93,000)",
       caps: "No stock above 20% · no sector above 40%", end: "kaibo ends this rule if the pot falls 27% below its peak." });

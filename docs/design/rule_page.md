@@ -123,7 +123,10 @@ Tablet 820 px: one column in phone order, card padding 24.
 - The five line labels are captions (13 / 600 `--slate`), the sentences Body (17). No codes (`trend_momentum`,
   `Gate B`, `trial`): see `content_guide.md` 2.2.
 - The verdict is always a sentence, never a tag. "Did not pass", not "FAILED".
-- Every limit is a sentence with its dollar figure where it helps ("about $93,000", rounded to the thousand).
+- Every limit is a sentence with its dollar figure where it helps ("about $93,000").
+- "About" dollars are rounded by their own size, not the pot's: to $1,000 from $20,000, to $100 from $1,000, to $10 below
+  ("about $93,000", "about $2,900", "about $450"). So a small pot's figure is never more than a twentieth off, and never "$0"
+  for a share that is not (R25-APP-1).
 - The experiment tag appears once on the page, in full.
 
 ### 2.5 States of R1
@@ -171,7 +174,7 @@ new line is closer than 2× the current fall)
   "Change to Balanced from Mon 14 Dec". The safe button says what stays: "Keep Hunter".
 - Lowering the level is a normal primary action (blue): it only tightens. Raising it is also primary; the levels
   never exceed `HARD_CEILINGS` (profiles only tighten), so nothing in this sheet can loosen a hard limit.
-- Dollar figures are the pot × the invested cap, rounded to the thousand, prefixed "about".
+- Dollar figures are the pot × the invested cap, rounded as in 2.4, prefixed "about".
 - Sends the existing command `set_level` (`kb_command`); no new endpoint. Today's select fires on change (W4-09,
   #1189): this sheet replaces it with an explicit confirm.
 
