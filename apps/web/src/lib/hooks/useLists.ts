@@ -166,7 +166,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const [, force] = useState(0);
     const touched = useRef(false);
     // which opening of a list this is, the changes made since, the opening whose save is under way, the names it tried to save
-    const opened = useRef(0), version = useRef(0), saving = useRef(-1), tried = useRef(new Set<string>()), clean = useRef(0), seen = useRef<string | null | undefined>(undefined); // clean: `version` when it was last as saved
+    const opened = useRef(0), version = useRef(0), saving = useRef(-1), turn = useRef(0), tried = useRef(new Set<string>()), clean = useRef(0), seen = useRef<string | null | undefined>(undefined); // clean: `version` when it was last as saved
     const alive = useRef(true);
     const started = useRef(new Set<string>());
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
@@ -268,7 +268,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       async saveList() {
         if (saving.current === opened.current || saveBlocker(name, items)) return;
         const nm = name.trim(), page = opened.current, at = version.current;
-        saving.current = page;
+        saving.current = page; const mine = ++turn.current;
         setSave({ kind: "saving" });
         try {
           // a name that another list has would replace that list without a word (kb_save_ticker_list saves by name); one
@@ -293,7 +293,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
           }
           if (saving.current === page) saving.current = -1;
           await renew();
-        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
+        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (turn.current === mine && saving.current === page) saving.current = -1; }
       },
       askDelete: () => setDel({ kind: "confirm" }),
       cancelDelete: () => setDel({ kind: "idle" }),

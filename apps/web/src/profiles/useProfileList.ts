@@ -23,9 +23,9 @@ const gone = (e: unknown) => { if (ruleGone(e)) return true; throw e; };
 export function useProfileList() {
   const q = useQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 60_000 });
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
-  const sideQ = useSideRuns(caps.data), sides = sideQ.data ?? [], unread = sidesUnread(caps, sideQ);
-  /** whether a side run plays this profile; null: not known, the list could not be read */
-  const besides = (id: number): boolean | null => sides.some((s) => s.status === "active" && s.profile.id === id) || (unread ? null : false);
+  const sideQ = useSideRuns(caps.data), sides = sideQ.data ?? [], unread = sidesUnread(caps, sideQ), coming = caps.isPending || sideQ.isLoading;
+  /** whether a side run plays this profile; null: not known, the list could not be read; undefined: its answer is on its way */
+  const besides = (id: number): boolean | null | undefined => sides.some((s) => s.status === "active" && s.profile.id === id) || (unread ? null : coming ? undefined : false);
   const [open, setOpen] = useState<Profile | null>(null);
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState("");

@@ -25,6 +25,8 @@ export function intentKeys(make: () => string = newKey, keepMs = Infinity, now: 
       return [e.v, e.name as T];
     },
     done(kind: string, payload?: Record<string, unknown>) { keys.delete(id(kind, payload)); },
+    /** every key: what was meant before is over, so the same press later is a new one */
+    clear() { keys.clear(); },
   };
 }
 

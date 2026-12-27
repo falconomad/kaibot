@@ -9,6 +9,7 @@ it("a list that was never read is unknown; one read before still counts", () => 
 });
 it("the rule's line says so", () => {
   expect(ownRuleNow(false, null)).toBe("Not the main run (the side runs could not be read)");
+  expect(ownRuleNow(false, undefined)).toBe("Not the main run (reading the side runs…)");
   expect(ownRuleNow(false, false)).toBe("Not running");
   expect(ownRuleNow(true, null)).toBe("Running on paper");
 });

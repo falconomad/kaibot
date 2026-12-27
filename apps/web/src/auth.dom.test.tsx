@@ -329,7 +329,7 @@ describe("the invite card", () => {
     await doing(() => { all("button").find((b) => text(b) === "Yes, revoke")!.click(); });
     await settle();
     expect(alert()).toBe(REVOKE_NOT_APPLIED);
-    expect(rec.list).toHaveBeenCalledTimes(1);
+    expect(rec.list).toHaveBeenCalledTimes(3); // asked again after each no: a lost answer may have revoked it (audit round 42)
     expect(revokeButtons()).toHaveLength(1);
   });
 });

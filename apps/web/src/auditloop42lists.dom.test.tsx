@@ -104,3 +104,11 @@ it("B: rules answer slowly after a save; another stock added and saved", async (
   await act(async () => { b?.click(); }); await wait(100);
   expect(db.saves.length).toBe(n + 1);
 });
+it("C: a second save under way keeps its hold when the first one's reading ends: no third save overtakes it", async () => {
+  await open(); await add("NVDA"); db.rulesMs = 300; await click(/^Save changes$/); await wait(60);
+  db.saveMs = 1200; await add("AAPL"); await click(/^Save changes$/); await wait(400);
+  await add("TSLA"); const n = db.saves.length; await act(async () => { btn(/^Save changes$/)?.click(); }); await wait(50);
+  expect(db.saves).toHaveLength(n);
+  await wait(1100); db.saveMs = 0; await click(/^Save changes$/); await wait(400);
+  expect(db.saves.at(-1)!.symbols).toEqual([...FIVE, "NVDA", "AAPL", "TSLA"]);
+});

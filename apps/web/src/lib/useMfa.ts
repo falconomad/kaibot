@@ -2,7 +2,7 @@
 // app passes its own signed-in auth client. Nothing here makes it compulsory for anyone.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { codeError, plainError } from "./errorwords";
+import { codeError, mayHaveArrived, plainError } from "./errorwords";
 import { dateWord } from "./fmt";
 import { cleanCode, isCode, isGone } from "./mfa";
 
@@ -39,6 +39,12 @@ export async function removeFactor(auth: MfaAuth, f: Factor, last: boolean): Pro
   return { ok: true, msg: last && f.status === "verified" ? `${factorName(f)} removed. Sign-in no longer asks for a code.` : `${factorName(f)} removed.` };
 }
 
+async function isOn(auth: MfaAuth, id: string) {
+  const l = await listFactors(auth).catch(() => []);
+  if (!l.some((f) => f.id === id && f.status === "verified")) return false;
+  await auth.refreshSession().catch(() => {});
+  return true;
+}
 export function useMfa(auth: MfaAuth) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: FACTORS_KEY, queryFn: () => listFactors(auth), staleTime: 30_000 });
@@ -72,7 +78,8 @@ export function useMfa(auth: MfaAuth) {
     if (!enrolling || !isCode(code)) return;
     setState("busy");
     const { error } = await auth.mfa.challengeAndVerify({ factorId: enrolling.id, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); return; }
+    // no answer: it may be on all the same. The account's own list says so, and this session must learn that it gave a code.
+    if (error && !(mayHaveArrived(error) && await isOn(auth, enrolling.id))) { setErr(codeError(error)); setState("error"); setCode(""); return; }
     setEnrolling(null); setCode(""); setState("idle");
     setNote({ msg: "Two-factor sign-in is on. Every new sign-in now asks for a code from your app.", ok: true });
     void refresh();

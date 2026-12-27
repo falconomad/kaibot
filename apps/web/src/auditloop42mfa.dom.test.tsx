@@ -47,3 +47,21 @@ it("the second key does not say copied before it is", async () => {
   const says = text(document.body).includes("Key copied.");
   expect(says).toBe(false);
 });
+
+it("a code whose answer was lost: the account's list says that it is on (R44-WEB-6)", async () => {
+  let on = false;
+  const factor = () => ({ id: "f1", factor_type: "totp", status: "verified", friendly_name: "Phone", created_at: "2026-12-27T10:00:00Z" });
+  rec.list.mockImplementation(() => ok({ all: on ? [factor()] : [], totp: on ? [factor()] : [] })); rec.unenroll.mockImplementation(() => ok());
+  rec.enroll.mockImplementation(() => ok({ id: "f1", type: "totp", totp: { qr_code: "data:x", secret: "KEY1", uri: "" } }));
+  rec.verify.mockImplementation(async () => { on = true; return { data: null, error: { message: "Failed to fetch" } }; });
+  await mount(<MfaCard />); await settle();
+  await doing(() => { [...document.querySelectorAll("button")].find((b) => text(b).startsWith("Two-factor sign-in"))!.click(); }); await settle();
+  await click("Add an authenticator app");
+  const field = q<HTMLInputElement>('input[inputmode="numeric"]')!;
+  await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, "123456"); field.dispatchEvent(new Event("input", { bubbles: true })); }); await settle();
+  if (!rec.verify.mock.calls.length) await doing(() => { field.form!.requestSubmit(); });
+  await settle(40);
+  expect(rec.verify).toHaveBeenCalledTimes(1);
+  expect(text(document.body)).toContain("Two-factor sign-in is on.");
+  expect(rec.refresh).toHaveBeenCalled();
+});

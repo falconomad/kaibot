@@ -115,6 +115,9 @@ export function useProfileStart(whenDone: () => void) {
       try {
         // 0111: the new main run names the one it replaces, as this page shows it. Not known is not "none"
         if (v.role === "main" && replaces === null) throw refusal(whyRefused("run_unreadable"));
+        // a start without an answer that did start, and that run is over since: this press means a new one (R44-WEB-3). Should a run be in progress all the same, the server refuses it by its name
+        if (v.role === "main" && replaces === "none" && unanswered.has(JSON.stringify([v.role, intent]))
+          && (await Promise.resolve().then(() => api.commandResult(keys.key("new_run", intent))).catch(() => null))?.state === "done") keys.done("new_run", intent);
         const name = () => keys.named("new_run", intent, replaces!);
         if (!caps.data) { const [idem, was] = name(); return await api.newRun(v.amount, "balanced", idem, was); }
         let id = v.profileId ?? null;

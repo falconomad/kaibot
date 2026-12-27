@@ -41,12 +41,14 @@ export function SavedRuleScreen() {
 
 function Saved({ caps, p, gone }: { caps: Capabilities; p: ProfileDetail; gone: boolean }) {
   const t = useTheme(), all = useLists().data, l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
+  const [left, setLeft] = useState(false);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
   const mine = l.list.find((x) => x.id === p.id), side = l.besides(p.id), main = p.active_run_id !== null, over = runOver(useFrame()?.ctx.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), open = (settings: Settings, step: "stocks" | "review", copy: boolean) => router.push(openSettings(p, settings, step, copy) as never);
   if (l.done) return <Screen back={RULES_BACK} title={p.name}><T accessibilityLiveRegion="polite">{l.done}</T></Screen>;
-  if (gone) return <Screen back={RULES_BACK} title={p.name}><T accessibilityRole="alert">{RULE_GONE}</T></Screen>;
+  if (gone && !left) setLeft(true); // a read that fails later does not bring it back
+  if (gone || left) return <Screen back={RULES_BACK} title={p.name}><T accessibilityRole="alert">{RULE_GONE}</T></Screen>;
   return (
     <Screen back={RULES_BACK} title={p.name} testID="saved-rule">
       {just === p.version && <SaveLine state={{ kind: "saved", version: just, changed: true }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />}

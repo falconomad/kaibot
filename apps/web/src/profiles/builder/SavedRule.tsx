@@ -63,7 +63,7 @@ function Saved({ caps, p, gone }: { caps: Capabilities; p: ProfileDetail; /** th
   const nav = useNavigate(), wide = useLayout() !== "phone", all = useLists().data, l = useProfileList();
   usePageName(savedPath(p.id), p.name);
   const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null);
-  useDrafts();
+  useDrafts(); const [left, setLeft] = useState(false);
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), off = netsOff(caps, eff).length, unused = notUsed(caps, p.settings);
   const mine = l.list.find((x) => x.id === p.id), side = l.besides(p.id), main = p.active_run_id !== null, over = runOver(useRunCtx()?.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = unfinished(caps, p);
@@ -78,7 +78,8 @@ function Saved({ caps, p, gone }: { caps: Capabilities; p: ProfileDetail; /** th
   const remove = <><button type="button" className="danger" disabled={!mine || !!(l.p ? l.why : null) || main || side !== false} onClick={() => { if (mine) { l.open(mine); l.ask(); } }}>Delete rule</button>
     {(main || side) && <p className="muted bld-cap">{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</p>}</>;
   if (l.done) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back><p className="cp-status" role="status">{l.done}</p></>;
-  if (gone) return <section className="card" role="alert">{RULE_GONE}</section>;
+  if (gone && !left) setLeft(true); // a read that fails later does not bring it back
+  if (gone || left) return <section className="card" role="alert">{RULE_GONE}</section>;
   return (
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back>

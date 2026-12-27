@@ -25,12 +25,13 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
   const cmd = useMutation({
     mutationFn: (payload: { reason: string; shown: unknown }) => {
       refusedAtSend.current = state.refused?.ts ?? null;
-      return api.command("accept_reconcile", payload, keys.key("accept_reconcile", payload));
+      return api.command("accept_reconcile", payload, keys.key("accept_reconcile", { payload, after: refusedAtSend.current })); // the engine's no since is an answer: the next press is a new one
     },
-    onSuccess: (_r, payload) => { keys.done("accept_reconcile", payload); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
+    onSuccess: (_r, payload) => { keys.clear(); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
     onError: (e) => { if (mayHaveArrived(e)) void qc.invalidateQueries({ queryKey: ["health"] }); }, // it may be waiting already: show what is true now
   });
   const over = state.ok && cmd.isSuccess;
+  useEffect(() => { if (state.ok) keys.clear(); }, [state.ok]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (over) cmd.reset(); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps -- the books agree again: the same difference later is a new one
   const can = acceptable(state);
   const unbooked = unbookedOf(state);

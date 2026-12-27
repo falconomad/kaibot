@@ -73,13 +73,13 @@ export function RulesScreen() {
 
       {/* after useRulesShape's wait each group still comes after the ones above it (owner, 24 Dec 2026) */}
       {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
-        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards and stock lists" action={<Btn label="Try again" onPress={() => { void lib.refetch(); }} />}>{`${NAME} keeps trading.`}</StateCard>
         : cards.length > 0 && <><SectionHead count={String(cards.length)}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
             <ListRow key={r.id} to={ruleHref(r.id)} icon={VIEW_ICON[v.icon]} tone={v.tone} title={v.title} sub={v.sub}
               extra={<View style={{ justifyContent: "center", paddingRight: t.space[3] }}><Button small label="Use" accessibilityLabel={`Use ${r.name} for a new rule`} onPress={() => go(asNewRule(r.id))} style={{ paddingHorizontal: t.space[4] }} /></View>} />); })}</ListCard></>}
 
-      {!q.isPending && !lib.isPending && <><SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
+      {!q.isPending && !lib.isPending && !(lib.isError && !lib.data) && <><SectionHead count={lists.length ? String(lists.length) : undefined}>My stock lists</SectionHead>
       <ListCard label="My stock lists">
         {lists.map((l) => <ListRow key={l.id} to={listHref(l.name)} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}
         {!lists.length && <ListRow to={`${LISTS}?new=1`} title="Make a list" sub="Your own stocks, for any rule" />}

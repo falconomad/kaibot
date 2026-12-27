@@ -15,7 +15,7 @@ import { exampleRow } from "../../lib/rulesview";
 import type { Settings } from "../custom/contract";
 import { Icon } from "../custom/icons";
 import { useBuilderCaps } from "./Builder";
-import { IDEA, cardOn, ideaError, ideaToStart, onList, ownList, startDraft, type Start } from "./idea";
+import { IDEA, cardOn, ideaError, ideaToStart, onList, ownList, startDraft, type Start, NO_LIST, noListYet } from "./idea";
 import { ICONS, fromCard } from "./model";
 import { useWhileOpen } from "../useStart";
 import { RULES_HOME } from "./paths";
@@ -35,12 +35,16 @@ export function NewRule() {
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false);
   useEffect(() => { if (card && go.caps && !used.current) { used.current = true; go.start(fromCard(card.fields), card.name, true, undefined, true); } }, [card, go.caps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const asked = sp.get("list"), noList = noListYet(asked, from, lib);
   const filled = useWhileOpen((r: Start) => go.start(onList(r.settings, from?.id), r.name, false, r.left));
   const ask = useMutation({
     mutationFn: (t: string) => ideaToStart(t, lists),
     onSuccess: (r) => { if (typeof r !== "string") filled(r); },
   });
   if (go.wait) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>{go.wait}</>;
+  if (noList) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">New rule</h1></Back>
+    {noList === "wait" ? <p className="muted" role="status">{NO_LIST.wait(asked!)}</p>
+      : <p className="banner" role="alert">{NO_LIST[noList](asked!)}{" "}{noList === "failed" && <button type="button" className="linkbtn" onClick={() => { void lib.refetch(); }}>Try again</button>}</p>}</>;
   const t = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null;
   const way = (icon: string, title: string, sub: string, press: () => void, expanded?: boolean, key?: string) => (
     <button key={key} type="button" className="bld-pick" aria-expanded={expanded} onClick={press}><Mark d={icon} /><span className="bld-words"><b>{title}</b><span className="muted">{sub}</span></span><Icon d={ICONS.go} size={18} className="bld-go" /></button>);

@@ -72,7 +72,7 @@ export function Rules() {
 
       {/* after useRulesShape's wait each group still comes after the ones above it */}
       {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
-        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards and stock lists" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
         : cards.length > 0 && <section aria-labelledby="g-old" className="rv-group">
           <SectionHead id="g-old" count={cards.length}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
@@ -80,7 +80,7 @@ export function Rules() {
               extra={<button type="button" className="btn rh-use" aria-label={`Use ${r.name} for a new rule`} onClick={() => nav(asNewRule(r.id))}>Use</button>} />); })}</ListCard>
         </section>}
 
-      {!q.isPending && !lib.isPending && <section aria-labelledby="g-lists" className="rv-group">
+      {!q.isPending && !lib.isPending && !(lib.isError && !lib.data) && <section aria-labelledby="g-lists" className="rv-group">
         <SectionHead id="g-lists" count={lists.length || undefined}>My stock lists</SectionHead>
         <ListCard label="My stock lists">
           {lists.map((l) => <ListRow key={l.id} to={`/rule/lists?list=${encodeURIComponent(l.name)}`} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}

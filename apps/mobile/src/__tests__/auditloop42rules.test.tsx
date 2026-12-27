@@ -105,11 +105,11 @@ test("P2: refused ticker, name in use, saved, not again", async () => {
   serve([]); accept(); server.__answers.kb_save_ticker_list = () => { return { ok: true }; };
   const d = await start(); await type_("Chips", "KO, ZZZZ, PEP, "); await fireEvent.press(screen.getByRole("button", { name: "Save list" })); await wait(150);
   expect(screen.queryAllByText(/already have a list/).length).toBe(1);
-  await d.unmount(); const d2 = await start(); await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(200);
+  await d.unmount(); await start(); await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(200);
   expect(tiles().sort()).toEqual(["KO", "PEP", "ZZZZ"]);
   await fireEvent.changeText(screen.getByLabelText("List name"), "Drinks"); await fireEvent.press(screen.getByRole("button", { name: "Save list" })); await wait(200);
   expect(kept()).toBeNull(); await back(); await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(150);
-  expect(tiles()).toEqual([]); void d2;
+  expect(tiles()).toEqual([]);
 });
 test("P3: forty stocks", async () => {
   serve([]); accept(); const syms = Array.from({ length: 40 }, (_, i) => `Q${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);

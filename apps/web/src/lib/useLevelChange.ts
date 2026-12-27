@@ -23,7 +23,7 @@ export function useLevelChange({ run, overview, offline, lost = false, onSent }:
   const plan = levelPlan(run, overview.segments);
   const current: Level = plan.current ?? run.level ?? "balanced";
   const [sent, setSent] = useState<Sent | null>(null);
-  const keys = useRef(intentKeys()).current;
+  const keys = useRef(intentKeys()).current, asked = useRef<Level | null>(null);
   // F2 (#1912): a run started from a profile changes its level by saving the profile (kb_profile_save, which queues the
   // set_level for the run); a run from before profiles keeps the set_level command. kaibo default keeps Balanced.
   const rp = useQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, staleTime: 60_000 });
@@ -40,8 +40,11 @@ export function useLevelChange({ run, overview, offline, lost = false, onSent }:
     if ((at.next?.level ?? at.current) === level || o.pending_commands.some((p) => p.kind === "set_level" && p.payload?.level === level)) return null;
     throw refusal("this level is saved in the rule, but the run is not at it. Choose another level first, then this one again");
   };
+  useEffect(() => { keys.clear(); }, [current]); // eslint-disable-line react-hooks/exhaustive-deps -- the run is at another level: what was asked before is over
   const cmd = useMutation({
     mutationFn: async (level: Level) => {
+      if (asked.current !== level) keys.clear(); // another level since: the same level later is a new change (R44-WEB-1)
+      asked.current = level;
       // the run's profile may still be loading: ask before choosing the way, never send set_level past a profile
       const way = levelChangeVia(rp.data !== undefined ? rp.data : await qc.fetchQuery({ queryKey: PK.run(run.id), queryFn: () => profilesRpc.runProfile(run.id), retry: false, networkMode: "always" }));
       if (way.kind === "locked" || way.kind === "settings") throw refusal("this run's level is set by its profile");

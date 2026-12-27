@@ -5,7 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { IDEA, cardOn, ideaError, ideaToStart, onList, ownList, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
+import { IDEA, NO_LIST, cardOn, noListYet, ideaError, ideaToStart, onList, ownList, startDraft, type Start } from "@kaibot/shared/profiles/builder/idea";
 import { ICONS, fromCard } from "@kaibot/shared/profiles/builder/model";
 import type { Settings } from "@kaibot/shared/profiles/custom/contract";
 import { IDEA_MAX } from "@kaibot/shared/ruleDraft";
@@ -36,6 +36,8 @@ export function NewRuleScreen() {
   const filled = useWhenShown((r: Start) => start(onList(r.settings, from?.id), r.name, r.left));
   const ask = useMutation({ mutationFn: (x: string) => ideaToStart(x, lists), onSuccess: (r) => { if (typeof r !== "string") filled(r); } });
   if (caps.wait) return <Screen back={RULES_BACK} title="New rule">{caps.wait}</Screen>;
+  const noList = noListYet(p.list, from, lib);
+  if (noList) return <Screen back={RULES_BACK} title="New rule"><T accessibilityLiveRegion="polite" accessibilityRole={noList === "wait" ? undefined : "alert"}>{NO_LIST[noList](p.list!)}</T>{noList === "failed" && <Button label="Try again" onPress={() => { void lib.refetch(); }} />}</Screen>;
   const idea = text.trim(), answer = typeof ask.data === "string" ? ask.data : ask.isError ? ideaError(ask.error) : null, chevron = (down = false) => <View style={down ? { transform: [{ rotate: "90deg" }] } : undefined}><Icon d={ICONS.go} size={18} color={t.c.text3} /></View>;
   const inside = { gap: t.space[2], paddingLeft: t.space[5] };
   return (

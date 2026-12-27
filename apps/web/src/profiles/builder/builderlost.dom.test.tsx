@@ -159,6 +159,8 @@ it("a rule deleted meanwhile is not shown as one to start (R43-WEB-1)", async ()
   db.gone = true; await reread();
   expect(text()).toContain("This rule no longer exists.");
   expect(text()).not.toContain("Start on paper");
+  db.gone = false; db.readFails = true; await reread(); // a later read that fails does not bring it back
+  expect(text()).toContain("This rule no longer exists.");
 });
 it("a saved change is read again by the side run that plays the rule (R43-WEB-2)", async () => {
   await open(); await change();

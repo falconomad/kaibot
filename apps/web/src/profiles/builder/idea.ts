@@ -16,6 +16,13 @@ import { draftPath, editPath } from "./paths";
 
 /** What an idea in words may set: never a count, a size, a stop or an exit from the drafter. */
 const FROM_WORDS = ["rule", "own_signal", "own_signal_2", "own_signal_3", "own_weight", "own_weight_2", "own_weight_3", "universe", "universe_list_id", "schedule", "trade_day", "market_filter"];
+/** The list the address asks for is not here (R44-WEB-4): on its way, not readable, or gone. Nothing starts without it and without a word. */
+export const noListYet = (asked: string | null | undefined, from: unknown, lib: { isFetching: boolean; isError: boolean }) => (!asked || from ? null : lib.isFetching ? "wait" : lib.isError ? "failed" : "gone");
+export const NO_LIST = {
+  wait: (l: string) => `Reading your list ${l}…`,
+  failed: (l: string) => `Your list ${l} could not be read, so no rule is started from it.`,
+  gone: (l: string) => `Your list ${l} is not saved here any more.`,
+} as const;
 export const IDEA = { label: "Say your idea in a sentence", hint: "Calm stocks near their high, sell if one drops 8%", go: "Fill in the steps for me", busy: "Filling in the steps…",
   note: `You check and change every step before anything is saved. ${NAME} takes a stop or a gain only from the numbers you type.`,
   start: "Every step starts filled in with safe numbers. Change what you like, skip the rest." } as const;
