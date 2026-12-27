@@ -465,7 +465,10 @@ class StoreGate:
                 if verdict.block is None:  # #850: a step of a split ratio the table does not explain
                     holds = split_holds(store, start, end, stocks)
                     if holds:
-                        verdict = LiveVerdict(dropped={**holds, **verdict.dropped})
+                        # a stock with a bad bar too: both reasons, the split's first (a side run waits for it)
+                        bad = verdict.dropped
+                        verdict = LiveVerdict(dropped={**bad, **{k: f"{why}; also {bad[k]}" if k in bad else why
+                                                                 for k, why in holds.items()}})
                 self._verdict = verdict
             except Exception as e:  # unreadable or missing file of a key the view needs: fail closed
                 what = str(e).replace(str(self.root / "bars") + os.sep, "")

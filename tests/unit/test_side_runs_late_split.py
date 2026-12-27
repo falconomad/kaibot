@@ -16,6 +16,7 @@ from test_side_runs import _any_time_of_day as _any_time_of_day
 
 from kaibot.engine import live_daily as ld
 from kaibot.evaluation import side_runs as sr
+from kaibot.ingest.daily_bars import bars_path
 
 I0, NOW = 280, datetime(2030, 1, 1, tzinfo=UTC)
 
@@ -47,6 +48,16 @@ class Store:
         row = {k: v for k, v in row.items() if k in d.columns}
         pq.write_table(pa.Table.from_pandas(pd.concat([d, pd.DataFrame([row])]), schema=t.schema,
                                             preserve_index=False), f)
+
+    def spoil(self, day):
+        """The bar of `day` with its high under its low: the gate leaves the stock out for it (`ohlc_order`)."""
+        f = bars_path(self.root / "daily", self.sym)
+        t = pq.read_table(f)
+        d = t.to_pandas()
+        at = (pd.to_datetime(d["date"]).dt.date == pd.Timestamp(day).date()).to_numpy()
+        assert at.sum() == 1
+        d.loc[at, "h"] = d.loc[at, "l"] * 0.9
+        pq.write_table(pa.Table.from_pandas(d, schema=t.schema, preserve_index=False), f)
 
     def evening(self, srv, i):
         return sr.evening(srv, through=self.data.day(i), loader=self.load, hold=lambda *a, **k: None, now=NOW,
@@ -91,6 +102,20 @@ def test_a_split_listed_some_evenings_late_is_waited_for_and_played_in_order(pla
     assert out["waiting"] == {} and out["played"] == late + 1 and srv.notes == {}
     assert srv.days == ref.days and srv.runs[1]["state"] == ref.runs[1]["state"]
     assert [r["kind"] for d in srv.days[1] for r in d["ledger"] if r["symbol"] == sym].count("split") == 1
+
+
+def test_an_older_bad_bar_of_the_stock_does_not_hide_the_split(plain, tmp_path):
+    """Round 22, remark 1: the gate gave one reason for a stock, the bad bar's, and the run played that evening with the
+    old shares at the new price."""
+    p, sym, x = plain
+    s, srv = Store(tmp_path / "s", sym, p.data.day(x)), Server(side_run(p.data, I0))
+    for i in range(I0, x):
+        s.evening(srv, i)
+    s.spoil(p.data.day(x - 3))
+    out = s.evening(srv, x)
+    assert out["played"] == 0 and list(out["waiting"]) == [1] and "no split is listed yet" in srv.notes[1]
+    why = s.load(p.data.day(x), NOW).dropped[sym]
+    assert why.startswith(f"{sym} {p.data.day(x)} split_not_applied:") and "ohlc_order" in why
 
 
 def test_a_split_never_listed_is_waited_for_as_long_as_the_gate_does_and_then_said(plain, tmp_path):
