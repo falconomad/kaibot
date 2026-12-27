@@ -3,7 +3,7 @@
 First on the engine's own rows (the real engine on SimBroker, tests/ticker_change_rows.py), then on random books: a book with renames
 must give the answers of the same book without them, under the name each holding has now.
 
-Round 29 in the same file: a stock taken over for cash is a sale (R29-APP-1)."""
+Round 29 in the same file: a stock taken over for cash is a sale (R29-APP-1), and a spin-off moves its cost (R29-APP-2)."""
 
 # ruff: noqa: E501  (the SQL and the expected rows read best whole)
 from __future__ import annotations
@@ -72,6 +72,10 @@ def page(start: dict | None, end: dict, orders: list, closed: list) -> dict[str,
         add(c["symbol"], c["dividends"])
     for o in orders:
         add(o["symbol"], o["qty"] * o["avg_px"] * (1 if o["side"] == "sell" else -1))
+    for book, k in ((end, 1), (start or {}, -1)):
+        for m in book.get("spin_offs", []):
+            add(m["parent"], k * m["usd"])
+            add(m["symbol"], -k * m["usd"])
     return {s: round(v, 2) for s, v in usd.items()}
 
 
@@ -427,6 +431,8 @@ def test_a_strange_event_costs_no_answer():
         b.event("14:31", "symbol_change_adopted", body)
     for body in ({}, {"symbol": "A"}, {"symbol": "A", "qty": 10}, {"symbol": "A", "qty": 0, "price": 5}, {"symbol": None, "qty": 1, "price": 5}, {"symbol": "ZZ", "qty": 1, "price": 5}, {"symbol": "A", "qty": "x", "price": 5}):
         b.event("14:31", "cash_merger_booked", body)
+    for body in ({}, {"parent": "A"}, {"parent": "A", "symbol": "AW"}, {"parent": "A", "symbol": "AW", "cost_basis": "x"}, {"parent": None, "symbol": "AW", "cost_basis": 5}):
+        b.event("14:31", "spin_off_adopted", body)
     b.day()
     got = raw(b.sql(), (*ALL, TAPE), both=True)
     assert got[:5] == got[5:]
@@ -580,6 +586,53 @@ def test_a_part_of_a_takeover_that_is_booked_late_is_a_sale_of_its_own():
     assert stocks(res, "contribution_usd") == {"A": (136,)} and page(None, {"positions": []}, orders, closed) == {"A": 136}
 
 
+# ---------------------------------------------------------------- R29-APP-2: a spin-off
+
+SPUN = ("ca_spinoff", "B|2026-08-04", 0.5)
+
+
+@needs_pg
+@pytest.mark.parametrize(("plan", "rules"), [(HOLD, 1), (HOLD, 2), ((("B", "C"), None, ("C",)), 1)])
+def test_a_spin_off_moves_its_cost_from_the_parent_to_the_new_stock(plan, rules):
+    calls = (*ALL, "public.kb_results({r}, '2026-08-04')", "public.kb_book({r}, '2026-08-03')", "public.kb_results({r}, '2026-08-05')", "public.kb_book({r}, '2026-08-04')")
+    closed, res, orders, book, week, monday, last, tuesday = engine(SPUN, plan=plan, calls=calls, rules=rules)
+    moved = 225.66 * rules
+    assert book["spin_offs"] == tuesday["spin_offs"] == [{"parent": "B", "symbol": "BW", "usd": moved}] and "spin_offs" not in monday
+    if rules == 1:
+        assert [(c["symbol"], c["pnl_usd"]) for c in closed if c["symbol"] == "BW"] == [("BW", -8.45)]
+        assert stocks(res, "state", "contribution_usd", "contribution_pct")["BW"] == ("sold", -8.45, -3.74)
+    # each stock: what it is worth above its cost now (Portfolio), and what its sales brought (Closed; a part sold: its own result)
+    for s, (usd, gain) in stocks(res, "contribution_usd", "open_gain_usd").items():
+        sold = sum(c["pnl_usd"] + c["dividends"] for c in closed if c["symbol"] == s)
+        if s != "BW" or rules == 1:
+            assert abs(usd - (gain or 0) - sold) < 0.05, (s, usd, gain, sold)
+    for start, r in ((None, res), (monday, week), (tuesday, last)):
+        since = r["from"]
+        got, want = page(start, book, [o for o in orders if o["session"] >= since], closed if since < "2026-08-05" else [c for c in closed if c["closed_session"] >= since]), {k: v[0] for k, v in stocks(r, "contribution_usd").items()}
+        assert set(got) >= set(want) and all(abs(got[k] - want.get(k, 0)) < 0.03 for k in got), (since, got, want)
+        assert abs(r["total"]["other_usd"]) < 0.1
+    # in a period after it nothing moves any more
+    old = engine(SPUN, plan=plan, calls=calls, rules=rules, old=True)
+    assert old[6]["stocks"] == last["stocks"] and stocks(old[1], "contribution_usd")["BW"][0] > 200 * rules
+
+
+@needs_pg
+def test_a_spin_off_is_found_under_the_names_of_now():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.day()
+    b.event("14:31", "spin_off_adopted", {"parent": "A", "symbol": "AW", "qty": 5, "cost_basis": 200.0, "ref": "x"})
+    b.held[("tm", "A")]["cost"] = 80.0
+    b.held[("tm", "AW")] = {"qty": 5, "cost": 40.0, "px": 40.0, "day": str(b.d), "div": 0.0}
+    b.day(A=82, AW=43)
+    b.change("A", "AN")
+    b.change("AW", "W")
+    b.day()
+    closed, res, orders, book = ask(b.sql(), *ALL)
+    assert stocks(res, "contribution_usd", "contribution_pct") == {"AN": (20, 2.5), "W": (15, 7.5)}
+    assert page(None, book, orders, closed) == {"AN": 20, "W": 15}
+
+
 # ---------------------------------------------------------------- what the web test reads (apps/web/src/auditloop28.test.ts)
 
 ANSWERS = ROOT / "apps/web/src/testkit.auditloop28.answers.json"
@@ -606,9 +659,9 @@ ANSWERS29 = ROOT / "apps/web/src/testkit.auditloop29.answers.json"
 
 
 def answers29() -> dict:
-    """The engine's three days with B taken over for cash before the open of the second."""
+    """The engine's three days with B taken over for cash, and with BW spun off from B, both before the open of the second."""
     calls = (BOOK, "public.kb_book({r}, '2026-08-03')", ORDERS, CLOSED, TAPE, STATEMENT)
-    out = {k: dict(zip(("book", "start", "orders", "closed", "tape", "statement"), engine(f, plan=HOLD, calls=calls), strict=True)) for k, f in (("taken", TAKEN),)}
+    out = {k: dict(zip(("book", "start", "orders", "closed", "tape", "statement"), engine(f, plan=HOLD, calls=calls), strict=True)) for k, f in (("taken", TAKEN), ("spun", SPUN))}
     for a in out.values():
         for b in (a["book"], a["start"]):
             b.pop("reconciled")

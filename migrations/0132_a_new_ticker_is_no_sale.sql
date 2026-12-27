@@ -1,7 +1,8 @@
--- 0132 (frontend, 27 Dec 2026; audit loop, R28-APP-1, R29-APP-1): a held stock whose ticker changes is not a sale; one taken over for cash is.
+-- 0132 (frontend, 27 Dec 2026; audit loop, R28-APP-1, R29-APP-1, R29-APP-2): a held stock whose ticker changes is not a sale; one taken over for cash is.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
--- After 0131 (refused without it). Before or after the website, the apps and the engine: no key of an answer changes.
+-- After 0131 (refused without it). Before or after the website, the apps and the engine: one key is new, kb_book's `spin_offs`, and only a
+-- run that had a spin-off gets it (an older page does not read it).
 --
 -- What changes. When a held stock gets another ticker, or its company is taken over for shares, the engine books it (same cost, one
 -- `symbol_change_adopted`) and writes its rows under the new name from then on. The functions behind Results and the closed holdings
@@ -14,10 +15,12 @@
 -- without a `multi_day_fill`, so the stock was gone from these four without a sale (Results showed no stock figures at all), and from
 --   kb_statement, kb_tape        0121's bodies (the monthly statement with its CSV files, and Activity)
 -- They read that event as the sale it is, in old runs too, and count it once if the engine writes a fill for the same shares as well.
+-- A spin-off moves a part of what its parent cost to the new stock: kb_results counts it so, and kb_book lists it (`spin_offs`) for the page,
+-- which adds up its stocks itself. Before, the parent showed a loss and the new stock a gain out of nothing.
 -- After a merger the shares held before it are given in the shares that came for them, their price to match, as after a split; an order
 -- of before in Results keeps its own shares and price. Activity and the statement name a stock as it was called that day, as before.
 -- Five helpers are new, for these six only: kaibot.symbol_changes, kaibot.symbol_now, kaibot.positions_now, kaibot.takeover_sales and
--- kaibot.events_now. A run without such a change or takeover reads the same rows as before and gets the same answer, to the byte.
+-- kaibot.events_now. A run without such a change, takeover or spin-off reads the same rows as before and gets the same answer, to the byte.
 -- A ticker that another company gets later is another stock: a change counts for what was booked before it.
 -- The six keep their signatures and rights. No table, index, view, column or row changes. Any time, also while the engine runs (it
 -- calls none of it). Changes no order, size, price or stop. Creates no trial.
@@ -459,6 +462,14 @@ begin
                              and n.session = b.booked and n.qty > 0 and n.opened_session is not distinct from p.opened_session)
          group by p.strategy, p.symbol, p.opened_session, b.booked, p.dividends) w
      group by 1, 2, 3, 4
+  ), moved as materialized (
+    -- 0132: a spin-off takes a part of what its parent cost along to the new stock (R29-APP-2)
+    select case when v_changes is null then m.symbol else (kaibot.symbol_now(v_changes, m.symbol, e.id)).symbol end as symbol, sum(m.usd) as usd
+      from kaibot.event e, lateral (values (e.payload->>'parent', (e.payload->>'cost_basis')::numeric), (e.payload->>'symbol', -(e.payload->>'cost_basis')::numeric)) m(symbol, usd)
+     where e.run_id = p_run and e.type = 'spin_off_adopted' and jsonb_typeof(e.payload->'cost_basis') = 'number'
+       and e.payload->>'parent' <> '' and e.payload->>'symbol' <> ''
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
+     group by 1
   ), ord as (
     select coalesce(e.payload->>'coid', 'event-' || e.id) as oid, min(e.id) as eid, e.payload->>'strategy' as rule,
            e.payload->>'symbol' as symbol, e.payload->>'side' as side,
@@ -563,11 +574,11 @@ begin
        'max_below_peak_pct', round(greatest(max(case when d.peak > 0 then (d.peak - d.eq) / d.peak * 100 else 0 end), 0), 2),
        'sold', (select count(*) from ordx o where o.side = 'sell'), 'bought', (select count(*) from ordx o where o.side = 'buy'))
        from days d where d.f_spy > 0 and d.f_same > 0),
-    -- per stock over the range: value at the range's end (0 if sold) + sales - value at the start - buys + dividends
+    -- per stock over the range: value at the range's end (0 if sold) + sales - value at the start - buys + dividends; 0132: + the cost a spin-off moved
     (select coalesce(jsonb_agg(jsonb_build_object(
         'symbol', s.symbol, 'state', case when s.end_qty > 0 then 'open' else 'sold' end,
         'contribution_usd', round(s.contrib, 2),
-        'contribution_pct', case when s.start_val + s.buys > 0 then round(s.contrib / (s.start_val + s.buys) * 100, 2) end,
+        'contribution_pct', case when s.start_val + s.buys - s.moved > 0 then round(s.contrib / (s.start_val + s.buys - s.moved) * 100, 2) end,
         'start_value', round(s.start_val, 2), 'end_value', round(s.end_val, 2), 'bought_usd', round(s.buys, 2),
         'sold_usd', round(s.sells, 2), 'dividends', round(s.div, 2),
         'qty', s.end_qty, 'realized_usd', s.realized,
@@ -580,15 +591,16 @@ begin
          coalesce((select sum(o.qty * o.px) from ordx o where o.symbol = k.symbol and o.side = 'buy'), 0) as buys,
          coalesce((select sum(o.qty * o.px) from ordx o where o.symbol = k.symbol and o.side = 'sell'), 0) as sells,
          (select sum(o.pnl_usd) from ordx o where o.symbol = k.symbol and o.side = 'sell') as realized,
-         coalesce(dv.div, 0) as div,
+         coalesce(dv.div, 0) as div, coalesce(mv.usd, 0) as moved,
          coalesce(en.val, 0)
            + coalesce((select sum(o.qty * o.px) from ordx o where o.symbol = k.symbol and o.side = 'sell'), 0)
            - coalesce(st.val, 0)
            - coalesce((select sum(o.qty * o.px) from ordx o where o.symbol = k.symbol and o.side = 'buy'), 0)
-           + coalesce(dv.div, 0) as contrib
+           + coalesce(dv.div, 0) + coalesce(mv.usd, 0) as contrib
        from (select distinct o.symbol from ordx o
              union select p.symbol from pos p
               where p.run_id = p_run and p.qty > 0 and (p.session = v_prev or p.session = v_last)) k
+       left join moved mv on mv.symbol = k.symbol
        left join lateral (select sum(p.qty * p.mark) as val from pos p
                            where p.run_id = p_run and p.symbol = k.symbol and p.session = v_prev) st on true
        left join lateral (select sum(p.qty * p.mark) as val, sum(p.qty) as qty,
@@ -722,7 +734,7 @@ end $$;
 -- ---------- 5) the book at a close: 0129's body ----------
 create or replace function public.kb_book(p_run bigint, p_session date default null) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare d date; l kaibot.ledger_day; div numeric;
+declare d date; l kaibot.ledger_day; div numeric; spins jsonb;
   v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
   v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new', 'cash'));  -- the stocks of those
 begin
@@ -734,7 +746,15 @@ begin
       'exposure', null, 'reconciled', null);
   end if;
   select coalesce(sum(x.dividends), 0) into div from kaibot.ledger_day x where x.run_id = p_run and x.session <= d;
-  return jsonb_build_object(
+  -- 0132: what each spin-off up to this close took of its parent's cost, for the page's result of each stock (R29-APP-2); almost every run has none
+  select jsonb_agg(jsonb_build_object('parent', case when v_changes is null then e.payload->>'parent' else (kaibot.symbol_now(v_changes, e.payload->>'parent', e.id)).symbol end,
+                                      'symbol', case when v_changes is null then e.payload->>'symbol' else (kaibot.symbol_now(v_changes, e.payload->>'symbol', e.id)).symbol end,
+                                      'usd', (e.payload->>'cost_basis')::numeric) order by e.id) into spins
+    from kaibot.event e
+   where e.run_id = p_run and e.type = 'spin_off_adopted' and jsonb_typeof(e.payload->'cost_basis') = 'number'
+     and e.payload->>'parent' <> '' and e.payload->>'symbol' <> ''
+     and (select min(x.session) from kaibot.ledger_day x where x.run_id = p_run and x.ts >= e.ts) <= d;
+  return case when spins is null then '{}'::jsonb else jsonb_build_object('spin_offs', spins) end || jsonb_build_object(
     'run_id', p_run,
     'session', d,
     'mtm', jsonb_build_object(

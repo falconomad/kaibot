@@ -57,9 +57,9 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # each of these lines is back, reading `pos` and `ev` (the rows under the name a stock has now) in place of the
     # two tables (R28-APP-1); tests/test_audit_loop_28_0132_sql.py runs both bodies beside each other
     ("0132", "public.kb_book_closed"): (25, "a holding's rows and events under the name it has now"),
-    ("0132", "public.kb_results"): (23, "a holding's rows and events under the name it has now"),
+    ("0132", "public.kb_results"): (26, "a holding's rows and events under the name it has now"),
     ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
-    ("0132", "public.kb_book"): (5, "the stock under the name it has now"),
+    ("0132", "public.kb_book"): (7, "the stock under the name it has now; what a spin-off moved"),
     ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
 }
 
