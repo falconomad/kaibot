@@ -71,12 +71,13 @@ export const sectorText = (raw: unknown) => { const s = str(raw, 40); return s &
 export type OrderState = "planned" | "working" | "filled" | "canceled" | "refused" | "deferred" | /** R11-APP-1: some of its shares, not all */ "part";
 const STATES: OrderState[] = ["planned", "working", "filled", "canceled", "refused", "deferred"];
 export interface PlanOrder { symbol: string; action: "buy" | "sell" | "resize"; sharesNow: number; sharesTarget: number; why: string | null; state: OrderState; /** why it was not sent, in the engine's words (from 0124; lib/planwords.ts) */ held?: string; /** the shares of it that were filled on its own day, when `state` is "part" */ got?: number }
-export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** false: the rule gave no list */ decides?: boolean; note: string | null;
+export interface Plan { rule: string; decidedAfter: string | null; fillsAt: string | null; orders: PlanOrder[]; sellSoon: string[]; /** the names it may buy, best first */ buySoon?: string[]; /** the sizes were worked out: `orders` is all there is */ sized?: boolean; /** why no buy of it goes out as things stand (R23-APP-1, lib/planwords.ts withStop) */ stop?: BuyStop; /** false: the rule gave no list */ decides?: boolean; note: string | null;
   /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null;
   /** from 0126: the rule's own limit that held its buys, and the stocks of which one share is too dear (lib/planwords.ts leftOut) */ paused?: PauseLimit; unaffordable?: string[];
   /** from 0127: the stocks whose buy the rule's "orders at most" limit left out (the plan event's `over_orders_max`, Monday's engine) */ overOrders?: string[];
   /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
    *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
+export type BuyStop = "sale" | "new_run" | "ended" | "paused";
 export type PauseLimit = "week_loss" | "month_loss" | "losing_sales";
 export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {

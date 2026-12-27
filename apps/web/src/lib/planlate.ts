@@ -46,6 +46,11 @@ export function lateSend(plan: Pick<Plan, "rule" | "fillsAt">, carries: Carry[])
 const sendUntil = (session: string | null) => hm(session ? sendUntilMin(session) : 15 * 60 + 57);
 const short = (d: string) => dateWord(d); // #1328
 
+/** R23-APP-1: a decision taken late whose orders are not worked out yet, as things stand */
+const ALL_SOLD = "As it stands no buy goes out at this close: everything is to be sold.";
+const STOPPED = { sale: ALL_SOLD, new_run: ALL_SOLD, ended: "The run has ended, so its orders do not go out.",
+  paused: "Its sales go out at this close as usual; no buy goes out while the run is paused." };
+
 export interface PlanNote { key: string; rule: string; title: string; text: string; skipped: { symbol: string; text: string }[] }
 
 /** What the panel says, one note per rule and state. `today` is the ET date. */
@@ -56,7 +61,7 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
     if (time && pl.fillsAt && pl.fillsAt >= today)
       out.push({ key: `${pl.rule}-decision`, rule: pl.rule, title: `Decided late, at ${time} ET`,
         text: `This decision is normally taken after the close${pl.decidedAfter ? ` of ${short(pl.decidedAfter)}` : ""}. It was taken during the session instead. ${
-          time < sendUntil(pl.fillsAt) ? "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
+          time < sendUntil(pl.fillsAt) ? pl.stop && !pl.sized ? STOPPED[pl.stop] : "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
         skipped: [] });
     const c = lateSend(pl, carries), l = pl.last;
     // R10-APP-1: the engine writes that event before it looks whether buying is allowed: a pause or a stop held its buys back
