@@ -3,7 +3,7 @@ import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { LOST_AUTHENTICATOR, isCode, tryCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, isCode, isGone, tryCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
@@ -129,19 +129,20 @@ export function MfaCode({ session }: { session: Session }) {
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const [err, setErr] = useState("");
-  // The account's factors as the server has them now (the session's copy is from when its token was issued).
-  useEffect(() => {
-    let live = true;
-    supa.auth.mfa.listFactors().then(({ data }) => { if (live && data?.totp[0]) setIds(data.totp.map((f) => f.id)); }, () => {});
-    return () => { live = false; };
-  }, []);
+  // The account's factors as the server has them now (the session's copy is from when its token was issued). R28-APP-2: none is
+  // left (removed elsewhere, or after a lost phone): a renewed session says so and the gate asks for no code. Once for each look.
+  const look = () => supa.auth.mfa.listFactors().then(({ data }) => {
+    if (data) setIds(data.totp.map((f) => f.id));
+    if (data && !data.totp.length) return supa.auth.refreshSession();
+  }).catch(() => {});
+  useEffect(() => { void look(); }, []);
 
   async function check(e: React.FormEvent) {
     e.preventDefault();
     if (!ids.length || !isCode(code)) return;
     setState("checking");
     const { error } = await tryCode(supa.auth.mfa, ids, code);
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
+    if (error) { setErr(codeError(error)); setState("error"); setCode(""); if (isGone(error)) void look(); }
     // right: the button keeps "Checking…" until the gate takes this card away
   }
 
@@ -154,7 +155,7 @@ export function MfaCode({ session }: { session: Session }) {
         <label className="cap" htmlFor="mfa-code">6-digit code</label>
         <input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
           value={code} onChange={(e) => setCode(e.target.value)} aria-describedby={state === "error" ? "mfa-err" : undefined} />
-        {state === "error" && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
+        {state === "error" && ids.length > 0 && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
         {!ids.length && <p className="loss" style={{ margin: 0 }} role="alert">{NO_FACTOR}</p>}
         <button className="primary" disabled={state === "checking" || !ids.length || !isCode(code)}>
           {state === "checking" ? "Checking…" : "Continue"}</button>
