@@ -24,7 +24,7 @@ export interface SheetProps { open: boolean; onClose: () => void; title: ReactNo
 export function Sheet({ open, onClose, title, label, children, start, nav, footer, busy = false, hold, testID }: SheetProps) {
   const t = useTheme(), still = useStill(), edge = useEdges(), { height, width, fontScale } = useWindowDimensions();
   // on a narrow phone or with larger text the two arrows would break the title's words: they get a line of their own
-  const under = !!nav && (width < 390 || fontScale > 1.1);
+  const under = !!nav && (width <= 420 || fontScale > 1.1);
   const [shown, setShown] = useState(open), since = useRef(0);
   if (open && !shown) setShown(true);
   useEffect(() => { if (open) since.current = Date.now(); }, [open]);

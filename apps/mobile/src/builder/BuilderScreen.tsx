@@ -19,6 +19,7 @@ import { profileKey, testedWords } from "@kaibot/shared/profiles/custom/useCaps"
 import { Missing, NetsConfirm, SaveLine } from "../custom/parts";
 import { toRules } from "../rules/nav";
 import { say } from "../rules/parts";
+import { useGate } from "../run";
 import { useTheme } from "../theme";
 import { Back } from "../ui/Back";
 import { Button } from "../ui/Button";
@@ -79,7 +80,9 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
   const { b, c, at, all, adding, step, last, go, busy } = x;
   const where = `${at}${adding}${all}`, was = useRef(where), title = x.title;
   useEffect(() => { if (was.current === where) return; was.current = where; top.current?.scrollTo({ y: 0, animated: false }); say(all || adding ? title : `Step ${at + 1} of ${STEPS.length}: ${title}`); }, [where, all, adding, at, title]);
-  const leave = () => { if (now) router.dismissTo(savedPath(now.id) as never); else toRules(); }, back = () => { if (all) x.toggleAll(); else if (!x.back()) leave(); };
+  // without a run Rules leads to the start page: the one underneath, never a second one over the builder
+  const none = useGate()?.kind === "none", rules = () => { if (none) router.dismissTo("/start"); else toRules(); };
+  const leave = () => { if (now) router.dismissTo(savedPath(now.id) as never); else rules(); }, back = () => { if (all) x.toggleAll(); else if (!x.back()) leave(); };
   useBackCloses(true, back, busy);
   const body = all ? <AllSteps words={x.words} at={at} go={go} /> : adding ? <AddSignal b={b} done={() => go(1)} />
     : [<StocksStep key="0" b={b} />, <SignalsStep key="1" b={b} add={() => go(1, { add: "1" })} />, <ChecksStep key="2" b={b} />, <MarketStep key="3" b={b} />, <BuyingStep key="4" b={b} />, <SizeStep key="5" b={b} />,
@@ -108,7 +111,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
           <Button small icon={<Icon d={ICONS.list} size={17} color={t.c.text} />} label={all ? "All steps" : `Step ${at + 1} of ${STEPS.length}`} hint={all ? "Goes back to the step" : "Shows all steps"} onPress={x.toggleAll} style={{ paddingHorizontal: t.space[4] }} /><NetWord off={x.off} /></View>
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", gap: 2 }}>{STEPS.map((y, i) => <View key={y.id} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i <= at ? t.c.pCustom : t.c.lineStrong }} />)}</View>
       </View>
-      {all && <Back label={RULES_BACK.label} onPress={toRules} />}
+      {all && <Back label={RULES_BACK.label} onPress={rules} />}
       <T size="xl" weight="600" accessibilityRole="header">{title}</T>
       {x.why && <T size="sm" tone="down" accessibilityRole="alert">{x.why}</T>}
       {x.notes.map((n) => <T key={n} size="sm" tone="text2" accessibilityLiveRegion="polite">{n}</T>)}

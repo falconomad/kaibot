@@ -379,7 +379,14 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (!runs.data) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   // Profiles v1 section 4 (F1, #1911): with no run yet the profile picker is the first screen ("Start your first paper run")
-  if (!run) return <Navigate to="/start" replace />;
+  // The Custom set-up is on the way to that run (R22-APP-1): the start page's plain header and no run behind the page.
+  if (!run) return !pathname.startsWith("/profiles/") ? <Navigate to="/start" replace /> : (
+    <div className="shell">
+      <header className="top"><div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill">PAPER</span></div></header>
+      <div className="body"><main id="main" ref={mainRef} tabIndex={-1}><Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}><KeptPages context={null} /></Suspense></main></div>
+      <TabBar dot={null} />
+      <footer className="site-foot"><LogoCredit /></footer>
+    </div>);
 
   const lv = run.level ? LEVELS[run.level] : null;
   const events = healthQ.data?.events;

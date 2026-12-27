@@ -63,7 +63,7 @@ export function ValueSlider({ f, name = label(f), value, disabled, put, bad: set
   const before = useRef<number | null>(null);
   const lo = f.min ?? 0, hi = f.max ?? 100, st = stepOf(f), round = (n: number) => Math.round(Math.min(hi, Math.max(lo, n)) * 100) / 100, say = bad ?? error ?? null;
   const move = (n: number) => { before.current = null; setBad(null); setInvalid(false); put(round(n)); };
-  const nudge = (d: 1 | -1) => move(Math.round(value / st) * st + d * st), unit = f.unit === "%" ? "%" : AFFIX[f.key]?.[1].trim() ?? "", wide = f.key === "test_pot" || f.key === "check_traded_min", words = f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim();
+  const nudge = (d: 1 | -1) => move(Math.round(value / st) * st + d * st), unit = f.unit === "%" ? "%" : AFFIX[f.key]?.[1].trim() ?? "", wide = f.key === "test_pot" || f.key === "check_traded_min", words = f.unit === "%" ? `${show(f, value)}${NEW_KEYS.has(f.key) ? "" : " of the pot"}` : `${show(f, value)} ${f.unit ?? ""}`.trim();
   return (
     <View style={{ gap: t.space[1] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>

@@ -43,7 +43,7 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
     <div className="cp-slider" style={{ ["--p" as string]: `${(((value - lo) / (hi - lo || 1)) * 100).toFixed(1)}%` }}>
       <button type="button" className="cp-stp" aria-label={`${name}: less`} disabled={disabled || value <= lo} onClick={() => nudge(-1)}><Icon d={ICON.minus} /></button>
       <input type="range" className="cp-range" min={f.min ?? 0} max={f.max ?? 100} step={st} value={value} disabled={disabled} aria-labelledby={labelId}
-        aria-valuetext={f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
+        aria-valuetext={f.unit === "%" ? `${show(f, value)}${NEW_KEYS.has(f.key) ? "" : " of the pot"}` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
         onChange={(e) => { before.current = null; onBad(false); put(Number(e.currentTarget.value)); }} />
       <button type="button" className="cp-stp" aria-label={`${name}: more`} disabled={disabled || value >= hi} onClick={() => nudge(1)}><Icon d={ICON.plus} /></button>
       <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId} onBlur={() => { before.current = null; if (!bad) setText(String(value)); }}
