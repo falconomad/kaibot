@@ -49,6 +49,13 @@ held for a person's check, the job plays nothing, reads nothing and ends with ex
 at its next tick, and the session is played once, when the prices are there. Past 03:30 ET, or held, each waiting run
 says why on its page. When the opening's reads are used up, every waiting run says that (D8-8).
 
+A split listed late (R21-ENGINE-1): a held stock whose price moved like a split in the session to play, with none in the
+corporate-actions table, stops the run there with a note while the main run's gate would keep that stock too
+(`SPLIT_HOLD_SESSIONS` sessions). Once it is listed (or confirmed as a real move) the missed evenings are played in
+order. After those sessions the step is played as a real price change, and the run says so from then on
+(`state["unlisted"]`). A stock only about to be bought is left out that evening. A dividend, or a split too small to
+show in the price, that is listed after its session was played is never booked.
+
 Not modelled: the pre-open review, live quotes, filing flags, halts, unfilled paper orders, spin-off shares, and what
 the main run's daily-data checks block (`ingest/entry_checks`, docs/ops/failsafe.md): every buy while SPY's bar is
 missing or wrong, the index change log is too old or members have no prices; a buy of a stock with a stale or wrong
@@ -63,6 +70,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict, replace
@@ -85,6 +93,7 @@ from kaibot.engine.daily import (
 )
 from kaibot.engine.owner_limits import Past, split_exits
 from kaibot.engine.profile_limits import nets_refusal, relaxed_refusal
+from kaibot.ingest.entry_checks import SPLIT_HOLD_SESSIONS
 from kaibot.risk.gate import CUSTOM_BOOK_KEYS, book_run_ended
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -109,6 +118,7 @@ STATE_VERSION = 1
 NOT_IN_VIEW = "not_in_daily_view"
 RUN_END = "run_end"
 MAYBE_STOPPED = "buy (the daily loss cap was passed by the close: the main run may not have bought)"
+SPLIT_STEP = re.compile(r" (\d{4}-\d\d-\d\d) split_not_applied:")  # the session in the gate's reason (`split_holds`)
 
 
 class Refused(Exception):
@@ -240,6 +250,22 @@ def with_columns(data: DailyData, symbols: Sequence[str]) -> DailyData:
 # ---------------------------------------------------------------- one session
 
 
+def split_steps(data: DailyData) -> dict[str, date]:
+    """The stocks the gate keeps tonight for a split-sized step no split explains -> the session of that step."""
+    got = {s: SPLIT_STEP.search(why) for s, why in data.dropped.items()}
+    return {s: date.fromisoformat(m[1]) for s, m in got.items() if m}
+
+
+def not_bought(st: DayState, out: Sequence[str]) -> DayState:
+    """`st` without the buys of the stocks in `out` that it was about to make (none of them is held)."""
+    tl, pl = st.target, st.plan
+    if tl is not None:
+        tl = replace(tl, weights={s: w for s, w in tl.weights.items() if s not in out})
+    if pl is not None:
+        pl = replace(pl, targets=tuple(t for t in pl.targets if t[0] not in out))
+    return replace(st, target=tl, plan=pl)
+
+
 def _num(x, digits: int = 6) -> float | None:
     if x is None:
         return None
@@ -307,12 +333,14 @@ def _in_force(run: Mapping, version: Mapping, nofilter_trial: object, data: Dail
     return rule, pol, profile, data
 
 
-def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: object) -> dict:
+def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: object,
+         newest: date | None = None) -> dict:
     """Session `day` of one side run: {"day", "ledger", "state", "end", "note"}, the first four as
     `kb_helper_side_run_record` takes them.
-    `data`: the view of that evening, its last row is `day`. Pure: no network, no file, no clock."""
+    `data`: the view of that evening, its last row is `day`. `newest`: the last session the store has prices of (None:
+    `day`), for how long a split may still be listed. Pure: no network, no file, no clock."""
     from kaibot.engine.live_daily import held_in_doubt, kept_held, sold_outside
-    from kaibot.ingest.nyse_sessions import open_utc
+    from kaibot.ingest.nyse_sessions import open_utc, sessions
 
     i = data.index_of(day)
     if i != len(data.dates) - 1:
@@ -354,6 +382,22 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
             moved = [{"kind": "symbol_change", "symbol": new, "reason": f"was {was}"} for was, new in names.items()]
     wanted = [] if st is None else [*(p.symbol for p in st.positions), *(st.target.weights if st.target else {}),
                                     *(s for s, _, _ in (st.plan.targets if st.plan else ()))]
+    steps, unlisted, left_out = split_steps(data), dict(old.get("unlisted") or {}), []
+    if st is not None and steps:
+        # held over the step; one bought in that session or later was bought at the new price
+        over = {p.symbol: steps[p.symbol] for p in st.positions if p.symbol in steps and p.entry < steps[p.symbol]}
+        new = sorted(s for s, d in over.items() if d == day)
+        if new and len(sessions(day, newest or day)) <= SPLIT_HOLD_SESSIONS:  # as long as the gate keeps it
+            raise Refused(f"waits: on {day} the price of {', '.join(new[:5])}{' and others' if len(new) > 5 else ''} "
+                          "moved as in a share split, but no split is listed yet. The missed evenings are played in "
+                          f"order once that is clear, or after {SPLIT_HOLD_SESSIONS} trading days")
+        unlisted = {**{s: str(d) for s, d in over.items()}, **unlisted}  # the first one counts: wrong from there on
+        held_now = {p.symbol for p in st.positions}
+        due_buys = st.target.weights if st.target else [
+            s for s, q, _ in (st.plan.targets if st.plan else ()) if q > 0 and s not in st.plan.ended]
+        left_out = sorted({s for s in due_buys if steps.get(s) == day and s not in held_now})
+        if left_out:
+            st = not_bought(st, left_out)
     known = set(data._col)
     view = with_columns(data, wanted)
     before = {} if st is None else {p.symbol: p.qty for p in st.positions}
@@ -369,7 +413,15 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
     passed = cap is not None and st.equity <= float(row["start"]) * (1 - cap / 100)
     ledger = moved + ledger_rows(r.booked, r.book.trades, before, MAYBE_STOPPED if passed else "buy")
     note = f"no buys on {day}: the book opened past its daily loss cap ({cap:g}%)" if r.loss_stops else None
-    note = refused or note
+    said = [refused or note]
+    if left_out:
+        said.append(f"not bought on {day}: {', '.join(left_out)} (the price moved as in a share split, but none is "
+                    "listed)")
+    if unlisted:  # said for good: the recorded figures stay as they are
+        said.append(f"{', '.join(f'{s} ({d})' for s, d in unlisted.items())}: the price moved as in a share split, but "
+                    "none was listed in time. It counts as a real price change; if it was a split, this run's figures "
+                    "are wrong since then")
+    note = "; ".join(x for x in said if x) or None
     # a company whose bars stopped: after FILL_SESSIONS sessions without one it is closed at its last mark (its venue
     # would have paid it out); a name only dropped by tonight's price check waits
     held = {p.symbol: p for p in st.positions}
@@ -416,8 +468,9 @@ def play(run: Mapping, day: date, nxt: date, data: DailyData, nofilter_trial: ob
                 "positions": [{"symbol": s, "qty": _num(p.qty), "avg_cost": _num(p.cost / p.qty), "mark": _num(p.mark),
                                "value": _num(p.qty * p.mark), "since": str(p.entry)} for s, p in held.items()]},
         "ledger": ledger, "end": end, "note": note,
-        "state": state_json(st, rule=rule.name, version=int(version["version"]), peak=peak, ending=ending, idle=idle,
-                            keys={s: ticker_key.get(s, keys.get(s, s)) for s in held})}
+        "state": {**state_json(st, rule=rule.name, version=int(version["version"]), peak=peak, ending=ending, idle=idle,
+                               keys={s: ticker_key.get(s, keys.get(s, s)) for s in held}),
+                  **({"unlisted": unlisted} if unlisted else {})}}
 
 
 # ---------------------------------------------------------------- the evening
@@ -528,7 +581,7 @@ def evening(session, *, root: Path = ROOT, through: date | None = None, loader: 
         nxt = first_session_opening_after(open_utc(day))
         for r in now_playing:
             try:
-                res = play(r, day, nxt, data, trial)
+                res = play(r, day, nxt, data, trial, through)
             except (Refused, rp.ProfileUnreadable) as e:
                 wait(r["id"], str(e), failed=isinstance(e, rp.ProfileUnreadable))
                 continue
