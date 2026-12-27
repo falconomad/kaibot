@@ -81,7 +81,9 @@ COPIED = {
     "0133": {"kaibot.notify_due(timestamptz)": ("0130", "bfc0a285a11c"),
              "kaibot.notify_handle(bigint, timestamptz)": ("0131", "66def89e589b"),
              "kaibot.plan_left_out(bigint, text, date)": ("0127", "c5f9ef541f51"),
-             "public.kb_multiday_plan(bigint)": ("0127", "ca625fa6d270")},
+             "public.kb_book_closed(bigint, int)": ("0132", "afce22cc72fb"),
+             "public.kb_multiday_plan(bigint)": ("0127", "ca625fa6d270"),
+             "public.kb_results(bigint, date, date)": ("0132", "7ecbbd1d6e86")},
 }
 
 

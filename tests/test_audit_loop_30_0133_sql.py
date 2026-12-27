@@ -13,9 +13,12 @@ import re
 from pathlib import Path
 
 import pytest
+from test_audit_loop_7_0122_sql import _fn
 from test_audit_loop_15_0126_sql import plan, said
+from test_audit_loop_28_0132_sql import ALL, CLOSED, SPUN, Book, ask, engine, page, raw, stocks
 from test_notifications_run_0124_sql import AFTER, DAY, NEW_RUN, REMIND, SILENT, decided, ev, told
 from test_push_notifications_sql import OWNER, SEED, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+from ticker_change_rows import engine_rows, rows_sql
 
 from kaibot.risk.portfolio import Instrument, PortfolioBuilder, TargetList
 from kaibot.risk.profiles import load_book_limits
@@ -275,14 +278,76 @@ def test_a_plan_without_such_a_reason_and_shapes_that_are_not_known_change_nothi
     assert rules(NEW_RUN, decided(), plan(sizing={"left_out": {"cash": ["NEE"]}}, run=":r2"))["limits"] == []
 
 
+# ---------------------------------------------------------------- the review's remark on 0132: a parent sold on its spin-off day
+
+OUT = (("B", "C"), ("C",), None)  # B bought on Monday, BW spun off from it on Tuesday morning, B and BW sold that evening
+
+
+def realized(res: dict) -> dict:
+    return {s["symbol"]: s["pnl_usd"] for w in res["weeks"] for s in w["sales"]}
+
+
+@needs_pg
+@pytest.mark.parametrize("rules", [1, 2])
+def test_a_parent_sold_on_its_spin_off_day_is_judged_on_the_cost_it_has_left(rules):
+    """The engine's rows (tests/ticker_change_rows.py). Its row of that day, without shares, has the cost of after the spin-off."""
+    day = {p["strategy"]: p["avg_cost"] for p in engine_rows(OUT, SPUN, rules=rules)["ledger_position"] if (p["session"], p["symbol"]) == ("2026-08-04", "B")}
+    closed, res, orders, book = engine(SPUN, plan=OUT, rules=rules)
+    of = [c for c in closed if c["symbol"] == "B"]
+    assert [(c["avg_cost"], c["pnl_usd"], [x["pnl_usd"] for x in c["sales"]]) for c in of] == [(day[c["rule"]], 240.42, [240.42]) for c in of] and len(of) == rules
+    assert realized(res)["B"] == 240.42 and all(abs(x - 240.42 * rules) < 0.02 for x in stocks(res, "contribution_usd", "realized_usd")["B"])
+    assert abs(page(None, book, orders, closed)["B"] - 240.42 * rules) < 0.03
+
+
+@needs_pg
+def test_a_part_sold_that_day_a_split_and_a_new_name_beside_it():
+    # made by hand, as the engine books it: 10 A of $100; a spin-off takes $200 of the $1,000
+    def spun(*, split: float = 1, name: str = "A", sold: int = 10, rest: int = 0):
+        b = Book()
+        b.fill("buy", "A", 10, 100.0)
+        b.day()
+        if name != "A":
+            b.change("A", name)
+        b.event("14:31", "spin_off_adopted", {"parent": name, "symbol": "AW", "qty": 5, "cost_basis": 200.0, "ref": "x"})
+        b.held[("tm", name)]["cost"] = 80.0
+        b.held[("tm", "AW")] = {"qty": 5, "cost": 40.0, "px": 40.0, "day": str(b.d), "div": 0.0}
+        if split != 1:
+            b.split(name, split)
+        b.fill("sell", name, sold, 90.0 / split)
+        b.day()
+        if rest:
+            b.fill("sell", name, rest, 95.0)
+            b.day()
+        closed, res, *_ = ask(b.sql(), *ALL)
+        return [(c["qty"], c["avg_cost"], c["pnl_usd"], [x["pnl_usd"] for x in c["sales"]]) for c in closed if c["symbol"] == name], [(s["qty"], s["avg_cost"], s["pnl_usd"]) for w in res["weeks"] for s in w["sales"]]
+    assert spun() == ([(10, 80, 100, [100])], [(10, 80, 100)])
+    assert spun(name="AN") == ([(10, 80, 100, [100])], [(10, 80, 100)])
+    assert spun(split=2, sold=20) == ([(20, 40, 100, [100])], [(20, 40, 100)])
+    assert spun(sold=4) == ([], [(4, 80, 40)])  # the rest is held
+    assert spun(sold=4, rest=6) == ([(10, 80, 130, [40, 90])], [(4, 80, 40), (6, 80, 90)])
+
+
+@needs_pg
+@pytest.mark.parametrize("forced", [(), (("ca_rename", "B|2026-08-04", "BN"),), (("ca_merger", "B|2026-08-04", 1.05),)])
+def test_without_a_spin_off_the_answers_are_those_of_0132_to_the_byte(forced):
+    calls = (CLOSED, "public.kb_results({r})", "public.kb_results({r}, '2026-08-04')")
+    [was] = FILE.parent.glob("0132_*.sql")
+    rows = engine_rows(OUT, *forced)
+    seed = rows_sql(rows) + "".join(_fn(was, fn).replace(f"public.{fn}(", f"public.old_{fn}(", 1) for fn in ("kb_book_closed", "kb_results"))
+    seed += "grant execute on all functions in schema public to authenticated;\n"
+    out = raw(seed, [*calls, *(c.replace("public.kb_", "public.old_kb_") for c in calls)], run=str(rows["run"][-1]["id"]))
+    assert out[:3] == out[3:] and len(out[0]) > 100
+
+
 # ---------------------------------------------------------------- the file
 
 
 @needs_pg
 def test_nobody_but_the_database_calls_the_helpers():
-    fns = ("limit_kind(text)", "plan_places(bigint)", "plan_known(bigint)", "plan_limits(bigint, jsonb, boolean)", "limit_words(jsonb, boolean)", "plan_left_out(bigint, text, date)", "notify_due(timestamptz)", "notify_handle(bigint, timestamptz)")
+    fns = ("limit_kind(text)", "plan_places(bigint)", "plan_known(bigint)", "plan_limits(bigint, jsonb, boolean)", "limit_words(jsonb, boolean)", "cost_after_spin_off(bigint, jsonb, date, text, bigint, numeric, bigint)", "plan_left_out(bigint, text, date)", "notify_due(timestamptz)", "notify_handle(bigint, timestamptz)")
     assert psql(f"select has_function_privilege(r, 'kaibot.' || f, 'execute') from unnest(array['anon', 'authenticated']) r, unnest(array{list(fns)}) f;").split() == ["f"] * 2 * len(fns)
-    assert psql("select has_function_privilege('anon', 'public.kb_multiday_plan(bigint)', 'execute'), has_function_privilege('authenticated', 'public.kb_multiday_plan(bigint)', 'execute');") == "f|t"
+    for fn in ("kb_multiday_plan(bigint)", "kb_book_closed(bigint, int)", "kb_results(bigint, date, date)"):
+        assert psql(f"select has_function_privilege('anon', 'public.{fn}', 'execute'), has_function_privilege('authenticated', 'public.{fn}', 'execute');") == "f|t"
 
 
 def test_nothing_is_dropped_and_the_page_says_the_same_words():
