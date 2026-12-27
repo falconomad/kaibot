@@ -31,6 +31,26 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0121", "public.kb_deadman_state"): (9, "each job's own newest finished run (R2-OPS-2)"),
     ("0122", "public.kb_book_closed"): (16, "all sales of the holding, not only the last; splits (R7-APP-2, -3)"),
     ("0122", "public.kb_results"): (5, "a sold share's cost in the shares of its own day (R7-APP-3)"),
+    # each of these lines is back with the run in the key and the address (R8-APP-1)
+    ("0124", "kaibot.notify_handle"): (10, "the run of an event, in the keys and the address"),
+    ("0124", "kaibot.notify_order_text"): (1, "the rule is read out of the key"),
+    ("0124", "kaibot.notify_due"): (15, "the reminder in the run's state, its address; null is not 'all filled' (R9)"),
+    ("0125", "public.kb_book_closed"): (1, "the dividend of the sale's day (R11-APP-3)"),
+    ("0125", "public.kb_results"): (1, "the dividend of the sale's day (R11-APP-3)"),
+    # each of these lines is back; the first two say it only where a difference was found
+    ("0126", "kaibot.notify_buying_stopped"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
+    ("0126", "kaibot.notify_safety_text"): (1, "a broker that could not be read is no difference (R15-APP-1)"),
+    ("0126", "kaibot.notify_due"): (1, "the summary says what the plan left out (R15-APP-4, -6)"),
+    # each of these lines is back with other words or another number (R16-ENGINE-1, -2); nothing the body did is gone
+    ("0127", "kaibot.notify_handle"): (5, "the run's own number of stocks; 'Nothing to sell or buy'"),
+    ("0127", "kaibot.notify_due"): (2, "'no buys' when stocks are held; 'No planned orders' beside a stop's sale"),
+    # each of these lines is back, reading its value so that a malformed one no longer stops the event (R17-APP-4)
+    ("0128", "kaibot.notify_books_cause"): (1, "a difference that is no object is a cause of its own"),
+    ("0128", "kaibot.notify_handle"): (13, "a number, a day or a side that cannot be read"),
+    ("0128", "public.kb_health"): (1, "the event list goes on after its last name (R17-QA-3)"),
+    ("0129", "public.kb_book"): (1, "the last comparison goes on with what is left of it (R18-APP-1)"),
+    # each of these lines is back with the last check-in's time in the key and the tag, once for each outage (R19-APP-1)
+    ("0130", "kaibot.notify_due"): (4, "'kaibo is not running' and 'Orders are due': the key and the tag of each"),
 }
 
 

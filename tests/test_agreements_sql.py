@@ -37,10 +37,19 @@ def _wipe() -> None:
     _reset()
 
 
+def _cap(n: int) -> None:
+    psql(f"create or replace function kaibot.invite_cap() returns int language sql immutable set search_path = '' "
+         f"as $$ select {n} $$;", role=None)
+
+
 @pytest.fixture
 def db():
+    """The accounts other test files leave (tests/test_invites_sql.SHARED) hold seats too: how many depends on the order
+    of the files, so the cap of 5 (tested in test_invites_sql.py) is lifted here."""
     _wipe()
+    _cap(20)
     yield
+    _cap(5)
     _wipe()
 
 

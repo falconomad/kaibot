@@ -194,7 +194,7 @@ export function Live() {
       run.kind === "paper" && !ended && (
         <ErrorBoundary name="Since you last looked" compact><Suspense fallback={<Holding />}><SinceLastLook run={run} /></Suspense></ErrorBoundary>
       ),
-      <Suspense fallback={<Holding />}><Starting run={run} overview={overview} /></Suspense>,
+      <Suspense fallback={<Holding />}><Starting run={run} overview={overview} unseen={!!(chip.lost || chip.checking)} /></Suspense>,
       run.kind === "paper" && <Suspense fallback={<Holding />}><Lines viewer="owner" earnings={!ended} held={book ? [...book.positions, ...book.now?.bought ?? []].map((p) => p.symbol) : undefined} /></Suspense>,
       note && <Suspense fallback={<Holding />}><Note note={note} /></Suspense>,
       ]} />

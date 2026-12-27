@@ -5,9 +5,9 @@ import { atClock } from "./fmt";
 import type { Health, Overview, Run } from "./api";
 import { curve } from "./model";
 import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
+import { type Close, bookOneStock, booksCleared } from "./accountread";
 import { meterLimits, runEnd } from "./endline";
-import { endedByRestart } from "./haltend";
-import { haltCleared } from "./tradingstate";
+import { endedByRestart, haltCleared, pausedByStops } from "./haltend";
 import { type Book, type SeriesPoint, bookChecks, heldBook, potNow } from "./book";
 import { engineClock } from "./engineclock";
 import { exitKinds } from "./engineevents";
@@ -34,6 +34,8 @@ export interface RunCtx {
   risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
   /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
   red?: string[];
+  /** R18-APP-1, R18-APP-3: the run's last comparison of a close; null until the book is read, and before the first close. */
+  close?: Close | null;
   /** v4: pick another run (the picker lives in More on phones). */
   pickRun?: (id: number) => void;
   /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
@@ -60,6 +62,7 @@ export const hm = atClock;
 const STATE_TEXT: Record<string, string> = {
   trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle",
   starting: "Starting", error: "Error, retrying", preparing: "Loading price history",
+  sending: "Sending orders", flattening: "Selling",
 };
 
 /** M-2 (#1279): this page's own link: the device is offline, or the last read of the database failed.
@@ -190,23 +193,24 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   const active = !stored && run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
   // W4-04 (#1187): a halt the restarted engine no longer holds is not "in force" on the strip or the phone bar either
   const engineBeat = known?.heartbeat.find((h) => h.process === "engine") ?? null;
-  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat)) };
+  const oRisk = known && { ...known, halts_today: (known.halts_today ?? []).filter((h) => !haltCleared(h, events) && !endedByRestart(h, events, engineBeat) && (h.kind !== "three_stops" || pausedByStops(run, [h], events) !== false)) };
   const md = multiDayFrom(engineDetail(known?.heartbeat));
   // W4-02 (#1185): the multi-day book is measured by the engine's book line (as Positions shows it), not by the
   // realised-only curve against the retired day profile's limits
   // S7-10 (#1650): without the engine's book line the meter measures against the same end line as the chart, Results
   // and Rule (lib/endline), never the retired day rules' run drawdown
   const limits = meterLimits(o, run, dd);
-  const risk = active ? riskStatus(run, oRisk as Overview | undefined, dayPct, dd, serverNow(), limits) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
+  const risk = active ? riskStatus(run, oRisk as Overview | undefined, dayPct, dd, serverNow(), limits, events) : { severity: "ok" as const, items: [] as string[], red: [] as string[] };
   const kinds = exitKinds(md);
   const checks = book?.session ? bookChecks(book, kinds) : null;
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? book : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
     runEnd(known, run)?.pct ?? null, md?.raw);
+  const rec = checks?.reconciled, close: Close | null = !stored && rec ? { rec, stands: !rec.ok && !bookOneStock(rec, engineBeat?.detail) && !booksCleared(rec, engineBeat, events, serverNow(), run.id) } : null;
   const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
-    ...(checks?.reconciled && !checks.reconciled.ok ? [`${NAME}'s books and the broker disagree`] : []),
+    ...(close?.stands ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
   const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
-  return { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat };
+  return { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat };
 }

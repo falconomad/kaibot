@@ -38,16 +38,30 @@ export function runEnd(overview: { heartbeat?: { process: string; detail?: unkno
   return runEndLine(detail, run, levelPlan(run, overview?.segments).current ?? run.level);
 }
 
+/** R11-APP-2: the day's loss, in percent, at which the engine stops buying in this run (its check-in, multi_day.limits.daily_stop): a
+ *  Custom profile's own, or null when that is switched off. Undefined when the engine does not say it: then the level's holds. */
+function dayStop(overview: Parameters<typeof runEnd>[0], run: Run): number | null | undefined {
+  const md = multiDayFrom(engineDetail(overview?.heartbeat as Heartbeat[] | undefined))?.raw as { limits?: { daily_stop?: unknown } | null; book_line?: { run_id?: unknown } | null } | undefined;
+  const v = md?.limits?.daily_stop, of = md?.book_line?.run_id;
+  return typeof of === "number" && of !== run.id ? undefined : v === null || (typeof v === "number" && v > 0) ? v : undefined;
+}
+
 /** Home's "Below peak" meter and the risk strip: the engine's book line when it sent one, else the pot's fall from its
  *  peak (`dd`, from the dashboard's own curve) against the same end line. Null without a level or an end line. */
 export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd: number): Limits | null {
-  const lv = run.level ? LEVELS[run.level] : null;
+  const at = run.level ? LEVELS[run.level] : null, own = dayStop(overview, run);
+  const lv = at && { stop: own === undefined ? at.stop : own, runDd: at.runDd };
   const end = runEnd(overview, run);
-  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
+  // R18-APP-2: after a restart the check-in of a run whose book ended has no book line, only the word that it ended
+  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct, ended: bookOver(overview, run.id) } : null), dd);
 }
 
+/** The check-in's word that the book of run `id` has ended (`multi_day.book`). */
+function bookOver(overview: Parameters<typeof runEnd>[0], id: number): boolean {
+  const d = engineDetail(overview?.heartbeat as Heartbeat[] | undefined) as { run_id?: unknown } | null;
+  return multiDayFrom(d)?.bookEnded === true && (d?.run_id ?? id) === id;
+}
 /** R5-APP-2: the engine's word that this run reached its end line. The run then goes on without buying, so `status` does not say it. */
 export function runOver(overview: { heartbeat?: Heartbeat[] } | null | undefined, id: number | null): boolean {
-  const md = id === null ? null : multiDayFrom(engineDetail(overview?.heartbeat));
-  return !!md && (md.bookEnded || bookLine(md.raw, id!)?.ended === true);
+  return id !== null && (bookOver(overview, id) || bookLine(multiDayFrom(engineDetail(overview?.heartbeat))?.raw, id)?.ended === true);
 }

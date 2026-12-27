@@ -17,13 +17,17 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
 | Summary | when every order of the send is final (or the close + 25 min) | **Orders done: 2 sold, 3 bought, all filled** | Activity |
 | Rule test (`rule_test`, migration 0101, #1622) | when the runner finishes the test, or the final check, of a rule the owner made, or could not run it | **Your rule's test is in** · “Calm momentum” did not pass its test. Open it to see why. | the rule's page |
 | A profile's trades (`notify_trades` of a Custom profile, off by default, migration 0120; no switch in Settings) | main run: after the summary, only on phones with "Each order" off, where it takes the summary's place; side run: once the evening job has recorded the session | **“Calm”: 2 bought, 1 sold** · Wed 9 Dec. Bought COST, KO. Sold PFE. · **Simulated side run “Bold”: 2 bought** | Activity, or the side run |
-| Safety (on by default, also in quiet hours) | a halt; a critical engine event (books differ, sale refused all window, due sale not sent, watchdog sold, account restricted, ...); a last-resort stop's sale; kaibo not running in market hours | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
+| Safety (on by default, also in quiet hours) | a halt; the daily stop and kaibo's own pause after three of them (0127, from their `halt` row, once each); a critical engine event (books differ or the broker cannot be read: since 0127 once while the same difference goes on unchanged and once more after 24 hours of it, not at each recheck; another amount or stock, and one that is back after a gap or an accept, are said; when every difference holds only its own stock's buys (a split the paper account has not applied, a fill not booked, a fill kaibo did not place) it names the stock and says that only its buys wait; sale refused all window, due sale not sent, watchdog sold, account restricted, ...); the comparison at the close only when it found something not yet said and not accepted (0128; an accept counts while every close since then found the same difference, and is over once it healed: the engine of 28 Dec 2026 on says so itself, `reconcile_expired`; what cannot be read is never taken as accepted; one made at the Mac's command line leaves no event, so those closes are said); a run on a retired rule, once a run (0128); a stop loss or take profit that could not be checked two evenings in a row, with the stocks, once for as long as it lasts, and a run that ended before a merger or a spin-off could be checked, once, opening on that run (0128); a last-resort stop's sale; kaibo not running in market hours, once for each outage and at most once in 30 minutes (0130) | **Halted: kaibo stopped new buys** · **Last-resort stop sold 4 TSLA at $361.00 · ▼ −$204.62** · **kaibo is not running** | Safety |
 | Safety, since 0112 (#2090): once per cause and day | the daily prices held for a person or past their deadline; a decision never taken; and, held back until the quiet hours end: a failed fetch, a failed nightly job on the Mac (backup and others), the Mac's alarms being off | **Daily prices are on hold: a person has to look** · **A decision was never taken** · **Last night's backup failed** | Safety |
 
 - Buys in the plan: the decision journals the ranked buy candidates (up to 60), not the buys. The plan names only as
-  many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, less the stocks
-  kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
+  many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, or the run's own
+  rule's "at most N stocks" when that is fewer, 0127; less the stocks kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
   summary say what was really bought.
+- Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
+  longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
+  buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan
+  notification (its order and the summary say it).
 - Times: her time first, US market time in brackets (content guide section 4), from `kaibot.notify_config.tz`
   (Europe/Berlin).
 - A sale's gain or loss is against the book's average cost at the last close before the sale
@@ -58,6 +62,19 @@ notify-send: kb_notify_claim --> Web Push (VAPID, aes128gcm) to apple/google/moz
   key.
 - `notify-send` is deployed with JWT verification off: it takes no input and only drains what the database has
   already queued, with its own service key, so a stray call sends nothing that was not due.
+- Which run (migration 0124, R8-APP-1): the rows of `kaibot.notify_send` and `kaibot.notify_order` and the messages' keys
+  hold the rule and the run (`trend_momentum#57`), and an address of Activity names it (`/activity?run=57`). A run that is
+  over, or is being sold, gets no reminder; a paused one gets "Buying is paused", and one whose buys the engine holds back
+  (its heartbeat's `entry_block`: a safety stop, the daily stop, a difference with the broker, a check) "Buying is stopped".
+  A buy that is held back is said on the plan's own day; a later day on which it is tried again and held back for the
+  same reason is silent, another reason is said. A side run that the evening job ended at
+  its end line is said once (`side-ended:<id>`, category Summary, so it waits for the end of the quiet hours).
+- kaibo not running (0130, R19-APP-1): the key has the last check-in's time, so a second outage on the same day is said too. An
+  outage is over when a check-in says that kaibo runs (not `starting`, `preparing`, `stopped` or `error`): stale, failing at every
+  pass and stale again is one outage. At most one in 30 minutes; one that is held back and still goes on is said then. An engine
+  that fails at every pass, or has no check-in at all, is said once a day at most. "Orders are due and kaibo is not running" is
+  said for each outage in the ten minutes before the close, without the half hour. An outage that goes on into the next trading
+  day is said again then.
 - Alarm (migration 0102, audit 6 B6-7, #1588): the dead-man's Healthchecks check gets `/fail` while
   `kaibot.notify_outbox` has a row with an error in the last 24 h (that notification was lost) or a delivery has been
   `pending` for more than 15 minutes (notify-send is not draining: down, or its secrets missing). The ping names the

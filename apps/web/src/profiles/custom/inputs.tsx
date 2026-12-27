@@ -25,8 +25,10 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
   const [text, setText] = useState(String(value));
   const [bad, setBad] = useState<string | null>(null);
   /** the value before typing began: 9 on the way to 900 is not what was meant, so a number out of range puts it back */
-  const before = useRef<number | null>(null), back = useRef(false);
-  useEffect(() => { if (back.current) { back.current = false; return; } setText(String(value)); setBad(null); }, [value]);
+  const before = useRef<number | null>(null);
+  /** the value that typing gave: the text stays as it was typed (1,000 on the way to 1,000,000) until she leaves the field */
+  const mine = useRef<number | null>(null);
+  useEffect(() => { const own = mine.current === value; mine.current = null; if (own) return; setText(String(value)); setBad(null); }, [value]);
   // a typed number out of range goes with its field: Save must never wait for a value nobody can see
   const free = useRef(onBad); free.current = onBad;
   useEffect(() => () => free.current(false), []);
@@ -41,16 +43,16 @@ export function Slider({ f, value, disabled, onValue: put, onBad, labelId, error
     <div className="cp-slider" style={{ ["--p" as string]: `${(((value - lo) / (hi - lo || 1)) * 100).toFixed(1)}%` }}>
       <button type="button" className="cp-stp" aria-label={`${name}: less`} disabled={disabled || value <= lo} onClick={() => nudge(-1)}><Icon d={ICON.minus} /></button>
       <input type="range" className="cp-range" min={f.min ?? 0} max={f.max ?? 100} step={st} value={value} disabled={disabled} aria-labelledby={labelId}
-        aria-valuetext={f.unit === "%" && !NEW_KEYS.has(f.key) ? `${show(f, value)} of the pot` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
+        aria-valuetext={f.unit === "%" ? `${show(f, value)}${NEW_KEYS.has(f.key) ? "" : " of the pot"}` : `${show(f, value)} ${f.unit ?? ""}`.trim()}
         onChange={(e) => { before.current = null; onBad(false); put(Number(e.currentTarget.value)); }} />
       <button type="button" className="cp-stp" aria-label={`${name}: more`} disabled={disabled || value >= hi} onClick={() => nudge(1)}><Icon d={ICON.plus} /></button>
-      <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId} onBlur={() => { before.current = null; }}
+      <input className="cp-numf num" inputMode="decimal" value={text} disabled={disabled} aria-labelledby={labelId} onBlur={() => { before.current = null; if (!bad) setText(String(value)); }}
         aria-invalid={say ? true : undefined} aria-describedby={say ? errId : undefined}
         onChange={(e) => {
           const t = e.currentTarget.value;
           setText(t); before.current ??= value;
           const r = checkTyped(f, t);
-          if ("error" in r) { setBad(r.error); onBad(true); if (value !== before.current) { back.current = true; put(before.current); } } else { setBad(null); onBad(false); put(r.value); }
+          if ("error" in r) { setBad(r.error); onBad(true); if (value !== before.current) { mine.current = before.current; put(before.current); } } else { setBad(null); onBad(false); if (r.value !== value) mine.current = r.value; put(r.value); }
         }} />
       {(f.unit === "%" || AFFIX[f.key]?.[1]) && <span className="cp-unit" aria-hidden="true">{f.unit === "%" ? "%" : AFFIX[f.key][1].trim()}</span>}
       {say && <span id={errId} className="cp-err">{say}</span>}

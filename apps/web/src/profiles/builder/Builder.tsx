@@ -33,7 +33,7 @@ import { useBuilder, useBuilderCapsQuery } from "./useBuilder";
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilder() {
   const [sp] = useSearchParams(), d = sp.get("d"), caps = useBuilderCaps(), rule = useMemo(() => (d ? finishedAs(d) : null), [d]); // looked up when it opens
-  if (!d) return <><Navigate replace to={draftPath(newKey())} /><Skeleton /></>; // never an empty page between the two addresses
+  if (!d) return <><Navigate replace to={draftPath(newKey(), "stocks")} /><Skeleton /></>; // never an empty page between the two addresses
   if (rule !== null) return <><Navigate replace to={savedPath(rule)} /><Skeleton /></>; // saved meanwhile: Back is never an empty copy
   if (caps.wait) return caps.wait;
   return <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;

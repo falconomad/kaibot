@@ -10,8 +10,8 @@ export { useBook } from "./useBook";
 
 /** Only what is wrong (owner, 23 Dec 2026): Safety's rows "Stop orders" and "Records and broker" say both facts at all
  *  times, so nothing stands here while they are well. `exits`: the heartbeat's rule -> exit kind (lib/engineevents.exitKinds), when the engine sends it. */
-export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, string> }) {
-  const { stops, books, checkedAt } = bookCheckWords(b, exits);
+export function BookChecks({ b, exits, agree }: { b: Book; exits?: Record<string, string>; /** lib/usePortfolio booksAgree */ agree?: boolean }) {
+  const { stops, books, checkedAt } = bookCheckWords(b, exits, false, agree);
   if (stops.ok && books.ok) return null;
   return (
     <div className="book-strip" role="alert">

@@ -25,6 +25,7 @@ export interface HomeInput { run: Run; runs: Run[]; overview: Overview; book: Bo
   events?: Health["events"]; /** the market's coming sessions, when some card has read them */ calendar?: string[]; link?: PageLink; /** the last visit's figures, shown with their time */ stored: boolean; range: RangeKey;
   watching: boolean; pricesAt: number | null }
 
+const open = (r: Run) => ["scheduled", "running", "paused"].includes(r.status);
 export function homeView(x: HomeInput) {
   const { run, runs, overview, marks, events, calendar, link, stored } = x, book = heldBook(x.book, overview.ledger);
   const series = x.series && upToClose(x.series, x.book); // R7-APP-1
@@ -38,8 +39,8 @@ export function homeView(x: HomeInput) {
   // (lib/marks.homeLine). While the pot is live it is today's point, and its S&P 500 value moves with SPY now (the
   // last close's SPY value x SPY now / SPY's previous close, from the same /api/marks answer, at most 30 s old). With no
   // fresh SPY price it holds the last close, as before, and the text says "at last close": never a silent mix.
-  const liveNow = run.kind === "paper" ? potLive(run, overview, book, x.series, marks) : null;
-  const { curve: c, end, spyAt } = homeLine(closes, liveNow, marks?.spy, etToday(), run.amount_usd);
+  const live = run.kind === "paper" ? potLive(run, overview, book, x.series, marks) : null;
+  const { curve: c, end, spyAt } = homeLine(closes, live, marks?.spy, etToday(), run.amount_usd);
   // Stakeholder, 19 Nov 2026: with few sessions every range drew the same line; only ranges that show less than All
   const ranges = rangesFor(c.length);
   const range = ranges.includes(x.range) ? x.range : "ALL";
@@ -54,8 +55,9 @@ export function homeView(x: HomeInput) {
   const shownBelow = keep && below.length > keep ? below.slice(-keep - 1) : below;
   // only the curve's figures (net and SPY) are read here; they come from the daily rows, not from trades
   const s = stats(run.amount_usd, daily, []);
-  const live = liveNow;
-  const chip = engineChip(overview, run, events, serverNow(), link); // M-2 (#1279)
+  const told = engineChip(overview, run, events, serverNow(), link); // M-2 (#1279)
+  // R13-APP-1: the last visit's check-in only ages: it says nothing about now until the first answer is there
+  const chip = { ...told, checking: stored };
   const pot = end?.pot ?? live?.pot ?? run.amount_usd;
   // the pot's gain (marked) against SPY's from the same start, both read from the line's last point
   const vsSpy = (live ? pot - run.amount_usd : s.netUsd) - (end ? end.spy - run.amount_usd : 0);
@@ -66,9 +68,9 @@ export function homeView(x: HomeInput) {
   const vsSame = same !== undefined ? (live ? pot - run.amount_usd : s.netUsd) - (same - run.amount_usd) : null;
   const samePct = same !== undefined ? ((same - run.amount_usd) / run.amount_usd) * 100 : null;
   // Stakeholder, 16 Nov 2026: while a newer run is scheduled, an ended run's pot must not read as the current one.
-  const ended = run.kind === "paper" && !["scheduled", "running", "paused"].includes(run.status);
+  const ended = run.kind === "paper" && !open(run);
   const newer = ended ? runs.filter((r) => r.kind === "paper" && r.id !== run.id && r.created_at >= run.created_at
-    && ["scheduled", "running", "paused"].includes(r.status)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null : null;
+    && open(r)).sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null : null;
 
   const rows = holdingRows(live?.positions ?? {}, book, live?.live ?? live?.engine);
   const noteNow = run.kind === "paper" && !ended

@@ -51,7 +51,7 @@ export function BookSheet({ o, b, exp, exits, prices, live, go }: { o: Extract<O
       <Worth value={v.value} gain={v.gain} base={p.qty * p.avgCost} from={live ? "live" : "close"} label={worthWords(!!live, v.note)} />
       <Box>
         <PaidNow at={paidAndNow(p.avgCost, live ? v.price : p.mark)} paid={px(p.avgCost)} now={live ? px(v.price) : `${px(p.mark)}${p.priced ? "" : " (last known)"}`} nowLabel={live ? "Price now" : "At the close"} />
-        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
+        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, price: p.avgCost } : null} />
       </Box>
       <ListCard>
         <FactRow icon={TONE_ICON.stocks} tone="violet" k="Shares">{shares(p.qty)}</FactRow>

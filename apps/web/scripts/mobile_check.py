@@ -1099,6 +1099,40 @@ def stress_live(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> 
             ctx.close()
 
 
+# R21-APP-1: names with a long word pushed the stock sheet's Close off a narrow screen
+LONG_NAMES = ["REGN", "ICE", "VZ", "NXPI", "UNH", "SHW", "FIS", "CRL"]
+
+
+def stress_names(browser, dist: pathlib.Path, fails: list[str]) -> None:
+    """Every button in the stock sheet's title bar is on the screen, and no word of the name is broken, on the narrowest phones."""
+    import stress_mock
+
+    for w, h in [TINY, SMALLEST, *PHONES, (412, 915)]:
+        mock = stress_mock.StressMock("running", CLOSED)
+        for row, s in zip(mock.book_rows, LONG_NAMES, strict=False):
+            row["symbol"] = s
+        ctx = context(browser, CLOSED, viewport={"width": w, "height": h}, is_mobile=True, has_touch=True)
+        ctx.add_init_script(signed_in(CLOSED))
+        ctx.route("**/*", serve(mock, dist, CLOSED))
+        pg = ctx.new_page()
+        pg.goto(audit.APP + "/positions", wait_until="load")
+        pg.wait_for_selector(".lc-row")
+        for s in LONG_NAMES:
+            pg.locator("main button", has_text=re.compile(rf"\b{s}\b")).first.click()
+            pg.wait_for_selector(".sheet-stock")
+            pg.wait_for_timeout(500)
+            got = pg.evaluate("""() => { const head = document.querySelector('.sheet-head'), name = head.querySelector('.sheet-stock > span:last-child').firstChild, r = document.createRange();
+              const lines = (x) => { r.setStart(name, x.index); r.setEnd(name, x.index + x[0].length); return r.getClientRects().length; };
+              return { off: [...head.querySelectorAll('button')].filter((b) => { const x = b.getBoundingClientRect(); return x.left < 0 || x.right > innerWidth; }).map((b) => b.getAttribute('aria-label')),
+                broken: [...name.data.matchAll(/[^\\s-]+/g)].filter((x) => lines(x) > 1).map((x) => x[0]) }; }""")
+            if got["off"] or got["broken"]:
+                fails.append(f"stress-names {s}@{w}: off the screen {got['off']}, broken {got['broken']}")
+            pg.keyboard.press("Escape")
+            pg.wait_for_selector(".sheet", state="detached")
+        print(f"stress names {w}: {len(LONG_NAMES)} sheets")
+        ctx.close()
+
+
 def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
     """--stress: the first real holdings, crowded (scripts/stress_mock.py): Home's top holdings, Positions, the position
     sheet and the book card with 28 multi-day positions, at 375, 390 and 430 px. Fails on overflow, a tap target under
@@ -1171,6 +1205,7 @@ def stress(browser, dist: pathlib.Path, metrics: str, fails: list[str]) -> None:
                     fails.append(f"stress-sold@{w}: {sold} sold rows, {bad}")
                 check(pg, "stress-sold", w, metrics, fails)
             ctx.close()
+    stress_names(browser, dist, fails)
     stress_notes(browser, dist, metrics, fails)
     stress_live(browser, dist, metrics, fails)
 

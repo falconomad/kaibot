@@ -4,6 +4,7 @@
 // the fallback for a setting the prototype does not name.
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
+import { typedNumber } from "../../lib/typednumber";
 import { LEVELS } from "../../lib/model";
 import { couldNot, writeFailed } from "../../lib/errorwords";
 import { said } from "../../lib/writes";
@@ -173,7 +174,8 @@ export function rangeWords(f: ProfileField): string {
 /** A typed number checked against the field's range; the server refuses (never clamps), so the field says why first. */
 export function checkTyped(f: ProfileField, text: string): { value: number } | { error: string } {
   const t = text.trim().replace(/%$/, "").replace(",", ".");
-  const n = t === "" ? NaN : Number(t);
+  // R20-APP-1: where thousands are possible (dollars), 10,000 is ten thousand and not 10.000
+  const n = (f.max ?? 0) >= 1000 ? typedNumber(text) ?? NaN : t === "" ? NaN : Number(t);
   if (!Number.isFinite(n)) return { error: `Type a number. ${rangeWords(f)}` };
   if ((f.min != null && n < f.min) || (f.max != null && n > f.max)) return { error: rangeWords(f) };
   if (is(f, "int") && !Number.isInteger(n)) return { error: `${label(f)}: a whole number` };

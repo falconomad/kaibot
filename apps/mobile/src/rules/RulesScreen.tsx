@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentView, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
+import { engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
 import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";
@@ -39,7 +39,7 @@ export function RulesScreen() {
   const { refetch } = q;
   const mine = list.filter((p) => p.kind === "custom"), live = mine.find((p) => p.active_run_id !== null), fresh = kept.filter((d) => d.id === null);
   const rp = useRunProfile(run.id, run.kind === "paper"), over = runOver(overview, live?.active_run_id ?? null);
-  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over);
+  const now = currentRule(run, live, rp.data, run.kind === "paper" && runOver(overview, run.id), over, noneActive(multiDayFrom(engineDetail(overview?.heartbeat))));
   const cards = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], count = mine.length + fresh.length;
   const shape = useRulesShape(q.isPending || lib.isPending ? null : [count, cards.length, lists.length || 1]);
   return (

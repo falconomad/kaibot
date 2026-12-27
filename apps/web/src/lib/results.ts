@@ -237,19 +237,19 @@ export const arrowPct = (v: number | null | undefined, dp = 1) => {
 export function weekSentence(orders: Order[]): string {
   if (!orders.length) return "No orders this week.";
   const sells = orders.filter((o) => o.side === "sell"), buys = orders.filter((o) => o.side === "buy");
-  const names = new Set(orders.map((o) => o.symbol)).size;
+  const of = (list: Order[]) => [...new Set(list.map((o) => o.symbol))], names = of(orders).length;  // two orders of a stock are one stock
   const n = (k: number) => `${k} stock${k === 1 ? "" : "s"}`;
   if (names > 3) {
-    if (!sells.length) return `Bought ${n(buys.length)}.`;
-    if (!buys.length) return `Sold ${n(sells.length)}.`;
-    return `Sold ${sells.length}, bought ${buys.length}.`;
+    if (!sells.length) return `Bought ${n(of(buys).length)}.`;
+    if (!buys.length) return `Sold ${n(of(sells).length)}.`;
+    return `Sold ${of(sells).length}, bought ${of(buys).length}.`;
   }
   const item = (o: Order) => (o.pnl === null ? o.symbol : `${o.symbol} ${arrowMoney(o.pnl)}`);
   const parts: string[] = [];
   const plain = sells.filter((o) => !o.stop), stops = sells.filter((o) => o.stop);
   if (plain.length) parts.push(`Sold ${plain.map(item).join(", ")}.`);
   if (stops.length) parts.push(`Stop-out: ${stops.map(item).join(", ")}.`);
-  if (buys.length) parts.push(`Bought ${buys.map((o) => o.symbol).join(", ")}.`);
+  if (buys.length) parts.push(`Bought ${of(buys).join(", ")}.`);
   return parts.join(" ");
 }
 

@@ -5,6 +5,7 @@ import type { Overview, Run } from "./api";
 import { type Book, bookChecks } from "./book";
 import { TEST_PHASE, ruleName } from "./explain";
 import { runEnd } from "./endline";
+import { bookOneStock, booksCleared } from "./accountread";
 import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom, noDecisionText, parseRetired, retiredText, reviewLine } from "./experiment";
 import { money, timeBoth } from "./fmt";
 import { LEVELS } from "./model";
@@ -13,6 +14,7 @@ import { CA_REASON, caNotes, onDay } from "./corpactions";
 import { exitKinds } from "./engineevents";
 import { type Late, dataLate, dayText, decisionAhead } from "./nextaction";
 import { lateText } from "./nextdecision";
+import { backOn, retiredRun } from "./retired";
 import { type StopFacts, UNKNOWN_STOPS, holdingsLine, salesLine, stopFacts } from "./stopfacts";
 import { NAME, REPO_DIR } from "../brand/brand";
 
@@ -34,7 +36,7 @@ export interface HomeFactsInput { run: Run; overview: Overview; risk: { severity
   /** kb_health's events when a page already fetched them (a `multi_day_data_late` while the engine is not live) */
   events?: LateEvents;
   /** The header chip's state (lib/shellstate engineChip): off outside market hours is a calm row, not the warning. */
-  engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean } }
+  engine?: { asleep: boolean; note: string; journal?: boolean; late?: boolean; text?: string; /** only stored figures are on screen and no answer has come yet */ checking?: boolean; /** this screen's own connection is lost: whether the engine runs is not known here */ lost?: boolean } }
 
 /** "Experiment: failed the ten-year test" under the row's name "Experiment": "Failed the ten-year test · paper only". */
 const expLine = (e: Experiment) => { const t = experimentTag(e).replace(/^Experiment\s*[:·]\s*/i, ""); return `${t.charAt(0).toUpperCase()}${t.slice(1)}${/paper only/i.test(t) ? "" : " · paper only"}`; };
@@ -49,7 +51,8 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   const stops = stopFacts(run.kind === "paper" ? book : null, exitKinds(md), (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
     runEnd(overview, run)?.pct ?? null, md?.raw);
   const unprotected = checks ? checks.missing : [];
-  const offBooks = checks?.reconciled && !checks.reconciled.ok;
+  const offBooks = checks?.reconciled && !checks.reconciled.ok && !bookOneStock(checks.reconciled, engineDetail(overview.heartbeat)) // R16-APP-5
+    && !booksCleared(checks.reconciled, overview.heartbeat.find((h) => h.process === "engine"), events, serverNow(), run.id); // R17-APP-1
   const safety: Say = { to: "/safety", label: "Safety" };
   const rows: StatusFact[] = [];
   if (risk && risk.severity !== "ok") {
@@ -60,6 +63,11 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
   }
   if (active && engine?.journal)
     rows.push({ key: "off", tone: "breach", dup: true, title: "Stopped: its journal is damaged", text: engine.note, body: [{ journal: stops }, safety] });
+  else if (active && !engineLive && engine?.lost) {  // R13-APP-1: not known here is not "off", and nobody is sent to the Mac
+    const title = engine.text ?? "Connection lost", why = engine.note.replace(`${title}: `, "");
+    rows.push({ key: "off", tone: "neutral", icon: "info", title, text: why.startsWith(NAME) ? why : `${why.charAt(0).toUpperCase()}${why.slice(1)}`, body: [
+      { p: `${NAME} works on the Mac and does not need this device. The figures here are the last ones that arrived; they refresh by themselves as soon as an answer comes.` }] });
+  } else if (active && !engineLive && engine?.checking) { /* the first answer says whether it runs */ }
   else if (active && !engineLive && engine?.asleep)
     rows.push({ key: "off", tone: "neutral", icon: "moon", title: `${NAME} is not running`, text: engine.note, body: [
       { p: "The market is closed, so nothing would trade now anyway. But the engine is meant to run day and night, so something stopped it: the Mac may be off or without a connection. It must run before the next open: look at the Mac before the US market opens (15:30 CET; 14:30 in the weeks when the US and Europe change their clocks on different dates)." },
@@ -73,21 +81,28 @@ export function homeFacts({ run, overview, risk, engineLive, engine, book, event
     rows.push({ key: "book", tone: "breach", dup: true, title: "The multi-day book needs attention",
       text: unprotected.length ? `${unprotected.length} stock${unprotected.length === 1 ? " has" : "s have"} no safety stop` : `${NAME}'s books and the broker disagree`,
       body: [...(unprotected.length ? [{ p: `No safety stop at the broker for ${unprotected.join(", ")}. ${NAME} places it again.` }] : []),
-        ...(offBooks ? [{ p: `${NAME}'s books and the broker disagree. Buying stops until the two match again.` }] : []), { to: "/positions", label: "Positions" }] });
+        ...(offBooks ? [{ p: (engineDetail(overview.heartbeat) as { reconcile?: { ok?: unknown } } | null)?.reconcile?.ok === true
+          ? `${NAME}'s books and the broker differed at the last close. ${NAME} compares them again at the next session start and stops new buys if they still differ.` : `${NAME}'s books and the broker disagree. Buying stops until the two match again.` }] : []), { to: "/positions", label: "Positions" }] });
   rows.push(...noDecisionFacts(md, engineLive ? null : events, stops));
   if (run.kind === "replay")
     rows.push({ key: "replay", tone: "neutral", icon: "info", title: "Replay, not live trading", text: "Played on past market data",
       body: [{ p: "This run was played on past market data with the Balanced rules and the shadow cost model." }] });
   else if (retired) {
-    const r = parseRetired(retired.note ?? "");
+    const r = parseRetired(retired.note ?? ""), none = retiredRun(md);
     rows.push({ key: "ended", tone: "warn", icon: "flask", title: ruleName(retired.rule), head: "Experiment ended", text: `${ruleName(retired.rule)} retired`,
-      body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
+      ...(none ? { more: `no run buys until you switch it back on${none.over ? ", then start a new one" : ""}` } : {}), body: [{ p: retiredText(ruleName(retired.rule), r.fellPct, r.session) }, ...(none ? backOn(none).map((p) => ({ p })) : []), ...(exps[0] ? [{ experiment: exps[0] }] : [])] });
   } else if (exps.length)
     // #1289: from 7 Berlin days before the experiment's end date, one line under its label (heartbeat ends_on)
     rows.push({ key: "exp", tone: "exp", icon: "flask", title: ruleName(exps[0].strategy), head: "Experiment", text: expLine(exps[0]), review: reviewLine(exps[0].endsOn, new Date()) ?? undefined, body: [{ experiment: exps[0], md }] });
   else if (run.kind === "paper")
     rows.push({ key: "phase", tone: "info", icon: "info", title: "Paper only", text: `${NAME} is testing its systems`, body: [{ p: TEST_PHASE.text }, { href: TEST_PHASE.url, label: TEST_PHASE.link }] });
   return rows;
+}
+
+/** R17-APP-2: Safety's row while no rule of the run in progress trades any more: why, and the line that brings the rule back. */
+export function retiredFacts(md: ReturnType<typeof multiDayFrom>): StatusFact[] {
+  const r = retiredRun(md);
+  return r ? [{ key: "retired", tone: "warn", icon: "flask", title: "This run buys nothing", text: `${r.rule} is retired`, more: "needs you", body: [r.why, ...backOn(r)].map((p) => ({ p })) }] : [];
 }
 
 /** #645 (M12 3.11): the daily prices of a session missed their deadline (03:30 ET the night after it): the heartbeat's

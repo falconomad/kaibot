@@ -41,7 +41,7 @@ import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
 import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
 import { useLayout } from "../lib/useLayout";
-import { DAY_STOPS, NO_TRADES, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
+import { DAY_STOPS, noTrades, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
 import { byDay, closedDay, closedWhy, experimentNotes, paidAndNow, stockName, worthWords } from "../lib/portfolioview";
 import { usePortfolio } from "../lib/usePortfolio";
@@ -58,7 +58,7 @@ export function Positions() {
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
   const [only, setOnly] = useState<string | null>(null);
-  const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, open, from,
+  const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, booksAgree, open, from,
     invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, held, bought, more, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
   const openRef = useRef(open);
   openRef.current = open;
@@ -129,7 +129,7 @@ export function Positions() {
           {list}
           {/* S7-19 / S7-21 (#1655, #1679): what is wrong with the book's checks comes after the holdings, so the rows
               start on the first screen of a phone and the table near the top on a desktop */}
-          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} />}
+          {b?.session && b.positions.length > 0 && <BookChecks b={b} exits={exits} agree={booksAgree} />}
           {/* below the list: the plan arrives after the rows, and must not push them down */}
           {notes.map((n) => (
             <div key={n.key} className="banner" role="status"><b>{ruleName(n.rule)}: {n.title}.</b> {n.text}
@@ -156,7 +156,7 @@ export function Positions() {
                   <StockRow key={t.id} symbol={t.symbol} name={stockName(t.symbol)} onPress={() => setSheet(t)} sub={<>{ruleName(t.strategy)}{x && <Flask text={experimentTag(x)} />} · {closedWhy(t)}</>}
                     end={<><Change v={t.pnl_usd}>{signedMoney(t.pnl_usd)}</Change><small>{R(t.pnl_usd, t.risk_usd)}</small></>} />); })}</ListCard></section>))}
             <ExpNotes notes={experimentNotes(closedRows.map((t) => t.strategy), exps)} /></>
-          ) : soldNote ? null : <Empty>{NO_TRADES}</Empty>}
+          ) : soldNote ? null : <Empty>{noTrades(run)}</Empty>}
           {(page > 0 || closed.data.total > TRADES_PAGE) && <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="num muted" aria-live="polite">{pagerText(closedRows.length === closed.data.rows.length, closed.data.total, page)}</span>
@@ -166,10 +166,11 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
-        {sheet && ("id" in sheet ? <ClosedSheet t={sheet} exp={findExperiment(sheet.strategy, exps)} />
-          : sheet.kind === "day" ? <DaySheet o={sheet} exps={exps} />
-          : <BookSheet o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
+      <Sheet side hold="tall" open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
+        {/* a key each: the next stock's price is not this one's price moving (Tick would mark it as up or down) */}
+        {sheet && ("id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} />
+          : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} />
+          : <BookSheet key={sheet.symbol} o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
       </Sheet>
     </>
   );
@@ -298,7 +299,7 @@ export function BookSheet({ o, b, exp, exits, prices, live }: { o: Pick<Extract<
       <div className="lc sp-card">
         <PaidNow at={paidAndNow(p.avgCost, live ? v.price : p.mark)} paid={px(p.avgCost)} now={live ? <Tick value={v.price}>{px(v.price)}</Tick> : `${px(p.mark)}${p.priced ? "" : " (last known)"}`} nowLabel={live ? "Price now" : "At the close"} />
         {/* #1331: the stock's 90-day price with its 100-day average and the buy (kb_price_history, #1354) */}
-        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, label: "Bought", price: p.avgCost } : null} />
+        <PriceChartBlock symbol={o.symbol} mark={p.opened ? { session: p.opened, price: p.avgCost } : null} />
       </div>
       <ListCard>
         <FactRow icon={TONE_ICON.stocks} tone="violet" k="Shares">{shares(p.qty)}</FactRow>

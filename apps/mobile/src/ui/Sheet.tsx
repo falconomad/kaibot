@@ -18,12 +18,13 @@ import { keyboardBehavior, useEdges } from "./platform";
 export const SETTLE = 400;
 export interface SheetNav { prev?: (() => void) | null; next?: (() => void) | null; prevLabel?: string; nextLabel?: string }
 export interface SheetProps { open: boolean; onClose: () => void; title: ReactNode; /** what the sheet is called when the title is not plain text */ label?: string; children: ReactNode;
-  /** before the title: a tile, an icon */ start?: ReactNode; nav?: SheetNav; /** stays under the scrolling body: the sheet's buttons */ footer?: ReactNode; /** a command is being sent */ busy?: boolean; testID?: string }
+  /** before the title: a tile, an icon */ start?: ReactNode; nav?: SheetNav; /** stays under the scrolling body: the sheet's buttons */ footer?: ReactNode; /** a command is being sent */ busy?: boolean;
+  /** answers come after it opens: as tall as it can be, or two thirds of the screen, from the start, so that none of them moves its top (owner, 26 Dec 2026) */ hold?: "tall" | "half"; testID?: string }
 
-export function Sheet({ open, onClose, title, label, children, start, nav, footer, busy = false, testID }: SheetProps) {
+export function Sheet({ open, onClose, title, label, children, start, nav, footer, busy = false, hold, testID }: SheetProps) {
   const t = useTheme(), still = useStill(), edge = useEdges(), { height, width, fontScale } = useWindowDimensions();
   // on a narrow phone or with larger text the two arrows would break the title's words: they get a line of their own
-  const under = !!nav && (width < 390 || fontScale > 1.1);
+  const under = !!nav && (width <= 420 || fontScale > 1.1);
   const [shown, setShown] = useState(open), since = useRef(0);
   if (open && !shown) setShown(true);
   useEffect(() => { if (open) since.current = Date.now(); }, [open]);
@@ -64,13 +65,14 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
   const name = label ?? (typeof title === "string" ? title : undefined);
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* on its way out it takes no press: its command was answered, and the same button would send a second one (R21-APP-3) */}
+      <GestureHandlerRootView style={{ flex: 1 }} pointerEvents={open ? "auto" : "none"}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.c.scrim }, dim]}>
           <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" accessibilityRole="button" importantForAccessibility="no" accessibilityElementsHidden />
         </Animated.View>
         <KeyboardAvoidingView behavior={keyboardBehavior} pointerEvents="box-none" style={{ flex: 1, justifyContent: "flex-end" }}>
           <Animated.View accessibilityViewIsModal accessibilityLabel={name} testID={testID} onAccessibilityEscape={close} onStartShouldSetResponderCapture={() => Date.now() - since.current < SETTLE} onLayout={(e) => { tall.set(e.nativeEvent.layout.height); }}
-            style={[{ maxHeight: Math.round(height * 0.88), flexShrink: 1, width: "100%", maxWidth: 560, alignSelf: "center", backgroundColor: t.c.surface, borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card, borderWidth: 1, borderBottomWidth: 0, borderColor: t.c.lineStrong }, move]}>
+            style={[{ height: hold && Math.round(height * (hold === "tall" ? 0.88 : 0.64)), maxHeight: Math.round(height * 0.88), flexShrink: 1, width: "100%", maxWidth: 560, alignSelf: "center", backgroundColor: t.c.surface, borderTopLeftRadius: t.radius.card, borderTopRightRadius: t.radius.card, borderWidth: 1, borderBottomWidth: 0, borderColor: t.c.lineStrong }, move]}>
             <GestureDetector gesture={drag}>
               <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], paddingTop: t.space[5], paddingBottom: t.space[2], paddingLeft: t.space[5], paddingRight: t.space[3] }}>
                 <View style={{ position: "absolute", top: t.space[2], left: 0, right: 0, alignItems: "center" }}><View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: t.c.lineStrong }} /></View>
@@ -82,7 +84,7 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
             </GestureDetector>
             {under && <View style={{ flexDirection: "row", justifyContent: "flex-end", gap: t.space[3], paddingRight: t.space[3], paddingBottom: t.space[2] }}>{arrows}</View>}
             <GestureDetector gesture={Gesture.Simultaneous(list, pull)}>
-            <ScrollView bounces={false} overScrollMode="never" scrollEventThrottle={16} onScroll={(e) => { scrolled.set(e.nativeEvent.contentOffset.y); }} style={{ flexGrow: 0 }} contentContainerStyle={{ paddingHorizontal: t.space[5], paddingTop: t.space[1], paddingBottom: footer ? t.space[4] : t.space[6] + edge.bottom, gap: t.space[3] }}
+            <ScrollView bounces={false} overScrollMode="never" scrollEventThrottle={16} onScroll={(e) => { scrolled.set(e.nativeEvent.contentOffset.y); }} style={{ flexGrow: hold ? 1 : 0 }} contentContainerStyle={{ paddingHorizontal: t.space[5], paddingTop: t.space[1], paddingBottom: footer ? t.space[4] : t.space[6] + edge.bottom, gap: t.space[3] }}
               keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
               {typeof children === "string" ? <T>{children}</T> : children}
             </ScrollView>

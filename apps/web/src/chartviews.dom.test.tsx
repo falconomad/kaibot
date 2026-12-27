@@ -3,7 +3,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PotChart, mondays } from "./components/PotChart";
+import { PotChart } from "./components/PotChart";
+import { mondays, weekTicks } from "./lib/weekticks";
 import { ordersText } from "./lib/chartwords";
 import type { Curve } from "./lib/model";
 
@@ -20,7 +21,7 @@ let root: Root, el: HTMLDivElement;
 beforeEach(() => { el = document.createElement("div"); document.body.appendChild(el); root = createRoot(el); });
 afterEach(() => { act(() => root.unmount()); el.remove(); });
 const show = (props: Partial<Parameters<typeof PotChart>[0]> = {}) => act(() => root.render(
-  <PotChart data={data} start={95_000} benchmark="same" views peaks={peaks} endLine={27} orderDays={orderDays} {...props} />));
+  <PotChart data={data} weeks={weekTicks} start={95_000} benchmark="same" views peaks={peaks} endLine={27} orderDays={orderDays} {...props} />));
 const radio = (name: string) => [...el.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent === name)!;
 const svgText = () => [...el.querySelectorAll("svg text")].map((t) => t.textContent).join(" | ");
 

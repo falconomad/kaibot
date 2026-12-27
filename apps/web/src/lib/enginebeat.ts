@@ -18,8 +18,9 @@ export function engineOnline(o: Pick<Overview, "heartbeat"> | undefined, now = s
  *  overview carries no other sign of it (the engine's `command_waiting` event is in kb_health only). */
 export const SEEN_AFTER_S = 30;
 export function commandSeen(o: Pick<Overview, "heartbeat"> | undefined, cmdTs: string, now = serverNow()): boolean {
-  const beat = Date.parse(o?.heartbeat.find((h) => h.process === "engine")?.ts ?? ""), sent = Date.parse(cmdTs);
-  return engineOnline(o, now) && Number.isFinite(sent) && (beat - sent) / 1000 >= SEEN_AFTER_S;
+  const b = o?.heartbeat.find((h) => h.process === "engine"), d = b?.detail as { state?: unknown; reason?: unknown } | null | undefined, beat = Date.parse(b?.ts ?? ""), sent = Date.parse(cmdTs);
+  // R16-APP-1: or its check-in says that it is selling everything now (engine/flatten.py: `flattening`, reason `manual`)
+  return engineOnline(o, now) && Number.isFinite(sent) && ((beat - sent) / 1000 >= SEEN_AFTER_S || (beat >= sent && d?.state === "flattening" && d.reason === "manual"));
 }
 
 /** "Flatten and stop" from the click to the run's end. */

@@ -5,7 +5,7 @@
 import { useNavigate } from "react-router-dom";
 import type { Overview, Run } from "../lib/api";
 import type { Book, SeriesPoint } from "../lib/book";
-import { dateWord, signedMoney, tone } from "../lib/fmt";
+import { signedMoney, tone } from "../lib/fmt";
 import type { Marks } from "../lib/marks";
 import { type RunDay, runDay } from "../lib/runday";
 import "./runmenu.css";
@@ -13,13 +13,11 @@ import { isLazyRoute } from "../routes";
 import { ListCard, ListRow } from "../components/Cards";
 import { Sheet } from "../components/Sheet";
 import { RunBadge } from "./Badge";
-import { KIND_COLOUR } from "./colour";
-import { chipLine, kindChip, runFacts, useRunProfile } from "./runs";
+import { chipLine, runFacts, useRunProfile } from "./runs";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PK, profilesRpc } from "./rpc";
-import { SIDE_HEAD, firstNumbers, pctWords, sideLive, sideWords, useSideRuns } from "./side";
-import { Ill } from "./Picker";
-import type { ProfileKind, SideRun } from "./types";
+import { SIDE_HEAD, SIDE_OVER, sideLive, sideQuiet, sidesEnded, useSideRuns } from "./side";
+import { SideRow, picture } from "./SideRow";
 import "./profiles.css";
 
 const LIVE = new Set(["scheduled", "running", "paused", "halted"]);
@@ -37,7 +35,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
   const live = sideLive(caps.data);
   const sides = useSideRuns(caps.data);
-  const active = (sides.data ?? []).filter((r) => r.status === "active");
+  const active = (sides.data ?? []).filter((r) => r.status === "active"), over = sidesEnded(sides.data);
   return (
     <Sheet open={open} onClose={onClose} title="Your paper runs">
       <div className="rm-page">
@@ -47,8 +45,9 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
       </ListCard>
       {active.length > 0 && <><h3 className="rm-head">Side runs · {SIDE_HEAD}</h3>
         <ListCard label={`Side runs, ${SIDE_HEAD}`}>{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
-      {!live && <p className="muted kb-side-soon">{active.length ? "The evening simulation has not run for a week. These side runs keep their last figures until it runs again."
-        : "Side runs, simulated each evening next to your main run: coming soon."}</p>}
+      {over.length > 0 && <><h3 className="rm-head">{SIDE_OVER}</h3>
+        <ListCard label={SIDE_OVER}>{over.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
+      {!live && <p className="muted kb-side-soon">{sideQuiet(active.length, over.length)}</p>}
       <div className="kb-runmenu-actions">
         <button type="button" className="primary" onClick={() => go("/start")}><svg className="lc-ic" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5 V19 M5 12 H19" /></svg>Add a profile</button>
         {cur?.kind === "custom" && cur.profileId && isLazyRoute("/profiles/custom") && <button type="button" onClick={() => go(`/profiles/custom/${cur.profileId}`)}>Edit settings of {run.label ?? `Run ${run.id}`}</button>}
@@ -57,8 +56,6 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: { open:
     </Sheet>
   );
 }
-const picture = (kind: ProfileKind) => <span className={`rm-ill ${KIND_COLOUR[kind]}`} aria-hidden="true"><Ill kind={kind} /></span>;
-
 function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay | null; pick: () => void }) {
   const f = runFacts(r, useRunProfile(r.id).data);
   return <ListRow testID="run-row" selected={on} lead={picture(f.kind)} title={r.label ?? `Run ${r.id}`} onAct={pick}
@@ -66,14 +63,4 @@ function RunRow({ r, on, change, pick }: { r: Run; on: boolean; change: RunDay |
       {(f.netsOff.length > 0 || f.filterOff) && <span className="rm-badges">{f.netsOff.length > 0 && <RunBadge kind="nets" count={f.netsOff.length} />}{f.filterOff && <RunBadge kind="filter" />}</span>}</>}
     end={<span className="rm-end">{on && change && <span className={`rm-pill num ${tone(change.usd)}`}>{signedMoney(change.usd)} {change.label}</span>}
       {on && <span className="rm-shown"><svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12 L10 17 L19 7" /></svg>Shown</span>}</span>} />;
-}
-
-/** A side run's row: its profile, its badges, and its last evening's change with its date, or when its first numbers come. */
-function SideRow({ r, open }: { r: SideRun; open: () => void }) {
-  const day = pctWords(r.day_change_pct);
-  return <ListRow testID="run-row" lead={picture(r.profile.kind)} title={r.profile.name} onAct={open}
-    sub={<>{kindChip(r.profile.kind, r.level)}<span className="sr-only">. {sideWords(r)}.</span>
-      {(r.nets_off.length > 0 || r.market_filter_off) && <span className="rm-badges">{r.nets_off.length > 0 && <RunBadge kind="nets" count={r.nets_off.length} />}{r.market_filter_off && <RunBadge kind="filter" />}</span>}</>}
-    end={<span className="rm-end">{r.last_session === null ? <span className="lc-sub">{firstNumbers(r)}</span>
-      : day ? <span className={`rm-pill num ${(r.day_change_pct ?? 0) >= 0 ? "gain" : "loss"}`}>{day} on {dateWord(r.last_session)}</span> : null}</span>} />;
 }

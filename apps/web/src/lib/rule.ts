@@ -166,6 +166,8 @@ export function receiptText(step: ReceiptStep, at: string, scheduled: string | n
   if (step === "offline") return `Sent at ${at}. ${NAME} is not running; it picks this up when it is back.`;
   return `Sent at ${at}. Waiting for ${NAME} to pick it up.`;
 }
+/** Under the level when this page has lost sight of the engine: `text` is the header chip's (lib/shellstate). */
+export const lostLine = (text: string) => text === "State unknown" ? `A change can't be sent now: ${NAME}'s database answers with an error.` : "Connection lost: a change can't be sent until it is back.";
 /** "Hunter today · Balanced from Mon 14 Dec" */
 export const scheduledText = (current: Level, next: { level: Level; from_session: string }) =>
   `${levelName(current)} today · ${levelName(next.level)} from ${dateWord(next.from_session)}`;

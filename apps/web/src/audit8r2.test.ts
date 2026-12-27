@@ -10,7 +10,8 @@ import { heroView } from "./lib/safetycards";
 import { SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./lib/safetyview";
 import { noDecisionFacts } from "./lib/statusrows";
 import { multiDayFrom } from "./lib/experiment";
-import { LABEL_TINY, tradingLine, tradingState } from "./lib/tradingstate";
+import { LABEL_TINY } from "./lib/marketsession";
+import { tradingLine, tradingState } from "./lib/tradingstate";
 
 const RUN = { id: 1, kind: "paper", status: "running", level: "balanced", amount_usd: 10_000 } as unknown as Run;
 /** New York time in December (EST). */

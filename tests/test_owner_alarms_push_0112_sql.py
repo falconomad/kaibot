@@ -147,7 +147,8 @@ def test_a_normal_night_says_nothing():
 @needs_pg
 @pytest.mark.parametrize("closed, title, body", [
     ([], "kaibo was silent at the close", "The watchdog sold nothing. The holdings stay as they are until kaibo is back."),
-    (["AAPL", "KO"], "The watchdog sold day-trade shares", "AAPL, KO"), (None, "The watchdog acted at the close", "")])
+    (["AAPL", "KO"], "The watchdog sold day-trade shares", "AAPL, KO"),
+    (None, "The watchdog acted at the close", "Safety has what is known of it.")])  # 0128 (R17-APP-4): never an empty body
 def test_the_watchdog_says_sold_only_when_it_sold(closed, title, body):
     p = {"failed": {}, "kept": {"MSFT": 5}, **({} if closed is None else {"closed": closed})}
     (m,) = run([_ev("2026-12-23 20:55:30+00", "watchdog_flatten", p)], ["2026-12-23 20:56:00+00"])

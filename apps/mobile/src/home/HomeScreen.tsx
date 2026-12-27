@@ -83,7 +83,7 @@ function Live({ online }: { online: boolean }) {
   const v = homeView({ run, runs: runs ?? [], overview, book: book0, series: series.data ?? asOf?.series ?? undefined, marks: asOf ? null : mk.marks, events: health.data?.events, calendar: calendar.data?.sessions,
     link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });
   const narrow = useWindowDimensions().width <= 360; // as on the web: the line's time needs the calendar's room
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview, undefined, !!(v.chip.lost || v.chip.checking))), quiet = paper && !v.ended && !asOf;
   // asked for at the same moment, so drawn once, whole; what is later than FIRST_MS comes in on its own
   if (first && !asOf && filling !== undefined && (filling || lines)) return <PageShape path="/" />;
   return (

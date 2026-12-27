@@ -6,14 +6,14 @@ import type { Run } from "./api";
 import type { StateTone } from "./cardicons";
 import { DEADMAN_RUN_MAX_AGE_S, type DeadmanCheck, type DeadmanState } from "./deadman";
 import { ageS } from "./derive";
-import { multiDayFrom } from "./experiment";
+import { multiDayFrom, noneActive } from "./experiment";
 import { engineBlock } from "./entryblock";
 import { dateWord } from "./fmt";
 import { noDecision, nextDecisionShort } from "./nextdecision";
 import { DB_ERROR } from "./ownernotes";
 import { PAUSED_OR_ON } from "./pausewords";
-import { type ReconState, reconLine } from "./reconcile";
-import { FRESH_S } from "./safetychecks";
+import { type ReconState, oneStock, oneStockDecide, reconLine, unreadBroker } from "./reconcile";
+import { FRESH_S, busyBeat } from "./safetychecks";
 import { type SafetyCheck, ageText } from "./safetyview";
 import type { TradingState } from "./tradingstate";
 
@@ -39,7 +39,7 @@ export function lostSight(link: Link | null | undefined, beat: Beat): boolean {
 /** The status card's word and sentence; the first case that holds wins. "Not running" stands before a halt: a halt says
  *  "still sells", which is false while kaibo is off. */
 export function heroView(o: { /** a resume may have ended the pause (lib/commandstate.ts, rule g) */ unsure?: boolean; run: Pick<Run, "kind" | "status">; chip: Chip; ts: TradingState | null; beat: Beat; lost: boolean; /** the database answered with an error */ answered?: boolean; red: string[]; warn: string[] }): Hero {
-  const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted";
+  const { run, chip, ts } = o, block = engineBlock(o.beat?.detail), sells = !o.lost && chip.live && block.state !== "halted" && block.code !== "account_restricted";
   const say = (tone: HeroTone, title: string, line = "", icon?: Hero["icon"]): Hero => ({ tone, title, line, sells, icon: icon ?? (tone === "green" ? "shieldTick" : tone === "grey" ? "safety" : "warn") });
   if (run.kind === "replay") return say("grey", "Replay", "This is past data; nothing here sends orders.");
   if (!["scheduled", "running", "paused"].includes(run.status)) return say("grey", "Run ended", `${NAME} sends no orders for it. Start a new paper run in Settings › Runs and profiles.`);
@@ -71,7 +71,7 @@ export interface HeroFact { label: string; value: string; icon: "cal" | "clock" 
 /** The three facts under it. A date is never guessed, an old check-in is amber (not while the market is closed). */
 export function heroFacts(o: { unsure?: boolean; run: Run; chip: Chip; beat: Beat; lost: boolean; tone: HeroTone; /** the commands not carried out yet */ pending?: readonly { kind: string }[] | null; now?: number; tz?: string }): HeroFact[] {
   const { run, chip, beat } = o, on = !o.lost && (chip.live || chip.asleep), age = beat ? ageS(beat.ts) : null;
-  const next = noDecision(run, o.pending) || multiDayFrom(beat?.detail)?.bookEnded ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz, run.standard) : null;
+  const next = noDecision(run, o.pending) || multiDayFrom(beat?.detail)?.bookEnded || noneActive(multiDayFrom(beat?.detail)) ? "None" : run.status === "paused" ? (o.unsure ? null : "Paused") : on ? nextDecisionShort(beat?.detail, o.now, o.tz, run.standard) : null;
   return [{ label: "Run started", value: run.started_on ? dateWord(run.started_on) : "Not known", icon: "cal", tone: "violet" },
     { label: "Next decision", value: next ?? "Not known", icon: "clock", tone: "cyan" },
     { label: "Last check-in", value: age === null ? "Never" : ageText(Math.max(0, age)), icon: "motion", tone: o.tone, ...(age !== null && age > FRESH_S.engine && !chip.asleep ? { valueTone: "amber" as const } : {}) }];
@@ -129,10 +129,14 @@ export function checkRows(o: RowsInput): CheckRow[] {
   ];
   const account = by.get("account");
   if (account) out.push(o.lost ? gone("account", seen)
+    : account.busy ? row("account", { tone: "grey", word: "Not reported", time: seen }, account.line)
     : account.state === "asleep" ? row("account", { tone: "grey", word: "Clean", time: seen ? `at ${seen}` : null }, `At ${NAME}'s last check-in`)
-    : row("account", { tone: TONE[account.state], word: { ok: "Clean", problem: "Not clean", unknown: "Not known" }[account.state], time: seen }, account.state === "ok" ? undefined : account.line.replace(/^Not known( now)?: /, "").replace(/, \d\d:.*$/, "")));
+    : row("account", { tone: TONE[account.state], word: account.word ?? { ok: "Clean", problem: "Not clean", unknown: "Not known" }[account.state], time: seen }, account.state === "ok" ? undefined : account.line.replace(/^Not known( now)?: /, "").replace(/, \d\d:.*$/, "")));
   const r = o.recon, at = hhmm(r?.ts, o.tz);
-  out.push(o.lost ? gone("books", at) : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
+  out.push(o.lost ? gone("books", at) : !r && fresh && busyBeat(o.engine?.detail) ? row("books", { tone: "grey", word: "Not reported" }, `Not reported while ${busyBeat(o.engine?.detail)}`)
+    : !r ? row("books", { tone: "amber", word: "Not checked yet" }, "No check is reported yet")
+    : unreadBroker(r) ? row("books", { tone: "amber", word: "Not compared", time: at }, reconLine(r))
+    : oneStock(r) ? row("books", { tone: "amber", word: oneStockDecide(r) ? "Needs your decision" : "One stock waits", time: at }, reconLine(r))
     : !r.ok ? row("books", { tone: "red", word: "They differ", time: at }, reconLine(r))
     : fresh ? row("books", { tone: "green", word: "They match", time: at }) : row("books", { tone: "grey", word: "Matched", time: at }));
   const feed = by.get("feed"), read = hhmm(o.lastRead, o.tz);

@@ -63,7 +63,7 @@ it.each([["the same day", "2026-12-17T17:31:00Z", "sold today; the result is boo
   await draw(<Positions />, o, "/positions");
   expect(page()).toMatch(/Portfolio0 open(?! at)/); expect(page()).toContain(`No stocks now. Every stock was ${words}`); expect(page()).not.toMatch(/5 open|\$1,982\.04|NVIDIA|Largest/);
   await draw(<Positions />, o, "/positions?show=closed");
-  expect(page()).toContain(`Every stock was ${words}`); expect(page()).not.toContain("No trades in this run yet");
+  expect(page()).toContain(`Every stock was ${words}`); expect(page()).not.toContain("Nothing sold yet");
   const f = shellFacts({ run: o.run, o, book: BOOK, link, stored: false, failed: false });
   expect(f.dd).toBe(0); expect(f.stops.n).toBe(0); expect(holdingsLine(f.stops)).toBe("It holds no stocks now.");
   expect(runDay(o.run, o, BOOK, SERIES)).toEqual({ usd: expect.closeTo(0.27, 6), label: day });

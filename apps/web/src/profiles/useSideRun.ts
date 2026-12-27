@@ -11,7 +11,7 @@ import { replacesOf } from "../lib/startrun";
 import { couldNot, mayHaveArrived, refusal, writeFailed } from "../lib/errorwords";
 import { profileRefusal } from "./errors";
 import { PK, profilesRpc } from "./rpc";
-import { firstNumbers, pctWords, sideWords } from "./side";
+import { firstNumbers, pctWords, sideEnd, sideEndWhole, sideWords } from "./side";
 import type { SideRun } from "./types";
 import { useWhileOpen } from "./useStart";
 
@@ -71,8 +71,8 @@ export const SIDE_WORDS = {
   /** the one line on the page; the whole of it is in its sheet */
   short: "Not sent to Alpaca. Played each evening at the closing price, so some buys may differ from the main run.",
   about: "How a side run works", tag: "Simulated, not tested", first: "You confirm first",
-  how: (r: SideRun) => `Played each evening with ${NAME}'s paper fill model at the closing price; never sent to Alpaca.${SIDE_WORDS.over(r) ? ` ${SIDE_WORDS.over(r)}` : ""}`,
-  over: (r: SideRun) => (r.status === "active" ? null : `This side run has ${r.status === "promoted" ? "become the main run" : r.status}.`),
+  how: (r: SideRun) => `Played each evening with ${NAME}'s paper fill model at the closing price; never sent to Alpaca.${sideEnd(r) ? ` ${sideEnd(r)}.` : ""}`,
+  over: sideEndWhole,
   make: "Make it the main run…", stop: "Stop this side run…", stopping: "Stopping…",
   stopTitle: "Stop this side run?", stopAsk: "It plays no more evenings, and this cannot be undone.", stopKeep: "Keep it running", stopGo: "Stop the side run",
   title: "Make this side run the main run?",

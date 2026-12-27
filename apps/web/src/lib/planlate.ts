@@ -17,6 +17,7 @@ import { skipText } from "./carry";
 import type { Plan } from "./multiday";
 import { hm, sendUntilMin } from "./nyse";
 import { dateWord } from "./fmt";
+import { closeOver, notSent } from "./planwords";
 
 const ET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -57,8 +58,14 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
         text: `This decision is normally taken after the close${pl.decidedAfter ? ` of ${short(pl.decidedAfter)}` : ""}. It was taken during the session instead. ${
           time < sendUntil(pl.fillsAt) ? "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
         skipped: [] });
-    const c = lateSend(pl, carries);
-    if (c && pl.fillsAt)
+    const c = lateSend(pl, carries), l = pl.last;
+    // R10-APP-1: the engine writes that event before it looks whether buying is allowed: a pause or a stop held its buys back
+    const [why] = l && l.session && !Object.keys(l.sent).length && !Object.keys(l.bought).length ? Object.values(l.held) : [];
+    if (c && pl.fillsAt && l?.session && typeof why === "string")
+      out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: "Sent late: no buy yet",
+        text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. Its buys were tried at the close of ${short(l.session)} and ${notSent(why, l.session < today || closeOver(l.session))}.`,
+        skipped: Object.entries(c.skipped).map(([symbol, w]) => ({ symbol, text: skipText(w).text })) });
+    else if (c && pl.fillsAt)
       out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: `Sent late, at the close of ${short(c.session)}`,
         text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. They ${c.session === today ? "go" : "went"} out once, at the close of ${short(c.session)}, sized at that day's prices.`,
         skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: skipText(why).text })) });

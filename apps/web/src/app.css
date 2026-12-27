@@ -472,13 +472,15 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .sheet-root[data-dragging] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .sheet-head { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-3) var(--sp-2) var(--sp-5); touch-action: none; cursor: grab; }
 .sheet-grab { position: absolute; top: var(--sp-2); left: 50%; width: 40px; height: 4px; margin-left: calc(var(--sp-5) * -1); border-radius: var(--r-pill); background: var(--line-strong); }
-.sheet-title { flex: 1; margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
+.sheet-title { flex: 1; margin: 0; overflow-wrap: anywhere; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
 .sheet-x { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
 /* S7-20 (#1656): previous and next in the stock sheet's title bar */
 .sheet-nav { display: inline-flex; gap: var(--sp-1); flex: none; }
+/* R21-APP-1: on a phone the two arrows take a line of their own (as in the phone app's sheet): a long name keeps its words, Close its place */
+@media (max-width: 420px) { .sheet-head { flex-wrap: wrap; } .sheet-nav { order: 1; width: 100%; justify-content: flex-end; } }
 .sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 .sheet-step:disabled { opacity: .35; }

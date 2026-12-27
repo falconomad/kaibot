@@ -66,7 +66,7 @@ export const unfilledText = (u: Unfilled) => `${u.symbol} · ${shares(u.left)} n
 export const unfilledLine = (u: Unfilled) => `${shares(u.left)} not filled · expired at the close`;
 /** What happens next, from engine/live_daily.py's module notes. */
 export const unfilledNext = (u: Unfilled) => u.side === "buy"
-  ? "The buy is not sent again: it waits for the rule's next decision after a close."
+  ? `${NAME} tries the buy again at the next closes, until the rule's next decision.` // #366
   : "The sale is sent again at the next session's close.";
 export const unfilledDetail = (u: Unfilled) =>
   `${u.side === "buy" ? "Buy" : "Sale"} of ${shares(u.qty)}: ${u.filled ? `${shares(u.filled)} filled, ` : "none filled, "}${shares(u.left)} expired at the close.`;

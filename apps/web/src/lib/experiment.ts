@@ -88,6 +88,9 @@ export function multiDayFrom(detail: unknown): MultiDay | null {
   return { bookEnded: md.book === "ended", rules, raw: md };
 }
 
+/** Every rule of the run is retired: it buys nothing (R17-APP-2). */
+export const noneActive = (md: MultiDay | null): boolean => !!md && md.rules.length > 0 && md.rules.every((r) => r.retired);
+
 export const findExperiment = (code: string, list: Experiment[]) => list.find((e) => e.strategy === baseRule(code)) ?? null;
 
 const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
@@ -168,10 +171,14 @@ export function retiredText(name: string, fellPct: number | null, session: strin
 export type HaltTone = "breach" | "ended" | "info" | "note";
 export const EXPERIMENT_HALTS = ["book_drawdown", "multi_day_retired", "multi_day_reenabled"] as const;
 
+/** R15-APP-2: rows of the halt list that hold nothing: the replicator's notes about the dashboard's copy
+ *  (engine/__main__.py report_conflicts), and a rule switched back on. */
+export const holdsNothing = (kind: string) => kind.startsWith("replica_") || kind === "multi_day_reenabled";
+
 export function haltTone(kind: string): HaltTone {
   if (kind === "multi_day_retired" || kind === "book_drawdown") return "ended";
   if (kind === "multi_day_reenabled") return "info";
-  if (kind === "deadman" || kind === "watchdog") return "note";
+  if (kind === "deadman" || kind === "watchdog" || kind.startsWith("replica_")) return "note";
   return "breach";
 }
 

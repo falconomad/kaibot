@@ -67,21 +67,23 @@ export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []):
 export const sharesText = shares;
 
 /** `planned`: the day is the send day of the rule's plan (a fail-safe sale on another day is just "orders"). */
-export interface DaySummary { sold: number; bought: number; planned: boolean; filled: "all" | "some" | null; notFilled: number }
+export interface DaySummary { sold: number; bought: number; planned: boolean; filled: "all" | "some" | null; notFilled: number; /** R11-APP-1: orders of which only some shares were filled */ part: number }
 
 /** One day's orders in a line's worth of facts. `filled` is "all" only when that day's plan lists its orders and every
- *  one of them is filled; `notFilled` counts the orders the venue let expire that day (lib/engineevents). */
-export function daySummary(orders: readonly Order[], plans: readonly Plan[], notFilled = 0): DaySummary {
+ *  one of them is filled; `notFilled` counts the orders the venue let expire that day (lib/engineevents), `part` those with some
+ *  shares filled first. */
+export function daySummary(orders: readonly Order[], plans: readonly Plan[], notFilled = 0, part = 0): DaySummary {
   const session = orders[0]?.session ?? null;
   const plan = session ? plans.find((p) => p.fillsAt === session && p.orders.length) : undefined;
-  const filled = notFilled > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") ? "all" : "some") : null;
+  const filled = notFilled + part > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") ? "all" : "some") : null;
   return { sold: orders.filter((o) => o.side === "sell").length, bought: orders.filter((o) => o.side === "buy").length,
-    planned: !!plan, filled, notFilled };
+    planned: !!plan, filled, notFilled, part };
 }
 
 /** "Planned orders · 2 sold, 0 bought · all filled" */
 export function summaryText(s: DaySummary): string {
   const parts = [...(s.planned ? ["Planned orders"] : []), `${s.sold} sold, ${s.bought} bought`];
+  if (s.part) parts.push(`${s.part} filled in part`);
   if (s.notFilled) parts.push(`${s.notFilled} not filled at the close`);
   else if (s.filled === "all") parts.push("all filled");
   return parts.join(" · ");

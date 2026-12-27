@@ -55,7 +55,8 @@ function refusedText(p: Record<string, unknown>, when: string): string {
 const THEN = "Once it is picked up, the run starts within a few minutes if the market is open, else at the next open.";
 function engineText(s: ProfileStart, ts: string): string {
   const h = s.health.data;
-  if (!h || s.health.isError) return `This page can't see right now whether the engine is running. ${THEN}`;
+  // R13-APP-1: an answer older than a check-in may be only says that this page hears nothing
+  if (!h || s.health.isError || Date.now() - s.health.dataUpdatedAt > 9e4) return `This page can't see right now whether the engine is running. ${THEN}`;
   if (!engineOnline(h)) return `The engine is not running now. It picks the run up when it is back. ${THEN}`;
   return `${commandSeen(h, ts) ? "The engine is running, but has not picked it up yet." : "The engine is running and picks it up in a moment."} ${THEN}`;
 }

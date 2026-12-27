@@ -251,7 +251,7 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const raw = event.notification.data && event.notification.data.url;
-  const url = sitePath(raw);
+  const to = sitePath(raw), url = to === "/activity" ? to + "?run=live" : to; // R8-APP-2: one that names no run is about the run in progress
   event.waitUntil((async () => {
     const open = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of open) {

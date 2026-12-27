@@ -42,7 +42,7 @@ test.each([["the same day", "2026-12-17T17:31:00Z", "sold today; the result is b
   expect(screen.getByText(`No stocks now. Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/NVIDIA|Largest sector/)).toBeNull();
   await open.unmount(); __route.params = { show: "closed" };
   await draw(<PortfolioScreen />, { frame: makeFrame(o, OVER), seeds });
-  expect(screen.getByText(`Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/^No trades in this run yet/)).toBeNull();
+  expect(screen.getByText(`Every stock was ${words}`)).toBeTruthy(); expect(screen.queryByText(/^Nothing sold yet/)).toBeNull();
 });
 
 // the auditor's run (round 5, e-after): a run that ends at 5% below its peak; the line was hit the day before

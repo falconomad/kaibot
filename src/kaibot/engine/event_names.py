@@ -205,9 +205,8 @@ HEALTH: tuple[Event, ...] = (
     # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
     Event("mac_alarms_off", "warn", "Alarms of the Mac are off: a failure there may reach nobody"),
     Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
-)
-
-PENDING: tuple[Event, ...] = (
+    # 0128 (R17-QA-3, R17-APP-4), in the order the engine of 28 Dec 2026 (PR 2175) has them; that engine is the first to
+    # write the last two
     # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions: what a merger or a
     # spin-off did may not be in its books
     Event("run_ended_unchecked", "critical",
@@ -221,6 +220,8 @@ PENDING: tuple[Event, ...] = (
     Event("reconcile_expired", "info",
           "A difference you accepted is gone or has changed: what you accepted no longer counts"),
 )
+
+PENDING: tuple[Event, ...] = ()
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),

@@ -24,7 +24,9 @@ import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
 import { type Level, type Overview, type Run } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { experimentView, findExperiment, multiDayFrom, type Experiment } from "../lib/experiment";
+import { engineDetail as beatDetail, experimentView, findExperiment, multiDayFrom, noneActive, type Experiment } from "../lib/experiment";
+import { RETIRED_RULE, THEN_NEW } from "../lib/retired";
+import { busyBeat } from "../lib/safetychecks";
 import { bookLine } from "../lib/multiday";
 import { mtmCurve } from "../lib/book";
 import { dateWord } from "../lib/fmt";
@@ -37,6 +39,7 @@ import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
   HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
   nextOrders, ownLimits, pct1, sendClock, type OwnLimits,
+  lostLine,
 } from "../lib/rule";
 import { Gate as OtherRulesReport } from "./Gate";
 import { NAME, REPO_DIR } from "../brand/brand";
@@ -68,10 +71,10 @@ export function Rule() {
   const next = nextOrders(now, sessions, obj(detail)?.multi_day, standard);
   const runEnded = paper && !ACTIVE.includes(run.status);
   const bookEnded = paper && (line?.ended === true || md?.bookEnded === true);
-  const ended = runEnded || bookEnded;
+  const ended = runEnded || bookEnded, retired = paper && noneActive(md);
   const chip = overview ? engineChip(overview, run, undefined, now, link) : null;
   const halted = paper && !ended && (red?.length ?? 0) > 0 ? red![0] : null;
-  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded)} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null}
+  const card = (rule: RuleFacts, tag: string) => <RuleCard rule={rule} word={runWord(run, bookEnded, retired)} retired={retired} over={ended} tag={paper ? tag : REPLAY_TAG} ended={bookEnded ? line : null} runEnded={runEnded ? run : null}
     level={levelPlan(run, overview?.segments).current ?? run.level ?? null} halted={halted} />;
   const end = runEnd(overview, run), limits = own ? ownLimits(own.current.settings) : undefined;
 
@@ -101,7 +104,7 @@ export function Rule() {
             <section className="card" aria-labelledby="lv-h">
               <h2 id="lv-h">What you can change</h2>
               {overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits}
-                halted={halted} offline={chip ? !chip.live : false} nextOpen={obj(detail)?.next_open} />
+                halted={halted} offline={chip ? !chip.live : false} lost={chip?.lost ? chip.text : null} nextOpen={obj(detail)?.next_open} />
                 : <span className="sk sk-card" role="status" aria-label="Loading the level" />}
             </section>
           )}
@@ -137,11 +140,11 @@ export function Rule() {
 
 // ---------------------------------------------------------------- 1. the rule card
 
-function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string;
-  ended: ReturnType<typeof bookLine>; runEnded: Run | null; level: Level | null; halted: string | null }) {
+function RuleCard({ rule, word, tag: label, ended, over, retired, runEnded, level, halted }: { rule: RuleFacts; word: string; tag: string; /** no rule of the run trades any more */ retired: boolean;
+  ended: ReturnType<typeof bookLine>; /** the run, or its book, has ended (after a restart the engine says that without the line) */ over: boolean; runEnded: Run | null; level: Level | null; halted: string | null }) {
   const tag = ended ? `Ended: the pot fell ${pct1(ended.drawdownPct)} below its peak`
     : runEnded ? `This run has ended${runEnded.end_reason ? `: ${runEnded.end_reason}` : ""}`
-    : label;
+    : over ? "Ended at its end line" : label;
   return (
     <>
       <section className="lc" aria-label={rule.name}>
@@ -152,21 +155,21 @@ function RuleCard({ rule, word, tag: label, ended, runEnded, level, halted }: { 
       {halted && <ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" to="/safety" title={<span role="alert">No level change until this is cleared</span>} sub={`${halted}. Open Safety`} /></ListCard>}
       <SectionHead>What it does</SectionHead>
       <ListCard label="What it does">{rule.rows.map((r) => <ListRow key={r.title} icon={r.icon} tone={r.tone} title={r.title} sub={<span className="rv-fact">{r.sub}</span>} />)}</ListCard>
-      {ended && <p className="muted" style={{ margin: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
+      {retired ? <p className="muted" style={{ margin: 0 }}>{RETIRED_RULE} <Link to="/safety">Safety</Link> has the line to add.{over && ` ${THEN_NEW}`}</p> : over && <p className="muted" style={{ margin: 0 }}>Start a new paper run in <Link to="/settings">Settings</Link>, under Runs and profiles.</p>}
     </>
   );
 }
 
 // ---------------------------------------------------------------- 2. what you can change, and the sheet (R2)
 
-function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen }: { run: Run; overview: Overview; fall: number | null;
-  endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; nextOpen: unknown }) {
+function LevelCard({ run, overview, fall, endPct, own, halted, offline, lost, nextOpen }: { run: Run; overview: Overview; fall: number | null;
+  endPct: number | null; /** the limits a Custom rule sets itself */ own?: OwnLimits; halted: string | null; offline: boolean; /** the chip's words when this page has lost sight of the engine */ lost: string | null; nextOpen: unknown }) {
   const book = useBook(run);
   const potRaw = livePot(run, overview, book.book.data, book.series.data).pot;
   const pot = Number.isFinite(potRaw) && potRaw > 0 ? potRaw : null;
   const [open, setOpen] = useState(false);
   const [undo, setUndo] = useState(false);
-  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, onSent: () => { setOpen(false); setUndo(false); } });
+  const { plan, current, via, cmd, pending, sent, step, scheduled, receipt, failed } = useLevelChange({ run, overview, offline, lost: lost !== null, onSent: () => { setOpen(false); setUndo(false); } });
   const lines = levelCardLines(current, pot, endPct, own);
   const end = endPct !== null && endPct < 100 ? endPct : null;
   const shownFall = fall ?? null;
@@ -208,7 +211,7 @@ function LevelCard({ run, overview, fall, endPct, own, halted, offline, nextOpen
           <span className="num muted">{pct1(shownFall)} of {pct1(end)}</span>
         </div>
       )}
-      {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{NAME} is not running now; a change is picked up when it is back.</p>}
+      {offline && !step && <p className="muted" style={{ fontSize: "var(--t-sm)" }}>{lost ? lostLine(lost) : `${NAME} is not running now; a change is picked up when it is back.`}</p>}
       {pending && !sent && <p className="muted" style={{ fontSize: "var(--t-cap)" }}>Waiting for the engine: {commandText("set_level")}</p>}
       <LevelSheet open={open} onClose={() => setOpen(false)} current={plan.next?.level ?? current} scheduled={!!plan.next} pot={pot} fall={fall} own={own}
         from={levelFrom(serverNow(), nextOpen)} sending={cmd.isPending} error={failed}
@@ -298,7 +301,7 @@ function Evidence({ run, overview, exp, own, filterOff, ended }: { run: Run; ove
   // kb_rule_card (0071): the programme's count of ideas tested, from the trial registry's copy (0068)
   const ideas = useQuery({ queryKey: ["rule-card"], queryFn: async () => ideasTestedFrom(await ruleCard()), staleTime: 10 * 60_000, retry: false, enabled: own === null });
   const [open, setOpen] = useState<"test" | "why" | null>(null);
-  const test = tenYearRow(exp, filterOff);
+  const test = tenYearRow(exp, filterOff, busyBeat(beatDetail(overview?.heartbeat) as Record<string, unknown> | null));
   const track = useTracking(run);
   const record = !paper ? "A replay on past data: no paper record." : series.isError ? `The record couldn't load. ${NAME} keeps trading.`
     : !last ? (series.isPending ? "Loading…" : "No closed session yet.") : paperRecord(pts, run.amount_usd);

@@ -21,7 +21,7 @@ import { ownRuleNow } from "@kaibot/shared/rulesview";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
 import { ResultChart } from "../rules/ResultChart";
-import { useRunCtx } from "../run";
+import { useFrame } from "../run";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { ConfirmSheet } from "../ui/ConfirmSheet";
@@ -42,7 +42,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
   const t = useTheme(), all = useLists().data, l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
-  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useRunCtx().overview, p.active_run_id);
+  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useFrame()?.ctx.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), open = (settings: Settings, step: "stocks" | "review", copy: boolean) => router.push(openSettings(p, settings, step, copy) as never);
   if (l.done) return <Screen back={RULES_BACK} title={p.name}><T accessibilityLiveRegion="polite">{l.done}</T></Screen>;
   return (
@@ -68,7 +68,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
       </Card>
       <Button full kind="danger" label="Delete rule" disabled={!mine || main || side} onPress={() => { if (mine) { l.open(mine); l.ask(); } }} />
       {(main || side) && <Cap>{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</Cap>}
-      <StartSheet id={p.id} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
+      <StartSheet id={p.id} rule={String(eff.rule)} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
       <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)} confirm={GO_BACK.go} busyLabel={GO_BACK.go} cancel={GO_BACK.keep} busy={false} error={null} onConfirm={() => { const v = ask; setAsk(null); if (v) open(v.settings, "review", false); }}>
         <T>{GO_BACK.text}</T>
       </ConfirmSheet>
