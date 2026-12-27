@@ -1,0 +1,45 @@
+// Audit loop, round 22 (the web's: apps/web/src/auditloop22.dom.test.tsx). R22-APP-2: the pages an account without a run can
+// open, inside the app's own frame, also while the list of runs is not read.
+import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import type { ReactNode } from "react";
+import { BackHandler, Dimensions, StyleSheet } from "react-native";
+import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
+import { forgetDrafts } from "@kaibot/shared/profiles/builder/drafts";
+import { Held } from "../Held";
+import { EditBuilderScreen, NewBuilderScreen } from "../builder/BuilderScreen";
+import { SavedRuleScreen } from "../builder/SavedRuleScreen";
+import { ValueSlider } from "../custom/rows";
+import { StartScreen } from "../profiles/StartScreen";
+import { RunProvider } from "../run";
+import builderCaps from "../../tools/shots/builder_caps.json";
+import { draw } from "../testkit/render";
+import { Sheet } from "../ui/Sheet";
+import { T } from "../ui/Text";
+import { api, optionalRpc } from "../webapi";
+
+const { router, __route } = jest.requireMock("expo-router");
+jest.mock("../webapi", () => ({ api: { runs: jest.fn(), health: jest.fn(async () => ({ heartbeat: [], events: [], pending_commands: [] })), tickerLists: jest.fn(async () => null) }, optionalRpc: jest.fn(), supa: { functions: { invoke: jest.fn() } } }));
+const RULE = { id: 12, kind: "custom", name: "Mine", version: 1, settings: {}, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null, created_at: "2026-12-20T10:00:00Z", updated_at: "2026-12-20T10:00:00Z", versions: [] };
+const answers: Record<string, unknown> = { kb_profile_capabilities: { ...builderCaps, fields: builderCaps.fields.map((f) => ({ ...f, live: true })) }, kb_profile_list: [RULE], kb_profile_get: RULE, kb_profile_trials: [], kb_side_run_list: [] };
+const runs = api.runs as jest.Mock;
+const open = async (path: string, params: Record<string, string>, page: ReactNode) => { __route.path = path; __route.params = params; await draw(<RunProvider><Held>{page}</Held></RunProvider>); };
+beforeEach(() => { forgetDrafts(); Object.values(router).forEach((f) => (f as jest.Mock).mockClear()); router.canGoBack.mockReturnValue(true); (optionalRpc as jest.Mock).mockImplementation(async (fn: string) => answers[fn] ?? null); });
+afterEach(() => { __route.path = "/"; __route.params = {}; });
+
+const LIST: [string, () => void][] = [["no run", () => runs.mockResolvedValue([])], ["a list that could not be read", () => runs.mockRejectedValue(new Error("boom"))], ["a list that has not answered", () => runs.mockReturnValue(new Promise(() => {}))]];
+describe.each(LIST)("%s", (_name, set) => {
+  beforeEach(set);
+  test("the saved rule's page opens, and so does its start", async () => {
+    await open("/profiles/custom/12", { id: "12", saved: "1" }, <SavedRuleScreen />);
+    expect(await screen.findByText("Not running · version 1")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Start on paper" })); expect(await screen.findByTestId("start-run")).toBeTruthy();
+  });
+  test("the builder opens, new and on a saved rule", async () => {
+    await open("/profiles/custom", { d: "k1" }, <NewBuilderScreen />); expect(await screen.findByTestId("builder")).toBeTruthy(); await screen.unmount();
+    await open("/profiles/custom/12/edit", { id: "12" }, <EditBuilderScreen />); expect(await screen.findByTestId("builder")).toBeTruthy();
+  });
+});
+test("a list that could not be read is said on the start page, not \"no run\"", async () => {
+  runs.mockRejectedValue(new Error("boom")); await open("/start", {}, <StartScreen />);
+  expect(await screen.findByRole("button", { name: /again/i })).toBeTruthy(); expect(screen.queryByText("Start your first paper run")).toBeNull();
+});
