@@ -147,6 +147,7 @@ export function Positions() {
 
       {showClosed && (closed.isPending ? <ListLoading rows={6} label="Loading the trades" /> : closed.isError ? <ErrorState compact what="Trades" error={closed.error} retry={() => closed.refetch()} /> : (
         <>
+          {soldQ.isError && !sold.length && <ErrorState compact what="The sold stocks" error={soldQ.error} retry={() => soldQ.refetch()} />}
           {sold.length > 0 && <SoldList sold={sold} exps={exps} more={sold.length >= soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData}
             failed={soldQ.isError} onMore={moreSold} />}
           {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
@@ -160,7 +161,7 @@ export function Positions() {
                   <StockRow key={t.id} symbol={t.symbol} name={stockName(t.symbol)} onPress={() => setSheet(t)} sub={<>{ruleName(t.strategy)}{x && <Flask text={experimentTag(x)} />} · {closedWhy(t)}</>}
                     end={<><Change v={t.pnl_usd}>{signedMoney(t.pnl_usd)}</Change><small>{R(t.pnl_usd, t.risk_usd)}</small></>} />); })}</ListCard></section>))}
             <ExpNotes notes={experimentNotes(closedRows.map((t) => t.strategy), exps)} /></>
-          ) : soldNote ? null : <Empty>{noTrades(run)}</Empty>}
+          ) : run.kind === "paper" && soldQ.isPending ? <ListLoading rows={6} label="Loading the trades" /> : soldNote || (soldQ.isError && !sold.length) ? null : <Empty>{noTrades(run)}</Empty>}
           {(page > 0 || closed.data.total > TRADES_PAGE) && <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="num muted" aria-live="polite">{pagerText(closedRows.length === closed.data.rows.length, closed.data.total, page)}</span>

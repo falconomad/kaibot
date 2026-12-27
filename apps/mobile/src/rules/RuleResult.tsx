@@ -109,7 +109,7 @@ export function RuleResult({ rule: r, refresh }: { rule: StoredRule; refresh?: (
         <T>{`Retire “${r.name}”? It stays in Retired${withResult}; the test it used is not given back.`}</T>
         {retireIt.data === false && <Note>Retiring needs the rule storage, which is not ready yet.</Note>}
         {retireIt.isError && <Alert>{writeFailed(retireIt.error, couldNot("Not done", retireIt.error))}</Alert>}
-        <Button full label="Keep it" onPress={() => setAsk(false)} /><Button full kind="danger" label={retireIt.isPending ? "Retiring…" : "Retire the rule"} disabled={retireIt.isPending} onPress={() => retireIt.mutate()} />
+        <Button full label="Keep it" disabled={retireIt.isPending} onPress={() => setAsk(false)} /><Button full kind="danger" label={retireIt.isPending ? "Retiring…" : "Retire the rule"} disabled={retireIt.isPending} onPress={() => retireIt.mutate()} />
       </Sheet>
     </Screen>
   );

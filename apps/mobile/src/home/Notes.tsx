@@ -100,7 +100,7 @@ export function SinceLastLook({ run }: { run: Run }) {
       <T size="cap" weight="600" tone="text2" accessibilityRole="header">{`Since you last looked · ${lookWords(since)}`}</T>
       {d.lines.map((l) => (
         <Quiet key={l.key} label={l.text} onPress={() => router.navigate(l.to as never)} start={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: l.tone === "red" ? t.c.fail : l.tone === "warn" ? t.c.warn : t.c.text3 }} />} />))}
-      {d.more > 0 && <Button kind="link" label={`${d.more} more on Activity`} onPress={() => router.navigate("/activity")} />}
+      {d.more > 0 && <Button kind="link" label={`${d.more} more on Activity`} onPress={() => router.navigate("/activity?symbol=")} />}
       {(health.isError || tape.isError) && <T size="cap" tone="text2">{`Part of the record couldn't be read: ${health.isError ? "engine events" : "buys and sells"}.`}</T>}
     </View>
   );

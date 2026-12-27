@@ -46,7 +46,7 @@ export function useBuilderCaps(): { wait: ReactNode; data: null } | { wait: null
 }
 /** A saved rule by the address's number: read, or what to show instead of it. `keep`: a read that fails again keeps what is
  *  on the screen (a save without an answer would lose its key with it, W10-2). */
-export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id: number; wait: null; p: ProfileDetail } {
+export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id: number; wait: null; p: ProfileDetail; /** the server says it was deleted: what was read before is not a rule to start */ gone: boolean } {
   const id = Number(useLocalSearchParams<{ id: string }>().id), ok = Number.isInteger(id) && id > 0;
   const q = useQuery({ queryKey: profileKey(id), queryFn: () => profilesRpc.profile(id), enabled: ok });
   const none = (wait: ReactNode) => ({ id, wait, p: null });
@@ -56,7 +56,7 @@ export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id:
   if (q.isError && !q.data) return none(<ErrorState what="The rule" error={q.error} retry={() => { void q.refetch(); }} />);
   if (!q.data) return none(<Missing />);
   if (q.data.kind !== "custom") return none(<Plain><T>{`${q.data.name} is not a rule of your own: its settings are set on its own page.`}</T></Plain>);
-  return { id, wait: null, p: q.data };
+  return { id, wait: null, p: q.data, gone: ruleGone(q.error) };
 }
 
 /** A new rule, or an unfinished one: its draft is named in the address. */

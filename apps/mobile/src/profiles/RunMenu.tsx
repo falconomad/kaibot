@@ -12,7 +12,7 @@ import { KIND_ICON } from "@kaibot/shared/profiles/colour";
 import { ILL } from "@kaibot/shared/profiles/ill";
 import { PK, profilesRpc } from "@kaibot/shared/profiles/rpc";
 import { chipLine, kindChip, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
-import { SIDE_HEAD, SIDE_OVER, firstNumbers, pctWords, sideEnd, sideLive, sideQuiet, sideWords, sidesEnded, useSideRuns } from "@kaibot/shared/profiles/side";
+import { SIDE_HEAD, SIDE_OVER, firstNumbers, pctWords, sideEnd, sideLive, sideQuiet, sideWords, sidesEnded, sidesUnread, SIDES_UNREAD, useSideRuns } from "@kaibot/shared/profiles/side";
 import type { ProfileKind, SideRun } from "@kaibot/shared/profiles/types";
 import { type RunDay, runDay } from "@kaibot/shared/runday";
 import type { Overview, Run } from "@kaibot/shared/types";
@@ -42,7 +42,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
   const t = useTheme(), router = useRouter(), cur = runFacts(run, useRunProfile(run.id).data);
   const list = runs.filter((r) => r.kind === "paper" && (LIVE.has(r.status) || r.id === run.id));
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 }), live = sideLive(caps.data);
-  const sides = useSideRuns(caps.data).data, active = (sides ?? []).filter((r) => r.status === "active"), over = sidesEnded(sides);
+  const sideQ = useSideRuns(caps.data), sides = sideQ.data, active = (sides ?? []).filter((r) => r.status === "active"), over = sidesEnded(sides);
   const go = (to: string) => { onClose(); router.push(to as never); };
   return (
     <Sheet open={open} onClose={onClose} title="Your paper runs" testID="run-menu">
@@ -52,7 +52,7 @@ export function RunMenu({ open, onClose, run, runs, pickRun, overview }: RunMenu
         <ListCard label="Side runs">{active.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
       {over.length > 0 && <><Head>{SIDE_OVER}</Head>
         <ListCard label={SIDE_OVER}>{over.map((r) => <SideRow key={r.id} r={r} open={() => go(`/side/${r.id}`)} />)}</ListCard></>}
-      {!live && <T size="sm" tone="text2">{sideQuiet(active.length, over.length)}</T>}
+      {sidesUnread(caps, sideQ) ? <T size="sm" tone="text2">{SIDES_UNREAD}</T> : !live && <T size="sm" tone="text2">{sideQuiet(active.length, over.length)}</T>}
       <View style={{ gap: t.space[2] }}>
         <Button full primary label="Add a profile" icon={<Icon d="plus" size={18} color={t.c.onMain} />} onPress={() => go("/start")} />
         {cur.kind === "custom" && cur.profileId ? <Button full label={`Edit settings of ${run.label ?? `Run ${run.id}`}`} onPress={() => go(`/profiles/custom/${cur.profileId}`)} /> : null}

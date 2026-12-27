@@ -106,7 +106,7 @@ export function currentRule(run: { id: number; kind: string; status: string }, l
 }
 /** What a saved rule of the owner's own does now, in the list and on its own page. Whether it ran before is not known here, so
  *  never "not started" (R4-APP-5). */
-export const ownRuleNow = (main: boolean, side: boolean, /** the main run reached its end line */ over = false) => (main ? (over ? "Ended at its end line" : "Running on paper") : side ? "On paper beside the main run" : "Not running");
+export const ownRuleNow = (main: boolean, side: boolean | null /* null: the side runs could not be read */, /** the main run reached its end line */ over = false) => (main ? (over ? "Ended at its end line" : "Running on paper") : side ? "On paper beside the main run" : side === null ? "Not the main run (the side runs could not be read)" : "Not running");
 /** Under the name of a replay's rule, in place of what is said of the paper experiment. */
 export const REPLAY_TAG = "On past data, not paper trading";
 /** What the page of the running rule says of it. */

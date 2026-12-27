@@ -31,7 +31,7 @@ export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 export function Rules() {
   const { run, overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const { list, sides, q } = useProfileList();
+  const { list, besides, q } = useProfileList();
   const kept = useDrafts();
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const nav = useNavigate();
@@ -64,7 +64,7 @@ export function Rules() {
           : <ListCard label="My rules">
             {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<span className="rh-go">Go on</span>}
               extra={<button type="button" className="rules-rowmore" aria-label={`More for ${d.name ?? "the unnamed rule"}`} aria-haspopup="dialog" onClick={() => setDrop(d)}>…</button>} />)}
-            {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
+            {mine.map((p) => { const side = besides(p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
               <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={own(p.id)}
                 sub={`${ownRuleNow(p.active_run_id !== null, side, over)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
           </ListCard>}

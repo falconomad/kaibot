@@ -69,9 +69,7 @@ export function ListsScreen() {
     }
     if (at === opened.current) return;
     if (at === "") {
-      const was = typed();
-      opened.current = ""; ed.pick(null);
-      if (was) { ed.setName(was.name); if (was.symbols.length) ed.addSymbol(was.symbols.join(" ")); }
+      opened.current = ""; ed.pick(null, typed());
       return;
     }
     const l = ed.saved.find((x) => x.name === at);

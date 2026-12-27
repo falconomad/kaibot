@@ -45,7 +45,7 @@ export default function SinceLastLook({ run }: { run: Run }) {
           </li>
         ))}
       </ul>
-      {d.more > 0 && <p className="since-more"><Link to="/activity">{d.more} more on Activity</Link></p>}
+      {d.more > 0 && <p className="since-more"><Link to="/activity?symbol=">{d.more} more on Activity</Link></p>}
       {(health.isError || tape.isError) && <p className="since-more">Part of the record couldn't be read: {health.isError ? "engine events" : "buys and sells"}.</p>}
     </section>
   );

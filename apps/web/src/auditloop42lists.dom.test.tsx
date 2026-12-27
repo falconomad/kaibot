@@ -9,16 +9,16 @@ import { StockLists } from "./pages/StockLists";
 import { Rules } from "./pages/Rules";
 import { KeptPages } from "./components/KeptPages";
 type L = { id: number; name: string; symbols: { symbol: string; status: string; in_catalogue?: boolean }[]; updated_at: string };
-const db = vi.hoisted(() => ({ lists: [] as L[], saves: [] as { name: string; symbols: string[] }[], reads: 0 }));
+const db = vi.hoisted(() => ({ lists: [] as L[], saves: [] as { name: string; symbols: string[] }[], reads: 0, saveMs: 0, readMs: 0, rulesMs: 0, readFails: false }));
 const put = (name: string, symbols: string[]) => { const old = db.lists.find((l) => l.name === name); db.lists = [...db.lists.filter((l) => l.name !== name), { id: old?.id ?? 100 + db.lists.length, name, updated_at: `t${Math.random()}`, symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) }]; };
 vi.mock("./lib/api", async () => {
   const kit = await import("./pages/testkit-api"); const never = () => new Promise<never>(() => {});
-  const api = { getConfig: async () => ({}), tickerLists: async () => ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists.map(({ id: _i, ...l }) => l) }),
+  const api = { getConfig: async () => ({}), tickerLists: async () => { await new Promise((r) => setTimeout(r, db.readMs)); if (db.readFails) throw new Error("Failed to fetch"); return ({ max_tickers: 40, max_lists: 20, min_only: 5, lists: db.lists.map(({ id: _i, ...l }) => l) }); },
     checkTicker: async (symbol: string) => ({ symbol, status: "accepted", reason: null, in_catalogue: true }), runTickerCheck: async () => null,
-    saveTickerList: async (name: string, symbols: string[]) => { db.saves.push({ name, symbols }); const old = db.lists.find((l) => l.name === name); db.lists = [...db.lists.filter((l) => l.name !== name), { id: old?.id ?? 9, name, updated_at: `s${db.saves.length}`, symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) }]; return { ok: true, name, symbols }; }, historyStatus: async () => null };
+    saveTickerList: async (name: string, symbols: string[]) => { db.saves.push({ name, symbols }); await new Promise((r) => setTimeout(r, db.saveMs)); const old = db.lists.find((l) => l.name === name); db.lists = [...db.lists.filter((l) => l.name !== name), { id: old?.id ?? 9, name, updated_at: `s${db.saves.length}`, symbols: symbols.map((s) => ({ symbol: s, status: "accepted", in_catalogue: true })) }]; return { ok: true, name, symbols }; }, historyStatus: async () => null };
   return { ...kit, api: new Proxy(api, { get: (t, k) => (k in t ? t[k as keyof typeof t] : never) }) };
 });
-vi.mock("./lib/rulesRpc", () => ({ rulesRpc: { rules: async () => { db.reads++; return { budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: db.lists.map((l) => ({ id: l.id, name: l.name, size: l.symbols.length, usable: true })) }; } } }));
+vi.mock("./lib/rulesRpc", () => ({ rulesRpc: { rules: async () => { db.reads++; await new Promise((r) => setTimeout(r, db.rulesMs)); return { budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: db.lists.map((l) => ({ id: l.id, name: l.name, size: l.symbols.length, usable: true })) }; } } }));
 vi.mock("./profiles/rpc", async (orig) => { const { builderCaps } = await import("./profiles/builder/testkit-builder"); return { ...(await orig<object>()), profilesRpc: { list: async () => [], capabilities: async () => builderCaps(), sides: async () => [] } }; });
 vi.mock("./profiles/custom/profilesRpc", async () => { const { builderCaps } = await import("./profiles/builder/testkit-builder"); return { profilesRpc: { capabilities: async () => builderCaps() } }; });
 const { NewRule } = await import("./profiles/builder/index");
@@ -32,7 +32,7 @@ const vis = (e: Element) => !e.closest('[style*="display: none"]');
 const btn = (t: RegExp) => [...document.querySelectorAll<HTMLButtonElement>("button")].filter(vis).find((b) => t.test(b.textContent ?? ""));
 const chips = () => [...document.querySelectorAll('[aria-label="Tickers in this list"] li .kb-chip-sym')].filter(vis).map((e) => e.textContent);
 const show = async (path: string) => { await mount(<Shell />, { ctx, path, route: "/", children: <><Route path="rule/lists" element={<StockLists />} /><Route path="rule/rules" element={<Rules />} /><Route path="rule/rules/new" element={<NewRule />} /></> }); await wait(); };
-beforeEach(() => { reducedMotionOn(); localStorage.clear(); db.lists = []; db.saves = []; db.reads = 0; });
+beforeEach(() => { reducedMotionOn(); localStorage.clear(); db.lists = []; db.saves = []; db.reads = 0; db.saveMs = db.readMs = db.rulesMs = 0; db.readFails = false; });
 afterEach(async () => { await unmount(); });
 
 it("1: opened, left untouched, changed elsewhere, opened again", async () => {
@@ -73,4 +73,34 @@ it("3: what was typed here stays when the list changes elsewhere", async () => {
   await act(async () => { await client.invalidateQueries({ queryKey: ["tickerLists"] }); });
   await to("/rule/lists?list=Mine");
   expect(chips()).toEqual(["PEP", "MCD", "WMT", "COST"]);
+});
+const FIVE = ["KO", "PEP", "MCD", "WMT", "COST"];
+const set = (id: string, v: string) => act(async () => { const e = document.getElementById(id) as HTMLInputElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(e, v); e.dispatchEvent(new Event("input", { bubbles: true })); });
+const open = async () => { put("Mine", FIVE); await show("/rule/lists"); await to("/rule/lists?list=Mine"); };
+const add = async (t: string) => { await set("ml-add", t + ", "); await wait(60); };
+const click = (t: RegExp) => act(async () => { btn(t)!.click(); });
+it("A: save under way, another page, back: the stocks saved are still there", async () => {
+  await open(); await add("NVDA"); db.saveMs = 150; await click(/^Save changes$/);
+  await to("/rule/rules"); await wait(200); // its answer came while the page was hidden
+  db.readMs = 400; await to("/rule/lists?list=Mine");
+  const seen = chips(); await wait(500);
+  expect(seen).toContain("NVDA");
+});
+it("A2: the same, and one more stock is added at once and saved", async () => {
+  await open(); await add("NVDA"); db.saveMs = 150; await click(/^Save changes$/);
+  await to("/rule/rules"); await wait(200);
+  db.readMs = 400; await to("/rule/lists?list=Mine"); await add("AAPL"); await wait(500);
+  const b = btn(/^Save changes$/); await act(async () => { b?.click(); }); await wait(300);
+  expect(db.saves.at(-1)!.symbols).toContain("NVDA");
+});
+it("A3: saved, the list's re-read fails, another page and back", async () => {
+  await open(); await add("NVDA"); db.readFails = true; await click(/^Save changes$/); await wait(1500);
+  await to("/rule/rules"); await to("/rule/lists?list=Mine"); await wait(100);
+  expect(chips()).toContain("NVDA");
+});
+it("B: rules answer slowly after a save; another stock added and saved", async () => {
+  await open(); db.rulesMs = 3000; await add("NVDA"); await click(/^Save changes$/); await wait(200);
+  const n = db.saves.length; await add("AAPL"); const b = btn(/^Save changes$/);
+  await act(async () => { b?.click(); }); await wait(100);
+  expect(db.saves.length).toBe(n + 1);
 });

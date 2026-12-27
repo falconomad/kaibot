@@ -87,3 +87,38 @@ test.each([["refused", { message: "a rule waiting for or in its test cannot be r
   expect(sheet).toBe(""); // done after all: nothing asks any more, and the page says Retired
   expect(all).toMatch(/^.{0,900}Retired/);
 });
+const accept = () => { server.__answers.kb_check_ticker = (a: Record<string, unknown>) => ({ symbol: a.p_symbol, status: a.p_symbol === "ZZZZ" ? "refused" : "accepted", in_catalogue: true, reason: a.p_symbol === "ZZZZ" ? "unknown" : null, name: null }); };
+const tiles = () => screen.queryAllByRole("button", { name: /^Remove / }).map((b) => String(b.props.accessibilityLabel).slice(7));
+const start = async () => { route.params = {}; const d = await draw(<ListsScreen />, { frame: makeFrame() }); await wait(150); return d; };
+const type_ = async (name: string, syms: string) => { await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await fireEvent.changeText(screen.getByLabelText("List name"), name); await fireEvent.changeText(screen.getByLabelText("Add stocks"), syms); await wait(200); };
+const back = async () => { await fireEvent.press(screen.getByRole("link", { name: "Back to My lists" })); await wait(80); };
+const kept = () => localStorage.getItem("kb.list-typed.v1");
+test("P1: app ended; a saved list is looked at first, then New list", async () => {
+  serve([]); accept(); const d = await start(); await type_("Drinks", "NVDA, AMD, KO, PEP, MCD, "); expect(tiles()).toHaveLength(5);
+  await d.unmount(); await start();
+  await fireEvent.press(await screen.findByRole("button", { name: /^Chips/ })); await wait(150); await back();
+  await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(200);
+ 
+  expect(tiles()).toEqual(["NVDA", "AMD", "KO", "PEP", "MCD"]);
+});
+test("P2: refused ticker, name in use, saved, not again", async () => {
+  serve([]); accept(); server.__answers.kb_save_ticker_list = () => { return { ok: true }; };
+  const d = await start(); await type_("Chips", "KO, ZZZZ, PEP, "); await fireEvent.press(screen.getByRole("button", { name: "Save list" })); await wait(150);
+  expect(screen.queryAllByText(/already have a list/).length).toBe(1);
+  await d.unmount(); const d2 = await start(); await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(200);
+  expect(tiles().sort()).toEqual(["KO", "PEP", "ZZZZ"]);
+  await fireEvent.changeText(screen.getByLabelText("List name"), "Drinks"); await fireEvent.press(screen.getByRole("button", { name: "Save list" })); await wait(200);
+  expect(kept()).toBeNull(); await back(); await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(150);
+  expect(tiles()).toEqual([]); void d2;
+});
+test("P3: forty stocks", async () => {
+  serve([]); accept(); const syms = Array.from({ length: 40 }, (_, i) => `Q${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);
+  const d = await start(); await type_("Many", syms.join(", ") + ", "); await d.unmount(); await start();
+  await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(300); expect(tiles()).toHaveLength(40);
+});
+test("P4: forty typed, app ended, a saved list looked at first", async () => {
+  serve([]); accept(); const syms = Array.from({ length: 40 }, (_, i) => `Q${String.fromCharCode(65 + Math.floor(i / 26))}${String.fromCharCode(65 + (i % 26))}`);
+  const d = await start(); await type_("Many", syms.join(", ") + ", "); await d.unmount(); await start();
+  await fireEvent.press(await screen.findByRole("button", { name: /^Chips/ })); await wait(150); await back();
+  await fireEvent.press(await screen.findByRole("button", { name: "New list" })); await wait(300); expect(tiles()).toHaveLength(40);
+});

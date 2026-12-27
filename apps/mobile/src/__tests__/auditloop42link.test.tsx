@@ -1,5 +1,5 @@
-// R42: a line of "Since you last looked" opens Activity while its rows are the ones of the last visit.
-import { act, screen } from "@testing-library/react-native";
+// Audit round 42: a line of "Since you last looked" opens Activity while its rows are the ones of the last visit.
+import { act, fireEvent, screen } from "@testing-library/react-native";
 import { ActivityScreen } from "../activity/ActivityScreen";
 import { RUN, overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -19,4 +19,14 @@ test.each([["rows of the last visit are there", true], ["control: nothing read y
   await wait(50); if (warm) expect(router.setParams).not.toHaveBeenCalled();
   await act(async () => { give([NEW, OLD]); }); await wait(100);
   expect(router.setParams).toHaveBeenCalled(); expect(screen.queryByTestId("activity-sheet")).not.toBeNull();
+});
+test("a link without a stock shows every stock again (R43-PHONE-3)", async () => {
+  const run = { ...RUN, id: 7, status: "running" } as typeof RUN;
+  (api.tape as jest.Mock).mockImplementation(async () => [NEW, OLD]);
+  __route.params = { symbol: "XOM" };
+  await draw(<ActivityScreen />, { frame: makeFrame({ ...overview(), run } as never, run) });
+  await wait(100); expect(screen.queryAllByText(/AAPL/)).toHaveLength(0);
+  __route.params = { symbol: "" }; await fireEvent.changeText(screen.getByLabelText("Find a stock"), "KO"); // the page draws again with the new address
+  await wait(100);
+  expect(screen.queryAllByText(/AAPL/).length).toBeGreaterThan(0);
 });

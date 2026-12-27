@@ -131,6 +131,8 @@ function Closed({ run, v, page, setPage, onOpen }: { run: Run; v: ReturnType<typ
   const { total, rows } = closed.data;
   return (
     <>
+      {/* what the rule sold has its own read: while it fails, "nothing sold" is not known */}
+      {soldQ.isError && !sold.length && <ErrorState compact what="The sold stocks" error={soldQ.error} retry={() => { void soldQ.refetch(); }} />}
       {sold.length > 0 && <SoldList sold={sold} exps={v.exps} more={sold.length >= v.soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData} failed={soldQ.isError} onMore={v.moreSold} />}
       {dayListHidden(closedRows.length, total - (rows.length - closedRows.length), page, sold.length) ? null : (
         <>
@@ -141,7 +143,7 @@ function Closed({ run, v, page, setPage, onOpen }: { run: Run; v: ReturnType<typ
                   label={`${stockName(x.symbol)}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${ruleName(x.strategy)}, ${exitText(x.exit_reason)}${e ? `, ${experimentTag(e)}` : ""}`}
                   end={<><Change v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Change><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</ListCard></View>))}
             <ExpNotes notes={experimentNotes(closedRows.map((x) => x.strategy), v.exps)} /></>
-            : v.soldNote ? null : <EmptyState>{noTrades(run)}</EmptyState>}
+            : v.paper && soldQ.isPending ? <ListLoading rows={6} label="Loading Trades" /> : v.soldNote || (soldQ.isError && !sold.length) ? null : <EmptyState>{noTrades(run)}</EmptyState>}
           {(page > 0 || total > TRADES_PAGE) && <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
             <Button small label="Newer" disabled={page === 0} onPress={() => setPage(page - 1)} />
             <T size="sm" tone="text2" accessibilityLiveRegion="polite">{pagerText(closedRows.length === rows.length, total, page)}</T>

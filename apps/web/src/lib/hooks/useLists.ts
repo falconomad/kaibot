@@ -166,7 +166,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const [, force] = useState(0);
     const touched = useRef(false);
     // which opening of a list this is, the changes made since, the opening whose save is under way, the names it tried to save
-    const opened = useRef(0), version = useRef(0), saving = useRef(-1), tried = useRef(new Set<string>()), clean = useRef(0); // clean: `version` when it was last as saved
+    const opened = useRef(0), version = useRef(0), saving = useRef(-1), tried = useRef(new Set<string>()), clean = useRef(0), seen = useRef<string | null | undefined>(undefined); // clean: `version` when it was last as saved
     const alive = useRef(true);
     const started = useRef(new Set<string>());
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
@@ -213,7 +213,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const saved = lists.data?.lists ?? [];
     const cur = saved.find((l) => l.name === sel) ?? null;
     // changed on another page or device: nothing was typed here, so the editor shows the list as it is saved now
-    useEffect(() => { if (cur && version.current === clean.current) setItems(cur.symbols.map(itemFromSaved)); }, [cur?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => { if (!cur || cur.updated_at === seen.current) return; seen.current = cur.updated_at; if (version.current === clean.current) setItems(cur.symbols.map(itemFromSaved)); }, [cur?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
     const okSyms = t.accepted.map((i) => i.symbol);
     const same = !!cur && cur.name === name.trim() && !t.refused.length && !t.checking.length
       && savedSymbols(cur).sort().join() === [...okSyms].sort().join();
@@ -225,14 +225,14 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       deleteMissing: () => deleteMissing,
       /** The page went back to the lists: what the last save named is no longer what the address waits for. */
       left: () => setLanded(null),
-      pick(l: SavedList | null) {
+      pick(l: SavedList | null, typed?: { name: string; symbols: string[] } | null) {
         opened.current++; tried.current.clear(); setLanded(null); // the answer to a save of the list left behind is not this list's
         change(() => {
           started.current.clear();
-          setSel(l ? l.name : NEW_LIST); setName(l ? l.name : ""); setDraft(""); setMsg(null); setAsked(null);
-          setItems(l ? l.symbols.map(itemFromSaved) : []);
+          setSel(l ? l.name : NEW_LIST); setName(l ? l.name : typed?.name ?? ""); setDraft(""); setMsg(null); setAsked(null);
+          setItems(l ? l.symbols.map(itemFromSaved) : (typed?.symbols ?? []).map((s): Item => (looksLikeTicker(s) ? { symbol: s, state: "checking" } : { symbol: s, state: "refused", reason: NOT_A_TICKER })));
         });
-        clean.current = version.current;
+        clean.current = version.current; seen.current = l?.updated_at;
       },
       setName: (v: string) => change(() => setName(v.slice(0, MAX_NAME))),
       setDraft(v: string) {
@@ -291,6 +291,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
             else setSave({ kind: "idle" });
             setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
           }
+          if (saving.current === page) saving.current = -1;
           await renew();
         } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
       },

@@ -18,6 +18,7 @@ import { useLists } from "@kaibot/shared/profiles/custom/useUniverse";
 import { asSaved } from "@kaibot/shared/profiles/custom/universe";
 import { runOver } from "@kaibot/shared/endline";
 import { ownRuleNow } from "@kaibot/shared/rulesview";
+import { RULE_GONE } from "@kaibot/shared/profiles/errors";
 import { DELETE_WORDS, useProfileList } from "@kaibot/shared/profiles/useProfileList";
 import { PastTest, SaveLine, StartSheet } from "../custom/parts";
 import { ResultChart } from "../rules/ResultChart";
@@ -35,16 +36,17 @@ import { Cap, Card, Lined, Mark, Words } from "./Parts";
 export function SavedRuleScreen() {
   const caps = useBuilderCaps(), r = useSavedRule();
   if (caps.wait || r.wait) return <Screen back={RULES_BACK}>{r.wait ?? caps.wait}</Screen>;
-  return caps.data && r.p && <Saved key={r.id} caps={caps.data} p={r.p} />;
+  return caps.data && r.p && <Saved key={r.id} caps={caps.data} p={r.p} gone={r.gone} />;
 }
 
-function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
+function Saved({ caps, p, gone }: { caps: Capabilities; p: ProfileDetail; gone: boolean }) {
   const t = useTheme(), all = useLists().data, l = useProfileList(), just = Number(useLocalSearchParams<{ saved?: string }>().saved), [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null), curve = useTestCurve(caps, p.id, p.version);
   useDrafts(); // "Go on editing" while a change to it is unfinished
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), draft = unfinished(caps, p), unused = notUsed(caps, p.settings);
-  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useFrame()?.ctx.overview, p.active_run_id);
+  const mine = l.list.find((x) => x.id === p.id), side = l.besides(p.id), main = p.active_run_id !== null, over = runOver(useFrame()?.ctx.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), open = (settings: Settings, step: "stocks" | "review", copy: boolean) => router.push(openSettings(p, settings, step, copy) as never);
   if (l.done) return <Screen back={RULES_BACK} title={p.name}><T accessibilityLiveRegion="polite">{l.done}</T></Screen>;
+  if (gone) return <Screen back={RULES_BACK} title={p.name}><T accessibilityRole="alert">{RULE_GONE}</T></Screen>;
   return (
     <Screen back={RULES_BACK} title={p.name} testID="saved-rule">
       {just === p.version && <SaveLine state={{ kind: "saved", version: just, changed: true }} tests={hasTest(caps) ? testOn(caps, eff) : undefined} />}
@@ -66,7 +68,7 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
             {v.version !== p.version && <Button small text="md" label="Go back" accessibilityLabel={`Go back to version ${v.version}`} onPress={() => (draft ? setAsk(v) : open(v.settings, "review", false))} />}</View>))}</Lined>
           : <T tone="text2">{`Version ${p.version} is the only one.`}</T>}
       </Card>
-      <Button full kind="danger" label="Delete rule" disabled={!mine || main || side} onPress={() => { if (mine) { l.open(mine); l.ask(); } }} />
+      <Button full kind="danger" label="Delete rule" disabled={!mine || main || side !== false} onPress={() => { if (mine) { l.open(mine); l.ask(); } }} />
       {(main || side) && <Cap>{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</Cap>}
       <StartSheet id={p.id} rule={String(eff.rule)} note={startNote(p.version, !!draft)} open={start} onClose={() => setStart(false)} />
       <ConfirmSheet open={!!ask} onClose={() => setAsk(null)} title={GO_BACK.title(ask?.version ?? 0)} confirm={GO_BACK.go} busyLabel={GO_BACK.go} cancel={GO_BACK.keep} busy={false} error={null} onConfirm={() => { const v = ask; setAsk(null); if (v) open(v.settings, "review", false); }}>

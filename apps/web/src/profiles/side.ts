@@ -51,10 +51,14 @@ export const SIDE_OVER = "Side runs that ended";
 /** The switcher lists the newest that ended by themselves; Settings has them all, also those the owner stopped. */
 export const sidesEnded = (all: readonly SideRun[] | null | undefined) => sidesOver(all).filter((r) => r.status === "ended").slice(0, 3);
 
+type Read = { isError: boolean; data: unknown };
+/** The list could not be read, now or before: whether a side run plays is not known (R43-PHONE-2). */
+export const sidesUnread = (caps: Read, sides: Read) => (caps.isError && !caps.data) || (sides.isError && !sides.data);
+export const SIDES_UNREAD = "Your side runs could not be read just now.";
 /** Settings, Runs: the ones that play first, then the ones that are over. */
-export function useSideList(): SideRun[] {
-  const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 }), all = useSideRuns(caps.data).data;
-  return [...(all ?? []).filter((r) => r.status === "active"), ...sidesOver(all)];
+export function useSideList(): SideRun[] & { unread?: boolean } {
+  const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 }), sides = useSideRuns(caps.data), all = sides.data;
+  return Object.assign([...(all ?? []).filter((r) => r.status === "active"), ...sidesOver(all)], { unread: sidesUnread(caps, sides) });
 }
 
 export const pctWords = (v: number | null) => (v === null ? null : `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(1)}%`);

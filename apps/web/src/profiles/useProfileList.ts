@@ -6,7 +6,7 @@ import { NAME } from "../brand/brand";
 import { profileErrorWords, ruleGone } from "./errors";
 import { PK, profilesRpc } from "./rpc";
 import { kindChip } from "./runs";
-import { useSideRuns } from "./side";
+import { sidesUnread, useSideRuns } from "./side";
 import type { Profile, SideRun } from "./types";
 import { refusal, writeFailed } from "../lib/errorwords";
 
@@ -23,7 +23,9 @@ const gone = (e: unknown) => { if (ruleGone(e)) return true; throw e; };
 export function useProfileList() {
   const q = useQuery({ queryKey: PK.list, queryFn: profilesRpc.list, retry: false, staleTime: 60_000 });
   const caps = useQuery({ queryKey: PK.caps, queryFn: profilesRpc.capabilities, retry: false, staleTime: 300_000 });
-  const sides = useSideRuns(caps.data).data ?? [];
+  const sideQ = useSideRuns(caps.data), sides = sideQ.data ?? [], unread = sidesUnread(caps, sideQ);
+  /** whether a side run plays this profile; null: not known, the list could not be read */
+  const besides = (id: number): boolean | null => sides.some((s) => s.status === "active" && s.profile.id === id) || (unread ? null : false);
   const [open, setOpen] = useState<Profile | null>(null);
   const [asking, setAsking] = useState(false);
   const [done, setDone] = useState("");
@@ -43,7 +45,7 @@ export function useProfileList() {
   const list = q.data ?? [];
   const p = open ? list.find((x) => x.id === open.id) ?? open : null;
   const why = p ? inUse(p, sides) : null;
-  return { q, list, sides, done, p, why, asking, busy: del.isPending,
+  return { q, list, sides, besides, done, p, why, asking, busy: del.isPending,
     open: (x: Profile) => { setDone(""); setOpen(x); }, close, ask: () => { del.reset(); setAsking(true); }, keep: () => setAsking(false),
     remove: () => { if (!p || why || out.current) return; out.current = true; void del.mutateAsync(p).catch(() => {}).finally(() => { out.current = false; }); }, error: del.isError ? writeFailed(del.error, `Not deleted: ${profileErrorWords(del.error)}.`) : null };
 }

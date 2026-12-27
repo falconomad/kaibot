@@ -7,7 +7,7 @@ import { View } from "react-native";
 import { levelPlan } from "@kaibot/shared/derive";
 import { ILL } from "@kaibot/shared/profiles/ill";
 import { chipLine, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
-import { SIDE_HEAD, useSideList } from "@kaibot/shared/profiles/side";
+import { SIDE_HEAD, SIDES_UNREAD, useSideList } from "@kaibot/shared/profiles/side";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, MOTION_WORDS, RUNS_WORDS, SECTIONS, type SectionId, THEME_WORDS, levelsView, runSentence, runStateSentence, runTile } from "@kaibot/shared/settingsview";
 import type { Run } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
@@ -101,6 +101,7 @@ function Runs({ levels = false }: { levels?: boolean }) {
 /** R8-APP-4: the side runs, the ones that are over too, each with why it ended. */
 function SideRuns() {
   const router = useRouter(), all = useSideList();
+  if (all.unread) return <T tone="text2">{SIDES_UNREAD}</T>;
   return all.length > 0 && <><SectionHead>{`Side runs · ${SIDE_HEAD}`}</SectionHead><ListCard label="Side runs">{all.map((r) => <SideRow key={r.id} r={r} open={() => router.push(`/side/${r.id}` as never)} />)}</ListCard></>;
 }
 function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => void }) {

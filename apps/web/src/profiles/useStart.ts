@@ -130,7 +130,10 @@ export function useProfileStart(whenDone: () => void) {
         }
         // a side run is simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
         const [idem, was] = v.role === "side" ? [keys.key("side_start", intent), null] : name();
-        const r = was === null ? await profilesRpc.sideStart(id, v.amount, idem) : await profilesRpc.newRun(v.amount, null, idem, id, was);
+        const side = async (key: string) => profilesRpc.sideStart(id!, v.amount, key);
+        // the key of a start whose answer was lost: that side run is over since, so this press means a new one
+        const again = async (was: SideRun | null) => { if (!was?.status || was.status === "active") return was; keys.done("side_start", intent); return side(keys.key("side_start", intent)); };
+        const r = was === null ? await again(await side(idem)) : await profilesRpc.newRun(v.amount, null, idem, id, was);
         if (!r) throw new Error(v.role === "side" ? "side runs are not in the database yet" : "starting a run with a profile is not in the database yet");
         return r;
       } catch (e) {

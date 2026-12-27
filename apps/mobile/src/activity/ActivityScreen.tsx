@@ -42,7 +42,7 @@ export function ActivityScreen() {
   const [symbol, setSymbol] = useState<string | null>(cleanSymbol(p.symbol)), [askedSym, setAskedSym] = useState(p.symbol);
   // the page stays mounted under its tab: a new link to it ("Orders for PG", "Since you last looked") counts again
   if (p.at !== askedAt) { setAskedAt(p.at); if (p.at) { setAt(p.at); setSymbol(cleanSymbol(p.symbol)); } } // the row it names may be of another stock
-  if (p.symbol !== askedSym) { setAskedSym(p.symbol); if (p.symbol) setSymbol(cleanSymbol(p.symbol)); }
+  if (p.symbol !== askedSym) { setAskedSym(p.symbol); if (p.symbol !== undefined) setSymbol(cleanSymbol(p.symbol)); } // "?symbol=" asks for every stock
   const [testOnly, setTestOnly] = useState(false), [open, setOpen] = useState<Row | null>(null), [pulling, setPulling] = useState(false);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) }), { q, rows, loading } = a;
   useEffect(() => {
@@ -60,7 +60,7 @@ export function ActivityScreen() {
       {/* one row, to the screen's edge */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -t.space[4], marginVertical: -t.space[3], flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingVertical: t.space[3] /* room for the shadows */ }}>
         {a.filters.map(([k, l]) => <Chip key={k} label={l} on={filter === k} onPress={() => setFilter(k)} style={{ paddingHorizontal: t.space[4] }} />)}
-        <Find value={symbol} set={(v) => { setSymbol(cleanSymbol(v)); if (p.symbol) router.setParams({ symbol: undefined }); }} />
+        <Find value={symbol} set={(v) => { setSymbol(cleanSymbol(v)); if (p.symbol !== undefined) router.setParams({ symbol: undefined }); }} />
         {(a.testOnlyN > 0 || testOnly) && <Chip label={`Test only${a.testOnlyN ? ` · ${a.testOnlyN}` : ""}`} on={testOnly} accessibilityLabel="Test only: rules that are only measured, never traded" onPress={() => setTestOnly(!testOnly)} />}
       </ScrollView>
       {a.lastPlan && <T tone="text2">{a.lastPlan}</T>}

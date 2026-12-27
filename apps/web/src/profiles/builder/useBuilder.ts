@@ -71,6 +71,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
     // the pages of the run that plays this rule name its version, its nets and its limits (R32-APP-2)
     void qc.invalidateQueries({ queryKey: ["runProfile"] }); void qc.invalidateQueries({ queryKey: ["overview"] });
+    void qc.invalidateQueries({ queryKey: PK.sides }); void qc.invalidateQueries({ queryKey: ["sideRun"] });
     leave(r, mine);
   };
   const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [], card = old?.card ?? false;

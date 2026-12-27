@@ -43,7 +43,7 @@ export function Tape() {
   // audit 8, round 13: the page is kept (and built ahead), so a link that comes later counts too. What it asked is taken
   // out of the address once done (the row opened, the field changed): the same link works a second time
   if (askAt !== askedAt) { setAskedAt(askAt); if (askAt) { setAt(askAt); setSymbolRaw(cleanSymbol(askSym)); } } // the row it names may be of another stock
-  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym) setSymbolRaw(cleanSymbol(askSym)); }
+  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym !== null) setSymbolRaw(cleanSymbol(askSym)); } // "?symbol=" asks for every stock
   const done = (k: "at" | "symbol") => { if (params.has(k)) setParams((p) => { const q = new URLSearchParams(p); q.delete(k); return q; }, { replace: true, preventScrollReset: true }); };
   const setSymbol = (v: string | null) => { setSymbolRaw(cleanSymbol(v)); done("symbol"); };
   const [testOnly, setTestOnly] = useState(false);
