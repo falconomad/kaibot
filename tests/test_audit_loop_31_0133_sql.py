@@ -158,7 +158,7 @@ def neutral(x):
 def test_the_file_knows_every_exit_of_the_engine():
     body = FILE.read_text().split("function kaibot.sold_why(")[1].split("$$;")[0]
     parts, exits = (set(re.findall(r"'(\w+)'", x)) for x in re.findall(r" in \(([^)]*)\)", body)[:2])
-    assert parts == {"resize", *PART_SALES} and exits == {*PRICE_EXITS, "weak_market"}
+    assert parts == {"resize", *PART_SALES} and exits == {*PRICE_EXITS, "weak_market", "rank", "trend", "gap", "universe"}  # and the rules' own
 
 
 @needs_pg
@@ -202,3 +202,25 @@ def _closed_in_one_session(part: str, qty: int, last: dict) -> Book:
 def test_a_part_sold_in_the_closing_session_is_not_why_it_closed(part, qty, last, want):
     [closed] = ask(_closed_in_one_session(part, qty, last).sql(), CLOSED)
     assert [(c["symbol"], c["reason"]) for c in closed] == [("AAA", want)]
+
+
+@needs_pg
+def test_a_weekly_sale_filled_a_day_later_still_says_why():
+    """R35-APP-1: the decision names the day the orders were meant for; sent, or filled to the end, a day later, the plan of that day has the reason."""
+    for first in (0, 4):  # nothing went out on the day meant; four of the seven were filled then
+        b = Book()
+        b.fill("buy", "AAA", 7, 100)
+        b.fill("buy", "ZZZ", 5, 10)
+        b.day()
+        meant = str(b.d)
+        b.ev.insert(0, ("2026-01-05T21:01:00+00:00", "multi_day_decision", {"strategy": "tm", "session": "2026-01-05", "fill_session": meant, "decides": True, "sell": {"AAA": "rank"}}))
+        if first:
+            b.event("20:50", "multi_day_plan", {"strategy": "tm", "session": meant, "targets": [["AAA", 7.0, 0, "sell", "rank"]]})
+            b.fill("sell", "AAA", first, 110)
+        b.day()
+        b.event("20:50", "multi_day_plan", {"strategy": "tm", "session": str(b.d), "targets": [["AAA", 7.0 - first, 0, "sell", "rank"]]})
+        b.fill("sell", "AAA", 7 - first, 111)
+        b.day()
+        tape, orders, closed = ask(b.sql(), TAPE, ORDERS, CLOSED)
+        assert set(sales(tape).values()) == {"rank"} and {o["reason"] for o in orders if o["side"] == "sell"} == {"rank"}
+        assert [(c["symbol"], c["reason"]) for c in closed] == [("AAA", "rank")]

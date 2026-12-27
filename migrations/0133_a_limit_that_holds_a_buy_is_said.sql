@@ -906,11 +906,13 @@ revoke all on function kaibot.cost_after_spin_off(bigint, jsonb, date, text, big
 
 -- ---------- 7) why a trim, a part sale or a price exit was sold ----------
 -- From what the engine wrote: the purpose of a trim and of a part sale, and for a whole sale its reason in the plan of its day when that is a
--- price exit (engine/daily.py PRICE_EXITS and "weak_market"), which no weekly decision has. Null for every other sale: it is read as before
+-- price exit (engine/daily.py PRICE_EXITS and "weak_market"), which no weekly decision has, or the rule's own (strategies/): a sale sent or filled a day
+-- later than its decision meant has no decision for its day, and its plan says why all the same (R35-APP-1). Null for every other sale: it is read as before
 create or replace function kaibot.sold_why(p_run bigint, p_rule text, p_symbol text, p_day date, p_purpose text, p_fill bigint) returns text
 language sql stable security definer set search_path = '' as $$
   select case when p_purpose in ('resize', 'half_stop', 'half_profit', 'third_profit') then p_purpose
-    else (select case when x.why in ('stop_loss', 'stop_swings', 'break_even', 'trailing_stop', 'take_profit', 'max_hold', 'weak_market') then x.why end
+    else (select case when x.why in ('stop_loss', 'stop_swings', 'break_even', 'trailing_stop', 'take_profit', 'max_hold', 'weak_market',
+                                         'rank', 'trend', 'gap', 'universe') then x.why end
       from (select t->>4 as why from kaibot.event d,
                    jsonb_array_elements(case when jsonb_typeof(d.payload->'targets') = 'array' then d.payload->'targets' else '[]'::jsonb end) t
              where d.run_id = p_run and d.type = 'multi_day_plan' and d.id < p_fill and d.payload->>'session' = p_day::text and d.payload->>'strategy' = p_rule
