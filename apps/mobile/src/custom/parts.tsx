@@ -1,5 +1,4 @@
 // What the rule builder and a saved rule share (the web's parts.tsx, PastTest.tsx, TypedConfirm.tsx, StartCustom.tsx).
-import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { CONFIRM_LABELS, confirmView } from "@kaibot/shared/profiles/custom/confirm";
 import type { Capabilities, Settings } from "@kaibot/shared/profiles/custom/contract";
@@ -8,8 +7,8 @@ import { CONFIRM_WORDS, label, risk } from "@kaibot/shared/profiles/custom/model
 import { MISSING, saveText } from "@kaibot/shared/profiles/custom/useCaps";
 import type { SaveState, useCustom } from "@kaibot/shared/profiles/custom/useCustom";
 import { TEST_SWITCH, usePastTest } from "@kaibot/shared/profiles/custom/usePastTest";
-import { useProfileStart } from "@kaibot/shared/profiles/useStart";
 import { StartFooter } from "../profiles/StartFooter";
+import { useStartRun } from "../profiles/useStartRun";
 import { useTheme } from "../theme";
 import { Button } from "../ui/Button";
 import { Card } from "../ui/Card";
@@ -17,7 +16,6 @@ import { TypedConfirm } from "../ui/ConfirmSheet";
 import { Sheet } from "../ui/Sheet";
 import { T } from "../ui/Text";
 import { IconChip } from "../ui/Tile";
-import { useWhenShown } from "../ui/platform";
 import { RiskBox, WordToggle } from "./rows";
 
 type Custom = ReturnType<typeof useCustom>;
@@ -67,6 +65,6 @@ export function NetsConfirm({ c }: { c: Custom }) {
 }
 /** "Start on paper" on a saved rule's page: the pot, Side run or Main run, the button. While it is being sent the sheet stays. */
 export function StartSheet({ id, note, rule, open, onClose }: { id: number; note?: string | null; /** the saved version's rule */ rule?: string | null; open: boolean; onClose: () => void }) {
-  const router = useRouter(), s = useProfileStart(useWhenShown(() => router.replace("/")));
+  const { s } = useStartRun();
   return <Sheet open={open} onClose={onClose} title="Start on paper" busy={s.start.isPending}><StartFooter s={s} intent={{ kind: "custom", settings: {}, profileId: id }} note={note} rule={rule} /></Sheet>;
 }

@@ -70,15 +70,17 @@ export function startView(s: ProfileStart, role: RunRole | null, disabled = fals
     : s.unread ? `${NAME} can't read what your current run holds right now. Starting sells everything it holds and ends that run for good.`
     : "Loading what your current run holds…";
   const e = s.start.error;
+  /** R21-APP-3: answered, its key is used up: a press while the next page is on its way would start a second run. A failed one can be pressed again */
+  const sending = s.start.isPending || s.start.isSuccess;
   return {
     replacing,
     /** R17-APP-2: a main run on a retired rule buys nothing; a side run is played on past days */
     retired: role === "main" ? startsRetired(engineDetail(s.health?.data?.heartbeat), rule) : null,
     /** both are possible, or a run is in progress (then an unavailable side run is shown greyed) */
     choice: !!s.current || s.sideLive,
-    blocked: disabled || !role || unsure || s.start.isPending || (replacing && !held && !s.unread) || s.amount === null || !inRange(s.amount) || !!s.waiting || (role === "side" && !s.sideLive),
+    blocked: disabled || !role || unsure || sending || (replacing && !held && !s.unread) || s.amount === null || !inRange(s.amount) || !!s.waiting || (role === "side" && !s.sideLive),
     /** the button names what is sent, the amount too */
-    button: s.start.isPending ? "Queuing…" : replacing ? `${startLabel(held, true, since)}${pot}` : !role ? "Start" : role === "side" ? `Start as a side run${off}` : `Start as the main run${off}`,
+    button: sending ? "Queuing…" : replacing ? `${startLabel(held, true, since)}${pot}` : !role ? "Start" : role === "side" ? `Start as a side run${off}` : `Start as the main run${off}`,
     side: s.current && !s.sideLive ? "Side runs, simulated each evening next to your main run: coming soon."
       : !role ? "Choose where it runs: Side run or Main run."
       : role === "side" ? `Simulated, not sent to Alpaca, not tested. ${s.current ? "Your main run stays as it is." : "No main run is started."}` : null,

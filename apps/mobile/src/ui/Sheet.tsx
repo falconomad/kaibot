@@ -65,7 +65,8 @@ export function Sheet({ open, onClose, title, label, children, start, nav, foote
   const name = label ?? (typeof title === "string" ? title : undefined);
   return (
     <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      {/* on its way out it takes no press: its command was answered, and the same button would send a second one (R21-APP-3) */}
+      <GestureHandlerRootView style={{ flex: 1 }} pointerEvents={open ? "auto" : "none"}>
         <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: t.c.scrim }, dim]}>
           <Pressable style={{ flex: 1 }} onPress={close} accessibilityLabel="Close" accessibilityRole="button" importantForAccessibility="no" accessibilityElementsHidden />
         </Animated.View>

@@ -217,8 +217,9 @@ export function Sheet({ open, onClose, title, children, side = false, nav, hold 
           </button>
         </div>
         {/* the second tap of a double tap, on the button that opened the sheet, must not land on its own button ("Sell");
-            a key press or a screen reader has no pointer detail and is never held back */}
-        <div ref={body} className="sheet-body" onClickCapture={(e) => { if (e.detail > 0 && performance.now() - openedAt.current < 400) { e.stopPropagation(); e.preventDefault(); } }}>{children}</div>
+            a key press or a screen reader has no pointer detail and is never held back. A sheet on its way out takes no press at all:
+            its command was answered, and the same button would send a second one (R21-APP-3) */}
+        <div ref={body} className="sheet-body" onClickCapture={(e) => { if (!open || (e.detail > 0 && performance.now() - openedAt.current < 400)) { e.stopPropagation(); e.preventDefault(); } }}>{children}</div>
       </div>
     </div>,
     document.body,

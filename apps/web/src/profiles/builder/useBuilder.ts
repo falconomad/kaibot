@@ -156,6 +156,6 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     name: shown, rename: (x: string) => { froze.current = false; setTouched(true); setTyped(x); }, nameBad: c.state.kind === "refused" && c.state.key === "name",
     /** the example of what it would pick stands on these steps */ picks: !last && !all && (wide || at === 1 || at === 4),
     /** a refusal of the save, said on the step it opened */ why: c.state.kind === "refused" && !last ? c.state.text : null,
-    cannotSave: busy || c.blocked || !shown.trim(), fix: c.blocked ? `Fix the values marked in red first. ${Object.values(c.errors).join(" ")}`.trim() : null,
+    cannotSave: busy || gone.current || c.blocked || !shown.trim(), fix: c.blocked ? `Fix the values marked in red first. ${Object.values(c.errors).join(" ")}`.trim() : null,
   };
 }
