@@ -37,6 +37,7 @@ import { Bar } from "../ui/Skeleton";
 import { MAX_SCALE, T } from "../ui/Text";
 import { useStill } from "../ui/motion";
 import { useVisible } from "../visible";
+import { useRunCtx } from "../run";
 import { api } from "../webapi";
 
 export const INFO = "M12 3 A9 9 0 1 0 12 21 A9 9 0 1 0 12 3 M12 11 V16.5 M12 7.5 H12.01";
@@ -88,9 +89,10 @@ export function SinceLastLook({ run }: { run: Run }) {
   const t = useTheme(), [since] = useState(() => takeLook(run.id)), on = since !== null;
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: on, retry: false, staleTime: 60_000 });
   const tape = useQuery({ queryKey: ["tape-since", run.id], queryFn: () => api.tape(run.id, 100), enabled: on, retry: false, staleTime: 60_000 });
-  useHold(health.isLoading || tape.isLoading);
-  if (since === null || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
-  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts, engineDetail(health.data?.heartbeat));
+  const { filling = false, close } = useRunCtx(); // what the owner accepted comes with the book: no line says "differ" before it is read
+  useHold(health.isLoading || tape.isLoading || filling);
+  if (since === null || filling || (health.isPending && tape.isPending) || (health.isError && tape.isError)) return null;
+  const d = digest(since, health.data?.events, tape.data, run.id, health.data?.halts, engineDetail(health.data?.heartbeat), close?.rec.told);
   if (!d.lines.length) return null;
   return (
     <View style={{ gap: t.space[2] }}>

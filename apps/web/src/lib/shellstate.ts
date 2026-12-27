@@ -5,7 +5,7 @@ import { atClock } from "./fmt";
 import type { Health, Overview, Run } from "./api";
 import { curve } from "./model";
 import { type Limits, etToday, riskStatus, runEndedRed } from "./derive";
-import { bookOneStock, booksCleared } from "./accountread";
+import { type Close, bookOneStock, booksCleared } from "./accountread";
 import { meterLimits, runEnd } from "./endline";
 import { endedByRestart, haltCleared, pausedByStops } from "./haltend";
 import { type Book, type SeriesPoint, bookChecks, heldBook, potNow } from "./book";
@@ -34,6 +34,8 @@ export interface RunCtx {
   risk?: { severity: "ok" | "warn" | "breach"; items: string[]; red?: string[] };
   /** v4: the red kinds in force (halts, the run ended, the daily stop, watchdog or dead-man, book problems). */
   red?: string[];
+  /** R18-APP-1, R18-APP-3: the run's last comparison of a close; null until the book is read, and before the first close. */
+  close?: Close | null;
   /** v4: pick another run (the picker lives in More on phones). */
   pickRun?: (id: number) => void;
   /** W-2: what the holdings have at the broker, from the book's own stop state (lib/stopfacts.ts). Absent or not
@@ -204,10 +206,11 @@ export function shellFacts({ run, o, heard, book, events, link, stored, failed }
   // W-2: every sentence about stop orders is built from the book's own stop state, never written as a fixed fact
   const stops = stopFacts(run.kind === "paper" ? book : null, kinds, (md?.rules ?? []).filter((r) => !r.retired).map((r) => r.rule),
     runEnd(known, run)?.pct ?? null, md?.raw);
+  const rec = checks?.reconciled, close: Close | null = !stored && rec ? { rec, stands: !rec.ok && !bookOneStock(rec, engineBeat?.detail) && !booksCleared(rec, engineBeat, events, serverNow(), run.id) } : null;
   const red = stored ? [] : [...risk.red, ...(run.kind === "paper" ? runEndedRed(run) : []),
     ...(checks?.missing.length ? [`${checks.missing.length} stock${checks.missing.length === 1 ? " has" : "s have"} no safety stop (${checks.missing.join(", ")})`] : []),
-    ...(checks?.reconciled && !checks.reconciled.ok && !bookOneStock(checks.reconciled, engineBeat?.detail) && !booksCleared(checks.reconciled, engineBeat, events, serverNow(), run.id) ? [`${NAME}'s books and the broker disagree`] : []),
+    ...(close?.stands ? [`${NAME}'s books and the broker disagree`] : []),
     ...(chip.journal ? [chip.note] : [])];
   const dot: EngineDot = risk.severity === "breach" ? "breach" : active && !chip.live && !chip.asleep && !chip.lost ? "offline" : null;
-  return { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat };
+  return { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat };
 }

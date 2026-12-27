@@ -48,6 +48,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0128", "kaibot.notify_books_cause"): (1, "a difference that is no object is a cause of its own"),
     ("0128", "kaibot.notify_handle"): (13, "a number, a day or a side that cannot be read"),
     ("0128", "public.kb_health"): (1, "the event list goes on after its last name (R17-QA-3)"),
+    ("0129", "public.kb_book"): (1, "the last comparison goes on with what is left of it (R18-APP-1)"),
 }
 
 

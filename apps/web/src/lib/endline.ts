@@ -52,11 +52,16 @@ export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd
   const at = run.level ? LEVELS[run.level] : null, own = dayStop(overview, run);
   const lv = at && { stop: own === undefined ? at.stop : own, runDd: at.runDd };
   const end = runEnd(overview, run);
-  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
+  // R18-APP-2: after a restart the check-in of a run whose book ended has no book line, only the word that it ended
+  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct, ended: bookOver(overview, run.id) } : null), dd);
 }
 
+/** The check-in's word that the book of run `id` has ended (`multi_day.book`). */
+function bookOver(overview: Parameters<typeof runEnd>[0], id: number): boolean {
+  const d = engineDetail(overview?.heartbeat as Heartbeat[] | undefined) as { run_id?: unknown } | null;
+  return multiDayFrom(d)?.bookEnded === true && (d?.run_id ?? id) === id;
+}
 /** R5-APP-2: the engine's word that this run reached its end line. The run then goes on without buying, so `status` does not say it. */
 export function runOver(overview: { heartbeat?: Heartbeat[] } | null | undefined, id: number | null): boolean {
-  const md = id === null ? null : multiDayFrom(engineDetail(overview?.heartbeat));
-  return !!md && (md.bookEnded || bookLine(md.raw, id!)?.ended === true);
+  return id !== null && (bookOver(overview, id) || bookLine(multiDayFrom(engineDetail(overview?.heartbeat))?.raw, id)?.ended === true);
 }

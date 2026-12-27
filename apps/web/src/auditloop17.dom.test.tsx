@@ -55,7 +55,7 @@ it.each(both(BOOKS))("R17-APP-1: %s (%s %s %s)", async (_what, name, differ, eng
   await mount(<Positions />, { ctx: x.ctx, seeds: [{ key: ["health"], data: x.h }, { key: ["book", x.run.id], data: x.book }] }); await settle();
   expect(page()).toContain("KO"); expect(/ here, .* at the broker|Cash differs/.test(page())).toBe(differ);
 });
-it("R17-APP-1: only a fresh, newer check-in that agrees clears it", () => {
+it("R17-APP-1: only a newer comparison that agrees clears it, and it stays cleared while the engine is off", () => {
   const r = raw17("split-fixed", "fix"), rec = parseBook(r.kb_book, r.run).reconciled, now = Date.parse(r.now), d = r.beat.detail as { reconcile: Record<string, unknown> };
   const beat = (reconcile: unknown, ts = r.beat.ts) => ({ ts, detail: { ...d, reconcile } });
   const cleared = (b: { ts: string; detail: unknown } | null) => booksCleared(rec, b, r.events, now, r.run);
@@ -65,7 +65,9 @@ it("R17-APP-1: only a fresh, newer check-in that agrees clears it", () => {
   expect(cleared(beat({ ...d.reconcile, ok: false, diffs: [{ kind: "cash" }] }))).toBe(false); // it disagrees itself
   expect(cleared(beat({ ...d.reconcile, ts: "2026-12-09T20:46:07+00:00" }))).toBe(false);     // compared before that close
   expect(cleared(beat({ ...d.reconcile, ts: undefined }))).toBe(false);
-  expect(cleared(beat(d.reconcile, "2026-12-10T17:20:00+00:00"))).toBe(false);               // an old check-in
+  expect(cleared(beat(d.reconcile, "2026-12-10T17:20:00+00:00"))).toBe(true);                // an old check-in: compared after that close all the same
+  expect(cleared(beat({ ...d.reconcile, ok: false, diffs: [{ kind: "cash" }] }, "2026-12-10T17:20:00+00:00"))).toBe(false);
+  expect(cleared(beat({ ...d.reconcile, ts: "2026-12-09T20:46:07+00:00" }, "2026-12-10T17:20:00+00:00"))).toBe(false);
   expect(cleared(beat(d.reconcile, "2026-12-10T17:40:00+00:00"))).toBe(false);               // one from a clock that runs ahead
 });
 it("R17-APP-1: what the owner accepted is set aside, no other amount and no other run's", () => {
@@ -141,7 +143,7 @@ it.each(both(RETIRED))("R17-APP-2: %s: Safety says why and how it comes back (%s
   if (name !== "retired-old") expect(page().split("Operations log")[1]).toContain(RETIRED_LINE);
   expect(digest(Date.parse("2026-12-29T14:00:00Z"), x.h.events, [], x.run.id).lines.map((l) => [l.text.replace(/ \(\d times\)$/, ""), l.tone])).toEqual(name === "retired-old" ? [] : [[RETIRED_LINE, "warn"]]);
   const ended = x.home.find((h) => h.key === "ended")!;
-  expect(ended).toMatchObject({ text: "Trend momentum retired", more: "no run buys until you switch it back on" }); expect(JSON.stringify(ended.body)).toContain(reenableOf(r));
+  expect(ended).toMatchObject({ text: "Trend momentum retired", more: `no run buys until you switch it back on${name === "retired-old" ? ", then start a new one" : ""}` }); expect(JSON.stringify(ended.body)).toContain(reenableOf(r));
 });
 it("R17-APP-2: only a line of the engine's own form is shown to be copied, and a rule that still trades is not said to be off", () => {
   const d = raw17("retired-new", "fix").beat.detail as { multi_day: { rules: Record<string, Record<string, unknown>> } }, md = (rule: Record<string, unknown>, more = {}) => multiDayFrom({ multi_day: { ...d.multi_day, rules: { trend_momentum: { ...d.multi_day.rules.trend_momentum, ...rule }, ...more } } });

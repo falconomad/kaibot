@@ -59,7 +59,7 @@ test.each(STOPS.flatMap((c) => (["main", "fix"] as const).map((e) => [...c, e] a
   const r = raw(name, engine), h = healthOf(r), stop = /Daily stop|paused buying|Run paused|Halt/;
   expect(digest(since, h.events as never, [], r.run, h.halts as never).lines.filter((l) => stop.test(l.text)).map((l) => [l.text, l.tone])).toEqual(lines);
   at(r.now); localStorage.setItem(`${KEY}.${r.run}`, JSON.stringify({ at: since, prev: null }));
-  await draw(<SinceLastLook run={{ ...RUN, id: r.run } as typeof RUN} />, { seeds: [{ key: ["health"], data: h }, { key: ["tape-since", r.run], data: [] }] });
+  await draw(<SinceLastLook run={{ ...RUN, id: r.run } as typeof RUN} />, { frame: makeFrame(), seeds: [{ key: ["health"], data: h }, { key: ["tape-since", r.run], data: [] }] });
   for (const [t] of lines) expect(said()).toContain(t);
   if (lines.length) expect(said()).not.toContain("Run paused"); else expect(said()).not.toMatch(stop);
 });

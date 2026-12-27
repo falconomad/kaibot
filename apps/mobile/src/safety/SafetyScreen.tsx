@@ -73,7 +73,7 @@ const WAITING = ["Run started", "Next decision", "Last check-in"].map((label) =>
 /** The owner's page of 22 Dec 2026 (work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
  *  checks, this run. The words of the card and the rows: the web's lib/safetycards.ts. */
 export function SafetyScreen() {
-  const { run, viewed, runsUnread, overview: told, asOf, risk: found, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const { run, viewed, runsUnread, overview: told, asOf, risk: found, red, close, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
   const qc = useQueryClient(), gone = useRunGone(run), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const overview = asOf ? undefined : told; // the last visit's figures are never Safety's
   const unsure = usePauseUnsure(run, overview ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), risk = found && unsure ? { ...found, items: unsureItems(found.items) } : found;
@@ -85,7 +85,7 @@ export function SafetyScreen() {
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
   const seen = healthLink(link, q.isError, q.error, !!overview);
   const h = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, viewed, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
+  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, viewed, overview, risk, red, close, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
   const part = p && h ? { h, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
@@ -210,7 +210,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
 const Head = ({ children }: { children: string }) => <T weight="600" accessibilityRole="header">{children}</T>;
 /** What is behind "Technical details": asked for only once it is opened. */
 function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safetyView>; openBooks: () => void }) {
-  const t = useTheme(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
+  const t = useTheme(), { close } = useRunCtx(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
   const behind = useQuery({ queryKey: ["release-behind", ref], queryFn: () => releaseBehind(ref!), enabled: !!ref, staleTime: KEEP_MS, gcTime: KEEP_MS, retry: false });
   const llm = useQuery({ queryKey: ["llm_budget"], queryFn: api.llmBudget, ...poll(30_000) }), spend = useQuery({ queryKey: ["summary_spend"], queryFn: api.summarySpend, retry: false, ...poll(60_000) });
   const b = llm.data ? budgetView(llm.data, spend.data) : null, procs = h.heartbeat.filter((x) => x.process in PROC);
@@ -241,7 +241,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
       <Card><Head>Operations log</Head>
         {h.events.length ? (all ? h.events : h.events.slice(0, 12)).map((e, i) => (
           <View key={i} style={{ gap: 2, paddingVertical: t.space[1] }}>
-            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat) })}</T>
+            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat), told: close?.rec.told })}</T>
             {refusedPayloadText(e.type, e.payload) ? <Button kind="link" label="Check the records" onPress={openBooks} /> : null}
             {eventDetail(e.payload) ? <T size="cap" tone="text2" numberOfLines={2}>{eventDetail(e.payload)}</T> : null}
           </View>)) : <T tone="text2">Nothing logged yet.</T>}

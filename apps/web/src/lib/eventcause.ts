@@ -1,7 +1,7 @@
 // R16-APP-2: three events have one label for their type (engine/event_names.py) that names the wrong cause for some of what they
 // carry. Their words by what the event itself says, as the push says them (0126 kaibot.notify_safety_text), for "Since you last
 // looked" (lib/sincelast.ts) and Safety's log (lib/safetyview.ts eventText). Pure and small: it loads with either.
-import { acceptedAt, booksOneStock, cashBand, closeUnread, oneStockWords } from "./accountread";
+import { type Told, acceptedAt, booksOneStock, cashBand, closeUnread, oneStockWords } from "./accountread";
 import { EVENT_LABELS } from "./eventNames";
 import { ruleName } from "./explain";
 type P = Record<string, unknown> | null | undefined;
@@ -11,15 +11,15 @@ type Ev = { type: string; ts: string; run_id?: number | null; payload?: P };
 /** The stocks a `stop_not_judged` names, in the order of the alphabet as the push has them (0128 notify_safety_text). */
 export const unjudged = (p: P): string[] => (p?.stocks && typeof p.stocks === "object" && !Array.isArray(p.stocks) ? Object.keys(p.stocks).filter((s) => /\w/.test(s)).sort() : []);
 /** R17-APP-4: what came before an event: the log it stands in, and the engine's last check-in (a split is written to the log once, and
- *  the log keeps its newest 80 lines). */
-export type Before = { events?: readonly Ev[] | null; detail?: unknown };
+ *  the log keeps its newest 80 lines). `told`: what the database says of the accepts. */
+export type Before = { events?: readonly Ev[] | null; detail?: unknown; told?: Told | null };
 const num = (x: unknown): x is number => typeof x === "number" && Number.isFinite(x);
 const same = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 /** R17-APP-4: the comparison at the close names shares and cash and no cause. Null: a difference nobody has explained. */
 function closeCause(e: Ev, before: Before): { text: string; found: boolean } | null {
   const past = (before.events ?? []).filter((x) => (x.run_id ?? null) === (e.run_id ?? null) && Date.parse(x.ts) < Date.parse(e.ts)), p = e.payload;
-  const took = acceptedAt(e, past), pos = Object.entries((p?.positions ?? {}) as Record<string, { ledger?: unknown; broker?: unknown } | null>);
+  const took = acceptedAt(e, past, before.told), pos = Object.entries((p?.positions ?? {}) as Record<string, { ledger?: unknown; broker?: unknown } | null>);
   const last = past.filter((x) => x.type === "reconcile_blocked" && x.payload?.when !== "accept_refused" && kinds(x.payload).some((k) => k !== "unavailable"))
     .reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
   const now = (before.detail as { reconcile?: P } | null | undefined)?.reconcile;
@@ -70,6 +70,12 @@ export function causeText(e: Ev, before: Before = {}): { text: string; found: bo
   // R17-APP-2: said each morning of a run on a retired rule (engine/live_daily.py say_retired); every other "no decision" keeps its label
   if (type === "multi_day_no_decision" && typeof p?.reenable === "string")
     return { text: `${typeof p.strategy === "string" ? ruleName(p.strategy) : "The rule"} is retired: it buys nothing until you switch it back on`, found: true };
+  // the label names the daily prices; these two waits have another cause (engine/live_daily.py OPEN_UNREAD and the sales already made)
+  if (type === "multi_day_waiting" && typeof p?.why === "string") {
+    const text = p.why.startsWith("not sent: the sale of") ? "A sale was not sent again: very likely it was already made"
+      : p.why.startsWith("open orders unreadable") ? "Open orders could not be read at the send: buys wait, sales go out" : null;
+    return text ? { text, found: true } : null;
+  }
   // the send holds its buys while it does not know that shorting is off: here it could not ask (engine/live_daily.py `why`)
   if (type === "multi_day_shorting_on" && typeof p?.why === "string" && /could not be read/.test(p.why))
     return { text: "The paper account could not be read at the send: buys held back", found: false };

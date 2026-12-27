@@ -389,7 +389,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
   const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
   const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
-  const { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
+  const { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
   // a halt bar that stood here on the last visit keeps its place until the answers say whether it still does
   const redKnown = overview.isError || (!!o && !bookQ.isLoading);
   if (redKnown && !overview.isError && redBefore !== red.length > 0) keepRed(red.length > 0);
@@ -479,7 +479,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}>
               <KeptPages tabs={tabs} ready={ready} context={{ run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: runs.isError, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
-                pickRun, risk, red, stops: stored ? undefined : stops, filling: stored || (overview.isLoading || bookQ.isLoading || healthQ.isLoading),
+                pickRun, risk, red, close, stops: stored ? undefined : stops, filling: stored || (overview.isLoading || bookQ.isLoading || healthQ.isLoading),
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
             </ViewTransition>

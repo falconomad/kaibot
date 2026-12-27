@@ -97,7 +97,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
     const ctx: RunCtx = { run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: noRuns, runs: list, overview: data, overviewError: !data && failed ? error : undefined, retryOverview: () => { void refetch(); },
       link, meters: stored ? undefined : { dayPct: facts.dayPct, dd: facts.limits?.dd ?? facts.dd, replay: run.kind === "replay", limits: facts.limits },
       pickRun: (id) => { if (id === viewed?.id) return; setPicked(id); try { localStorage.setItem(RUN_KEY, String(id)); } catch { /* the pick lasts this visit */ } },
-      risk: facts.risk, red: facts.red, stops: stored ? undefined : facts.stops, filling,
+      risk: facts.risk, red: facts.red, close: facts.close, stops: stored ? undefined : facts.stops, filling,
       asOf: stored && snapshot ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null };
     return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, answered, online, pending, runsLive };
     // `minute`: the clock is part of the status, so it is read again every 15 s
