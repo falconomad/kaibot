@@ -3,8 +3,8 @@
 import { NAME } from "../../brand/brand";
 import { describe, expect, it } from "vitest";
 import { capsWith } from "../custom/testkit-custom";
-import { crossErrors, effective, fieldMap, netsOff, refusal, sentence, show } from "../custom/model";
-import type { Settings } from "../custom/contract";
+import { checkTyped, crossErrors, effective, fieldMap, netsOff, refusal, sentence, show } from "../custom/model";
+import type { Capabilities, Settings } from "../custom/contract";
 import { asSaved, type ListRef } from "../custom/universe";
 import { NEW_KEYS, STARTS, withBuilder } from "./fields";
 import { STEPS, exitsFromWords, fromCard, lines, picked, reshared, stepOfKey, toggled, withPicked, withoutExits, figuresLeft, readable, autoName, withRule } from "./model";
@@ -223,4 +223,15 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
 
 it("\"Tell me when it trades\" promises what the server sends: what a day's trades were, not a message each (R2-APP-12)", () => {
   expect(sentence(fieldMap(CAPS).get("notify_trades")!, effective(CAPS, {}))).toBe("On a day it trades, your phone says what it bought and sold. Notifications must be on in Settings.");
+});
+
+describe("R20-APP-1: a number typed in the rule builder", () => {
+  const field = (key: string) => withBuilder({ fields: [] } as unknown as Capabilities).fields.find((f) => f.key === key)!;
+  it.each([["test_pot", "10,000", 10_000], ["test_pot", "10.000", 10_000], ["test_pot", "$100,000.00", 100_000], ["test_pot", "1,000,000", 1_000_000], ["test_pot", "5000,00", 5000], ["check_traded_min", "1,000", 1000], ["check_traded_min", "100", 100],
+    ["check_price_min", "1,000", 1000], ["check_price_min", "12,5", 12.5], ["check_price_min", "12.50", 12.5], ["max_traded_pct", "0,5", 0.5], ["max_traded_pct", "0.125", 0.125], ["stop_loss_pct", "8%", 8]])("%s: %s is %s", (key, text, value) => {
+    expect(checkTyped(field(key), text)).toEqual({ value });
+  });
+  it.each([["check_traded_min", "50,000"], ["check_price_min", "0.125"], ["test_pot", "950,00"], ["test_pot", ""], ["test_pot", "abc"], ["test_pot", "-5000"]])("%s: %s is refused", (key, text) => {
+    expect(checkTyped(field(key), text)).toHaveProperty("error");
+  });
 });

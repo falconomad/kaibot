@@ -3,6 +3,8 @@ import { fireEvent, screen } from "@testing-library/react-native";
 import { useState } from "react";
 import { potText } from "@kaibot/shared/profiles/startview";
 import type { ProfileStart } from "@kaibot/shared/profiles/useStart";
+import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
+import { ValueSlider } from "../custom/rows";
 import { StartFooter } from "../profiles/StartFooter";
 import { draw } from "../testkit/render";
 import { PriceChart } from "../ui/PriceChart";
@@ -48,4 +50,10 @@ test("R20-APP-1: a digit deleted from or added to an amount that stands there; c
   await put("$1,2345"); expect(now()).toBe("$12,345"); await sends(12_345);
   await put("$12,45"); expect(now()).toBe("$1,245"); await sends(1245);
   await put("$1,245,50"); await sends(null); expect(screen.getByText("The pot must be $1,000 to $100,000. Whole dollars only, without cents.")).toBeTruthy();
+});
+test("R20-APP-1: the rule builder's dollars: 10,000 is ten thousand", async () => {
+  const put1 = jest.fn(), bad = jest.fn(), f = { key: "test_pot", type: "number", label: "Pot to start with", min: 1000, max: 1_000_000, step: 1000, unit: null } as unknown as ProfileField;
+  await draw(<ValueSlider f={f} value={100_000} disabled={false} put={put1} bad={bad} colour="#000000" />);
+  await fireEvent.changeText(screen.getByLabelText(/, the number$/), "10,000");
+  expect(put1).toHaveBeenLastCalledWith(10_000); expect(bad).toHaveBeenLastCalledWith(false);
 });
