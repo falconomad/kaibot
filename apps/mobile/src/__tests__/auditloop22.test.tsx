@@ -3,10 +3,12 @@
 import { fireEvent, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
 import { Dimensions } from "react-native";
+import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
 import { forgetDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { Held } from "../Held";
 import { EditBuilderScreen, NewBuilderScreen } from "../builder/BuilderScreen";
 import { SavedRuleScreen } from "../builder/SavedRuleScreen";
+import { ValueSlider } from "../custom/rows";
 import { StartScreen } from "../profiles/StartScreen";
 import { RunProvider } from "../run";
 import builderCaps from "../../tools/shots/builder_caps.json";
@@ -56,4 +58,9 @@ describe("a sheet's two arrows and its title", () => {
     const names = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel).filter((n) => n === "Next" || n === "Close").slice(-2);
     expect(names).toEqual(under ? ["Close", "Next"] : ["Next", "Close"]);
   });
+});
+test.each([["check_jump_max", 12.5, "12.5%"], ["max_name_pct", 12, "12% of the pot"], ["max_names", 30, "30 names"]])("the builder's slider says its unit once: %s", async (key, value, words) => {
+  const f = { key, type: "number", label: "x", min: 1, max: 50, step: 0.5, unit: key === "max_names" ? "names" : "%" } as unknown as ProfileField;
+  await draw(<ValueSlider f={f} value={value} disabled={false} put={() => {}} bad={() => {}} colour="red" />);
+  expect(screen.getByRole("adjustable").props.accessibilityValue.text).toBe(words);
 });

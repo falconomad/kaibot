@@ -9,6 +9,8 @@ import { Onboarding } from "./pages/Onboarding";
 import { emptyOverview, paperRun } from "./pages/testkit";
 import { forgetDrafts } from "./profiles/builder/drafts";
 import { builderCaps } from "./profiles/builder/testkit-builder";
+import type { ProfileField } from "./profiles/custom/contract";
+import { Slider } from "./profiles/custom/inputs";
 import { profileWith } from "./profiles/custom/testkit-custom";
 
 const db = vi.hoisted(() => ({ runs: [] as unknown[] | Error, waiting: [] as unknown[], started: [] as unknown[][], saved: 0 }));
@@ -71,4 +73,9 @@ it("the first run arrives while the builder is open: the same step, in the whole
   await open("/profiles/custom"); await press(/^Next: /); const step = title(), here = at; expect(q("header .chip")).toBeNull();
   db.runs = [paperRun({ id: 1 })]; await doing(async () => { await client.refetchQueries({ queryKey: ["runs"] }); }); await settle(50);
   expect(at).toBe(here); expect(title()).toBe(step); expect(q("header .chip")).not.toBeNull();
+});
+it.each([["check_jump_max", 12.5, "12.5%"], ["max_name_pct", 12, "12% of the pot"], ["max_names", 30, "30 names"]])("the builder's slider says its unit once: %s", async (key, value, words) => {
+  const f = { key, type: "number", label: "x", min: 1, max: 50, step: 0.5, unit: key === "max_names" ? "names" : "%" } as unknown as ProfileField;
+  await mount(<Slider f={f} value={value} disabled={false} onValue={() => {}} onBad={() => {}} labelId="x" />);
+  expect(q("[type=range]")!.getAttribute("aria-valuetext")).toBe(words);
 });
