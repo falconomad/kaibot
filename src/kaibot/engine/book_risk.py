@@ -252,23 +252,16 @@ class BookRisk:
 
     def _above_known(self, b, doubt: Sequence[str], live: bool) -> tuple[float, list[str]]:
         """R22-ENGINE-1: how much of the book's equity at this check does not count for a new peak, and in which
-        holdings: those at their last close whose close counts lower (`_peak_marks`), and what a holding gained since
-        its last close when it at least doubled (MD_PEAK_STEP). On Alpaca's paper account a reverse split leaves the
-        share count as it is, so bars, broker and books all agree on ten times the worth until it is listed: such a
-        rise counts from the next session on, as that session's last close is the price it is measured from then."""
+        holdings: those at their last close whose close counts lower (`_peak_marks`)."""
         from kaibot.engine.failsafe import multi_day_names
 
         names, marks, over = set(multi_day_names()), self._peak_marks(b), {}
-        seen = self._seen_marks(b).get(b.closes[-1].session, {}) if b.closes else {}
         for k, sl in b.sleeves.items():
             if k[0] not in names or not sl.qty > 1e-9:
                 continue
             px = self._md_price_checked(k[1], sl)[0] if live and k[1] not in doubt else None
-            base = self._close_base(sl)
             if px is None and k in marks:
-                over[k] = sl.qty * (base - marks[k])
-            elif px is not None and px >= MD_PEAK_STEP * (known := max(base, seen.get(k) or 0.0)):
-                over[k] = sl.qty * (px - known)
+                over[k] = sl.qty * (self._close_base(sl) - marks[k])
         return sum(over.values()), sorted({k[1] for k in over})
 
     def _nan_alarm(self, rid: int, now: datetime, why: str) -> None:

@@ -315,35 +315,3 @@ def test_without_an_official_close_the_peak_waits_for_the_next_session(tmp_path,
     assert d.peak() == pytest.approx(10_000)
     d.day(DAY3, 0, 2)
     assert d.peak() == pytest.approx(10_180) == d.equity()
-
-
-# ---------------------------------------------------------------- the venue keeps the old share count
-
-
-@pytest.mark.parametrize("n", [10, 4, 2])
-def test_a_reverse_split_the_venue_shows_a_day_later_never_moves_the_peak(tmp_path, monkeypatch, n):
-    """Alpaca's paper account leaves the share count as it is: shares agree and every price source says the same."""
-    d = late(tmp_path, monkeypatch, n, new_count=False)
-    d.day(DAY2)
-    assert d.peak() == pytest.approx(10_000)
-    d.evening(DAY2)
-    assert d.peak() == pytest.approx(10_000)
-    d.day(DAY3, 0, 3)
-    d.count("C", STOCKS["C"] / n)
-    d.day(DAY3, 3)
-    d.evening(DAY3)
-    d.day(DAY4, 0, 4)
-    assert d.peak() == pytest.approx(10_000) == d.equity() and not d.ended()
-
-
-def test_a_holding_that_truly_doubles_at_once_counts_from_the_next_session_on(tmp_path, monkeypatch):
-    """The one true rise that waits: no price can tell it from a reverse split before the next morning's record. What
-    the session saw on the way up counts as always."""
-    d = Drill(tmp_path, monkeypatch, paid=after(200, "B"))
-    d.day(DAY2)
-    d.evening(DAY2)
-    assert d.equity() == pytest.approx(10_500) and d.peak() == pytest.approx(10_000)
-    d.day(DAY3, 0, 1)
-    assert d.peak() == pytest.approx(10_000)
-    d.day(DAY3, 1, 2)
-    assert d.peak() == pytest.approx(10_500)
