@@ -166,7 +166,7 @@ export const soldPct = (x: Pick<Sold, "pnl" | "qty" | "avgCost">) => (x.pnl !== 
 export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
-  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
+  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything", cash_merger: "taken over for cash",
   // a Custom rule's own exits (engine/daily.py PRICE_EXITS, engine/ledger.py PART_SALES), by the builder's names
   stop_loss: "stop loss", stop_swings: "stop by its own swings", break_even: "no loss after a gain: back at what you paid", trailing_stop: "trailing stop",
   take_profit: "take profit", max_hold: "longest time held", weak_market: "sell everything when the market is weak",

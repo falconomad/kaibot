@@ -60,6 +60,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0132", "public.kb_results"): (23, "a holding's rows and events under the name it has now"),
     ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
     ("0132", "public.kb_book"): (5, "the stock under the name it has now"),
+    ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
 }
 
 

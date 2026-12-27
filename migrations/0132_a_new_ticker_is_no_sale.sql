@@ -1,4 +1,4 @@
--- 0132 (frontend, 27 Dec 2026; audit loop, R28-APP-1): a held stock whose ticker changes is not a sale.
+-- 0132 (frontend, 27 Dec 2026; audit loop, R28-APP-1, R29-APP-1): a held stock whose ticker changes is not a sale; one taken over for cash is.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0131 (refused without it). Before or after the website, the apps and the engine: no key of an answer changes.
@@ -10,16 +10,20 @@
 --   kb_book_closed, kb_results   0125's bodies
 --   kb_results_orders            0121's body   (the page adds up its stocks from these three: the orders, the book at the close
 --   kb_book                      0129's body    before the period and the latest one, and the closed holdings)
+-- A held stock taken over for cash is a sale at that price. The engine books it to its ledger and says it in one event, `cash_merger_booked`,
+-- without a `multi_day_fill`, so the stock was gone from these four without a sale (Results showed no stock figures at all), and from
+--   kb_statement, kb_tape        0121's bodies (the monthly statement with its CSV files, and Activity)
+-- They read that event as the sale it is, in old runs too, and count it once if the engine writes a fill for the same shares as well.
 -- After a merger the shares held before it are given in the shares that came for them, their price to match, as after a split; an order
 -- of before in Results keeps its own shares and price. Activity and the statement name a stock as it was called that day, as before.
--- Four helpers are new, for these four only: kaibot.symbol_changes, kaibot.symbol_now, kaibot.positions_now and kaibot.events_now.
--- A run without such a change reads the same rows as before and gets the same answer, to the byte.
+-- Five helpers are new, for these six only: kaibot.symbol_changes, kaibot.symbol_now, kaibot.positions_now, kaibot.takeover_sales and
+-- kaibot.events_now. A run without such a change or takeover reads the same rows as before and gets the same answer, to the byte.
 -- A ticker that another company gets later is another stock: a change counts for what was booked before it.
--- The four keep their signatures and rights. No table, index, view, column or row changes. Any time, also while the engine runs (it
+-- The six keep their signatures and rights. No table, index, view, column or row changes. Any time, also while the engine runs (it
 -- calls none of it). Changes no order, size, price or stop. Creates no trial.
 --
 -- Check after applying (read-only):
---   select count(*) from pg_proc where proname in ('kb_book_closed', 'kb_results', 'kb_results_orders', 'kb_book') and prosrc like '%symbol_changes%';  -- 4
+--   select count(*) from pg_proc where proname in ('kb_book_closed', 'kb_results', 'kb_results_orders', 'kb_book', 'kb_statement', 'kb_tape') and prosrc like '%symbol_changes%';  -- 6
 --   select has_function_privilege('authenticated', 'kaibot.positions_now(bigint, jsonb, date)', 'execute');  -- false
 --   select has_function_privilege('anon', 'public.kb_results(bigint, date, date)', 'execute');              -- false
 
@@ -48,14 +52,18 @@ $kb_need$;
 set local lock_timeout = '5s';  -- as every file: behind a long reader it fails instead, nothing changed
 
 -- ---------- 1) the names a run's stocks have had ----------
--- the changes the engine booked, oldest first; null: none. `day`: New York's; `ratio`: the new shares for each old one
+-- the changes the engine booked, oldest first; null: none. `day`: New York's; `ratio`: the new shares for each old one.
+-- R29-APP-1: a stock taken over for cash stands here too, as `cash` (it changes no name): its sale is in no fill
 create or replace function kaibot.symbol_changes(p_run bigint) returns jsonb
 language sql stable set search_path = '' as $$
-  select jsonb_agg(jsonb_build_object('id', e.id, 'day', (e.ts at time zone 'America/New_York')::date, 'old', e.payload->>'symbol', 'new', e.payload->>'new_symbol',
+  select jsonb_agg(case when e.type = 'cash_merger_booked' then jsonb_build_object('id', e.id, 'day', (e.ts at time zone 'America/New_York')::date, 'cash', e.payload->>'symbol')
+      else jsonb_build_object('id', e.id, 'day', (e.ts at time zone 'America/New_York')::date, 'old', e.payload->>'symbol', 'new', e.payload->>'new_symbol',
       'ratio', case when e.payload->>'kind' = 'stock_merger' and jsonb_typeof(e.payload->'ratio') = 'number' and (e.payload->>'ratio')::numeric > 0
-                    then (e.payload->>'ratio')::numeric else 1 end) order by e.id)
+                    then (e.payload->>'ratio')::numeric else 1 end) end order by e.id)
     from kaibot.event e
-   where e.run_id = p_run and e.type = 'symbol_change_adopted' and e.payload->>'symbol' <> '' and e.payload->>'new_symbol' <> '' and e.payload->>'symbol' <> e.payload->>'new_symbol'
+   where e.run_id = p_run and e.payload->>'symbol' <> ''
+     and (e.type = 'cash_merger_booked' or e.type = 'symbol_change_adopted' and e.payload->>'new_symbol' <> '' and e.payload->>'symbol' <> e.payload->>'new_symbol')
+     and e.type in ('cash_merger_booked', 'symbol_change_adopted')
 $$;
 
 -- the name that `p_symbol` of just after event `p_from` had after event `p_to` (null: has now), and the shares that one share became
@@ -78,13 +86,13 @@ returns table (run_id bigint, session date, strategy text, symbol text, qty nume
   dividends numeric, stop_px numeric, stop_state text, was text, at bigint, ratio numeric, costs jsonb, joined bigint)
 language sql stable set search_path = '' as $$
   with c as materialized (
-    select x.* from jsonb_to_recordset(p_changes) x(id bigint, day date, old text, new text, ratio numeric)
+    select x.* from jsonb_to_recordset(p_changes) x(id bigint, day date, old text, new text, ratio numeric, cash text)
   ), rows as materialized (
     -- a row of the day of the change under the old name is of before it, unless its shares were bought that day
     select p.*, coalesce((select max(c.id) from c where c.day < p.session
                             or c.day = p.session and p.qty > 0 and p.opened_session >= p.session), 0) as at
       from kaibot.ledger_position p
-     where p.run_id = p_run and (p_session is null or p.session = p_session) and p.symbol in (select c.old from c union select c.new from c)
+     where p.run_id = p_run and (p_session is null or p.session = p_session) and p.symbol in (select x.n from c, unnest(array[c.old, c.new, c.cash]) x(n) where x.n is not null)
   ), named as (
     select r.*, coalesce(n.symbol, r.symbol) as now, coalesce(n.ratio, 1) as ratio, coalesce(n.that_day, r.symbol) as that_day
       from rows r left join lateral (
@@ -118,6 +126,52 @@ language sql stable set search_path = '' as $$
     from held h group by h.session, h.strategy, h.now, h.opened
 $$;
 
+-- R29-APP-1: the sale of a held stock that was taken over for cash, as the fill that the engine wrote none of, one for each rule: the event has
+-- the shares of all rules, so they are split as the rules held them just before (the last close and what was bought and sold since).
+-- Shares that a fill sells too count there alone: one booked for the takeover, or one after it with nothing bought in between
+create or replace function kaibot.takeover_sales(p_run bigint, p_changes jsonb)
+returns table (id bigint, ts timestamptz, strategy text, symbol text, qty numeric, px numeric)
+language sql stable set search_path = '' as $$
+  with t as materialized (
+    select e.id, e.ts, e.payload->>'symbol' as symbol, (e.payload->>'qty')::numeric as qty, (e.payload->>'price')::numeric as px, d.session, d.ts as closed,
+           (select max(x.id) from kaibot.event x where x.run_id = p_run and x.type = e.type and x.payload->>'symbol' = e.payload->>'symbol' and x.id < e.id
+               and (d.ts is null or x.ts > d.ts)) as before  -- a part that was booked late has an event of its own
+      from kaibot.event e
+      left join lateral (select l.session, l.ts from kaibot.ledger_day l where l.run_id = p_run and l.ts < e.ts order by l.session desc limit 1) d on true
+     where e.run_id = p_run and e.type = 'cash_merger_booked' and e.payload->>'symbol' <> '' and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'price') = 'number'
+       and (e.payload->>'qty')::numeric > 0 and (e.payload->>'price')::numeric > 0
+  ), f as materialized (
+    select e.id, e.ts, e.payload->>'strategy' as strategy, e.payload->>'symbol' as symbol, e.payload->>'side' as side, (e.payload->>'qty')::numeric as qty,
+           coalesce(e.payload->>'exit_reason', e.payload->>'reason', '') = 'cash_merger' as takeover
+      from kaibot.event e
+     where e.run_id = p_run and e.type = 'multi_day_fill' and e.payload->>'symbol' in (select t.symbol from t) and e.payload->>'side' in ('buy', 'sell')
+       and e.payload->>'strategy' <> '' and jsonb_typeof(e.payload->'qty') = 'number'
+    union all
+    select e.id, e.ts, s.key, e.payload->>'symbol', 'sell', s.value::text::numeric, false
+      from kaibot.event e, jsonb_each(case when jsonb_typeof(e.payload->'sleeves') = 'object' then e.payload->'sleeves' else '{}'::jsonb end) s
+     where e.run_id = p_run and e.type = 'watchdog_close_booked' and e.payload->>'symbol' in (select t.symbol from t) and jsonb_typeof(s.value) = 'number'
+       and not exists (select 1 from kaibot.event m where m.run_id = p_run and m.type = 'multi_day_fill' and m.payload->>'coid' = e.payload->>'client_order_id')
+  ), had as (
+    select t.id, p.strategy, p.qty from t cross join lateral kaibot.positions_now(p_run, p_changes, t.session) p
+     where t.session is not null and t.before is null and p.qty > 0 and (kaibot.symbol_now(p_changes, p.was, p.at, t.id)).symbol = t.symbol
+    union all
+    select t.id, f.strategy, case when f.side = 'buy' then f.qty else -f.qty end
+      from t join f on f.symbol = t.symbol and f.id < t.id and not f.takeover and (t.closed is null or f.ts > t.closed) and (t.before is null or f.id > t.before)
+  ), shares as (
+    select h.id, h.strategy, sum(h.qty) as qty, sum(sum(h.qty)) over (partition by h.id) as total, sum(sum(h.qty)) over (partition by h.id order by h.strategy) as upto
+      from had h group by h.id, h.strategy having sum(h.qty) > 0
+  ), sale as (
+    -- the event has another number than the rules held (a merger for shares that same morning): whole shares when it has whole ones
+    select t.id, t.ts, s.strategy, t.symbol, t.px, case when s.total = t.qty then s.qty
+             else round(t.qty * s.upto / s.total, w.digits) - round(t.qty * (s.upto - s.qty) / s.total, w.digits) end as qty, coalesce((
+             select sum(f.qty) from f where f.symbol = t.symbol and f.strategy = s.strategy and f.side = 'sell' and (f.id > t.id or f.takeover)
+                and not exists (select 1 from f b where b.symbol = f.symbol and b.strategy = f.strategy and b.side = 'buy' and b.id between least(f.id, t.id) and greatest(f.id, t.id))), 0) as filled
+      from t join shares s on s.id = t.id cross join lateral (select case when t.qty = trunc(t.qty) then 0 else 6 end as digits) w
+  )
+  select x.id, x.ts, x.strategy, x.symbol, trim_scale(x.qty - x.filled), x.px from (select s.*, sum(s.qty - s.filled) over (partition by s.id) as rest from sale s) x
+   where x.qty - x.filled > 0.000001 and x.rest > 0.000001
+$$;
+
 -- the orders, dividends and splits of those stocks, and every decision, under the names of now. `was`, `ratio`: as above
 create or replace function kaibot.events_now(p_run bigint, p_changes jsonb)
 returns table (id bigint, run_id bigint, type text, ts timestamptz, payload jsonb, was text, ratio numeric)
@@ -135,18 +189,21 @@ language sql stable set search_path = '' as $$
     cross join lateral (select case when e.type = 'multi_day_sold' then split_part(e.payload->'keys'->>0, '|', 2) else e.payload->>'symbol' end as was) x
     cross join lateral kaibot.symbol_now(p_changes, x.was, e.id) n
    where e.run_id = p_run and e.type in ('multi_day_fill', 'watchdog_close_booked', 'multi_day_sold', 'multi_day_decision', 'dividend_booked', 'split_booked')
-     and (e.type in ('multi_day_sold', 'multi_day_decision') or e.payload->>'symbol' in (select x.n from jsonb_to_recordset(p_changes) c(old text, new text), unnest(array[c.old, c.new]) x(n)))
+     and (e.type in ('multi_day_sold', 'multi_day_decision') or e.payload->>'symbol' in (select x.n from jsonb_to_recordset(p_changes) c(old text, new text, cash text), unnest(array[c.old, c.new, c.cash]) x(n) where x.n is not null))
+  union all
+  select s.id, p_run, 'multi_day_fill', s.ts, jsonb_build_object('strategy', s.strategy, 'symbol', n.symbol, 'side', 'sell', 'qty', s.qty, 'px', s.px, 'reason', 'cash_merger'), s.symbol, n.ratio
+    from kaibot.takeover_sales(p_run, p_changes) s cross join lateral kaibot.symbol_now(p_changes, s.symbol, s.id) n
 $$;
 
 revoke all on function kaibot.symbol_changes(bigint), kaibot.symbol_now(jsonb, text, bigint, bigint), kaibot.positions_now(bigint, jsonb, date),
-  kaibot.events_now(bigint, jsonb) from public, anon, authenticated;
+  kaibot.takeover_sales(bigint, jsonb), kaibot.events_now(bigint, jsonb) from public, anon, authenticated;
 
 -- ---------- 2) the closed holdings: 0125's body ----------
 create or replace function public.kb_book_closed(p_run bigint, p_limit int default 50) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 declare v_open date := (select max(d.session) + 1 from kaibot.ledger_day d where d.run_id = p_run);  -- 0121: not closed yet
   v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
-  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new'));  -- the stocks of those
+  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new', 'cash'));  -- the stocks of those
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
   return coalesce((
@@ -340,7 +397,7 @@ declare
   v_amount numeric; v_level text; v_first date; v_last date; v_prev date; v_run_last date;
   v_start numeric; v_end numeric; v_stocks jsonb; v_weeks jsonb; v_total jsonb; v_sum numeric;
   v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
-  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new'));  -- the stocks of those
+  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new', 'cash'));  -- the stocks of those
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
   select r.amount_usd, r.level into v_amount, v_level from kaibot.run r where r.id = p_run;
@@ -626,6 +683,10 @@ begin
         and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
         and (e.payload->>'qty')::numeric > 0 and (e.payload->>'px')::numeric > 0
         and coalesce(e.payload->>'symbol', '') <> ''
+      union all
+      -- a stock taken over for cash (R29-APP-1)
+      select t.ts, t.id, 4, null::text, 'sell', (kaibot.symbol_now(v_changes, t.symbol, t.id)).symbol, t.qty, t.px, null::text, 'cash_merger', null::numeric
+      from kaibot.takeover_sales(p_run_id, v_changes) t where v_changes is not null
     ),
     keyed as (
       select k.*, case when coalesce(k.coid, '') <> '' then 'c:' || k.coid
@@ -663,7 +724,7 @@ create or replace function public.kb_book(p_run bigint, p_session date default n
 language plpgsql stable security definer set search_path = '' as $$
 declare d date; l kaibot.ledger_day; div numeric;
   v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
-  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new'));  -- the stocks of those
+  v_names text[] := array(select n.value from jsonb_array_elements(v_changes) c, jsonb_each_text(c) n where n.key in ('old', 'new', 'cash'));  -- the stocks of those
 begin
   if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
   d := coalesce(p_session, (select max(x.session) from kaibot.ledger_day x where x.run_id = p_run));
@@ -712,6 +773,247 @@ begin
                               'positions', l.reconciled->'positions', 'cash_diff', l.reconciled->'cash_diff',
                               'difference', kaibot.book_difference(p_run, p_session)) end
   );
+end $$;
+
+-- ---------- 6) the statement: 0121's body ----------
+create or replace function public.kb_statement(p_run bigint, p_month date default null) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_amount numeric; v_today date := (now() at time zone 'America/New_York')::date;
+  v_from date; v_to date; v_first date; v_last date; v_prev date;
+  v_start numeric; v_end numeric; v_cash0 numeric; v_cash1 numeric; v_out jsonb;
+  v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  select r.amount_usd into v_amount from kaibot.run r where r.id = p_run;
+  if v_amount is null then return null; end if;
+  v_from := date_trunc('month', coalesce(p_month, v_today))::date;
+  v_to := (v_from + interval '1 month' - interval '1 day')::date;
+  select min(d.session), max(d.session) into v_first, v_last from kaibot.ledger_day d
+   where d.run_id = p_run and d.session between v_from and v_to;
+  v_out := jsonb_build_object('run_id', p_run, 'month', to_char(v_from, 'YYYY-MM'), 'from', v_from, 'to', v_to,
+    'closed', v_to < v_today,
+    'months', coalesce((select jsonb_agg(m.m order by m.m desc) from (
+        select distinct to_char(d.session, 'YYYY-MM') as m from kaibot.ledger_day d where d.run_id = p_run) m), '[]'::jsonb));
+  if v_first is null then
+    return v_out || jsonb_build_object('sessions', 0, 'first', null, 'last', null, 'start_usd', null, 'end_usd', null,
+      'fills', '[]'::jsonb, 'corporate_actions', '[]'::jsonb, 'breaks', '[]'::jsonb, 'check', null, 'cash_check', null);
+  end if;
+  select max(d.session) into v_prev from kaibot.ledger_day d where d.run_id = p_run and d.session < v_first;
+  -- the value at the start of the month: the previous close of the run, else the first session's start (the pot)
+  v_start := coalesce((select d.close_equity_venue from kaibot.ledger_day d where d.run_id = p_run and d.session = v_prev),
+                      (select d.start_equity from kaibot.ledger_day d where d.run_id = p_run and d.session = v_first));
+  v_cash0 := coalesce((select d.cash from kaibot.ledger_day d where d.run_id = p_run and d.session = v_prev), v_start);
+  select d.close_equity_venue, d.cash into v_end, v_cash1 from kaibot.ledger_day d where d.run_id = p_run and d.session = v_last;
+
+  with fills as (
+    -- the multi-day rule's fills (engine events, one per fill; 0050 / 0056)
+    select e.ts, (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date as session, e.payload->>'strategy' as rule,
+           e.payload->>'symbol' as symbol, e.payload->>'side' as side, (e.payload->>'qty')::numeric as qty,
+           (e.payload->>'px')::numeric as px,
+           case when jsonb_typeof(e.payload->'fees') = 'number' then (e.payload->>'fees')::numeric else 0 end as fees,
+           left(e.payload->>'coid', 80) as order_id,
+           case when jsonb_typeof(e.payload->'ts') = 'string' then left(e.payload->>'ts', 40) end as filled_at,
+           nullif(coalesce(e.payload->>'exit_reason', e.payload->>'reason', e.payload->>'purpose'), '') as reason
+      from kaibot.event e
+     where e.run_id = p_run and e.type = 'multi_day_fill' and e.payload->>'side' in ('buy', 'sell')
+       and jsonb_typeof(e.payload->'qty') = 'number' and jsonb_typeof(e.payload->'px') = 'number'
+       and (e.payload->>'qty')::numeric > 0 and (e.payload->>'px')::numeric > 0
+       and coalesce(e.payload->>'symbol', '') <> ''
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
+    union all
+    -- a watchdog sale booked to the rule's sleeves that no fill event carries (0056 / 0067)
+    select e.ts, (coalesce(kaibot.results_ts(e.payload->>'ts'), e.ts) at time zone 'America/New_York')::date, s.key, e.payload->>'symbol', 'sell', s.value::text::numeric,
+           (e.payload->>'px')::numeric,
+           case when jsonb_typeof(e.payload->'fees') = 'number' then (e.payload->>'fees')::numeric else 0 end,
+           left(e.payload->>'client_order_id', 80),
+           case when jsonb_typeof(e.payload->'ts') = 'string' then left(e.payload->>'ts', 40) end, 'watchdog_close'
+      from kaibot.event e, jsonb_each(case when jsonb_typeof(e.payload->'sleeves') = 'object'
+                                           then e.payload->'sleeves' else '{}'::jsonb end) s
+     where e.run_id = p_run and e.type = 'watchdog_close_booked' and jsonb_typeof(s.value) = 'number'
+       and s.value::text::numeric > 0 and jsonb_typeof(e.payload->'px') = 'number' and (e.payload->>'px')::numeric > 0
+       and coalesce(e.payload->>'symbol', '') <> ''
+       and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) between v_first and v_last
+       and not exists (select 1 from kaibot.event m where m.run_id = p_run and m.type = 'multi_day_fill'
+                         and m.payload->>'coid' = e.payload->>'client_order_id')
+    union all
+    -- 0132: a stock taken over for cash (R29-APP-1)
+    select t.ts, (t.ts at time zone 'America/New_York')::date, t.strategy, t.symbol, 'sell', t.qty, t.px, 0, null, null, 'cash_merger'
+      from kaibot.takeover_sales(p_run, v_changes) t
+     where v_changes is not null and (select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= t.ts) between v_first and v_last
+    union all
+    -- the retired intraday path's fills (kaibot.fill), for runs that had them
+    select f.ts, (f.ts at time zone 'America/New_York')::date, s.strategy, s.symbol, f.side, f.qty, f.venue_px,
+           coalesce(f.fees, 0), left(o.client_order_id, 80), null, case when f.side = 'sell' then t.exit_reason end
+      from kaibot.fill f join kaibot."order" o on o.id = f.order_id
+      join kaibot.signal s on s.id = o.signal_id
+      left join kaibot.trade t on t.signal_id = s.id
+     where s.run_id = p_run and f.side in ('buy', 'sell') and f.qty > 0
+       and (f.ts at time zone 'America/New_York')::date between v_from and v_last
+  ), days as (
+    select d.session, d.start_equity, d.close_equity_venue as close_eq, d.realized_venue, d.dividends,
+           lag(d.close_equity_venue, 1, v_start) over w as prev_close,
+           1 + coalesce(r.spy_ret, 0) as f_spy,
+           1 + coalesce(lag(d.gross, 1, coalesce(pg.gross, 0)) over w, 0)::numeric * coalesce(r.spy_ret, 0) as f_same
+      from kaibot.ledger_day d
+      left join kaibot.daily_result r on r.run_id = d.run_id and r.session = d.session
+      left join kaibot.ledger_day pg on pg.run_id = d.run_id and pg.session = v_prev
+     where d.run_id = p_run and d.session between v_first and v_last
+    window w as (order by d.session)
+  ), tot as (
+    select count(*) as n, sum(d.close_eq - d.start_equity) as pnl, sum(d.realized_venue) as realized,
+           sum(d.dividends) as dividends, sum(d.start_equity - d.prev_close) as breaks,
+           exp(sum(ln(d.f_spy)) filter (where d.f_spy > 0)) - 1 as spy, exp(sum(ln(d.f_same)) filter (where d.f_same > 0)) - 1 as same
+      from days d
+  ), ft as (
+    select coalesce(sum(f.qty * f.px) filter (where f.side = 'buy'), 0) as buys,
+           coalesce(sum(f.qty * f.px) filter (where f.side = 'sell'), 0) as sells,
+           coalesce(sum(f.fees), 0) as fees, count(*) as n
+      from fills f
+  )
+  select v_out || jsonb_build_object(
+    'sessions', t.n, 'first', v_first, 'last', v_last,
+    'start_usd', round(v_start, 2), 'end_usd', round(v_end, 2),
+    'deposits_usd', 0, 'withdrawals_usd', 0,
+    'flows_note', 'A paper pot has no deposits or withdrawals.',
+    'pnl_usd', round(t.pnl, 2), 'realized_usd', round(t.realized, 2), 'dividends_usd', round(t.dividends, 2),
+    'held_change_usd', round(t.pnl - t.realized - t.dividends, 2),
+    'fees_usd', round(ft.fees, 2), 'bought_usd', round(ft.buys, 2), 'sold_usd', round(ft.sells, 2),
+    'spy_ret', round(t.spy, 6), 'same_spy_ret', round(t.same, 6), 'same_spy_usd', round(v_start * t.same, 2),
+    -- start + deposits - withdrawals + P&L = end; a difference is the sum of `breaks`
+    'check', jsonb_build_object('reconciles', round(v_end - (v_start + t.pnl), 2) = 0,
+                                'diff_usd', round(v_end - (v_start + t.pnl), 2)),
+    'breaks', coalesce((select jsonb_agg(jsonb_build_object('session', d.session, 'start_usd', d.start_equity,
+                          'previous_close_usd', round(d.prev_close, 2), 'diff_usd', round(d.start_equity - d.prev_close, 2))
+                          order by d.session)
+                        from days d where round(d.start_equity - d.prev_close, 2) <> 0), '[]'::jsonb),
+    -- the cash moves by the fills and the dividends; the rest is the venue's own (fees it charges, rounding)
+    'cash_check', jsonb_build_object('start_usd', round(v_cash0, 2), 'end_usd', round(v_cash1, 2),
+                                     'expected_end_usd', round(v_cash0 + ft.sells - ft.buys - ft.fees + t.dividends, 2),
+                                     'diff_usd', round(v_cash1 - (v_cash0 + ft.sells - ft.buys - ft.fees + t.dividends), 2)),
+    'fills', coalesce((select jsonb_agg(jsonb_build_object('ts', f.ts, 'filled_at', f.filled_at, 'session', f.session,
+                         'rule', f.rule, 'symbol', f.symbol, 'side', f.side, 'qty', f.qty, 'px', f.px,
+                         'value_usd', round(f.qty * f.px, 2), 'fees_usd', round(f.fees, 2), 'order_id', f.order_id,
+                         'reason', f.reason) order by f.ts, f.symbol)
+                       from fills f), '[]'::jsonb),
+    'corporate_actions', coalesce((select jsonb_agg(jsonb_build_object('ts', e.ts,
+                         'session', (e.ts at time zone 'America/New_York')::date, 'type', e.type,
+                         'symbol', left(coalesce(e.payload->>'symbol', e.payload->>'parent'), 12),
+                         'detail', left(coalesce(e.payload->>'note', e.payload->>'kind', e.payload->>'ratio',
+                                                 e.payload->>'amount',
+                                                 case when e.type = 'cash_merger_booked' then e.payload->>'price' end, ''), 300)) order by e.ts)
+                       from kaibot.event e
+                      where e.run_id = p_run
+                        and e.type in ('dividend_booked', 'split_booked', 'spin_off_adopted', 'symbol_change_adopted',
+                                       'corporate_action_not_adopted', 'multi_day_ca_skip', 'multi_day_ca_unread', 'cash_merger_booked')
+                        and (e.ts at time zone 'America/New_York')::date between v_from and v_last), '[]'::jsonb))
+  into v_out from tot t, ft;
+  return v_out;
+end $$;
+
+-- ---------- 7) Activity: 0121's body ----------
+create or replace function public.kb_tape(p_run bigint, p_limit int default 100, p_before timestamptz default null)
+returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare lim int := least(greatest(coalesce(p_limit, 100), 1), 500);
+  v_changes jsonb := kaibot.symbol_changes(p_run);  -- 0132: null for almost every run
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  return coalesce((select jsonb_agg(x.item order by x.ts desc) from (
+    select * from (
+      select s.ts, jsonb_build_object('kind', 'signal', 'ts', s.ts, 'signal_id', s.id, 'mode', s.mode, 'strategy', s.strategy,
+          'symbol', s.symbol, 'entry', s.entry, 'stop', s.stop, 'target', s.target, 'reasons', to_jsonb(s.reasons),
+          'veto', s.rules_veto, 'approved', g.approved, 'qty', g.qty, 'binding', g.binding,
+          'trade_id', (select t.id from kaibot.trade t where t.signal_id = s.id limit 1),
+          'counterfactual', s.features->'counterfactual',
+          'room', (select jsonb_build_object('status', rs.status, 'verdict', rs.verdict, 'cause', rs.judge->>'cause',
+              'confidence', rs.judge->>'confidence', 'counterfactual', rs.counterfactual)
+            from kaibot.room_session rs where rs.signal_id = s.id)) as item
+      from kaibot.signal s left join kaibot.gate_run g on g.signal_id = s.id
+      where s.run_id = p_run and (p_before is null or s.ts < p_before)
+      union all
+      select f.ts, jsonb_build_object('kind', 'fill', 'ts', f.ts, 'side', f.side, 'qty', f.qty,
+          'venue_px', f.venue_px, 'shadow_px', f.shadow_px, 'fees', f.fees, 'tag', f.tag,
+          'symbol', s.symbol, 'strategy', s.strategy, 'trade_id', t.id,
+          'exit_reason', case when f.side = 'sell' then t.exit_reason end,
+          'pnl_usd', case when f.side = 'sell' then t.pnl_usd end) as item
+      from kaibot.fill f join kaibot."order" o on o.id = f.order_id
+        join kaibot.signal s on s.id = o.signal_id
+        left join kaibot.trade t on t.signal_id = s.id
+      where s.run_id = p_run and (p_before is null or f.ts < p_before)
+      union all
+      -- 0050: the multi-day rule's fills (engine events; payload {strategy, symbol, side, qty, px, coid})
+      select m.ts, jsonb_build_object('kind', 'fill', 'source', 'multi_day', 'ts', m.ts, 'side', m.side, 'qty', m.qty,
+          'venue_px', m.px, 'shadow_px', m.shadow_px, 'fees', m.fees, 'tag', null,
+          'symbol', m.symbol, 'strategy', m.strategy, 'coid', m.coid, 'trade_id', null,
+          'filled_at', m.filled_at,
+          'exit_reason', case when m.side = 'sell' then coalesce(m.reason,
+              -- 0056: a fail-safe stop (the watchdog's or the dead-man's, kbdm- / kbwd-) that filled, adopted by the engine
+              case when m.coid like 'kbdm-%' or m.coid like 'kbwd-%' then 'failsafe_stop' end,
+              case when m.purpose in ('stop', 'flatten') then m.purpose end,
+              (select d.payload->'sell'->>m.symbol from kaibot.event d where d.run_id = p_run
+                 and d.type = 'multi_day_decision' and d.payload->>'strategy' = m.strategy
+                 and d.payload->>'fill_session' = (coalesce(kaibot.results_ts(m.filled_at), m.ts) at time zone 'America/New_York')::date::text
+               order by d.id desc limit 1)) end,
+          'pnl_usd', null) as item
+      from (
+        select e.ts, e.payload->>'side' as side, e.payload->>'symbol' as symbol, e.payload->>'strategy' as strategy,
+          e.payload->>'coid' as coid,
+          case when jsonb_typeof(e.payload->'qty') = 'number' then (e.payload->>'qty')::numeric end as qty,
+          case when jsonb_typeof(e.payload->'px') = 'number' then (e.payload->>'px')::numeric end as px,
+          case when jsonb_typeof(e.payload->'shadow_px') = 'number' then (e.payload->>'shadow_px')::numeric end as shadow_px,
+          case when jsonb_typeof(e.payload->'fees') = 'number' then (e.payload->>'fees')::numeric end as fees,
+          nullif(coalesce(e.payload->>'exit_reason', e.payload->>'reason'), '') as reason,
+          -- 0056: the engine's own word for the order's purpose first; the client order id's spelling for older events
+          coalesce(nullif(e.payload->>'purpose', ''),
+            (string_to_array(e.payload->>'coid', '-'))[cardinality(string_to_array(e.payload->>'coid', '-')) - 1]) as purpose,
+          -- 0056: the broker's own fill time (the activity's transaction_time), as the engine sent it; text, read by the
+          -- page (a value that is no time is ignored there, never cast here: a bad one cannot break the tape)
+          case when jsonb_typeof(e.payload->'ts') = 'string' then left(e.payload->>'ts', 40) end as filled_at
+        from kaibot.event e
+        where e.run_id = p_run and e.type = 'multi_day_fill' and (p_before is null or e.ts < p_before)
+      ) m
+      where m.side in ('buy', 'sell') and m.qty > 0 and m.px > 0 and coalesce(m.symbol, '') <> ''
+        and not exists (select 1 from kaibot.fill f2 join kaibot."order" o2 on o2.id = f2.order_id
+                          join kaibot.signal s2 on s2.id = o2.signal_id
+                        where s2.run_id = p_run and o2.client_order_id = m.coid)
+      union all
+      -- 0056: a sale the watchdog made while the engine was down, booked by the engine to the sleeves it sold
+      -- (engine/live_daily.py _book_failsafe_closes; payload {symbol, qty, px, order_id, activity, sleeves, fees, ts})
+      select w.ts, jsonb_build_object('kind', 'fill', 'source', 'multi_day', 'ts', w.ts, 'side', 'sell', 'qty', w.qty,
+          'venue_px', w.px, 'shadow_px', null, 'fees', w.fees, 'tag', null,
+          'symbol', w.symbol, 'strategy', w.strategy, 'coid', null, 'trade_id', null,
+          'filled_at', w.filled_at, 'activity', w.activity, 'exit_reason', 'watchdog_close', 'pnl_usd', null) as item
+      from (
+        select e.ts, e.payload->>'symbol' as symbol, left(e.payload->>'activity', 80) as activity,
+          case when jsonb_typeof(e.payload->'qty') = 'number' then (e.payload->>'qty')::numeric end as qty,
+          case when jsonb_typeof(e.payload->'px') = 'number' then (e.payload->>'px')::numeric end as px,
+          case when jsonb_typeof(e.payload->'fees') = 'number' then (e.payload->>'fees')::numeric end as fees,
+          case when jsonb_typeof(e.payload->'ts') = 'string' then left(e.payload->>'ts', 40) end as filled_at,
+          case when jsonb_typeof(e.payload->'sleeves') = 'object'
+            then (select k from jsonb_object_keys(e.payload->'sleeves') k order by k limit 1) end as strategy
+        from kaibot.event e
+        where e.run_id = p_run and e.type = 'watchdog_close_booked' and (p_before is null or e.ts < p_before)
+      ) w
+      where w.qty > 0 and w.px > 0 and coalesce(w.symbol, '') <> ''
+      union all
+      -- 0132: a stock taken over for cash (R29-APP-1)
+      select t.ts, jsonb_build_object('kind', 'fill', 'source', 'multi_day', 'ts', t.ts, 'side', 'sell', 'qty', t.qty,
+          'venue_px', t.px, 'shadow_px', null, 'fees', null, 'tag', null, 'symbol', t.symbol, 'strategy', t.strategy, 'coid', null, 'trade_id', null,
+          'filled_at', null, 'exit_reason', 'cash_merger', 'pnl_usd', null) as item
+      from kaibot.takeover_sales(p_run, v_changes) t where v_changes is not null and (p_before is null or t.ts < p_before)
+      union all
+      -- 0056: the engine events Activity lists beside the fills (orders the venue let expire at the close, corporate
+      -- actions), paged with them instead of read from kb_health's newest 80 events. The page reads each payload
+      -- defensively (lib/engineevents.ts, lib/corpactions.ts); an event with no run is the account's, shown on every run.
+      select e.ts, jsonb_build_object('kind', 'event', 'ts', e.ts, 'type', e.type, 'run_id', e.run_id,
+          'payload', coalesce(e.payload, '{}'::jsonb)) as item
+      from kaibot.event e
+      where (e.run_id = p_run or e.run_id is null) and (p_before is null or e.ts < p_before)
+        and e.type in ('multi_day_unfilled', 'multi_day_ca_skip', 'multi_day_ca_unread', 'spin_off_adopted',
+                       'symbol_change_adopted', 'corporate_action_not_adopted')
+    ) u order by u.ts desc limit lim
+  ) x), '[]'::jsonb);
 end $$;
 
 commit;

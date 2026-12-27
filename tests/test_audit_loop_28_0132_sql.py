@@ -1,7 +1,9 @@
 """Migration 0132 (audit loop, round 28, R28-APP-1): a held stock whose ticker changes is not a sale.
 
 First on the engine's own rows (the real engine on SimBroker, tests/ticker_change_rows.py), then on random books: a book with renames
-must give the answers of the same book without them, under the name each holding has now."""
+must give the answers of the same book without them, under the name each holding has now.
+
+Round 29 in the same file: a stock taken over for cash is a sale (R29-APP-1)."""
 
 # ruff: noqa: E501  (the SQL and the expected rows read best whole)
 from __future__ import annotations
@@ -18,17 +20,18 @@ from ticker_change_rows import engine_rows, rows_sql
 
 MIG = ROOT / "migrations"
 FILE = MIG / "0132_a_new_ticker_is_no_sale.sql"
-BEFORE = {"kb_book_closed": "0125", "kb_results": "0125", "kb_results_orders": "0121", "kb_book": "0129"}
-HELPERS = ("kaibot.symbol_changes(bigint)", "kaibot.symbol_now(jsonb, text, bigint, bigint)", "kaibot.positions_now(bigint, jsonb, date)", "kaibot.events_now(bigint, jsonb)")
+BEFORE = {"kb_book_closed": "0125", "kb_results": "0125", "kb_results_orders": "0121", "kb_book": "0129", "kb_statement": "0121", "kb_tape": "0121"}
+HELPERS = ("kaibot.symbol_changes(bigint)", "kaibot.symbol_now(jsonb, text, bigint, bigint)", "kaibot.positions_now(bigint, jsonb, date)", "kaibot.takeover_sales(bigint, jsonb)", "kaibot.events_now(bigint, jsonb)")
 OWN = f"insert into auth.users (id) values ('{OWNER}'), ('{OTHER}') on conflict do nothing; insert into kaibot.owner (user_id) values ('{OWNER}') on conflict do nothing;\n"
 OWN_OFF = "set local role authenticated;\n"
 
 CLOSED, RESULTS, ORDERS, BOOK = "public.kb_book_closed({r})", "public.kb_results({r})", "public.kb_results_orders({r})", "public.kb_book({r})"
 ALL = (CLOSED, RESULTS, ORDERS, BOOK)
+STATEMENT, TAPE = "public.kb_statement({r}, '2026-08-01')", "public.kb_tape({r}, 500)"
 
 
 def old_bodies() -> str:
-    """The four functions as they were before 0132, beside the new ones, as public.old_<name>."""
+    """The functions as they were before 0132, beside the new ones, as public.old_<name>."""
     out = ""
     for fn, nr in BEFORE.items():
         [p] = MIG.glob(f"{nr}_*.sql")
@@ -49,8 +52,8 @@ def ask(seed: str, *calls, run=":r1", old: bool = False) -> list:
     return [json.loads(x) for x in raw(seed, calls, run, old)]
 
 
-def engine(*forced, plan=(("B", "C"), None, ("C",)), old=False, calls=ALL) -> list:
-    rows = engine_rows(plan, *forced)
+def engine(*forced, plan=(("B", "C"), None, ("C",)), old=False, calls=ALL, rules=1) -> list:
+    rows = engine_rows(plan, *forced, rules=rules)
     return ask(rows_sql(rows), *calls, run=str(rows["run"][-1]["id"]), old=old)
 
 
@@ -79,7 +82,7 @@ def stocks(results: dict, *keys) -> dict:
 # ---------------------------------------------------------------- the file
 
 
-def test_the_file_replaces_four_functions_and_takes_nothing_away():
+def test_the_file_replaces_six_functions_and_takes_nothing_away():
     text = FILE.read_text().lower()
     assert "if lvl > 132 then" in text and "0132 needs 0131" in text and "set local lock_timeout = '5s';" in text and text.rstrip().endswith("commit;")
     # Supabase's connector asks the owner about these words wherever they stand, also in a comment or a body
@@ -88,12 +91,12 @@ def test_the_file_replaces_four_functions_and_takes_nothing_away():
 
 
 @needs_pg
-def test_nobody_calls_the_helpers_and_the_four_keep_their_rights():
+def test_nobody_calls_the_helpers_and_the_six_keep_their_rights():
     def can(role, fn):
         return psql(f"select has_function_privilege('{role}', '{fn}', 'execute');", role=None).stdout.strip() == "t"
     for role in ("anon", "authenticated"):
         assert not any(can(role, h) for h in HELPERS)
-    for fn in ("kb_book_closed(bigint, int)", "kb_results(bigint, date, date)", "kb_results_orders(bigint)", "kb_book(bigint, date)"):
+    for fn in ("kb_book_closed(bigint, int)", "kb_results(bigint, date, date)", "kb_results_orders(bigint)", "kb_book(bigint, date)", "kb_statement(bigint, date)", "kb_tape(bigint, int, timestamptz)"):
         assert can("authenticated", f"public.{fn}") and not can("anon", f"public.{fn}")
         name = fn.split("(")[0]
         call = f"select public.{name}(1);"
@@ -170,7 +173,7 @@ def test_the_engine_takes_the_acquirers_shares_and_the_holding_goes_on():
 @pytest.mark.parametrize("forced", [(), (("ca_dividend", "B|2026-08-04", 0.37),), (("ca_split", "B|2026-08-04", 2),)])
 def test_the_engines_run_without_a_change_gets_the_same_bytes(forced):
     rows = engine_rows((("B", "C"), None, ("C",)), *forced)
-    calls = [*ALL, "public.kb_results({r}, '2026-08-04', '2026-08-04')", "public.kb_book({r}, '2026-08-03')", "public.kb_book_closed({r}, 0)"]
+    calls = [*ALL, STATEMENT, TAPE, "public.kb_results({r}, '2026-08-04', '2026-08-04')", "public.kb_book({r}, '2026-08-03')", "public.kb_book_closed({r}, 0)"]
     rid = str(rows["run"][-1]["id"])
     got = raw(rows_sql(rows), calls, rid, both=True)
     assert got[:len(calls)] == got[len(calls):] and len(got) == 2 * len(calls)
@@ -195,7 +198,7 @@ class Book:
 
     def fill(self, side, sym, qty, px, rule="tm", at="20:51"):
         self.event(at, "multi_day_fill", {"strategy": rule, "symbol": sym, "side": side, "qty": qty, "px": px, "purpose": side,
-                                          "coid": f"kb1-{rule}-{len(self.ev)}-{self.d:%Y%m%d}-{side}-1", "ts": f"{self.d}T{at}:00+00:00"})
+                                          "coid": f"kb1-{rule}-{sum('coid' in e[2] for e in self.ev)}-{self.d:%Y%m%d}-{side}-1", "ts": f"{self.d}T{at}:00+00:00"})
         k = (rule, sym)
         if side == "buy":
             self.held[k] = {"qty": qty, "cost": px, "px": px, "day": str(self.d), "div": 0.0}
@@ -328,7 +331,8 @@ def test_a_book_without_a_new_name_gets_the_same_bytes_beside_a_run_that_has_som
     other, _ = random_book(seed + 20, 6)
     other.run = "r2"
     d = b.days
-    calls = [*ALL, f"public.kb_results({{r}}, '{d[15]}', '{d[30]}')", f"public.kb_book({{r}}, '{d[20]}')", "public.kb_book_closed({r}, 3)"]
+    calls = [*ALL, f"public.kb_results({{r}}, '{d[15]}', '{d[30]}')", f"public.kb_book({{r}}, '{d[20]}')", "public.kb_book_closed({r}, 3)", f"public.kb_statement({{r}}, '{d[20]}')", TAPE,
+             f"public.kb_tape({{r}}, 20, '{d[20]}')"]
     got = raw(b.sql() + other.sql(), calls, both=True)
     assert got[:len(calls)] == got[len(calls):] and len(got) == 2 * len(calls)
 
@@ -421,9 +425,11 @@ def test_a_strange_event_costs_no_answer():
     b.day()
     for body in ({}, {"symbol": "A"}, {"symbol": "A", "new_symbol": None}, {"symbol": "A", "new_symbol": "A"}, {"symbol": None, "new_symbol": "X"}, {"new_symbol": 5}):
         b.event("14:31", "symbol_change_adopted", body)
+    for body in ({}, {"symbol": "A"}, {"symbol": "A", "qty": 10}, {"symbol": "A", "qty": 0, "price": 5}, {"symbol": None, "qty": 1, "price": 5}, {"symbol": "ZZ", "qty": 1, "price": 5}, {"symbol": "A", "qty": "x", "price": 5}):
+        b.event("14:31", "cash_merger_booked", body)
     b.day()
-    got = raw(b.sql(), ALL, both=True)
-    assert got[:4] == got[4:]
+    got = raw(b.sql(), (*ALL, TAPE), both=True)
+    assert got[:5] == got[5:]
     for ratio in ("x", 0, -1, None, [2]):  # a ratio that cannot be read: one for one
         c = Book()
         c.fill("buy", "A", 10, 100.0)
@@ -433,6 +439,145 @@ def test_a_strange_event_costs_no_answer():
         c.day()
         [res] = ask(c.sql(), RESULTS)
         assert stocks(res, "state", "contribution_usd") == {"B": ("open", 0)}, ratio
+
+
+# ---------------------------------------------------------------- R29-APP-1: taken over for cash
+
+TAKEN = ("ca_merger", "B|2026-08-04", 1.05)
+HOLD = (("B", "C"), None, None)
+
+
+@needs_pg
+@pytest.mark.parametrize("rules", [1, 2])
+def test_the_engine_books_a_takeover_for_cash_and_every_page_has_the_sale(rules):
+    calls = (*ALL, STATEMENT, TAPE, "public.kb_results({r}, '2026-08-04')", "public.kb_book({r}, '2026-08-03')")
+    closed, res, orders, book, st, tape, week, start = engine(TAKEN, plan=HOLD, calls=calls, rules=rules)
+    old = engine(TAKEN, plan=HOLD, calls=calls, rules=rules, old=True)
+    assert stocks(old[1], "contribution_usd")["B"][0] < -2000 and old[0][0]["pnl_usd"] is None and old[4]["cash_check"]["diff_usd"] > 2000  # the fault
+    # 23 shares at $98.1124, paid $102.96 each
+    names = ["mom_12_1_band", "trend_momentum"][2 - rules:]
+    assert [(c["rule"], c["symbol"], c["qty"], c["exit_px"], c["pnl_usd"], c["reason"], c["closed_session"]) for c in closed] == [(n, "B", 23, 102.96, 111.49, "cash_merger", "2026-08-04") for n in names]
+    usd = 111.5 if rules == 1 else 222.99
+    assert stocks(res, "state", "contribution_usd", "contribution_pct", "sold_usd")["B"] == ("sold", usd, 4.94, round(2368.08 * rules, 2))
+    assert [(s["qty"], s["pnl_usd"], s["closed"], s["reason"]) for w in res["weeks"] for s in w["sales"]] == [(23, 111.49, True, "cash_merger")] * rules
+    assert abs(res["total"]["other_usd"]) <= 0.02 and abs(week["total"]["other_usd"]) <= 0.02
+    [o] = [o for o in orders if o["side"] == "sell"]
+    assert (o["symbol"], o["qty"], o["avg_px"], o["session"], o["reason"]) == ("B", 23 * rules, 102.96, "2026-08-04", "cash_merger")
+    for s, b, os in ((None, res, orders), (start, week, [o])):
+        got, want = page(s, book, os, closed), {k: v[0] for k, v in stocks(b, "contribution_usd").items()}
+        assert set(got) == set(want) == {"B", "C"} and all(abs(got[k] - want[k]) < 0.02 for k in want), (got, want)
+    assert st["sold_usd"] == round(2368.08 * rules, 2) and st["cash_check"]["diff_usd"] == 0 and st["realized_usd"] == usd
+    assert sorted((f["rule"], f["symbol"], f["qty"], f["px"], f["reason"]) for f in st["fills"] if f["side"] == "sell") == [(n, "B", 23, 102.96, "cash_merger") for n in names]
+    assert [(c["type"], c["symbol"], c["detail"]) for c in st["corporate_actions"]] == [("cash_merger_booked", "B", "102.96")]
+    assert sorted((t["strategy"], t["symbol"], t["qty"], t["venue_px"], t["exit_reason"]) for t in tape if t.get("side") == "sell") == [(n, "B", 23, 102.96, "cash_merger") for n in names]
+    assert len(tape) == 3 * rules and [t["ts"] for t in tape] == sorted((t["ts"] for t in tape), reverse=True)
+
+
+def with_fill(rows: dict, **more) -> dict:
+    """The engine's rows as a later version may write them: the takeover's sale also as a fill of each rule."""
+    ev = rows["event"]
+    [e] = [e for e in ev if e["type"] == "cash_merger_booked"]
+    rules = sorted({e["payload"]["strategy"] for e in ev if e["type"] == "multi_day_fill"})
+    top = max(e["id"] for e in ev)
+    return {**rows, "event": ev + [{**e, "id": top + 1 + i, "type": "multi_day_fill", "payload": {"strategy": r, "symbol": "B", "side": "sell", "qty": e["payload"]["qty"] / len(rules), "px": e["payload"]["price"], **more}}
+                                  for i, r in enumerate(rules)]}
+
+
+@needs_pg
+@pytest.mark.parametrize("rules", [1, 2])
+@pytest.mark.parametrize("more", [{"reason": "cash_merger"}, {"reason": "cash_merger", "ts": "2026-08-04T13:31:07+00:00"}, {}])
+def test_a_takeover_is_counted_once_when_the_engine_writes_a_fill_for_it_too(rules, more):
+    rows = engine_rows(HOLD, TAKEN, rules=rules)
+    rid, calls = str(rows["run"][-1]["id"]), (*ALL, STATEMENT, TAPE)
+    a, b = ask(rows_sql(rows), *calls, run=rid), ask(rows_sql(with_fill(rows, **more)), *calls, run=rid)
+
+    def plain(v):
+        if isinstance(v, dict):
+            return {k: plain(x) for k, x in v.items() if k not in ("reason", "exit_reason", "filled_at")}
+        return sorted((plain(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True)) if isinstance(v, list) else v
+    assert plain(a) == plain(b)
+
+
+@needs_pg
+def test_a_sale_the_engine_does_not_know_yet_is_no_second_one():
+    rows = engine_rows(HOLD, TAKEN)
+    rid, ev = str(rows["run"][-1]["id"]), rows["event"]
+    e = {**ev[-1], "id": max(e["id"] for e in ev) + 1, "type": "ledger_mismatch", "payload": {"diffs": [{"kind": "foreign_fill", "symbol": "B", "activity": "x", "side": "sell", "qty": 23, "px": 102.96}]}}
+    calls = (CLOSED, RESULTS, ORDERS, STATEMENT, TAPE)
+    assert raw(rows_sql(rows), calls, rid) == raw(rows_sql({**rows, "event": [*ev, e]}), calls, rid)
+
+
+def taken_book(seed: int, told: str) -> Book:
+    """A book of two rules with takeovers for cash, new names and mergers for shares. `told`: the engine's one event of a takeover
+    ("event"), or a fill for each rule in its place ("fill"), or both."""
+    r, b, px, n = random.Random(seed), Book(), {}, 0
+    px = {f"S{i}": r.uniform(20, 300) for i in range(8)}
+    for _ in range(32):
+        for at in ("14:31", "14:35"):
+            held = sorted({k[1] for k in b.held})
+            if not held or r.random() > .3:
+                continue
+            s, what = r.choice(held), r.choice(("cash", "cash", "name", "shares"))
+            if what == "cash":
+                p, mine = round(px[s] * 1.1, 2), sorted(k for k in b.held if k[1] == s)
+                if told != "fill":
+                    b.event(at, "cash_merger_booked", {"symbol": s, "qty": float(sum(b.held[k]["qty"] for k in mine)), "price": p, "cash": 1, "ex_date": str(b.d), "ref": "x"})
+                for k in mine:
+                    if told != "event":
+                        b.event(at, "multi_day_fill", {"strategy": k[0], "symbol": s, "side": "sell", "qty": b.held[k]["qty"], "px": p, "reason": "cash_merger"})
+                    del b.held[k]
+                if r.random() < .5:
+                    px[s] = r.uniform(20, 300)  # another company gets the ticker, and may be bought the same day
+                else:
+                    del px[s]
+            elif min(h["qty"] for k, h in b.held.items() if k[1] == s) > 3:
+                n += 1
+                ratio = .5 if what == "shares" else None
+                b.change(s, f"N{n}", ratio, at=at)
+                px[f"N{n}"] = px.pop(s) / (ratio or 1)
+        for s in px:
+            px[s] *= r.gauss(1, .02)
+        if b.held and r.random() < .3:
+            b.dividend(r.choice(sorted({k[1] for k in b.held})), round(r.uniform(1, 20), 2), at="14:55")
+        for rule in ("tm", "mom"):
+            for k in sorted(x for x in b.held if x[0] == rule):
+                if r.random() < .15:
+                    q_ = b.held[k]["qty"]
+                    b.fill("sell", k[1], q_ // 2 if q_ > 1 and r.random() < .5 else q_, round(px[k[1]], 4), rule)
+            for s in r.sample(sorted(px), min(4, len(px))):
+                if (rule, s) not in b.held and len([x for x in b.held if x[0] == rule]) < 4 and r.random() < .5:
+                    b.fill("buy", s, r.randint(4, 40), round(px[s], 4), rule, "20:52")
+        b.day(**px)
+    return b
+
+
+@needs_pg
+@pytest.mark.parametrize("seed", [*range(12), 95, 135])  # the last two: a merger for shares and a takeover for cash of one stock on one morning
+def test_a_book_with_takeovers_answers_like_one_whose_engine_wrote_the_sales(seed):
+    e, f, both = (taken_book(seed, told) for told in ("event", "fill", "both"))
+    assert len([1 for x in e.ev if x[1] == "cash_merger_booked"]) >= 4 and e.pos == f.pos == both.pos
+    d = e.days
+    calls = [*ALL[1:], "public.kb_book_closed({r}, 1000)", f"public.kb_results({{r}}, '{d[10]}', '{d[20]}')", f"public.kb_book({{r}}, '{d[10]}')", f"public.kb_statement({{r}}, '{d[5]}')", f"public.kb_statement({{r}}, '{d[-1]}')",
+             TAPE, f"public.kb_tape({{r}}, 500, '{d[15]}')"]
+    want = under({}, [[c for c in x] if isinstance(x, list) else {k: v for k, v in x.items() if k != "corporate_actions"} for x in ask(f.sql(), *calls)])
+    for b in (e, both):
+        got = under({}, [x if isinstance(x, list) else {k: v for k, v in x.items() if k != "corporate_actions"} for x in ask(b.sql(), *calls)])
+        assert got == want
+
+
+@needs_pg
+def test_a_part_of_a_takeover_that_is_booked_late_is_a_sale_of_its_own():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.day()
+    b.event("14:31", "cash_merger_booked", {"symbol": "A", "qty": 10.0, "price": 110.0, "cash": 1100, "ref": "x"})
+    b.fill("buy", "A", 4, 101.0, "mom", "14:40")  # its execution came after the takeover
+    b.event("14:41", "cash_merger_booked", {"symbol": "A", "qty": 4.0, "price": 110.0, "cash": 440, "ref": "y"})
+    b.held = {}
+    b.day()
+    closed, res, orders, tape = ask(b.sql(), CLOSED, RESULTS, ORDERS, TAPE)
+    assert sorted((t["strategy"], t["qty"], t["venue_px"]) for t in tape if t["side"] == "sell") == [("mom", 4, 110), ("tm", 10, 110)]
+    assert stocks(res, "contribution_usd") == {"A": (136,)} and page(None, {"positions": []}, orders, closed) == {"A": 136}
 
 
 # ---------------------------------------------------------------- what the web test reads (apps/web/src/auditloop28.test.ts)
@@ -453,3 +598,23 @@ def answers() -> dict:
 @needs_pg
 def test_the_web_test_reads_the_answers_of_this_database():
     assert json.loads(ANSWERS.read_text()) == answers()
+
+
+# ---------------------------------------------------------------- and apps/web/src/auditloop29.test.ts
+
+ANSWERS29 = ROOT / "apps/web/src/testkit.auditloop29.answers.json"
+
+
+def answers29() -> dict:
+    """The engine's three days with B taken over for cash before the open of the second."""
+    calls = (BOOK, "public.kb_book({r}, '2026-08-03')", ORDERS, CLOSED, TAPE, STATEMENT)
+    out = {k: dict(zip(("book", "start", "orders", "closed", "tape", "statement"), engine(f, plan=HOLD, calls=calls), strict=True)) for k, f in (("taken", TAKEN),)}
+    for a in out.values():
+        for b in (a["book"], a["start"]):
+            b.pop("reconciled")
+    return out
+
+
+@needs_pg
+def test_the_web_test_of_round_29_reads_the_answers_of_this_database():
+    assert json.loads(ANSWERS29.read_text()) == answers29()

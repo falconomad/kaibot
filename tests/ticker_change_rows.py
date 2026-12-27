@@ -17,9 +17,9 @@ NEVER = "2026-08-06"  # past the last session: the venue's corporate actions of 
 
 
 @functools.cache
-def engine_rows(plan: tuple, *forced: tuple) -> dict[str, list[dict]]:
+def engine_rows(plan: tuple, *forced: tuple, rules: int = 1) -> dict[str, list[dict]]:
     """`plan`: for D1 (Mon 3 Aug), D2 and D3 what the rule wants to hold (None: no decision that day). `forced`: the venue's actions,
-    (fault, "<symbol>|<session>", param)."""
+    (fault, "<symbol>|<session>", param). `rules`: how many rules trade the plan (1 or 2)."""
     if DST not in sys.path:
         sys.path.insert(0, DST)
     from scenarios import quiet_in
@@ -28,7 +28,7 @@ def engine_rows(plan: tuple, *forced: tuple) -> dict[str, list[dict]]:
     from kaibot.broker.faulty import Forced
     from kaibot.engine import journal
 
-    w = World(quiet_in(SUMMER, dict(zip(SUMMER.sessions, plan, strict=True)), forced=tuple(Forced(*f) for f in forced), heal=NEVER))
+    w = World(quiet_in(SUMMER, dict(zip(SUMMER.sessions, plan, strict=True)), forced=tuple(Forced(*f) for f in forced), heal=NEVER, rules=rules))
 
     class WorldTime(datetime):
         @classmethod

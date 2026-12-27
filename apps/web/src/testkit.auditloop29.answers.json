@@ -1,0 +1,317 @@
+{
+ "taken": {
+  "book": {
+   "mtm": {
+    "ts": "2026-08-05T20:00:07+00:00",
+    "cash": 47732.33,
+    "equity": 50132.36,
+    "at_close": true,
+    "invested": 2400.03,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 50132.36,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50102.81
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-05",
+   "exposure": {
+    "cap": null,
+    "gross": 0.047874,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.04787392215327585,
+      "value": 2400.0327
+     }
+    ],
+    "overnight": 0.047874,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.5393,
+     "mark": 61.5393,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-05T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "start": {
+   "mtm": {
+    "ts": "2026-08-03T20:00:07+00:00",
+    "cash": 45364.25,
+    "equity": 49999.92,
+    "at_close": true,
+    "invested": 4635.67,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 49999.92,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50000.0
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-03",
+   "exposure": {
+    "cap": null,
+    "gross": 0.092714,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.09271366034185655,
+      "value": 4635.6756
+     }
+    ],
+    "overnight": 0.092714,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 23.0,
+     "exit": "target_list",
+     "last": 98.058,
+     "mark": 98.058,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "B",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 98.1124,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    },
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.0344,
+     "mark": 61.0344,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "orders": [
+   {
+    "key": "c:kb638316751041-trend_momentum-B-20260803-buy-1",
+    "qty": 23.0,
+    "side": "buy",
+    "avg_px": 98.112357,
+    "reason": null,
+    "symbol": "B",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "c:kb638316751041-trend_momentum-C-20260803-buy-1",
+    "qty": 39.0,
+    "side": "buy",
+    "avg_px": 61.004298,
+    "reason": null,
+    "symbol": "C",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "2026-08-04|B|sell",
+    "qty": 23,
+    "side": "sell",
+    "avg_px": 102.96,
+    "reason": "cash_merger",
+    "symbol": "B",
+    "pnl_usd": null,
+    "session": "2026-08-04"
+   }
+  ],
+  "closed": [
+   {
+    "qty": 23,
+    "rule": "trend_momentum",
+    "sales": [
+     {
+      "qty": 23,
+      "coid": null,
+      "pnl_usd": 111.49,
+      "session": "2026-08-04"
+     }
+    ],
+    "reason": "cash_merger",
+    "symbol": "B",
+    "exit_px": 102.96,
+    "pnl_usd": 111.49,
+    "avg_cost": 98.1124,
+    "days_held": 1,
+    "dividends": 0.0,
+    "closed_session": "2026-08-04",
+    "opened_session": "2026-08-03"
+   }
+  ],
+  "tape": [
+   {
+    "ts": "2026-08-04T13:31:07+00:00",
+    "qty": 23,
+    "tag": null,
+    "coid": null,
+    "fees": null,
+    "kind": "fill",
+    "side": "sell",
+    "source": "multi_day",
+    "symbol": "B",
+    "pnl_usd": null,
+    "strategy": "trend_momentum",
+    "trade_id": null,
+    "venue_px": 102.96,
+    "filled_at": null,
+    "shadow_px": null,
+    "exit_reason": "cash_merger"
+   },
+   {
+    "ts": "2026-08-03T19:51:07+00:00",
+    "qty": 23.0,
+    "tag": null,
+    "coid": "kb638316751041-trend_momentum-B-20260803-buy-1",
+    "fees": null,
+    "kind": "fill",
+    "side": "buy",
+    "source": "multi_day",
+    "symbol": "B",
+    "pnl_usd": null,
+    "strategy": "trend_momentum",
+    "trade_id": null,
+    "venue_px": 98.11235698043366,
+    "filled_at": "2026-08-03T19:50:00+00:00",
+    "shadow_px": null,
+    "exit_reason": null
+   },
+   {
+    "ts": "2026-08-03T19:51:07+00:00",
+    "qty": 39.0,
+    "tag": null,
+    "coid": "kb638316751041-trend_momentum-C-20260803-buy-1",
+    "fees": null,
+    "kind": "fill",
+    "side": "buy",
+    "source": "multi_day",
+    "symbol": "C",
+    "pnl_usd": null,
+    "strategy": "trend_momentum",
+    "trade_id": null,
+    "venue_px": 61.00429784630049,
+    "filled_at": "2026-08-03T19:50:00+00:00",
+    "shadow_px": null,
+    "exit_reason": null
+   }
+  ],
+  "statement": {
+   "to": "2026-08-31",
+   "from": "2026-08-01",
+   "last": "2026-08-05",
+   "check": {
+    "diff_usd": 0.0,
+    "reconciles": true
+   },
+   "fills": [
+    {
+     "px": 98.11235698043366,
+     "ts": "2026-08-03T19:51:07+00:00",
+     "qty": 23.0,
+     "rule": "trend_momentum",
+     "side": "buy",
+     "reason": "buy",
+     "symbol": "B",
+     "session": "2026-08-03",
+     "fees_usd": 0.0,
+     "order_id": "kb638316751041-trend_momentum-B-20260803-buy-1",
+     "filled_at": "2026-08-03T19:50:00+00:00",
+     "value_usd": 2256.58
+    },
+    {
+     "px": 61.00429784630049,
+     "ts": "2026-08-03T19:51:07+00:00",
+     "qty": 39.0,
+     "rule": "trend_momentum",
+     "side": "buy",
+     "reason": "buy",
+     "symbol": "C",
+     "session": "2026-08-03",
+     "fees_usd": 0.0,
+     "order_id": "kb638316751041-trend_momentum-C-20260803-buy-1",
+     "filled_at": "2026-08-03T19:50:00+00:00",
+     "value_usd": 2379.17
+    },
+    {
+     "px": 102.96,
+     "ts": "2026-08-04T13:31:07+00:00",
+     "qty": 23,
+     "rule": "trend_momentum",
+     "side": "sell",
+     "reason": "cash_merger",
+     "symbol": "B",
+     "session": "2026-08-04",
+     "fees_usd": 0.0,
+     "order_id": null,
+     "filled_at": null,
+     "value_usd": 2368.08
+    }
+   ],
+   "first": "2026-08-03",
+   "month": "2026-08",
+   "breaks": [],
+   "closed": true,
+   "months": [
+    "2026-08"
+   ],
+   "run_id": 6383167510413314,
+   "end_usd": 50132.36,
+   "pnl_usd": 132.36,
+   "spy_ret": -0.000964,
+   "fees_usd": 0.0,
+   "sessions": 3,
+   "sold_usd": 2368.08,
+   "start_usd": 50000.0,
+   "bought_usd": 4635.75,
+   "cash_check": {
+    "end_usd": 47732.33,
+    "diff_usd": 0.0,
+    "start_usd": 50000.0,
+    "expected_end_usd": 47732.33
+   },
+   "flows_note": "A paper pot has no deposits or withdrawals.",
+   "deposits_usd": 0,
+   "realized_usd": 111.5,
+   "same_spy_ret": 3.5e-05,
+   "same_spy_usd": 1.75,
+   "dividends_usd": 0.0,
+   "held_change_usd": 20.86,
+   "withdrawals_usd": 0,
+   "corporate_actions": [
+    {
+     "ts": "2026-08-04T13:31:07+00:00",
+     "type": "cash_merger_booked",
+     "detail": "102.96",
+     "symbol": "B",
+     "session": "2026-08-04"
+    }
+   ]
+  }
+ }
+}
