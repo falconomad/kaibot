@@ -11,6 +11,8 @@ import { planNotes } from "./lib/planlate";
 import { withStop } from "./lib/planwords";
 import { nextClose } from "./lib/portfolioview";
 import { Tape } from "./pages/Activity";
+import { chartGeometry } from "../../../packages/shared/src/chart";
+import { PotChart } from "./components/PotChart";
 import { Positions } from "./pages/Positions";
 import { Rule } from "./pages/Rule";
 import { ctxFor, emptyOverview, paperRun } from "./pages/testkit";
@@ -65,4 +67,15 @@ it("Portfolio and the Rule page: the sale is said, and no orders of the plan", a
   }
   await draw(<Rule />, "running", []); expect(page()).toContain("any orders go out"); await unmount();
   await draw(<Rule />, "paused", []); expect(page()).toContain("No new buys while the run is paused; sales still go out.");
+});
+it.each([["a few cents", 0.3], ["under a dollar", 0.8], ["a few dollars", 3], ["many", 900]])("round 23, remark: the pot chart's axis never repeats a label: %s", async (_what, up) => {
+  const data = [0, 0.4, 1].map((f, i) => ({ session: `2026-12-${21 + i}`, pot: 10_000 + up * f, spy: 10_000 - up * f / 2 }));
+  await mount(<PotChart data={data as never} start={10_000} views />, {}); await settle();
+  for (const view of ["$", "%"]) {
+    await act(async () => { [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === view)?.click(); });
+    const labels = [...document.querySelectorAll("text.axis")].map((t) => t.textContent!);
+    expect(labels.length).toBeGreaterThan(0); expect(new Set(labels).size, labels.join(" ")).toBe(labels.length);
+    const phone = chartGeometry({ data: data as never, start: 10_000, view: view === "$" ? "usd" : "pct", width: 340, height: 170 }).ticks.map((t) => t.label);
+    expect(new Set(phone).size, phone.join(" ")).toBe(phone.length);
+  }
 });

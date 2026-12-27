@@ -102,7 +102,7 @@ export function PotChart({ data: raw, start, markers = [], compact = false, base
     }
     const x = (i: number) => M.l + (data.length > 1 ? (i / (data.length - 1)) * (W - M.l - M.r) : 0);
     const y = (v: number) => M.t + (1 - (v - lo) / (hi - lo)) * (H - M.t - M.b);
-    const step = niceStep((hi - lo) / 4);
+    const step = Math.max(niceStep((hi - lo) / 4), view === "usd" ? 1 : 0.1); // no finer than its labels: none is there twice
     const ticks: number[] = [];
     for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9; v += step) ticks.push(Math.abs(v) < 1e-9 ? 0 : v);
     const line = (k: "a" | "b") => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[k] ?? 0).toFixed(1)}`).join("");
