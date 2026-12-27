@@ -260,6 +260,24 @@ def test_only_the_buys_the_plan_named_are_said_and_never_one_that_has_its_order(
 
 
 @needs_pg
+@pytest.mark.parametrize("sizing", [
+    record({}, ("NEE", "XOM"), 10_000.0, limits={"max_name_pct": 4.0}),  # the size is the cap for one stock: nothing was held back
+    record({"KO": 40}, ("NEE", "XOM"), 900.0),  # the cash is enough for the first and a part of the second
+], ids=["one", "cash"])
+@pytest.mark.parametrize("why", [{"paused": "week_loss"}, {"over_orders_max": ["NEE", "XOM"]}], ids=["pause", "orders"])
+def test_a_smaller_size_is_no_reason_when_something_else_left_the_buy_out(sizing, why):
+    """`cut` in the engine's record is a buy that got fewer shares. The Custom rule's pause or its "orders at most" takes it out after that."""
+    says = "Your rule had paused buying: its limit for a week's loss was reached." if "paused" in why else "Not bought: NEE, XOM: your rule's limit of orders a day."
+    assert set(sizing) == {"cut"}
+    steps = [decided(("NEE", "XOM")), plan(sizing=sizing, **why)]
+    assert rules(*steps)["limits"] == []
+    assert said("summary", *steps, f"select kaibot.notify_tick('{AFTER}');") == [("No orders went out", f"Wed 30 Dec. {says}")]
+    # nor when an outer limit had made it smaller
+    outer = {"cut": {"guard:gap": ["NEE", "XOM"]}}
+    assert rules(decided(("NEE", "XOM")), plan(sizing=outer, **why))["limits"] == []
+
+
+@needs_pg
 def test_with_every_place_taken_the_page_says_so_and_no_push_goes_out():
     held = {f"H{i}": 1 for i in range(30)}
     dec = ev("2026-12-30 02:56:12+00", "multi_day_decision", {"decides": True, "fill_session": DAY, "held": held, "sell": {}, "buy_candidates": ["NEE", "XOM"]})

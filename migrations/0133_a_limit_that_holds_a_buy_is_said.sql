@@ -175,6 +175,9 @@ language sql stable security definer set search_path = '' as $$
       cross join lateral jsonb_each(case when jsonb_typeof(p->'sizing'->k.list) = 'object' then p->'sizing'->k.list else '{}'::jsonb end) w
       cross join lateral jsonb_array_elements_text(case when jsonb_typeof(w.value) = 'array' then w.value else '[]'::jsonb end) u(s)
      where not exists (select 1 from target t where t.s = u.s)
+       -- `cut` is a smaller size: a new stock was held back by it only when an outer limit cut it (`guard:`) and nothing else explains it
+       and (k.list = 'left_out' or exists (select 1 from e where e.d->'held' ? u.s)
+            or w.key like 'guard:%' and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p)))
   ), out_ as (
     select w.kind, c.s, c.o, false as add from why w join cand c on c.s = w.s cross join e
      where w.kind is not null and (c.o <= e.n or p_all and e.n = 0 and w.kind = 'places' and not exists (select 1 from target t where t.purpose = 'buy'))
