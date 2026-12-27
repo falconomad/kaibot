@@ -139,6 +139,32 @@ describe("the code screen at sign-in", () => {
     expect(rec.refresh).toHaveBeenCalledTimes(1);
     expect(q<HTMLButtonElement>("button.primary")!.disabled).toBe(true); // no code is asked of an app that is gone
   });
+  it("a red line about a missing app is not shown while the renewal is under way", async () => {
+    let done: (v: Awaited<R>) => void = () => {};
+    rec.list.mockImplementation(none); rec.refresh.mockImplementation(() => new Promise((ok) => { done = ok; }));
+    await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
+    await settle();
+    expect(rec.refresh).toHaveBeenCalledTimes(1); expect(q('[role="alert"]')).toBeNull();
+    expect(q<HTMLButtonElement>("button.primary")!.disabled).toBe(true);
+    await doing(() => done({ data: { session: null }, error: { message: "Invalid Refresh Token" } })); await settle();
+    expect(text(q('[role="alert"]'))).toBe(NO_FACTOR);
+  });
+  it("nor when the renewal let the device in: the card stands until the server has answered who it is", async () => {
+    rec.list.mockImplementation(none); rec.refresh.mockImplementation(() => ok({ session: session("aal1") }));
+    await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
+    await settle(); await settle();
+    expect(rec.refresh).toHaveBeenCalledTimes(1); expect(q('[role="alert"]')).toBeNull();
+  });
+  it("removed while the card was open: 'Checking…' stands until the renewal is through", async () => {
+    let left = [factor("verified")], done: (v: Awaited<R>) => void = () => {};
+    rec.list.mockImplementation(() => ok({ all: left, totp: left })); rec.refresh.mockImplementation(() => new Promise((ok) => { done = ok; }));
+    rec.verify.mockImplementation(() => { left = []; return Promise.resolve({ data: null, error: { code: "mfa_factor_not_found", message: "Factor not found" } }); });
+    await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
+    await settle(); await type("#mfa-code", "123456"); await submit(); await settle();
+    expect(q('[role="alert"]')).toBeNull(); expect(text(q("button.primary"))).toBe("Checking…");
+    await doing(() => done({ data: { session: null }, error: { message: "Invalid Refresh Token" } })); await settle();
+    expect([...document.querySelectorAll('[role="alert"]')].map(text)).toEqual([NO_FACTOR]);
+  });
   it.each([["is refused", () => ok({ session: null }).then((r) => ({ ...r, error: { message: "Invalid Refresh Token" } }))], ["does not get through", () => Promise.reject(new Error("Failed to fetch"))]])("R28-APP-2: the renewal %s: said, and not tried again and again", async (_n, answer) => {
     rec.list.mockImplementation(none); rec.refresh.mockImplementation(answer);
     await mount(<MfaCode session={session("aal1", [factor("verified")])} />);
