@@ -119,6 +119,8 @@ describe("the pictures", () => {
     expect(stopStory(eff({ stop_loss_pct: 8, trailing_stop_pct: 12 })).say).toContain("trailing stop");
   });
   it("never show more than the pot", () => {
+    const cash = (s: object) => potRows(eff({ max_exposure_pct: 100, ...s })).filter((x) => /stocks|Cash/.test(x.name)).map((x) => x.value);
+    expect([cash({ min_cash_pct: 1 }), cash({ min_cash_pct: 10 }), cash({ min_cash_pct: null })]).toEqual([["97%", "3%"], ["90%", "10%"], ["97%", "3%"]]); // the larger of the two, as the engine (R40-WEB-4)
     for (const s of [{}, { max_exposure_pct: 100, min_cash_pct: 20, max_name_pct: 100 }]) for (const r of potRows(eff(s))) expect(r.share).toBeLessThanOrEqual(100);
   });
 });

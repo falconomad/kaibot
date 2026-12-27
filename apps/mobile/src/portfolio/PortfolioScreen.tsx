@@ -55,6 +55,9 @@ function Portfolio() {
   useEffect(() => { openRef.current = open; }, [open]);
   const onOpen = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) show1(o); }, [show1]);
   const rows = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o))), at = sheet && !("id" in sheet) ? rows.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
+  // the sheet shows the holding as it is now; once it is gone from the book there is nothing left to show
+  const key = sheet && !("id" in sheet) ? openKey(sheet) : null, fresh = key === null ? undefined : open.find((o) => openKey(o) === key), now = fresh ?? sheet;
+  if (up && key !== null && !fresh && b) setUp(false);
   const prev = rows[at - 1], next = rows[at + 1];
   const nav = at < 0 || rows.length < 2 ? undefined : { prev: at > 0 ? () => setSheet(prev) : null, next: next ? () => setSheet(next) : null, prevLabel: at > 0 ? `Previous: ${prev.symbol}` : "Previous", nextLabel: next ? `Next: ${next.symbol}` : "Next" };
   return (
@@ -94,10 +97,10 @@ function Portfolio() {
           {(v.orders.length > 0 || v.unmatched.length > 0) && <NextClose orders={v.orders} extra={v.unmatched} today={v.today} />}
         </>
       )}
-      <Sheet hold="tall" open={up && sheet !== null} onClose={close} label={sheet ? stockName(sheet.symbol) : ""} title={sheet ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(sheet.symbol)}</T><T size="cap" tone="text2">{`${sheet.symbol} · ${"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}`}</T></View> : ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
-        {!sheet ? null : "id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} go={go} />
-          : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} go={go} />
-          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(sheet.symbol)} go={go} /> : null}
+      <Sheet hold="tall" open={up && now !== null} onClose={close} label={now ? stockName(now.symbol) : ""} title={now ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(now.symbol)}</T><T size="cap" tone="text2">{`${now.symbol} · ${"id" in now ? ruleName(now.strategy) : now.kind === "book" ? ruleName(now.p.rule) : shares(now.p.qty)}`}</T></View> : ""} start={now ? <CompanyTile symbol={now.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
+        {!now ? null : "id" in now ? <ClosedSheet key={now.id} t={now} exp={findExperiment(now.strategy, exps)} go={go} />
+          : now.kind === "day" ? <DaySheet key={now.symbol} o={now} exps={exps} go={go} />
+          : b ? <BookSheet key={now.symbol} o={now} b={b} exp={findExperiment(now.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(now.symbol)} go={go} /> : null}
       </Sheet>
     </>
   );

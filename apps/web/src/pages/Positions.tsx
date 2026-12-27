@@ -15,7 +15,7 @@ import { Change, FLASK, Flask, FoldRow, PaidNow, StockRow } from "../components/
 import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, memo, useCallback, useRef, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BookChecks } from "../components/Book";
 import { PortfolioSeg } from "../components/SegLinks";
@@ -74,6 +74,9 @@ export function Positions() {
   // colour v6 (#1947): the ring's filter: one sector (or cash) at a time, the list follows
   const shownOpen = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o)));
   const at = sheet && !("id" in sheet) ? shownOpen.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
+  // R40-PHONE-2: the sheet shows the holding as it is now; once it is gone from the book there is nothing left to show
+  const fresh1 = sheet && !("id" in sheet) ? open.find((o) => openKey(o) === openKey(sheet)) : null, shown = sheet && !("id" in sheet) ? fresh1 ?? (b ? null : sheet) : sheet;
+  useEffect(() => { if (sheet && !shown) setSheet(null); }, [sheet, shown]);
   const sheetNav = at < 0 || shownOpen.length < 2 ? undefined : {
     prev: at > 0 ? () => setSheet(shownOpen[at - 1]) : null, next: at < shownOpen.length - 1 ? () => setSheet(shownOpen[at + 1]) : null,
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
@@ -166,11 +169,11 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side hold="tall" open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
+      <Sheet side hold="tall" open={shown !== null} onClose={() => setSheet(null)} title={shown ? <span className="sheet-stock"><StockBadge symbol={shown.symbol} size={44} /><span>{stockName(shown.symbol)}<small>{shown.symbol} · {"id" in shown ? ruleName(shown.strategy) : shown.kind === "book" ? ruleName(shown.p.rule) : shares(shown.p.qty)}</small></span></span> : ""} nav={sheetNav}>
         {/* a key each: the next stock's price is not this one's price moving (Tick would mark it as up or down) */}
-        {sheet && ("id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} />
-          : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} />
-          : <BookSheet key={sheet.symbol} o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
+        {shown && ("id" in shown ? <ClosedSheet key={shown.id} t={shown} exp={findExperiment(shown.strategy, exps)} />
+          : shown.kind === "day" ? <DaySheet key={shown.symbol} o={shown} exps={exps} />
+          : <BookSheet key={shown.symbol} o={shown} b={b!} exp={findExperiment(shown.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(shown.symbol)} />)}
       </Sheet>
     </>
   );

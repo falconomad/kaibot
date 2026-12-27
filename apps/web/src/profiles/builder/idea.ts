@@ -41,11 +41,11 @@ export const cardOn = (f: RuleFields, list?: number): Settings => fromCard(list 
 export const ideaError = (e: unknown) => said(e, `The steps could not be filled in: ${draftError(e)}. Nothing was saved.`);
 
 /** A draft on this device from a start; returns its address. Nothing is saved or started. */
-export function startDraft(caps: Capabilities, settings: Settings, name: string | null, left: string[] = []): string {
+export function startDraft(caps: Capabilities, settings: Settings, name: string | null, left: string[] = [], card = false): string {
   const key = newKey(), s = readable(caps, settings), missed = dropped(caps, settings);
   if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; missed.push(LIST_WORD); }
   // a name that promises signals or a list the rule does not have is not kept: it gets one from what it does
-  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)], left });
+  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)], left, card });
   return draftPath(key, "stocks");
 }
 /** The change to a saved rule that is not saved yet: a draft that says what is stored anyway is none. */

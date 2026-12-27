@@ -23,8 +23,8 @@ import { Card, Mark } from "./Parts";
 
 export function useStartRule() {
   const nav = useNavigate(), caps = useBuilderCaps();
-  return { wait: caps.wait, caps: caps.data, start: (settings: Settings, name: string | null, replace = false, left?: string[]) => {
-    if (caps.data) nav(startDraft(caps.data, settings, name, left), { replace });
+  return { wait: caps.wait, caps: caps.data, start: (settings: Settings, name: string | null, replace = false, left?: string[], card = false) => {
+    if (caps.data) nav(startDraft(caps.data, settings, name, left, card), { replace });
   } };
 }
 
@@ -34,7 +34,7 @@ export function NewRule() {
   const old = (lib.data?.rules ?? []).filter((r) => !discarded(r)), lists = lib.data?.lists ?? [], from = lists.find((l) => l.name === sp.get("list")), card = old.find((r) => r.id === sp.get("card"));
   // "Use" on an old rule card (the Rules page): the card is turned into steps at once
   const used = useRef(false);
-  useEffect(() => { if (card && go.caps && !used.current) { used.current = true; go.start(fromCard(card.fields), card.name, true); } }, [card, go.caps]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (card && go.caps && !used.current) { used.current = true; go.start(fromCard(card.fields), card.name, true, undefined, true); } }, [card, go.caps]); // eslint-disable-line react-hooks/exhaustive-deps
   const filled = useWhileOpen((r: Start) => go.start(onList(r.settings, from?.id), r.name, false, r.left));
   const ask = useMutation({
     mutationFn: (t: string) => ideaToStart(t, lists),
@@ -59,7 +59,7 @@ export function NewRule() {
           {way(ICONS.plus, "An empty rule", "Go through the 12 steps yourself", () => go.start(onList({}, from?.id), null))}
           {way(ICONS.trend, "Trend momentum", "The standard rule, yours to change", () => go.start(onList({}, from?.id), "My trend momentum"))}
           {old.length > 0 && way(ICONS.doc, "One of my old rule cards", `${old.length} saved`, () => setOpen(open === "card" ? null : "card"), open === "card")}
-          {open === "card" && <div className="bld-picks bld-in">{old.map((r) => way(ICONS.doc, r.name, `${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}${from && ownList(r.fields) ? ", its own list" : ""}`, () => go.start(cardOn(r.fields, from?.id), r.name), undefined, r.id))}</div>}
+          {open === "card" && <div className="bld-picks bld-in">{old.map((r) => way(ICONS.doc, r.name, `${r.fields.signals.length} signal${r.fields.signals.length === 1 ? "" : "s"}, ${r.fields.cadence}${from && ownList(r.fields) ? ", its own list" : ""}`, () => go.start(cardOn(r.fields, from?.id), r.name, false, undefined, true), undefined, r.id))}</div>}
           {way(ICONS.calm, "A ready example", "Calm stocks, strong year, steady rise and more", () => setOpen(open === "example" ? null : "example"), open === "example")}
           {open === "example" && <div className="bld-picks bld-in">{TEMPLATES.slice(1).map((x) => way(ICONS.trend, x.title, exampleRow(x).sub, () => go.start(cardOn(x.fields, from?.id), x.title), undefined, x.id))}</div>}
         </div><p className="muted bld-cap">{IDEA.start}</p></div>

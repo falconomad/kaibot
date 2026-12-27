@@ -52,8 +52,8 @@ describe("draftFrom", () => {
   it("the drafter's sentence wins over a draft, and is said as one sentence naming what is missing", () => {
     const a = draftFrom({ draft: null, suggested: [], refused: "That needs something kaibo does not have: options prices", logged_id: 3 }, "sell puts");
     expect(a).toEqual({ kind: "refused", text: "That needs something kaibo does not have: options prices" });
-    expect(refusalWords("That needs something kaibo does not have: options prices")).toBe("That needs something kaibo does not have: options prices.");
-    expect(refusalWords("Earnings call transcripts.")).toBe("That needs something kaibo does not have: earnings call transcripts.");
+    expect(refusalWords("That needs something kaibo does not have: options prices")).toBe("This cannot be filled in from a sentence: options prices. If the 12 steps have it, set it there: start from an empty rule. Or leave it out of the sentence.");
+    expect(refusalWords("Earnings call transcripts.")).toMatch(/^This cannot be filled in from a sentence: earnings call transcripts\. /);
   });
   it("only keys the drafter filled are marked, even if it lists more", () => {
     const a = draftFrom(answer({ filter: "none" }, { suggested: ["filter", "holds", "stop"] }), "x");

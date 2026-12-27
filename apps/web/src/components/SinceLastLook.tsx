@@ -2,19 +2,23 @@
 // its CSS), like the market notices: nothing shows until it arrives, and nothing when there was no earlier visit or
 // nothing happened since. The lines come from lib/sincelast.ts; each opens its Activity row (or the Engine log).
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type Run } from "../lib/api";
 import { engineDetail } from "../lib/experiment";
-import { timeBoth } from "../lib/fmt";
-import { digest, takeLook } from "../lib/sincelast";
+import { digest, lookWords, takeLook } from "../lib/sincelast";
 import { useHold } from "./Reserve";
 import { useRunCtx } from "./Shell";
 import "./since.css";
 
 export default function SinceLastLook({ run }: { run: Run }) {
-  // read once per mount: the last visit, and this one recorded (try/catch inside takeLook)
-  const [since] = useState(() => takeLook(run.id));
+  // the last visit, and this one recorded (try/catch inside takeLook): when the card opens, and when the page is looked at again (R40-PHONE-1)
+  const [since, setSince] = useState(() => takeLook(run.id));
+  useEffect(() => {
+    const back = () => { if (document.visibilityState === "visible") setSince(takeLook(run.id)); };
+    document.addEventListener("visibilitychange", back);
+    return () => document.removeEventListener("visibilitychange", back);
+  }, [run.id]);
   const on = since !== null;
   // the same cache as Engine's and Activity's health query; the tape's first page under its own key
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: on, retry: false, staleTime: 60_000 });
@@ -26,7 +30,7 @@ export default function SinceLastLook({ run }: { run: Run }) {
   if (!d.lines.length) return null;
   return (
     <section className="since-card" aria-labelledby="since-h" data-since={new Date(since).toISOString()}>
-      <h2 id="since-h" className="since-h">Since you last looked <span className="since-when">· {timeBoth(new Date(since).toISOString())}</span></h2>
+      <h2 id="since-h" className="since-h">Since you last looked <span className="since-when">· {lookWords(since)}</span></h2>
       <ul className="since-rows">
         {d.lines.map((l) => (
           <li key={l.key}>

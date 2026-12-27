@@ -239,6 +239,9 @@ describe("New rule", () => {
     expect(await pick(/^A ready example/, /^Calm/)).toMatchObject({ universe: "list", universe_list_id: 7, enter_top_pct: 50 }); // a share of 500 stocks would buy one or two of the list
     expect(await pick(/^One of my old rule cards/, /^Old index card/)).toMatchObject({ universe: "list", universe_list_id: 7 });
     expect(await pick(/^One of my old rule cards/, /^Old list card.*its own list/)).toMatchObject({ universe: "list", universe_list_id: 3 });
+    // R40-WEB-3: the card sold by place only, its copy also when the trend breaks: said on the first step; other starts say nothing of it
+    expect(text()).toContain("Your old card sold a stock by its place only.");
+    await pick(/^Trend momentum/); expect(text()).not.toContain("Your old card");
     await unmount(); await open("/rule/rules/new?list=Prop2"); await type(q<HTMLTextAreaElement>("textarea")!, "sell if one drops 8%"); await click(button(/Fill in the steps/)); await settle(20);
     expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8, universe: "list", universe_list_id: 7 });
   });
