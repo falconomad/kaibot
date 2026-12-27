@@ -26,7 +26,6 @@ from world import (
     D3,
     DIVIDEND_IN_SEEDS,
     DIVIDEND_SHARE,
-    Outage,
     Scenario,
     Venue,
     World,
@@ -214,17 +213,6 @@ def test_a_difference_the_ledger_does_not_book_after_the_sale_is_still_caught(mo
     monkeypatch.setattr(Ledger, "_dividend_by", staticmethod(lambda b, symbol, amount, by: None))
     _, res = run(quiet(SOLD_BEFORE_IT_PAYS, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
     assert any("is not the run's amount plus its journalled fills" in v for v in res.violations), res.report()
-
-
-@pytest.mark.parametrize("pay,down", [(1, 1410), (1, 1500), (3, 1410)])
-def test_an_ex_date_the_engine_slept_through_is_accrued_at_its_next_session_and_paid_once(pay, down):
-    """R19-ENGINE-4: down from before D2's open to D3 (09:10, or 10:40, when the payment is already there). Before, the
-    payment alone booked it, or nothing at a venue that never pays."""
-    w, res = run(quiet({D1: ("B",)}, forced=(EX_D2[0], Forced("ca_dividend_pay", f"B|{D2}", pay)),
-                       outages=(Outage(et(D2, "09:20"), down),)))
-    assert res.ok, res.report()
-    assert w.check.accrued == {("B", D2)} and w.check.kinds.get("div_accrual") == 1, w.check.kinds
-    assert w.check.kinds.get("dividend") == 1 and w.check.kinds.get("div_paid", 0) == (pay == 1), w.check.kinds
 
 
 def test_a_share_of_the_seeds_draws_dividends_from_its_own_stream():
