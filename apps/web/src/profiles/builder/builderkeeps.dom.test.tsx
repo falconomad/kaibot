@@ -318,7 +318,7 @@ it("R4-APP-5: a saved rule that no run plays now is not running, whether it ran 
 
 // Audit loop, round 32: a paper run plays this rule, and the pot is 17.1% below its peak
 const running = (settings: ProfileDetail["settings"]) => profileWith({ level: "aggressive", ...settings }, { id: 1, name: "Mine", version: 1, active_run_id: 9 });
-const fall = async (line: object = {}) => { await doing(() => { client.setQueryData(["overview", 9], { heartbeat: [{ process: "engine", detail: { multi_day: { book_line: { run_id: 9, equity: 82_900, peak: 100_000, drawdown_pct: 17.1, end_pct: 27, ended: false, ...line } } } }] }); }); await settle(10); };
+const fall = async (line: object = {}, rule?: string) => { await doing(() => { client.setQueryData(["overview", 9], { heartbeat: [{ process: "engine", detail: { multi_day: { ...(rule ? { rules: { [rule]: {} } } : {}), book_line: { run_id: 9, equity: 82_900, peak: 100_000, drawdown_pct: 17.1, end_pct: 27, ended: false, ...line } } } }] }); }); await settle(10); };
 const ENDS = "The pot is 17.1% below its peak: with a run end of 13% kaibo ends the paper run in the next session and sells every stock.";
 it("R32-APP-1: a run end that the fall has passed is said before Save, and Save says that it ends the run", async () => {
   db.rules = [running({})];
@@ -364,6 +364,16 @@ it.each([["it began built in, own signals are saved, the stop is changed", 1, { 
   db.began = began; db.rules = [{ ...running(OWN), version: 2, versions: [v(1, HUNTER), v(2, { ...HUNTER, ...OWN })] }];
   keepDraft({ key: editKey(1), id: 1, base: 2, name: "Mine", settings: { ...HUNTER, ...to }, step: "review", seen: 12 });
   await open("/profiles/custom/1/edit?s=review"); await fall();
+  expect(text().includes("Start a new run to use the change.")).toBe(want === "new"); expect(text().includes("Its paper run takes the change from the next session.")).toBe(want !== "new");
+  expect(button(/^Save/)?.textContent).toBe(want === "ends" ? "Save and end the run" : "Save rule");
+});
+// changed while the run owned nothing, the new rule was taken: the engine names the rule it runs
+it.each([["the stop is changed", "own_rule", { ...OWN, stop_loss_pct: 5 }, "takes"], ["a run end the fall has passed", "own_rule", { ...OWN, run_end_pct: 13 }, "ends"], ["back to the built-in version with such a run end", "own_rule", { run_end_pct: 13 }, "new"],
+  ["refused, the stop is changed", "trend_momentum", { ...OWN, stop_loss_pct: 5 }, "new"], ["refused, a run end the fall has passed", "trend_momentum", { ...OWN, run_end_pct: 13 }, "new"]] as const)("QA of round 34, own signals saved since the start: %s", async (_n, rule, to, want) => {
+  const HUNTER = { level: "aggressive" }, v = (version: number, settings: ProfileDetail["settings"]) => ({ version, created_at: "2026-12-20T20:00:00Z", settings, nets_off: [] });
+  db.began = 1; db.rules = [{ ...running(OWN), version: 2, versions: [v(1, HUNTER), v(2, { ...HUNTER, ...OWN })] }];
+  keepDraft({ key: editKey(1), id: 1, base: 2, name: "Mine", settings: { ...HUNTER, ...to }, step: "review", seen: 12 });
+  await open("/profiles/custom/1/edit?s=review"); await fall({}, rule);
   expect(text().includes("Start a new run to use the change.")).toBe(want === "new"); expect(text().includes("Its paper run takes the change from the next session.")).toBe(want !== "new");
   expect(button(/^Save/)?.textContent).toBe(want === "ends" ? "Save and end the run" : "Save rule");
 });

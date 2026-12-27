@@ -96,9 +96,9 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   // level sheet says of a level; here it is said before Save, and Save says it too
   const runId = saved?.active_run_id ?? null, ov = useQuery({ queryKey: ["overview", runId ?? 0], queryFn: () => api.overview(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 });
   const rp = useQuery({ queryKey: PK.run(runId ?? 0), queryFn: () => profiles.runProfile(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 }),
-    plays = saved && runId !== null ? inForce(caps, saved, rp.data?.profile?.started_version ?? null) : null;
-  const book = runId === null ? null : bookLine(multiDayFrom(engineDetail(ov.data?.heartbeat))?.raw, runId),
-    over = book?.ended === true, other = !!plays && c.eff.rule !== effective(caps, plays).rule,
+    md = multiDayFrom(engineDetail(ov.data?.heartbeat)), book = runId === null ? null : bookLine(md?.raw, runId),
+    plays = saved && runId !== null ? inForce(caps, saved, rp.data?.profile?.started_version ?? null, book && md?.rules.length === 1 ? md.rules[0].rule : null) : null;
+  const over = book?.ended === true, other = !!plays && c.eff.rule !== effective(caps, plays).rule,
     // another rule is refused while the run owns stocks (engine/core.py _judge_profile): the saved run end holds then, or the new level's
     end = !other ? c.eff.run_end_pct : plays!.run_end_pct !== undefined ? plays!.run_end_pct : effective(caps, { level: c.eff.level }).run_end_pct,
     ends = book && !over ? endsRun(book.drawdownPct, end) : null;
