@@ -83,7 +83,7 @@ describe("the next action, from the standing targets (multi_day.rules.<rule>.sta
     expect(next(detail({ ...sent, note: "carried buys skipped: market filter off" }))).toBe("Next: carried buys on hold, market filter off");
   });
   it("a short buy that the engine left out at today's send is not said to be sent again today (round 36)", () => {
-    const sent = { standing: { state: "sent", fill_session: "2026-11-24", sent_on: "2026-11-24", short: [["XOM", 10, 0], ["TMO", 4, 0]] } }, SENT = at("2026-11-25T20:53:00Z");
+    const sent = { standing: { state: "sent", fill_session: "2026-11-24", sent_on: "2026-11-24", short: ["TMO", "XOM"] } }, SENT = at("2026-11-25T20:53:00Z");
     const carry = (skipped: object) => ({ type: "multi_day_carry", ts: "2026-11-25T20:50:07Z", payload: { strategy: "trend_momentum", session: "2026-11-25", of: "2026-11-24", carried: [], skipped, risk_off: false } });
     expect(next(detail(sent), { now: SENT, events: [carry({})] })).toBe("Next: 2 short buys sent again now, until 15:57 ET");
     expect(next(detail(sent), { now: SENT, events: [carry({ XOM: "not buyable: trend" })] })).toBe("Next: 1 short buy sent again now, until 15:57 ET");

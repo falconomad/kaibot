@@ -36,6 +36,10 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
   30%." A limit that is only nearly reached is said afterwards. In a week in which the rule adjusts its sizes (every second
   one; a Custom rule with "Bring sizes back in line" or "Hold half" at every decision) the trims go first and can make room:
   then no buy is called off, and the plan and the reminder say "Buy up to 1 (COST) as far as the size changes make room."
+- kaibo down ten minutes before the orders (0133, R37-APP-1): the reminder says **Orders are due in 10 minutes and kaibo is not
+  running** · At 21:50 (15:50 ET). Sell PFE; buy COST. Nothing goes out until kaibo is back. A planned stop changes nothing.
+- A decision caught up after its own send window (0133, R37-APP-2): **Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)**.
+  It is delivered for a day from then. The late day has no reminder.
 - Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
   longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
   buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan

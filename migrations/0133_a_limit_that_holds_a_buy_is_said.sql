@@ -26,6 +26,9 @@
 -- 5) `kb_tape`, `kb_results_orders` and `kb_book_closed` (0132's bodies): a trim, a part sale and a price exit (stop loss, take profit, longest time) say why
 --    they were sold, from the engine's own rows: they said "sold", or the reason of a decision that was not what sold them.
 --    A weekly sale filled in part, whose rest something else sold in the same session, closed for that other reason, as in 0132.
+-- 6) (R37-APP-1, in `kaibot.notify_due`) with kaibo down the reminder says so: "Orders are due in 10 minutes and kaibo is not running", and
+--    not "Orders go out in 10 minutes". (R37-APP-2, in `kaibot.notify_handle`) a decision caught up after its own send window has the
+--    day on which its orders go out: "Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)", and lasts a day from then.
 -- Seven helpers are new, for these only. A plan that no limit holds back has the same words as before.
 --
 -- On a database with rows of today: a plan, a reminder or a summary that was said is not said again. A send of the last three days on which
@@ -284,6 +287,7 @@ declare
   full_ int;    -- 0127: the sales that free a place
   prev_id bigint;  -- 0128: the comparison that explains the close
   st text;      -- 0131: running, paused, or over
+  late_ date;   -- 0133: the day on which a decision taken after its own send window goes out
   words_ text;  -- 0133: the limit that holds buys back
   room_ text;   -- 0133: or that the size changes of this week may make room for them
 begin
@@ -353,7 +357,12 @@ begin
                 else 'kaibo keeps all ' || (select n.held from kaibot.notify_send n where n.strategy = rule and n.session = d)
                      || ' stocks. It may still adjust their sizes at the close.' end;
     else
-      title := 'Plan for ' || coalesce(kaibot.notify_when(s_at, tz), kaibot.notify_day(d));
+      if e.ts >= c_at - interval '3 minutes' then  -- 0133 (R37-APP-2): caught up after its own window: the engine sends it once, at the next close
+        late_ := d;
+        while late_ < d + 14 and coalesce(kaibot.notify_close_at(late_) - interval '3 minutes' <= e.ts, true) loop late_ := late_ + 1; end loop;
+      end if;
+      title := case when late_ is null then 'Plan for ' || coalesce(kaibot.notify_when(s_at, tz), kaibot.notify_day(d))
+                    else 'Late plan of ' || kaibot.notify_day(d) || coalesce(', for ' || kaibot.notify_when(kaibot.notify_close_at(late_) - interval '10 minutes', tz), '') end;
       body := concat_ws(', ',
                 case when cardinality(sells) > 0 then 'sell ' || cardinality(sells) || ' (' || kaibot.notify_names(sells) || ')' end,
                 case when cardinality(buys) > 0 then 'buy up to ' || cardinality(buys) || ' (' || kaibot.notify_names(buys) || ')' end);
@@ -381,7 +390,7 @@ begin
     end if;
     if not kaibot.notify_said('plan', rule, d, e.id) then  -- 0124
       perform kaibot.notify_emit('plan:' || rule || ':' || d, 'plan', title, body, kaibot.notify_run_url('/activity', e.run_id),
-                                 'plan-' || d, e.id, coalesce(c_at, t) + interval '1 day', t);
+                                 'plan-' || d, e.id, greatest(coalesce(c_at, t), e.ts) + interval '1 day', t);  -- 0133: of a late one, a day from then
     end if;
     return 'plan';
 
@@ -628,6 +637,16 @@ begin
               || case when not held_ then '' when stop_ is null then ' Planned but paused: buy ' || kaibot.notify_names(open_) || '.'
                       else ' Planned but held back: buy ' || kaibot.notify_names(open_) || '. ' || stop_ || '.' end
               || coalesce(' ' || words_, '');
+      -- 0133 (R37-APP-1): not "go out" while kaibo is down (0057's liveness rule, as below)
+      begin
+        live := kaibot.engine_liveness(t);
+      exception when others then
+        live := null;
+      end;
+      if live->>'verdict' in ('stale', 'error', 'missing') then
+        title := 'Orders are due in ' || mins || ' minute' || case when mins = 1 then '' else 's' end || ' and kaibo is not running';
+        body := body || ' Nothing goes out until kaibo is back.';
+      end if;
     end if;
     if kaibot.notify_emit('reminder:' || s.strategy || ':' || s.session, 'reminder', title, body,
          kaibot.notify_run_url('/activity', r_id), 'reminder-' || s.session, s.decision_event_id, s.send_at, t) is not null then

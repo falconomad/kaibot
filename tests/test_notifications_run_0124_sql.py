@@ -121,7 +121,7 @@ def test_the_reminder_goes_by_what_is_known_now():
     say = lambda *s: of(told(decided(), *s, tick(REMIND)), "reminder")  # noqa: E731
     goes = ["Orders go out in 10 minutes: up to 1 buy"]
     assert say(beat(None)) == goes
-    assert say(beat("daily_stop", ts=f"{DAY} 20:30:00+00")) == goes  # ten minutes old: not known now
+    assert say(beat("daily_stop", ts=f"{DAY} 20:30:00+00")) == ["Orders are due in 10 minutes and kaibo is not running"]  # ten minutes old: the stop is not known now, and kaibo is down (0133)
     assert say(beat("paused")) == goes  # resumed since: the run's own row says it runs
     assert say(beat("market_filter_off")) == goes  # it held an earlier send's buys
 
@@ -430,3 +430,35 @@ def test_the_latest_try_of_the_plans_buys():
 @needs_pg
 def test_the_plan_is_still_only_the_owners():
     assert psql("select has_function_privilege('anon', 'public.kb_multiday_plan(bigint)', 'execute'), has_function_privilege('authenticated', 'public.kb_multiday_plan(bigint)', 'execute');") == "f|t"
+
+
+# ---------------------------------------------------------------- R37: a reminder while kaibo is down, and a plan taken late
+
+
+@needs_pg
+def test_the_reminder_says_that_kaibo_is_not_running():
+    def say(*steps, buys=("COST",), sells=("PFE",)):
+        return [(m["title"], m["body"]) for m in told(decided(buys, sells), *steps, tick(REMIND)) if m["category"] == "reminder"]
+
+    down, fresh = beat(None, ts=f"{DAY} 12:00:00+00"), beat(None)
+    [(title, body)] = say(down)
+    assert title == "Orders are due in 10 minutes and kaibo is not running"
+    assert body.startswith("At 21:50 (15:50 ET). Sell PFE; buy COST") and body.endswith(" Nothing goes out until kaibo is back.")
+    [(up, was)] = say(fresh)
+    assert up == "Orders go out in 10 minutes: 1 sell, up to 1 buy" and was == body.removesuffix(" Nothing goes out until kaibo is back.")
+    assert [t for t, _ in say(down, "update kaibot.run set status = 'paused' where id = :r1;", sells=())] == ["Buying is paused: no buys today"]  # true either way
+    # a stop that was planned is no outage: as before
+    assert [t for t, _ in say(down, f"insert into kaibot.planned_stop (ts, until) values ('{DAY} 12:00:30+00', '{DAY} 23:00:00+00');")] == [up]
+
+
+@needs_pg
+@pytest.mark.parametrize(("taken", "title"), [
+    ("2026-12-30 02:56:12+00", "Plan for Wed 30 Dec, 21:50 (15:50 ET)"), ("2026-12-30 20:56:00+00", "Plan for Wed 30 Dec, 21:50 (15:50 ET)"),
+    ("2026-12-30 20:58:00+00", "Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)"), ("2026-12-31 15:01:00+00", "Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)"),
+    ("2026-12-31 21:10:00+00", "Late plan of Wed 30 Dec, for Mon 4 Jan, 21:50 (15:50 ET)"), ("2027-01-04 15:00:00+00", "Late plan of Wed 30 Dec, for Mon 4 Jan, 21:50 (15:50 ET)")])
+def test_a_plan_taken_after_its_window_names_the_day_its_orders_go_out_and_still_arrives(taken, title):
+    msgs = told(beat(None, ts=taken), decided(("COST",), ("PFE",), ts=taken), tick(taken),
+                f"insert into kaibot.notify_message (key, category, title, body, url, tag) select 'left', 'test', extract(epoch from (expires_at - '{taken}')) / 3600, '', '/', '' from kaibot.notify_message where category = 'plan';")
+    assert [m["title"] for m in msgs if m["category"] == "plan"] == [title]
+    hours = float(next(m["title"] for m in msgs if m["key"] == "left"))
+    assert hours >= 24

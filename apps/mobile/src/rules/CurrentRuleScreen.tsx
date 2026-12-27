@@ -58,6 +58,7 @@ const useSeries = (run: Run) => useQuery({ queryKey: ["equity_series", run.id], 
 export function CurrentRuleScreen() {
   const t = useTheme(), { run, overview, red, link, retryOverview } = useRunCtx(), now = serverNow();
   const detail = engineDetail(overview?.heartbeat), md = multiDayFrom(detail), line = bookLine(obj(detail)?.multi_day, run.id), exp = findExperiment("trend_momentum", experimentsFrom(detail));
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: skipToken });
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   const paper = run.kind === "paper";
   // whose rule this run follows: nothing is said of the standard one until that is known
@@ -79,7 +80,7 @@ export function CurrentRuleScreen() {
       {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} lost={chip?.lost ? chip.text : null} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
       {paper && runEnded && <Card><H2>What you can change</H2><T tone="text2">This run has ended. Start a new paper run in Settings, under Runs and profiles.</T><Button kind="link" label="Settings" onPress={() => router.push("/settings" as never)} /></Card>}
-      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} /></Card>}
+      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} events={health.data?.events} /></Card>}
       {standard && <Card>
         <H2>{`What ${NAME} decides, not you`}</H2>
         {LOCKED_ROWS.map((r) => <View key={r.label} accessible style={{ flexDirection: "row", gap: t.space[3], paddingVertical: t.space[2], borderBottomWidth: 1, borderBottomColor: t.c.line }}><HueIcon name="lock" size={16} color={t.c.text3} /><View style={{ flex: 1 }}><T>{r.label}</T><T tone="text2">{r.value}</T></View></View>)}
@@ -177,11 +178,11 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
   );
 }
 
-function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
+function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { events?: Parameters<typeof nextAction>[0]["events"]; run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   const t = useTheme();
   if (!overview) return <Bar w="60%" h={16} />;
   const next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
   if (!next) return <T tone="text2">{extra ? `${extra.charAt(0).toUpperCase()}${extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</T>;
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;

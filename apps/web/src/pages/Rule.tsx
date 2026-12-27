@@ -62,6 +62,7 @@ export function Rule() {
   const md = multiDayFrom(detail);
   const line = bookLine(obj(detail)?.multi_day, run.id);
   const exp = findExperiment(RULE, experimentsOf(overview?.heartbeat));
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: skipToken });
   const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
   const sessions = sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open);
   const paper = run.kind === "paper";
@@ -116,7 +117,7 @@ export function Rule() {
             <section className="card" aria-labelledby="nx-h">
               <h2 id="nx-h">What happens next</h2>
               <NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false}
-                journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} />
+                journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} events={health.data?.events} />
             </section>
           )}
           {standard && <section className="card" aria-labelledby="lk-h">
@@ -270,11 +271,11 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
 
 // ---------------------------------------------------------------- 4. what happens next
 
-function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined;
+function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { run: Run; overview: Overview | undefined; events?: Parameters<typeof nextAction>[0]["events"];
   next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
   const off = !live && !asleep && !lost, next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;

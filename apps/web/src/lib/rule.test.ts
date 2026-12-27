@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { backWord, about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, sendClock } from "./rule";
+import { backWord, about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextOrders, nextWeekly, receiptText, sendClock } from "./rule";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -96,11 +96,20 @@ describe("level change effects (#1353)", () => {
 });
 
 describe("R36-APP-1: what comes first when kaibo is back", () => {
-  const md = (state: string, fill_session: string) => ({ rules: { trend_momentum: { standing: { state, fill_session } } } }), at = (iso: string) => Date.parse(iso);
+  const md = (state: string, fill_session: string, next_fill?: string) => ({ rules: { trend_momentum: { next_fill, standing: { state, fill_session } } } }), at = (iso: string) => Date.parse(iso);
   const WED = { decide: "2026-12-29", send: "2026-12-30" }, NEXT = { decide: "2027-01-05", send: "2027-01-06" };
   it.each([["on the day of the orders", WED, "2026-12-30T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"], ["the day after, still down", NEXT, "2026-12-31T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"],
     ["down since before the decision", WED, "2026-12-30T17:00:00Z", md("met", "2026-12-23"), "next decision Tue 29 Dec"], ["down until the next decision's day is over", NEXT, "2027-01-06T14:00:00Z", md("due", "2026-12-30"), "next decision Tue 5 Jan"],
     ["nothing reported", WED, "2026-12-29T17:00:00Z", null, "next decision Tue 29 Dec"]] as const)("%s", (_n, next, now, multiDay, says) => {
     expect(backWord(next, at(now), multiDay)).toMatch(new RegExp(`^When kaibo is back: ${says}`));
+  });
+  it("once the decision after the reported one was missed too, that one comes first, and never the old orders again (QA of round 36)", () => {
+    const days = ["2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-19", "2027-01-20"];
+    const says = (iso: string, d: unknown) => { const now = at(iso); return backWord(nextOrders(now, days.filter((x) => x >= iso.slice(0, 10)), d, true)!, now, d).replace("When kaibo is back: ", ""); };
+    const due = md("due", "2026-12-30", "2027-01-06"), old = "any orders already decided go out.", missed = "a decision it missed comes first, if it is not too old.";
+    for (const t of ["2026-12-30T17:00:00Z", "2026-12-30T21:30:00Z", "2027-01-05T20:50:00Z"]) expect(says(t, due)).toBe(old);
+    for (const t of ["2027-01-05T21:05:00Z", "2027-01-06T20:56:00Z"]) expect(says(t, due)).toMatch(/^next decision Tue 5 Jan/);
+    for (const t of ["2027-01-06T20:58:00Z", "2027-01-07T15:00:00Z", "2027-01-11T15:00:00Z", "2027-01-14T15:00:00Z"]) expect(says(t, due)).toBe(missed);
+    expect(says("2027-01-05T15:00:00Z", md("met", "2026-12-23", "2026-12-30"))).toBe(missed); // down since before Tuesday's decision
   });
 });

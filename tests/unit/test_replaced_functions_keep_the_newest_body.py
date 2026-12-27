@@ -64,7 +64,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
     # each of these lines is back: the buys that a limit holds back are taken out and said on their own (R30-APP-1)
     ("0133", "kaibot.notify_due"): (9, "the buys that no limit holds back; what size changes make room for"),
-    ("0133", "kaibot.notify_handle"): (1, "what size changes make room for, before the full stop"),
+    ("0133", "kaibot.notify_handle"): (3, "size changes; the title and the life of a late plan (R37-APP-2)"),
     ("0133", "kaibot.plan_left_out"): (1, "the statement goes on after its last sentence"),
     ("0133", "public.kb_multiday_plan"): (1, "the event's id is read too"),
     # each of these lines is back around the same cost, less what a spin-off took of it (the review of 0132)
