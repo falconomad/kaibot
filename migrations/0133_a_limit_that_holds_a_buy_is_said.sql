@@ -25,6 +25,7 @@
 --    engine's own rows B's sale is +$240.42 and not +$14.76. A run without a spin-off gets 0132's answer to the byte.
 -- 5) `kb_tape`, `kb_results_orders` and `kb_book_closed` (0132's bodies): a trim, a part sale and a price exit (stop loss, take profit, longest time) say why
 --    they were sold, from the engine's own rows: they said "sold", or the reason of a decision that was not what sold them.
+--    A weekly sale filled in part, whose rest something else sold in the same session, closed for that other reason, as in 0132.
 -- Seven helpers are new, for these only. A plan that no limit holds back has the same words as before.
 --
 -- On a database with rows of today: a plan, a reminder or a summary that was said is not said again. A send of the last three days on which
@@ -1097,7 +1098,7 @@ begin
       select sum(f.qty * f.px) filter (where f.closing) / nullif(sum(f.qty * f.later) filter (where f.closing), 0) as px,
              sum(f.qty * f.later) filter (where f.counted and f.closing) as sold_qty,
              max(f.flatten) as flatten, max(f.day) filter (where f.closing) as fill_day,
-             (array_agg(f.reason order by f.ts) filter (where f.reason not in ('resize', 'half_stop', 'half_profit', 'third_profit') and f.closing))[1] as fill_reason,  -- 0133: a part sold is not what closed it
+             (array_agg(f.reason order by f.reason in ('rank', 'trend', 'gap', 'universe'), f.ts) filter (where f.reason not in ('resize', 'half_stop', 'half_profit', 'third_profit') and f.closing))[1] as fill_reason,  -- 0133: a part sold is not what closed it, and what sold the rest of a weekly sale is
              sum(f.qty * f.later) filter (where not f.closing) as early_qty, sum(f.qty * f.px) filter (where not f.closing) as early_usd,
              sum(f.qty * f.cost) filter (where not f.closing) as early_cost, max(f.id) filter (where f.counted) as last_id,
              (select coalesce(jsonb_agg(jsonb_build_object('coid', o.coid, 'session', o.day, 'qty', o.qty, 'pnl_usd', o.usd) order by o.id), '[]'::jsonb)

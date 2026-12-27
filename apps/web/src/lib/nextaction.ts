@@ -211,16 +211,19 @@ export function nextAction(x: NextInput): string | null {
       const head = `Next: any orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
-    const short = Array.isArray(st?.short) ? st.short.length : 0;
-    if (state === "sent" && short > 0) {
+    const missing = Array.isArray(st?.short) ? st.short : [];
+    if (state === "sent" && missing.length) {
       const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
         && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
         ? "market filter off" : null);
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
-      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
-      continue;
+      // what the engine left out at today's send is not sent again today
+      const skipped = sendDay === today && date(carry?.payload?.session) === today ? obj(carry?.payload?.skipped) ?? {} : {};
+      const short = missing.filter((s) => !(String(Array.isArray(s) ? s[0] : s) in skipped)).length;
+      if (sendDay && short) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
+      if (!sendDay) continue; // all of them left out today: the orders after them come next
     }
     if (!late && (!state || ((state === "sent" || state === "met") && fill))) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }

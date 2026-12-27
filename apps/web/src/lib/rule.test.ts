@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, sendClock } from "./rule";
+import { backWord, about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, sendClock } from "./rule";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -92,5 +92,15 @@ describe("level change effects (#1353)", () => {
     expect(holdingsEffect("aggressive", "conservative")).toMatch(/next resize week/);
     expect(holdingsEffect("conservative", "balanced")).toMatch(/more room for buys from the next weekly orders/);
     expect(holdingsEffect("balanced", "balanced")).not.toMatch(/not available/);
+  });
+});
+
+describe("R36-APP-1: what comes first when kaibo is back", () => {
+  const md = (state: string, fill_session: string) => ({ rules: { trend_momentum: { standing: { state, fill_session } } } }), at = (iso: string) => Date.parse(iso);
+  const WED = { decide: "2026-12-29", send: "2026-12-30" }, NEXT = { decide: "2027-01-05", send: "2027-01-06" };
+  it.each([["on the day of the orders", WED, "2026-12-30T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"], ["the day after, still down", NEXT, "2026-12-31T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"],
+    ["down since before the decision", WED, "2026-12-30T17:00:00Z", md("met", "2026-12-23"), "next decision Tue 29 Dec"], ["down until the next decision's day is over", NEXT, "2027-01-06T14:00:00Z", md("due", "2026-12-30"), "next decision Tue 5 Jan"],
+    ["nothing reported", WED, "2026-12-29T17:00:00Z", null, "next decision Tue 29 Dec"]] as const)("%s", (_n, next, now, multiDay, says) => {
+    expect(backWord(next, at(now), multiDay)).toMatch(new RegExp(`^When kaibo is back: ${says}`));
   });
 });

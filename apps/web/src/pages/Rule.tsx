@@ -37,7 +37,7 @@ import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { paperRecord } from "../lib/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
-  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
+  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, backWord, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
   nextOrders, ownLimits, pct1, sendClock, type OwnLimits,
   lostLine,
 } from "../lib/rule";
@@ -281,7 +281,7 @@ function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now,
   if (!next) return <p className="muted" style={{ margin: 0 }}>{extra ? `${extra.charAt(0).toUpperCase() + extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</p>;
   return (
     <>
-      {off && <p style={{ marginTop: 0 }}>When {NAME} is back: next decision {dateWord(next.decide)}.</p>}
+      {off && <p style={{ marginTop: 0 }}>{backWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</p>}
       <dl className="rule-next">
         <div><dt>{dateWord(next.decide)} after the close</dt><dd>{decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</dd></div>
         <div><dt>{dateWord(next.send)} {sendClock(next.send)}</dt><dd>any orders go out</dd></div>

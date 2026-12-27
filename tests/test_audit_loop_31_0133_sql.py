@@ -224,3 +224,20 @@ def test_a_weekly_sale_filled_a_day_later_still_says_why():
         tape, orders, closed = ask(b.sql(), TAPE, ORDERS, CLOSED)
         assert set(sales(tape).values()) == {"rank"} and {o["reason"] for o in orders if o["side"] == "sell"} == {"rank"}
         assert [(c["symbol"], c["reason"]) for c in closed] == [("AAA", "rank")]
+
+
+@needs_pg
+def test_what_sold_the_rest_of_a_weekly_sale_is_why_it_closed():
+    """A closing order filled in part, then "Sell everything" before the close: as before 0133, also when the weekly part says its reason."""
+    b = Book()
+    b.fill("buy", "AAA", 7, 100)
+    b.fill("buy", "ZZZ", 5, 10)
+    b.day()
+    b.event("20:50", "multi_day_plan", {"strategy": "tm", "session": str(b.d), "targets": [["AAA", 7.0, 0, "sell", "rank"]]})
+    b.fill("sell", "AAA", 4, 110)
+    b.fill("sell", "AAA", 3, 109, at="20:56")
+    b.ev[-1][2]["purpose"] = "flatten"
+    b.day()
+    tape, closed = ask(b.sql(), TAPE, CLOSED)
+    assert sorted(x["exit_reason"] for x in tape if x["side"] == "sell") == ["flatten", "rank"]
+    assert [(c["symbol"], c["reason"]) for c in closed] == [("AAA", "flatten")]
