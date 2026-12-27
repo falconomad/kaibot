@@ -2,20 +2,29 @@
 // is in progress, the start-over warning for a main run that replaces one, and the start button, which names what is sent.
 // Side runs are simulated next to the main run (#1910); until the server offers them the choice is greyed with its
 // reason. Never a second engine or account.
+import { useLayoutEffect, useRef } from "react";
 import { VIEW_ICON } from "../lib/rulesview";
 import "../components/cards.css";
-import { POT_RANGE, clampPot, potText, smallPot, startView, typedPot, useRole } from "./startview";
+import { POT_RANGE, smallPot, startView, usePotText, useRole } from "./startview";
 import type { ProfileStart, StartIntent } from "./useStart";
 
 export function PotField({ amount, setAmount, id = "pf-pot" }: { amount: number | null; setAmount: (n: number | null) => void; id?: string }) {
+  const p = usePotText(amount, setAmount), field = useRef<HTMLInputElement>(null);
+  /** how far from the end the cursor was when the text was written anew: it stays between the same digits */
+  const end = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (end.current === null || !field.current) return;
+    const at = Math.max(0, field.current.value.length - end.current); end.current = null;
+    field.current.setSelectionRange(at, at);
+  });
   return (
     <div className="pf-pot">
       <div className="lc-head"><label htmlFor={id}><b>Pot</b></label><span id={`${id}-range`}>{POT_RANGE}</span></div>
       <div className="pf-pot-row">
-        <button type="button" aria-label="Less" onClick={() => setAmount(clampPot((amount ?? 0) - 500))}>−</button>
-        <input id={id} type="text" inputMode="numeric" className="num" value={potText(amount)}
-          onChange={(e) => { setAmount(typedPot(e.target.value)); }} aria-describedby={`${id}-range`} />
-        <button type="button" aria-label="More" onClick={() => setAmount(clampPot((amount ?? 0) + 500))}>+</button>
+        <button type="button" aria-label="Less" onClick={() => p.step(-500)}>−</button>
+        <input id={id} ref={field} type="text" inputMode="numeric" className="num" value={p.text} onBlur={p.leave}
+          onChange={(e) => { const x = e.target, at = x.value.length - (x.selectionStart ?? x.value.length); if (p.change(x.value, (e.nativeEvent as InputEvent).inputType === "insertFromPaste")) end.current = at; }} aria-describedby={`${id}-range`} />
+        <button type="button" aria-label="More" onClick={() => p.step(500)}>+</button>
       </div>
     </div>
   );

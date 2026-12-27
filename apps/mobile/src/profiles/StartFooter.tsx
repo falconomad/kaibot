@@ -3,7 +3,7 @@
 // and the sheet around it does not close.
 import { Stack } from "expo-router";
 import { View } from "react-native";
-import { POT_RANGE, clampPot, potText, smallPot, startView, typedPot, useRole } from "@kaibot/shared/profiles/startview";
+import { POT_RANGE, smallPot, startView, usePotText, useRole } from "@kaibot/shared/profiles/startview";
 import type { ProfileStart, RunRole, StartIntent } from "@kaibot/shared/profiles/useStart";
 import { useOnce } from "../once";
 import { useTheme } from "../theme";
@@ -17,15 +17,15 @@ import { NoteBox } from "./NoteBox";
 import { buzz, useBackCloses } from "../ui/platform";
 
 export function PotField({ amount, setAmount }: { amount: number | null; setAmount: (n: number | null) => void }) {
-  const t = useTheme();
+  const t = useTheme(), p = usePotText(amount, setAmount);
   return (
     <View style={{ gap: t.space[1] }}>
       <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", columnGap: t.space[3] }}><T weight="600">Pot</T><T size="cap" tone="text2">{POT_RANGE}</T></View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}>
-        <StepButton by={-1} label="Less" disabled={amount !== null && amount <= 1000} onPress={() => setAmount(clampPot((amount ?? 0) - 500))} />
-        <View style={{ flex: 1 }}><Field hideLabel label={`Pot, ${POT_RANGE}`} value={potText(amount)} keyboardType="number-pad" returnKeyType="done" selectTextOnFocus testID="pot"
-          onChangeText={(x) => setAmount(typedPot(x))} style={{ textAlign: "center" }} /></View>
-        <StepButton by={1} label="More" disabled={amount !== null && amount >= 100000} onPress={() => setAmount(clampPot((amount ?? 0) + 500))} />
+        <StepButton by={-1} label="Less" disabled={amount !== null && amount <= 1000} onPress={() => p.step(-500)} />
+        <View style={{ flex: 1 }}><Field hideLabel label={`Pot, ${POT_RANGE}`} value={p.text} keyboardType="number-pad" returnKeyType="done" selectTextOnFocus testID="pot"
+          onChangeText={(x) => { p.change(x); }} onBlur={p.leave} style={{ textAlign: "center" }} /></View>
+        <StepButton by={1} label="More" disabled={amount !== null && amount >= 100000} onPress={() => p.step(500)} />
       </View>
     </View>
   );

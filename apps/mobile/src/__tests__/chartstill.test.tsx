@@ -30,10 +30,10 @@ test("the legend keeps its words under a finger; the day lies over it and goes w
 
 test("R1-PHONE-5: bought before the first close shown has no point; the last close has its date, never \"now\"", async () => {
   const pts = Array.from({ length: 90 }, (_, i) => ({ session: new Date(Date.UTC(2026, 6, 16) + i * 86_400_000).toISOString().slice(0, 10), close: 150 + i, avg: null }));
-  const chart = (session: string) => draw(<PriceChart pts={pts} mark={{ session, label: "Bought", price: 40 }} />);
+  const chart = (session: string) => draw(<PriceChart pts={pts} mark={{ session, price: 40 }} />);
   const old = await chart("2026-04-02");
   expect(screen.getByRole("image").props.accessibilityLabel).toBe("Price $239.00 at the last close");
   expect(screen.getByText("$239.00 at the close on 13 Oct")).toBeTruthy();
   await old.unmount(); await chart("2026-07-16");
-  expect(screen.getByRole("image").props.accessibilityLabel).toBe("Price $239.00 at the last close; bought 16 Jul at $40.00");
+  expect(screen.getByRole("image").props.accessibilityLabel).toBe("Price $239.00 at the last close; first bought 16 Jul, average $40.00");
 });
