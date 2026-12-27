@@ -1,14 +1,12 @@
 // Audit loop, round 22 (the web's: apps/web/src/auditloop22.dom.test.tsx). R22-APP-2: the pages an account without a run can
 // open, inside the app's own frame, also while the list of runs is not read.
-import { act, fireEvent, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, screen } from "@testing-library/react-native";
 import type { ReactNode } from "react";
-import { BackHandler, Dimensions, StyleSheet } from "react-native";
-import type { ProfileField } from "@kaibot/shared/profiles/custom/contract";
+import { Dimensions } from "react-native";
 import { forgetDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { Held } from "../Held";
 import { EditBuilderScreen, NewBuilderScreen } from "../builder/BuilderScreen";
 import { SavedRuleScreen } from "../builder/SavedRuleScreen";
-import { ValueSlider } from "../custom/rows";
 import { StartScreen } from "../profiles/StartScreen";
 import { RunProvider } from "../run";
 import builderCaps from "../../tools/shots/builder_caps.json";
@@ -49,4 +47,13 @@ describe("Back at the builder's first step", () => {
     runs.mockResolvedValue([]); await back(); expect(router.dismissTo).toHaveBeenCalledWith("/start"); expect(router.navigate).not.toHaveBeenCalled();
   });
   test("the list of runs could not be read: Rules, as with a run", async () => { runs.mockRejectedValue(new Error("boom")); await back(); expect(router.navigate).toHaveBeenCalledWith("/rule/rules"); });
+});
+describe("a sheet's two arrows and its title", () => {
+  afterEach(() => jest.restoreAllMocks());
+  test.each([[390, true], [402, true], [420, true], [430, false]])("%s px wide: on a line of their own: %s", async (width, under) => {
+    jest.spyOn(Dimensions, "get").mockReturnValue({ width, height: 850, scale: 3, fontScale: 1 });
+    await draw(<Sheet open onClose={() => {}} title="Constellation Energy" nav={{ prev: () => {}, next: () => {} }}><T>x</T></Sheet>);
+    const names = screen.getAllByRole("button").map((b) => b.props.accessibilityLabel).filter((n) => n === "Next" || n === "Close").slice(-2);
+    expect(names).toEqual(under ? ["Close", "Next"] : ["Next", "Close"]);
+  });
 });
