@@ -633,6 +633,67 @@ def test_a_spin_off_is_found_under_the_names_of_now():
     assert page(None, book, orders, closed) == {"AN": 20, "W": 15}
 
 
+# ---------------------------------------------------------------- the second person's review of round 28
+
+
+@needs_pg
+@pytest.mark.parametrize("sold_later", [False, True])
+def test_the_sale_of_a_stock_keeps_its_own_cost_when_another_one_of_that_day_gets_its_name(sold_later):
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.fill("buy", "C", 10, 50.0)  # the same rule, the same day
+    b.day()
+    b.fill("sell", "A", 10, 101.0)
+    b.day()
+    b.change("C", "A")
+    b.day(A=52)
+    if sold_later:
+        b.fill("sell", "A", 10, 53.0)
+        b.day()
+    closed, res, orders, book = ask(b.sql(), *ALL)
+    assert [(c["symbol"], c["qty"], c["avg_cost"], c["pnl_usd"]) for c in closed] == [("A", 10, 50, 30)] * sold_later + [("A", 10, 100, 10)]
+    assert [(s["avg_cost"], s["pnl_usd"], s["closed"]) for w in res["weeks"] for s in w["sales"]] == [(100, 10, True)] + [(50, 30, True)] * sold_later
+    assert stocks(res, "contribution_usd", "realized_usd") == {"A": (40 if sold_later else 30, 40 if sold_later else 10)}
+    assert page(None, book, orders, closed) == {"A": 40 if sold_later else 30}
+
+
+@needs_pg
+def test_a_rule_that_keeps_its_stock_while_another_rules_stock_gets_the_name_has_one_holding():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.fill("buy", "C", 10, 50.0, "mom")
+    b.day()
+    b.change("C", "A")
+    b.day()
+    b.fill("sell", "A", 10, 104.0)
+    b.day()
+    closed, res, *_ = ask(b.sql(), *ALL)
+    assert [(c["rule"], c["qty"], c["opened_session"], c["pnl_usd"]) for c in closed] == [("tm", 10, "2026-01-05", 40)]
+    assert stocks(res, "contribution_usd", "realized_usd") == {"A": (40, 40)}
+
+
+@needs_pg
+def test_a_dividend_and_a_split_count_for_the_stock_that_had_the_name_that_day():
+    b = Book()
+    b.fill("buy", "A", 10, 100.0)
+    b.fill("buy", "C", 10, 50.0)
+    b.day()
+    b.split("A", 2)
+    b.dividend("A", 6.0)  # booked and sold before the next close: only the event has it
+    b.fill("sell", "A", 20, 51.0)
+    b.day()
+    b.fill("sell", "C", 4, 55.0)
+    b.day()
+    b.change("C", "A")
+    b.fill("sell", "A", 6, 60.0)
+    b.day()
+    closed, res, orders, book = ask(b.sql(), *ALL)
+    assert [(c["symbol"], c["qty"], c["avg_cost"], c["pnl_usd"], c["dividends"]) for c in closed] == [("A", 10, 50, 80, 0), ("A", 20, 50, 20, 6)]
+    assert [(s["qty"], s["avg_cost"], s["pnl_usd"]) for w in res["weeks"] for s in w["sales"]] == [(20, 50, 20), (4, 50, 20), (6, 50, 60)]
+    assert stocks(res, "contribution_usd", "realized_usd", "dividends") == {"A": (106, 100, 6)}
+    assert page(None, book, orders, closed) == {"A": 106}
+
+
 # ---------------------------------------------------------------- what the web test reads (apps/web/src/auditloop28.test.ts)
 
 ANSWERS = ROOT / "apps/web/src/testkit.auditloop28.answers.json"

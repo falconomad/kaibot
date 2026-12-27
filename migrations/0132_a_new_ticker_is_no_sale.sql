@@ -21,7 +21,8 @@
 -- of before in Results keeps its own shares and price. Activity and the statement name a stock as it was called that day, as before.
 -- Five helpers are new, for these six only: kaibot.symbol_changes, kaibot.symbol_now, kaibot.positions_now, kaibot.takeover_sales and
 -- kaibot.events_now. A run without such a change, takeover or spin-off reads the same rows as before and gets the same answer, to the byte.
--- A ticker that another company gets later is another stock: a change counts for what was booked before it.
+-- A ticker that another company gets later is another stock: a change counts for what was booked before it, a holding sold before another
+-- one got its name stays a holding of its own, and a dividend or a split counts for the stock that had the name that day.
 -- The six keep their signatures and rights. No table, index, view, column or row changes. Any time, also while the engine runs (it
 -- calls none of it). Changes no order, size, price or stop. Creates no trial.
 --
@@ -83,10 +84,11 @@ end $$;
 
 -- the rows of the daily closes of the stocks that had or got another name, under the names of now. `was`: the name in the row; `at`: the last change the
 -- row knows; `ratio`: shares now for one share of the row. Two stocks that became one while both were held are one row, with what a
--- share of each cost in `costs`, until the change `joined`
+-- share of each cost in `costs`, until the change `joined`. `line`: of a holding that was sold before another stock the rule held got its
+-- name, that change; null for all others
 create or replace function kaibot.positions_now(p_run bigint, p_changes jsonb, p_session date default null)
 returns table (run_id bigint, session date, strategy text, symbol text, qty numeric, avg_cost numeric, mark numeric, priced boolean, opened_session date,
-  dividends numeric, stop_px numeric, stop_state text, was text, at bigint, ratio numeric, costs jsonb, joined bigint)
+  dividends numeric, stop_px numeric, stop_state text, was text, at bigint, ratio numeric, costs jsonb, joined bigint, line bigint)
 language sql stable set search_path = '' as $$
   with c as materialized (
     select x.* from jsonb_to_recordset(p_changes) x(id bigint, day date, old text, new text, ratio numeric, cash text)
@@ -102,19 +104,22 @@ language sql stable set search_path = '' as $$
         select x.symbol, x.ratio, (kaibot.symbol_now(p_changes, r.symbol, r.at, coalesce((select max(c.id) from c where c.day <= r.session), 0))).symbol as that_day
           from kaibot.symbol_now(p_changes, r.symbol, r.at) x where exists (select 1 from c where c.old = r.symbol)) n on true
   ), joins as materialized (
-    -- both were held at the last close before: the ledger goes on with the other one's first day
-    select c.id, c.old, a.strategy, a.opened_session as from_day, b.opened_session as to_day
+    -- the rule held the old name at the last close before; `both`: the other one too: the ledger goes on with that one's first day
+    select c.id, c.day, c.old, c.new, a.strategy, a.opened_session as from_day, b.opened_session as to_day, b.run_id is not null as both
       from c join lateral (
         select distinct on (p.strategy) p.strategy, p.session, p.opened_session from kaibot.ledger_position p
          where p.run_id = p_run and p.symbol = c.old and p.qty > 0 and p.session <= c.day
             and p.session >= coalesce((select max(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.session < c.day), c.day) order by p.strategy, p.session desc) a on true
-      join kaibot.ledger_position b on b.run_id = p_run and b.strategy = a.strategy and b.symbol = c.new and b.session = a.session and b.qty > 0
+      left join kaibot.ledger_position b on b.run_id = p_run and b.strategy = a.strategy and b.symbol = c.new and b.session = a.session and b.qty > 0
   ), held as (
-    select n.*, j.id as joined, case when j.id is null then n.opened_session else j.to_day end as opened
+    select n.*, j.id as joined, gone.id as line, case when j.id is null then n.opened_session else j.to_day end as opened
       from named n
       left join lateral (select j.id, j.to_day from joins j
-                          where j.strategy = n.strategy and j.id > n.at and j.from_day is not distinct from n.opened_session
+                          where j.both and j.strategy = n.strategy and j.id > n.at and j.from_day is not distinct from n.opened_session
                             and (kaibot.symbol_now(p_changes, n.symbol, n.at, j.id - 1)).symbol = j.old order by j.id desc limit 1) j on true
+      left join lateral (select min(j.id) as id from joins j
+                          where not j.both and j.strategy = n.strategy and j.id > n.at and n.session < j.day
+                            and (kaibot.symbol_now(p_changes, n.symbol, n.at, j.id - 1)).symbol = j.new) gone on true
      -- the day's rows were written again under the new name: the old one says nothing any more
      where n.that_day = n.symbol or not exists (select 1 from rows o where o.session = n.session and o.strategy = n.strategy and o.symbol = n.that_day)
   )
@@ -125,8 +130,8 @@ language sql stable set search_path = '' as $$
               else round(coalesce(sum(h.qty * h.mark) / nullif(sum(h.qty * h.ratio), 0), max(h.mark / h.ratio)), 6) end,
          bool_and(h.priced), h.opened, sum(h.dividends), (array_agg(h.stop_px order by h.symbol = h.now desc))[1], (array_agg(h.stop_state order by h.symbol = h.now desc))[1],
          (array_agg(h.symbol order by h.symbol = h.now desc))[1], min(h.at), max(h.ratio),
-         case when count(*) > 1 then jsonb_object_agg(h.symbol, case when h.ratio = 1 then h.avg_cost else round(h.avg_cost / h.ratio, 6) end) end, max(h.joined)
-    from held h group by h.session, h.strategy, h.now, h.opened
+         case when count(*) > 1 then jsonb_object_agg(h.symbol, case when h.ratio = 1 then h.avg_cost else round(h.avg_cost / h.ratio, 6) end) end, max(h.joined), h.line
+    from held h group by h.session, h.strategy, h.now, h.opened, h.line
 $$;
 
 -- R29-APP-1: the sale of a held stock that was taken over for cash, as the fill that the engine wrote none of, one for each rule: the event has
@@ -216,10 +221,10 @@ begin
     select * from kaibot.events_now(p_run, v_changes) where v_changes is not null
   ), pos as not materialized (
     select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends,
-           p.symbol as was, 0::bigint as at, 1::numeric as ratio, null::jsonb as costs, null::bigint as joined
+           p.symbol as was, 0::bigint as at, 1::numeric as ratio, null::jsonb as costs, null::bigint as joined, null::bigint as line
       from kaibot.ledger_position p where p.run_id = p_run and p.symbol <> all (v_names)
     union all
-    select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends, p.was, p.at, p.ratio, p.costs, p.joined
+    select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends, p.was, p.at, p.ratio, p.costs, p.joined, p.line
       from pos_changed p where v_changes is not null
   ), ev as not materialized (
     select e.id, e.run_id, e.type, e.ts, e.payload, e.payload->>'symbol' as was, 1::numeric as ratio from kaibot.event e
@@ -227,30 +232,32 @@ begin
     union all
     select e.id, e.run_id, e.type, e.ts, e.payload, e.was, e.ratio from ev_changed e where v_changes is not null
   ), splits as (  -- 0122: each split booked for the run, and the first close that holds it
-    select e.id, e.payload->>'symbol' as symbol, (e.payload->>'ratio')::numeric as ratio,
+    select e.id, e.payload->>'symbol' as symbol, e.was, (e.payload->>'ratio')::numeric as ratio,
            coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts), 'infinity'::date) as booked
       from ev e
      where e.run_id = p_run and e.type = 'split_booked' and jsonb_typeof(e.payload->'ratio') = 'number'
        and (e.payload->>'ratio')::numeric > 0 and not e.payload ? 'credited'  -- shares credited after the sale came at no cost
   ), late as (  -- 0125: a dividend booked after the last close that held the stock, of a holding sold before the next one
-    select w.rule, w.symbol, w.opened_session, w.booked, round(sum(greatest(w.usd - w.told, 0)), 2) as usd
+    select w.rule, w.symbol, w.opened_session, w.booked, w.line, round(sum(greatest(w.usd - w.told, 0)), 2) as usd
       from (
-        select p.strategy as rule, p.symbol, p.opened_session, b.booked, round(sum((e.payload->>'cash')::numeric * p.qty / t.qty), 4) as usd,
+        select p.strategy as rule, p.symbol, p.opened_session, p.line, b.booked, round(sum((e.payload->>'cash')::numeric * p.qty / t.qty), 4) as usd,
                coalesce((select greatest(n.dividends - p.dividends, 0) from pos n  -- a last row without shares may have it
                           where n.run_id = p_run and n.strategy = p.strategy and n.symbol = p.symbol and n.session = b.booked
-                            and n.opened_session is not distinct from p.opened_session), 0) as told
+                            and n.opened_session is not distinct from p.opened_session and n.line is not distinct from p.line), 0) as told
           from ev e
           cross join lateral (select min(l.session) as booked from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) b
           cross join lateral (select max(l.session) as session from kaibot.ledger_day l where l.run_id = p_run and l.session < b.booked) v
           join pos p on p.run_id = p_run and p.session = v.session and p.symbol = e.payload->>'symbol' and p.qty > 0
+           and (v_changes is null or (kaibot.symbol_now(v_changes, p.was, p.at, e.id)).symbol = e.was or coalesce(p.costs ? e.was, false))  -- 0132: the name of that day too
           cross join lateral (select sum(q.qty) as qty from pos q
-                               where q.run_id = p_run and q.session = v.session and q.symbol = p.symbol and q.qty > 0) t
+                               where q.run_id = p_run and q.session = v.session and q.symbol = p.symbol and q.qty > 0
+                                 and (v_changes is null or (kaibot.symbol_now(v_changes, q.was, q.at, e.id)).symbol = e.was or coalesce(q.costs ? e.was, false))) t
          where e.run_id = p_run and e.type = 'dividend_booked' and jsonb_typeof(e.payload->'cash') = 'number'
            and coalesce(e.payload->>'note', '') not like 'paid for shares no longer held%'  -- booked after the sale, to the cash alone
            and not exists (select 1 from pos n where n.run_id = p_run and n.strategy = p.strategy and n.symbol = p.symbol
-                             and n.session = b.booked and n.qty > 0 and n.opened_session is not distinct from p.opened_session)
-         group by p.strategy, p.symbol, p.opened_session, b.booked, p.dividends) w
-     group by 1, 2, 3, 4
+                             and n.session = b.booked and n.qty > 0 and n.opened_session is not distinct from p.opened_session and n.line is not distinct from p.line)
+         group by p.strategy, p.symbol, p.opened_session, p.line, b.booked, p.dividends) w
+     group by 1, 2, 3, 4, 5
   )
   select jsonb_agg(c.obj order by c.closed_session desc, c.rule, c.symbol) from (
     select h.rule, h.symbol, h.closed_session, jsonb_build_object(
@@ -262,7 +269,7 @@ begin
         'pnl_usd', case when x.px is null or y.cost is null or y.qty is null then null
                         else round((x.px - y.cost) * y.qty, 2) + coalesce(round(x.early_usd - x.early_cost, 2), 0) end,
         'dividends', h.dividends + coalesce((select sum(l.usd) from late l where l.rule = h.rule and l.symbol = h.symbol and l.booked = h.closed_session
-                                               and l.opened_session is not distinct from h.opened_session), 0), 'sales', x.sales,
+                                               and l.opened_session is not distinct from h.opened_session and l.line is not distinct from h.line), 0), 'sales', x.sales,
         'days_held', case when h.opened_session is null then null else h.closed_session - h.opened_session end,
         'reason', coalesce(
           x.fill_reason,
@@ -271,7 +278,8 @@ begin
              and e.payload->>'fill_session' = coalesce(x.fill_day, h.closed_session)::text order by e.id desc limit 1),
           x.flatten)) as obj
     from (
-      select last.strategy as rule, last.symbol, last.opened_session,
+      select last.strategy as rule, last.symbol, last.opened_session, last.line,
+             case when last.qty > 0 then last.was else held.was end as held_was, case when last.qty > 0 then last.at else held.at end as held_at,
              case when last.qty > 0 then last.qty else held.qty end as qty, case when last.qty > 0 then last.ratio else held.ratio end as ratio,
              case when last.qty > 0 then last.avg_cost else coalesce(held.avg_cost, nullif(last.avg_cost, 0)) end as avg_cost,
              greatest(last.dividends, coalesce(held.dividends, 0)) as dividends,
@@ -280,17 +288,17 @@ begin
              case when last.qty > 0
                then (select min(d.session) from kaibot.ledger_day d where d.run_id = p_run and d.session > last.session)
                else last.session end as closed_session
-      from (select distinct on (p.strategy, p.symbol, p.opened_session) p.*
+      from (select distinct on (p.strategy, p.symbol, p.opened_session, p.line) p.*
             from pos p where p.run_id = p_run
-            order by p.strategy, p.symbol, p.opened_session, p.session desc) last
+            order by p.strategy, p.symbol, p.opened_session, p.line, p.session desc) last
       left join lateral (
-        select p.qty, p.avg_cost, p.dividends, p.session, p.ratio from pos p
+        select p.qty, p.avg_cost, p.dividends, p.session, p.ratio, p.was, p.at from pos p
         where p.run_id = p_run and p.strategy = last.strategy and p.symbol = last.symbol
-          and p.opened_session is not distinct from last.opened_session and p.session < last.session and p.qty > 0
+          and p.opened_session is not distinct from last.opened_session and p.line is not distinct from last.line and p.session < last.session and p.qty > 0
         order by p.session desc limit 1) held on not (last.qty > 0)
       where not exists (select 1 from pos n where n.run_id = p_run
                           and n.strategy = last.strategy and n.symbol = last.symbol
-                          and n.opened_session is not distinct from last.opened_session
+                          and n.opened_session is not distinct from last.opened_session and n.line is not distinct from last.line
                           and n.session > last.session)
     ) h
     left join lateral (
@@ -348,18 +356,19 @@ begin
         -- `closing`: of the last part. `later`: the splits between this sale and the last one, so that all shares count alike.
         -- `cost`: what a share cost at the last close before this sale, through the splits since that close
         select g.*, g.booked is null or g.booked > coalesce(h.held_session, h.opened_session - 1, h.closed_session - 1) as closing,
-          coalesce((select round(exp(sum(ln(s.ratio))), 12) from splits s where s.symbol = h.symbol and s.id > g.id
+          coalesce((select round(exp(sum(ln(s.ratio))), 12) from splits s where s.symbol = h.symbol and s.id > g.id and (v_changes is null or g.was is null or (kaibot.symbol_now(v_changes, g.was, g.id, s.id)).symbol = s.was)
                       and s.id < (select max(z.id) from g z where z.counted)), 1) as later,
           coalesce(case when g.id < before.joined then coalesce((before.costs->>g.was)::numeric, before.avg_cost) else before.avg_cost end / coalesce((select round(exp(sum(ln(s.ratio))), 12) from splits s where s.symbol = h.symbol
-                      and s.booked > before.session and s.id < g.id), 1), since.avg_cost, h.avg_cost) as cost
+                      and s.booked > before.session and s.id < g.id
+                      and (v_changes is null or (kaibot.symbol_now(v_changes, before.was, before.at, s.id)).symbol = s.was or coalesce(before.costs ? s.was, false))), 1), since.avg_cost, h.avg_cost) as cost
         from g
         left join lateral (
           select p.avg_cost, p.session, p.symbol, p.was, p.at, p.costs, p.joined from pos p
-          where p.run_id = p_run and p.strategy = h.rule and p.symbol = h.symbol and p.opened_session is not distinct from h.opened_session
+          where p.run_id = p_run and p.strategy = h.rule and p.symbol = h.symbol and p.opened_session is not distinct from h.opened_session and p.line is not distinct from h.line
             and p.session < g.booked and p.qty > 0 order by p.session desc limit 1) before on true
         left join lateral (
           select p.avg_cost from pos p
-          where p.run_id = p_run and p.strategy = h.rule and p.symbol = h.symbol and p.opened_session is not distinct from h.opened_session
+          where p.run_id = p_run and p.strategy = h.rule and p.symbol = h.symbol and p.opened_session is not distinct from h.opened_session and p.line is not distinct from h.line
             and p.session >= g.booked and p.avg_cost > 0 order by p.session limit 1) since on true
         where g.qty > 0 and g.px > 0
           -- 0132: not the sale of another stock that has this name only now
@@ -384,7 +393,8 @@ begin
              case when r.ratio is null and h.ratio <> 1 then coalesce(x.sold_qty, h.qty)  -- 0132: a merger's fraction is paid in cash
                   when r.ratio is null then coalesce(h.qty, x.sold_qty) else coalesce(x.sold_qty, h.qty * r.ratio) end as qty
       from (select round(exp(sum(ln(s.ratio))), 12) as ratio from splits s
-             where s.symbol = h.symbol and s.booked > h.held_session and s.id < x.last_id) r
+             where s.symbol = h.symbol and s.booked > h.held_session and s.id < x.last_id
+               and (v_changes is null or (kaibot.symbol_now(v_changes, h.held_was, h.held_at, s.id)).symbol = s.was)) r
     ) y
     where h.closed_session is not null
     order by h.closed_session desc, h.rule, h.symbol
@@ -427,10 +437,10 @@ begin
     select * from kaibot.events_now(p_run, v_changes) where v_changes is not null
   ), pos as not materialized (
     select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends,
-           p.symbol as was, 0::bigint as at, 1::numeric as ratio, null::jsonb as costs, null::bigint as joined
+           p.symbol as was, 0::bigint as at, 1::numeric as ratio, null::jsonb as costs, null::bigint as joined, null::bigint as line
       from kaibot.ledger_position p where p.run_id = p_run and p.symbol <> all (v_names)
     union all
-    select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends, p.was, p.at, p.ratio, p.costs, p.joined
+    select p.run_id, p.session, p.strategy, p.symbol, p.qty, p.avg_cost, p.mark, p.opened_session, p.dividends, p.was, p.at, p.ratio, p.costs, p.joined, p.line
       from pos_changed p where v_changes is not null
   ), ev as not materialized (
     select e.id, e.run_id, e.type, e.ts, e.payload, e.payload->>'symbol' as was, 1::numeric as ratio from kaibot.event e
@@ -438,7 +448,7 @@ begin
     union all
     select e.id, e.run_id, e.type, e.ts, e.payload, e.was, e.ratio from ev_changed e where v_changes is not null
   ), splits as (  -- 0122: each split booked for the run, and the first close that holds it
-    select e.id, e.payload->>'symbol' as symbol, (e.payload->>'ratio')::numeric as ratio,
+    select e.id, e.payload->>'symbol' as symbol, e.was, (e.payload->>'ratio')::numeric as ratio,
            coalesce((select min(l.session) from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts), 'infinity'::date) as booked
       from ev e
      where e.run_id = p_run and e.type = 'split_booked' and jsonb_typeof(e.payload->'ratio') = 'number'
@@ -449,18 +459,20 @@ begin
         select p.strategy as rule, p.symbol, p.opened_session, b.booked, round(sum((e.payload->>'cash')::numeric * p.qty / t.qty), 4) as usd,
                coalesce((select greatest(n.dividends - p.dividends, 0) from pos n  -- a last row without shares may have it
                           where n.run_id = p_run and n.strategy = p.strategy and n.symbol = p.symbol and n.session = b.booked
-                            and n.opened_session is not distinct from p.opened_session), 0) as told
+                            and n.opened_session is not distinct from p.opened_session and n.line is not distinct from p.line), 0) as told
           from ev e
           cross join lateral (select min(l.session) as booked from kaibot.ledger_day l where l.run_id = p_run and l.ts >= e.ts) b
           cross join lateral (select max(l.session) as session from kaibot.ledger_day l where l.run_id = p_run and l.session < b.booked) v
           join pos p on p.run_id = p_run and p.session = v.session and p.symbol = e.payload->>'symbol' and p.qty > 0
+           and (v_changes is null or (kaibot.symbol_now(v_changes, p.was, p.at, e.id)).symbol = e.was or coalesce(p.costs ? e.was, false))  -- 0132: the name of that day too
           cross join lateral (select sum(q.qty) as qty from pos q
-                               where q.run_id = p_run and q.session = v.session and q.symbol = p.symbol and q.qty > 0) t
+                               where q.run_id = p_run and q.session = v.session and q.symbol = p.symbol and q.qty > 0
+                                 and (v_changes is null or (kaibot.symbol_now(v_changes, q.was, q.at, e.id)).symbol = e.was or coalesce(q.costs ? e.was, false))) t
          where e.run_id = p_run and e.type = 'dividend_booked' and jsonb_typeof(e.payload->'cash') = 'number'
            and coalesce(e.payload->>'note', '') not like 'paid for shares no longer held%'  -- booked after the sale, to the cash alone
            and not exists (select 1 from pos n where n.run_id = p_run and n.strategy = p.strategy and n.symbol = p.symbol
-                             and n.session = b.booked and n.qty > 0 and n.opened_session is not distinct from p.opened_session)
-         group by p.strategy, p.symbol, p.opened_session, b.booked, p.dividends) w
+                             and n.session = b.booked and n.qty > 0 and n.opened_session is not distinct from p.opened_session and n.line is not distinct from p.line)
+         group by p.strategy, p.symbol, p.opened_session, p.line, b.booked, p.dividends) w
      group by 1, 2, 3, 4
   ), moved as materialized (
     -- 0132: a spin-off takes a part of what its parent cost along to the new stock (R29-APP-2)
@@ -522,7 +534,8 @@ begin
       -- 0122: what a share cost at the last close before the sale, through the splits booked since
       -- 0132: for a sale of before a merger in the shares of then
       select coalesce(round(p.cost / (select round(exp(sum(ln(s.ratio))), 12) from splits s
-                              where s.symbol = o.symbol and s.booked > p.session and s.id < o.eid), 6), p.cost) as avg_cost
+                              where s.symbol = o.symbol and s.booked > p.session and s.id < o.eid
+                                and (v_changes is null or (kaibot.symbol_now(v_changes, p.was, p.at, s.id)).symbol = s.was or coalesce(p.costs ? s.was, false))), 6), p.cost) as avg_cost
         from (select p.*, case when v_changes is null then p.avg_cost
                                else round(case when o.eid < p.joined then coalesce((p.costs->>o.was)::numeric, p.avg_cost) else p.avg_cost end * o.ratio, 4) end as cost from pos p) p
        where p.run_id = p_run and p.strategy = o.rule and p.symbol = o.symbol and p.session < o.booked and p.qty > 0
@@ -614,12 +627,12 @@ begin
            select p.strategy, p.opened_session,
              (array_agg(p.dividends order by p.session desc))[1] as last_div,
              (select q.dividends from pos q where q.run_id = p_run and q.symbol = k.symbol
-                 and q.strategy = p.strategy and q.opened_session is not distinct from p.opened_session
+                 and q.strategy = p.strategy and q.opened_session is not distinct from p.opened_session and q.line is not distinct from p.line
                  and q.session = v_prev) as start_div
            from pos p
           where p.run_id = p_run and p.symbol = k.symbol and p.session <= v_last
             and (v_prev is null or p.session > v_prev)
-          group by p.strategy, p.opened_session) h) dv on true
+          group by p.strategy, p.opened_session, p.line) h) dv on true
      ) s)
   into v_weeks, v_total, v_stocks
   from wk w;
