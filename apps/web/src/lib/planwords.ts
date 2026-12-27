@@ -1,7 +1,10 @@
 // R8-APP-3: where an order of the plan stands, in words that stay true once its close is over, and why one was not sent
 // (kb_multiday_plan's `held`, from 0124; an older database sends none).
 import { etParts } from "../../api/_extsession";
-import { type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
+import { NAME } from "../brand/brand";
+import type { Run } from "./api";
+import { type BuyStop, type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
+import { saleAsked } from "./nextaction";
 import { closeMin } from "./nyse";
 
 /** The close these orders were for is over. */
@@ -45,6 +48,21 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
 }
+/** R23-APP-1: the plans with why no buy of theirs goes out as things stand: everything is to be sold (asked, not carried out yet: the
+ *  command can still be refused), the run has ended, or it is paused. The push says the same (0131 kaibot.notify_handle). An order
+ *  that is not at the broker says so too. A plan whose close is over is not explained by what was asked since. */
+export function withStop(plans: Plan[], run: Pick<Run, "status" | "unsure">, pending: readonly { kind: string }[] | null | undefined, now: Date = new Date()): Plan[] {
+  const sale = saleAsked(pending)?.kind;
+  return plans.map((p) => {
+    const over = closeOver(p.fillsAt, now), stop: BuyStop | null = !["scheduled", "running", "paused"].includes(run.status) ? "ended" : over ? null
+      : sale ? (sale === "new_run" ? sale : "sale") : run.status === "paused" && !run.unsure ? "paused" : null;
+    const held = over || !stop || stop === "paused" ? null : stop === "ended" ? "the run was paused or had ended" : "flatten and stop pending";
+    return !stop ? p : { ...p, stop, orders: held ? p.orders.map((o) => (!o.held && o.sharesTarget > o.sharesNow && ["planned", "deferred"].includes(o.state) ? { ...o, held } : o)) : p.orders };
+  });
+}
+export const STOP_ROW = { sale: "everything is to be sold, as you asked", new_run: "everything is to be sold, for the new run", ended: "the run has ended" };
+const WAITS = "While that waits, this run buys nothing.";
+export const STOP_TEXT = { sale: `You asked ${NAME} to sell everything. ${WAITS}`, new_run: `You asked for a new run: ${NAME} is to sell everything first. ${WAITS}`, ended: "The run has ended: nothing of this decision is sent." };
 /** R15-APP-4, R15-APP-6, round 16: why buys that were decided have no order in the plan, from 0126 and 0127; an older database says
  *  nothing. The push says the same (0127 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out. */
 export function leftOut(p: Pick<Plan, "paused" | "unaffordable" | "overOrders">): { short: string; text: string[] } | null {

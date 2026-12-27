@@ -51,6 +51,9 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0129", "public.kb_book"): (1, "the last comparison goes on with what is left of it (R18-APP-1)"),
     # each of these lines is back with the last check-in's time in the key and the tag, once for each outage (R19-APP-1)
     ("0130", "kaibot.notify_due"): (4, "'kaibo is not running' and 'Orders are due': the key and the tag of each"),
+    # only added to: the plan's words while everything is to be sold, and a held buy's reason (R23-APP-1)
+    ("0131", "kaibot.notify_handle"): (0, "every line of 0128's body is there"),
+    ("0131", "kaibot.notify_held_words"): (0, "every line of 0124's body is there"),
 }
 
 

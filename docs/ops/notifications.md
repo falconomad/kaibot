@@ -24,6 +24,11 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
   many as there are free places (`kaibot.notify_config.max_names`, 30 as in `config/profiles.yaml`, or the run's own
   rule's "at most N stocks" when that is fewer, 0127; less the stocks kept) and says "up to": cash can make it fewer (4 Dec: 24 free places, 20 bought). The order notifications and the
   summary say what was really bought.
+- Everything is to be sold (0131, R23-APP-1): while "Sell everything" or a new run waits (pressed after the close it waits for the
+  open), the plan names no stocks: **Plan for Wed 30 Dec: no buys as it stands** · You asked kaibo to sell everything. While that
+  waits, this run buys nothing. It says what was asked, not what will be: when the command is refused, the reminder names the
+  orders that go out. Of a run that has ended: **No orders on Wed 30 Dec: the run has ended**. A plan that was sent before the
+  press stays as it was. A paused run's plan says that no buy goes out until you resume.
 - Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
   longest hold) decided that evening (`multi_day_price_exit`). A decision with nothing to name says "Nothing to sell or
   buy on <day>": sizes may still be adjusted at the close. A sale by such a line on a day without a decision has no plan
