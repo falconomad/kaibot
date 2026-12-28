@@ -36,7 +36,7 @@ describe("reading the heartbeat", () => {
   it("the market filter is reported while the engine itself is active", () => {
     const b = engineBlock(hb("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold"));
     expect([b.state, b.code]).toEqual(["active", "market_filter_off"]);
-    expect(blockWords(b)).toBe("market filter off");
+    expect(blockWords(b)).toBe("the market is weak");
     expect(blockDetail(b)).toBe("The market is weak (most often: SPY is below its 200-day average), so the rule buys nothing new, and buys left over from the last plan wait. Sales still go out.");
   });
   it("an unknown code, 'reducing only' or 'halted' with no code, and the older shapes: blocked, reason not known here", () => {

@@ -163,7 +163,7 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
       { key: ["book", 7], data: book }] });
     const t = text(html);
     expect(t).toContain("Sent late, at the close of Tue 24 Nov.");
-    expect(t).toContain("NVDA was left out: the market check is off");
+    expect(t).toContain("NVDA was left out: the market is weak");
     expect(t).not.toContain("late_of");
     expect(glitches(html)).toEqual([]);
   });

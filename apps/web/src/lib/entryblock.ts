@@ -50,7 +50,7 @@ const WORDS = {
   daily_stop: "daily stop reached",
   config_refused: "strategy settings refused",
   data_check: "daily prices failed a check",
-  market_filter_off: "market filter off",
+  market_filter_off: "the market is weak",
   positions_unread: "can't read the broker's positions",
   // R15-APP-3, R15-APP-4: engine/state.py REPORTED_HOLDS, given only when nothing above is in force (trading_state stays active)
   account_restricted: "Alpaca restricts the paper account",

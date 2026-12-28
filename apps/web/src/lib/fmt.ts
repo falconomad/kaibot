@@ -74,5 +74,8 @@ export const day = (isoDate: string) => dateWord(isoDate);
 export const R = (pnl: number | null, risk: number | null) =>
   pnl === null || !risk ? "—" : (pnl >= 0 ? "+" : "−") + Math.abs(pnl / risk).toFixed(1) + "R";
 /** The time of day here, always in 24 hours ("18:40"): one clock on every page (audit 8, W8-14), also after
- *  travelling with the page open (R26-APP-1). */
-export const atClock = (ms: number) => gb(viewerZone(), "clock").format(ms);
+ *  travelling with the page open (R26-APP-1). Of another day with its day: "Fri 1 Jan, 01:30" (R61-PHONE-2). */
+export const atClock = (ms: number) => {
+  const z = viewerZone(), at = gb(z, "clock").format(ms), of = gb(z, "day"), p = parts(new Date(ms), z);
+  return of.format(ms) === of.format(Date.now()) ? at : `${p.weekday} ${p.day} ${p.month}, ${at}`;
+};

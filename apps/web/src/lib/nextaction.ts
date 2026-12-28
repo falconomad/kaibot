@@ -224,7 +224,7 @@ export function nextAction(x: NextInput): string | null {
       .filter((s) => !carries.some((e) => /^sold/.test(String(obj(e.payload?.skipped)?.[s]))));
     if (state === "sent" && missing.length) {
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
-        ? "market filter off" : null);
+        ? "the market is weak" : null);
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
       // what the engine left out at today's send is not sent again today
