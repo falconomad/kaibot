@@ -103,6 +103,7 @@ COPIED = {
              "kaibot.notify_places(bigint, timestamptz)": ("0127", "58418ada42e1"),
              "kaibot.plan_limits(bigint, jsonb, boolean)": ("0137", "8555fc1a6bbf"),
              "public.kb_multiday_plan(bigint)": ("0133", "f0295c915c0d")},
+    "0140": {"public.kb_book_closed(bigint, int)": ("0136", "3204d17a7427")},
 }
 
 

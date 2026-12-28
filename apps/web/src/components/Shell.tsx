@@ -21,7 +21,7 @@ import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
 import { OFFLINE, figuresStand } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
-import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { type Experiment, engineDetail, experimentTag, multiDayFrom, runExperiments } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
@@ -412,7 +412,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
-            exp={run.kind === "paper" ? experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.experiment) ?? null : null} md={md} />
+            exp={run.kind === "paper" ? runExperiments(run, o?.heartbeat).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
         <div className="spacer" />
