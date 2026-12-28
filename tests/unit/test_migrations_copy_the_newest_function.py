@@ -110,6 +110,8 @@ COPIED = {
              "kaibot.notify_due(timestamptz)": ("0133", "edbb99925911"),
              "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0139", "4d0008c8371b"),
              "kaibot.plan_limits(bigint, jsonb, boolean)": ("0139", "35c223d96f32")},
+    "0143": {"kaibot.plan_known(bigint, open text[], waits jsonb)": ("0142", "3ce4cb4ee576"),
+             "kaibot.plan_left_out(bigint, text, date)": ("0133", "ae976d242fc4")},
 }
 
 

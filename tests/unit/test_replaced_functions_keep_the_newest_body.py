@@ -89,6 +89,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0141", "kaibot.notify_order_text"): (1, "the cost of a new share on a split's day"),
     ("0142", "kaibot.notify_due"): (3, "the summary of 'Sell everything' waits for all of it (R67-WEB-1)"),
     ("0142", "kaibot.plan_limits"): (1, "a late decision has no plan of its own yet (R71-PHONE-1)"),
+    ("0143", "kaibot.plan_known"): (1, "the week of the size changes stays the decision's own (R72-WEB-1)"),
 }
 
 
