@@ -50,7 +50,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const base = { series, book, orderQ, runStart, paper };
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions.
   if (series.isError) return { ...base, state: "error" as const };
-  if (series.isPending || !overview || rp.isLoading) return { ...base, state: "loading" as const };
+  if (series.isPending || !overview) return { ...base, state: "loading" as const };
   // A replay (or a run before the ledger) has no marked closes: its line is the realised results by day, as on Home.
   const marked: SeriesPoint[] = (series.data ?? []).filter((p) => p.marked).length ? series.data!
     : curve(run.amount_usd, daily).map((c) => ({ session: c.session, closeEquity: c.pot, marked: false }));
