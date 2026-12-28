@@ -25,7 +25,7 @@
 import type { Overview, Run } from "./api";
 import type { Curve } from "./model";
 import { money, etDay } from "./fmt";
-import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow, splitLike } from "./book";
+import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow, sinceLabel, splitLike } from "./book";
 
 /** Prices older than this are not live any more (three missed polls). */
 export const STALE_MS = 30_000;
@@ -181,13 +181,15 @@ export function liveBook(book: Book | null | undefined, marks: Marks | null | un
   // QUIET_MS: its price stands, and its row says the trade's time.
   const today = etDay(now);
   // W6-8 (#1598): a row's "today" starts from the book's close mark, as the pot's does, so the rows add up
+  // R49-WEB-2: after days without a booked close (the engine was off) that close is not yesterday's: then the price service's own
+  const gap = sinceLabel(book.session, today) !== "today";
   const by: Marks["by"] = {};
   for (const [sym, m] of Object.entries(marks.by)) {
     const mark = book.positions.find((p) => p.symbol === sym && p.mark > 0)?.mark;
     const at = m.at !== undefined && Number.isFinite(m.at) ? m.at : null;
     if (at !== null && etDay(at) < today && mark !== undefined) by[sym] = { ...m, price: mark, prevClose: null, closeOnly: true };
-    else if (at !== null && now - at > QUIET_MS) by[sym] = { ...m, prevClose: mark ?? m.prevClose, quietAt: at };
-    else by[sym] = { ...m, prevClose: mark ?? m.prevClose };
+    else if (at !== null && now - at > QUIET_MS) by[sym] = { ...m, prevClose: gap ? m.prevClose : mark ?? m.prevClose, quietAt: at };
+    else by[sym] = { ...m, prevClose: gap ? m.prevClose : mark ?? m.prevClose };
   }
   const dayPnl = book.positions.reduce((a, p) => a + p.qty * (by[p.symbol].price - p.mark), 0);
   return { ...marks, by, pot: close + dayPnl, dayPnl, dayPct: close ? (dayPnl / close) * 100 : 0 };
@@ -217,7 +219,7 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
   if (!book?.session || !book.positions.length || !l) return null;
   const at = Date.parse(l.ts), today = etDay(now);
   // R5-APP-1: a book that heldBook made of this very row (`now`) is priced by it too, whatever else the row lists
-  const old = etDay(at) !== today;
+  const old = etDay(at) !== today, gap = sinceLabel(book.session, today) !== "today"; // R49-WEB-2: that close is not yesterday's
   if (!Number.isFinite(at) || (!book.now && (old || book.session >= today))) return null;
   const m = parseMinuteBook(l.multi_day);
   if (!m || (!book.now && (m.settling.length || m.positions.length !== book.positions.length))) return null;
@@ -229,7 +231,7 @@ export function engineMarks(book: Book | null | undefined, o: Pick<Overview, "le
     if (!x || !(Math.abs(x.qty - p.qty) < 1e-6)) return null;
     const q = (by[p.symbol]?.qty ?? 0) + p.qty;
     if (by[p.symbol] && by[p.symbol].price !== x.mark) return null; // one stock, one price
-    by[p.symbol] = { qty: q, price: x.mark, prevClose: p.mark > 0 && !old ? p.mark : null, ...(old ? { quietAt: at } : {}) };
+    by[p.symbol] = { qty: q, price: x.mark, prevClose: p.mark > 0 && !old && !gap ? p.mark : null, ...(old ? { quietAt: at } : {}) };
   }
   return { at, by, pot: Math.min(l.equity_venue, l.equity_shadow) };
 }
@@ -277,7 +279,7 @@ export function potLive(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" 
   series?: SeriesPoint[] | null, marks?: Marks | null, now = new Date()): PotNow & { live: LiveBook | null; engine: EngineBook | null; fresh: Fresh | null } {
   book = heldBook(book, o?.ledger); // R5-APP-1: before the live prices, whose list is the last close's too
   const live = liveBook(book, marks, o, now.getTime());
-  if (live) return { pot: live.pot, dayPnl: live.dayPnl, dayPct: live.dayPct, dayLabel: "today", today: true, positions: {}, source: "book", from: null,
+  if (live) return { pot: live.pot, dayPnl: live.dayPnl, dayPct: live.dayPct, dayLabel: sinceLabel(book!.session!, etDay(now)), today: true, positions: {}, source: "book", from: null,
     live, engine: null, fresh: { kind: "live", at: live.streamAt ?? live.at } };
   const p = potNow(run, o, book, series, now), f = p.from;
   const engine = f?.kind === "engine" && p.source === "book" ? engineMarks(book, o, now.getTime()) : null;

@@ -4,7 +4,7 @@ import type { Overview, Run } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { type Marks, potLive } from "./marks";
 
-export interface RunDay { usd: number; /** "today", or "on Mon 21 Dec" */ label: string }
+export interface RunDay { usd: number; /** "today", "on Mon 21 Dec", or "since Fri 18 Dec" */ label: string }
 /** Null while the overview or the book has not been read, and for a run without a figure of its own yet. */
 export function runDay(run: Run, o: Overview | undefined, book: Book | null | undefined, series?: SeriesPoint[] | null, marks?: Marks | null, now = new Date()): RunDay | null {
   if (run.kind !== "paper" || !o || book === undefined) return null;

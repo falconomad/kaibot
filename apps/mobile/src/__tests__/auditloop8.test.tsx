@@ -58,11 +58,11 @@ test("R8-APP-2: a tapped notification shows the run it is about, whatever this p
   localStorage.setItem("kb.run", "3");
   await draw(<RunProvider><Which /></RunProvider>, { seeds: [{ key: ["runs"], data: [NEW, OLD] }] });
   expect(screen.getByTestId("which")).toHaveTextContent("Old run");
-  await act(async () => { expect(pageOfRun("/activity?run=7")).toBe("/activity"); });
+  await act(async () => { expect(pageOfRun("/activity?run=7")).toBe("/activity?symbol="); });
   await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("New run")); expect(localStorage.getItem("kb.run")).toBeNull();
-  await act(async () => { expect(pageOfRun("/activity?show=orders&run=3")).toBe("/activity?show=orders"); });
+  await act(async () => { expect(pageOfRun("/activity?show=orders&run=3")).toBe("/activity?show=orders&symbol="); });
   await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("Old run")); expect(localStorage.getItem("kb.run")).toBeNull(); // shown, not kept
-  await act(async () => { expect(pageOfRun("/activity")).toBe("/activity"); }); // one from before the update names no run: the one in progress
+  await act(async () => { expect(pageOfRun("/activity")).toBe("/activity?symbol="); }); // one from before the update names no run: the one in progress
   await waitFor(() => expect(screen.getByTestId("which")).toHaveTextContent("New run"));
   await act(async () => { expect([pageOfRun("/safety"), pageOfRun("/side/5"), pageOfRun("/")]).toEqual(["/safety", "/side/5", "/"]); });
   expect(screen.getByTestId("which")).toHaveTextContent("New run");

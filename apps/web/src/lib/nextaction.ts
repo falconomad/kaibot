@@ -15,6 +15,7 @@
 //   when cached, else the heartbeat's `next_open`, else NYSE days from lib/nyse.ts (weekdays without the holidays).
 // Orders go out in the 15:50-15:57 ET window of their session (engine/live_daily.py SEND_FROM / SEND_UNTIL). On an
 // early-close day (lib/nyse.ts EARLY_CLOSES) the window is the close minus 10 to minus 3 minutes: 12:50-12:57 ET.
+import { refusedSales } from "./refusedsales";
 import { needsStop } from "./exits";
 import { blockWords, engineBlock } from "./entryblock";
 import { MAYBE_PAUSED } from "./pausewords";
@@ -211,6 +212,8 @@ export function nextAction(x: NextInput): string | null {
       const head = `Next: any orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
+    const again = refusedSales(x.events, name); // R49-WEB-1: a refused sale goes out at the next session, whatever comes after it
+    if (again && sendDay && sendDay > again.session && (!fill || again.session >= fill)) return `Next: the sale of ${again.names.join(", ")} is tried again ${at(sendDay)}`;
     const missing = Array.isArray(st?.short) ? st.short : [];
     if (state === "sent" && missing.length) {
       const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name

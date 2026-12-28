@@ -267,11 +267,15 @@ export function bookTotals(b: Book) {
 
 const sessionDay = (s: string) => dateWord(s); // #1328
 
+/** R49-WEB-2: the words for a change from the close of `from` to `day`: `one` ("today") only when no trading day lies between.
+ *  After a session without a booked close (the engine was off) it is the change of several days. */
+export const sinceLabel = (from: string, day: string, one = "today") => (tradingDayFrom(addDays(from, 1)) < day ? `since ${sessionDay(from)}` : one);
+
 export interface PotNow {
   pot: number;
   /** The day's change; null until the book has been read: without its last close the whole run's gain would pass for today's. */
   dayPnl: number | null; dayPct: number | null;
-  /** "today", or "on Wed, Nov 18" when the change shown is the last session's (before the next session starts). */
+  /** "today", "since Fri 18 Dec" after a session without a booked close, or "on Wed, Nov 18" when the change shown is the last session's (before the next session starts). */
   dayLabel: string; today: boolean;
   /** The intraday ledger's positions (today's only). */
   positions: Record<string, LedgerPos>;
@@ -314,7 +318,7 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
     // in the session: the engine's minute ledger is the whole run marked live (its start equity is the last ledger
     // close, multi-day sleeves at the latest price: engine/core.py equity_now), so today = it less the last close
     const d = ledgerPot - close;
-    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: isNow ? "today" : `on ${sessionDay(day)}`, today: isNow, positions, source: "book",
+    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: sinceLabel(book.session, day, isNow ? "today" : `on ${sessionDay(day)}`), today: isNow, positions, source: "book",
       from: { kind: "engine", ts: l!.ts } };
   }
   // R7-APP-1: a series read more than one close before the book lacks the close before it: then the book's own
@@ -322,7 +326,7 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
   const old = !!known && !series!.some((p) => p.session === book.session) && tradingDayFrom(addDays(known.session, 1)) < book.session;
   const prior = (old ? book.prevClose : null) ?? known?.closeEquity ?? book.prevClose ?? run.amount_usd;
   const d = close - prior;
-  const isToday = book.session >= today;
-  return { pot: close, dayPnl: d, dayPct: prior ? (d / prior) * 100 : 0, dayLabel: isToday ? "today" : `on ${sessionDay(book.session)}`,
+  const isToday = book.session >= today, one = isToday ? "today" : `on ${sessionDay(book.session)}`;
+  return { pot: close, dayPnl: d, dayPct: prior ? (d / prior) * 100 : 0, dayLabel: known && !old ? sinceLabel(known.session, book.session, one) : one,
     today: isToday, positions, source: "book", from: { kind: "close", session: book.session } };
 }

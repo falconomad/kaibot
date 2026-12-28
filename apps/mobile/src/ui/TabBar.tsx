@@ -12,7 +12,7 @@ import { T } from "./Text";
 import { buzz, useEdges } from "./platform";
 
 /** The last address seen under each tab, so a tab opens where its owner left it; a tap on the open tab goes to its first. */
-const UNDER_MORE = ["/more", "/results", "/settings", "/how", "/side"];
+const UNDER_MORE = ["/more", "/results", "/settings", "/how"];
 const lastIn = new Map<Tab, string>();
 export function TabBar() {
   const t = useTheme(), edge = useEdges(), path = usePathname(), here = tabOf(path), facts = useFrame()?.facts;
