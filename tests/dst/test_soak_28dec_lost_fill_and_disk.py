@@ -28,10 +28,8 @@ def test_a_lost_buys_fill_listed_a_day_late_is_booked():
 
 
 def test_without_the_longer_read_the_fill_stays_unbooked(monkeypatch):
-    """The teeth: old fills of a watched order left out again, as before."""
-    monkeypatch.setattr(OrderManager, "_late_lost", lambda self, rows, before: (
-        [a for a in rows if a["transaction_time"] >= before.isoformat() or str(a.get("order_id")) in self.by_id],
-        set()))
+    """The teeth: no read of its own for the watched order's fills, as before."""
+    monkeypatch.setattr(OrderManager, "_late_lost", lambda self, before: [])
     res = run_seed(913289748, week=SUMMER, book_loop=True, liveness=True)
     assert any("executions are not booked" in v for v in res.violations), res.report()
 

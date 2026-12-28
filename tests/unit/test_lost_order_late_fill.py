@@ -225,3 +225,62 @@ def test_the_longer_read_ends_with_the_watch():
     v.acts.insert(0, held_back)
     om.read_fills()
     assert r.state is St.REJECTED and len(booked) == 1 and not om.foreign
+
+
+def _lost_sale():
+    """As `_lost`, for a sale of B; a day later another order's fill is booked."""
+    clock = Clock(T0)
+    coid = client_order_id(7, "trend_momentum", "B", DAY, "sell", 1)
+    v = Venue(clock, coid)
+    booked: list = []
+    om = OrderManager(v, Journal(now=clock), clock, on_fill=lambda f, r: booked.append(f), position=lambda s: 0.0)
+    r = om.submit(OrderRequest("B", "sell", 23, "market", "day", coid), strategy="trend_momentum", purpose="target",
+                  session=DAY)
+    for _ in range(3):
+        om.sync()
+        clock.advance(seconds=61)
+    assert r.state is St.REJECTED and r.reason.startswith("lost"), r
+    old = {"symbol": "B", "side": "sell", "qty": "23", "price": "98", "transaction_time": clock().isoformat()}
+    clock.advance(hours=24)
+    _other_order_fills(clock, v, om, booked)
+    return clock, v, om, r, booked, old
+
+
+def test_a_fail_safes_missed_sale_is_kept_beside_a_lost_sale():
+    """QA on the first repair: a fail-safe's late-listed sale (`look`, R19-ENGINE-3) of the stock whose own sale is on
+    the lost watch was left out as "an old fill of another order", and the engine halted on the difference."""
+    for error in (None, BrokerError(404, "not found")):
+        clock, v, om, r, booked, old = _lost_sale()
+        v.order_error = error
+        v.acts.insert(0, {"id": "s1", "order_id": "x9", **old})
+        om.look = {"B": T0 - timedelta(days=1)}
+        om.read_fills()
+        assert "s1" in om.foreign and r.state is St.REJECTED and len(booked) == 1
+
+
+def test_a_longer_read_that_fails_costs_the_usual_read_nothing():
+    clock, v, _, om, r, booked = _lost()
+    clock.advance(hours=24)
+    _other_order_fills(clock, v, om, booked)
+    usual = v.activities
+
+    def activities(after=None, types=("FILL",)):
+        if after < clock() - timedelta(hours=12):
+            raise BrokerError(0, "truncated")
+        return usual(after, types)
+    v.activities = activities
+    v.acts.append({**v.acts[-1], "id": "a3", "order_id": "x5", "transaction_time": clock().isoformat()})
+    om.errors.clear()
+    om.read_fills()
+    assert "a3" in om.foreign and om.errors == []
+
+
+def test_an_old_fill_that_cannot_be_read_does_not_come_back():
+    clock, v, _, om, r, booked = _lost()
+    bad = {"id": "b9", "order_id": "x3", "symbol": "B", "side": "buy", "qty": "inf", "price": "98",
+           "transaction_time": clock().isoformat()}
+    clock.advance(hours=24)
+    _other_order_fills(clock, v, om, booked)
+    v.acts.insert(0, bad)
+    om.read_fills()
+    assert not om.foreign and len(booked) == 1
