@@ -212,8 +212,18 @@ def test_an_invite_that_expires_before_the_click_is_refused(db):  # noqa: F811
     assert j("select public.kb_me();", uid=NEWBIE)["member"] is False
 
 
+@pytest.fixture
+def newest_functions():
+    """0048 puts its own bodies of these two back (0123 has replaced them): both return after it."""
+    now = psql("select string_agg(pg_get_functiondef(p.oid), E';\\n') from pg_proc p "
+               "join pg_namespace n on n.oid = p.pronamespace "
+               "where n.nspname = 'kaibot' and p.proname in ('invite_admit', 'invite_redeem');", role=None)
+    yield
+    psql(now + ";", role=None)
+
+
 @needs_pg
-def test_reapplying_holds_a_pending_signup_made_before_0048(db):  # noqa: F811
+def test_reapplying_holds_a_pending_signup_made_before_0048(db, newest_functions):  # noqa: F811
     """A sign-up admitted before 0048 has no admitted_id. The file's one update holds its open invite for it, so its
     link still works; a confirmed account, a revoked or an expired invite is left alone. Re-running the whole file is
     safe (it is one idempotent transaction)."""

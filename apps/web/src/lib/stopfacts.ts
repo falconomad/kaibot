@@ -72,9 +72,9 @@ const names = (s: string[], max = 6) => (s.length > max ? `${s.slice(0, max).joi
 export const pctText = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
 /** "at its weekly decision" / "at its next decision", and at a price where the rule has one */
 export const atDecision = (f: StopFacts) => `at its ${f.cadence === "two_weeks" ? "decision every two weeks" : `${f.cadence ?? "next"} decision`}${f.prices ? ", or at a price of its own, which it checks after each close" : ""}`;
-/** A stop order is at the broker (or being placed again) for at least one holding. */
 /** The stocks the book holds; null while it has not been read. */
 export const heldNames = (f: StopFacts) => (f.known ? [...f.resting, ...f.rearming, ...f.missing, ...f.byDesign] : null);
+/** A stop order is at the broker (or being placed again) for at least one holding. */
 export const anyStop = (f: StopFacts) => f.known && f.resting.length + f.rearming.length > 0;
 /** Every holding is without a stop order by design. */
 export const allByDesign = (f: StopFacts) => f.known && f.n > 0 && f.byDesign.length === f.n;
