@@ -52,6 +52,9 @@ describe("#1325 orders from fills", () => {
     expect(summaryText(daySummary(o, plan))).toBe("Planned orders · 2 sold, 0 bought · all filled");
     expect(summaryText(daySummary(o, []))).toBe("2 sold, 0 bought"); // no plan for that day: not called weekly
     expect(summaryText(daySummary(o, plan, 1))).toBe("Planned orders · 2 sold, 0 bought · 1 not filled at the close");
+    // R69-WEB-1: "Sell everything" minutes later: the plan is filled, but one of the other sales can still be open
+    const all = groupOrders([...DEC9, F("2026-12-09T20:56:00Z", "sell", 3, 100, "KO", null, null)], SOLD);
+    expect(summaryText(daySummary(all, plan))).toBe("Planned orders · 3 sold, 0 bought");
   });
   it("helpers", () => {
     expect(sharesText(1)).toBe("1 share");

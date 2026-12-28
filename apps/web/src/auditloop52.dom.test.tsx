@@ -51,7 +51,7 @@ describe("R53-PHONE-1: a stock sold again on a later day", () => {
   });
   it("and is no carried buy on hold", () => {
     expect(next([carry("2026-12-31", { KO: SOLD, NEE: SOLD }, { risk_off: true })])).toBe(WEEKLY);
-    expect(next([carry("2026-12-31", { KO: SOLD }, { risk_off: true })])).toBe("Next: carried buys on hold, the market is weak");
+    expect(next([carry("2026-12-31", { KO: SOLD }, { risk_off: true })])).toBe("Next: carried buys on hold, the market was weak at the last check");
   });
 });
 
