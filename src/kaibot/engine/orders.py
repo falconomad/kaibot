@@ -771,9 +771,13 @@ class OrderManager:
 
     def watching(self) -> bool:
         """#535: an order called lost is still under watch (LOST_WATCH): its fills must still be read."""
+        return bool(self._watched())
+
+    def _watched(self) -> list[OrderRecord]:
+        """#535: the orders called lost that are still under watch."""
         now = self.now()
-        return any((r := self.orders.get(c)) is not None and r.created and now - _ts(r.created) <= LOST_WATCH
-                   for c in self.lost)
+        return [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.created
+                and now - _ts(r.created) <= LOST_WATCH]
 
     def lost_today(self, symbol: str, strategy: str, side: str, now: datetime) -> OrderRecord | None:
         """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the sleeve's order on `side` called lost whose New
@@ -800,9 +804,7 @@ class OrderManager:
         oid = str(a.get("order_id") or "")
         if not oid or not self.lost or oid in self.named:
             return None
-        now = self.now()
-        watched = [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.symbol == a.get("symbol")
-                   and r.side == a.get("side") and r.created and now - _ts(r.created) <= LOST_WATCH]
+        watched = [r for r in self._watched() if r.symbol == a.get("symbol") and r.side == a.get("side")]
         if not watched:
             return None
         try:
@@ -1090,6 +1092,34 @@ class OrderManager:
                 and str(a.get("order_id")) not in self.by_id
                 and (t := _ts_or_none(a.get("transaction_time"))) is not None and look[a["symbol"]] <= t < before]
 
+    def _late_lost(self, before: datetime) -> list[dict]:
+        """Soak of 28 Dec 2026 (seed 913289748): the fills of an order called lost that `read_fills` no longer asks
+        for, because the venue listed them after a newer fill was booked (a day late, there): they were never read and
+        the shares stayed unbooked. Only while the order is under watch, and only fills `_claim` proves to be of a
+        watched order (its client order id): no other old fill comes back. A read of its own, as `_missed_sales` has:
+        the usual read, and what it does with every other fill, stays as it is, also when this one fails."""
+        lost = self._watched()
+        if not lost or (after := min(_ts(r.created) for r in lost) - FILL_LOOKBACK) >= before:
+            return []
+        try:
+            rows = self.broker.activities(after, types=("FILL",))
+        except BrokerError as e:  # tried again at the next read; not in `errors`: the usual read was answered
+            log.warning("fills of orders called lost, since %s: %s: %s", after, e.status, _reason(e))
+            return []
+        want, out = {(r.symbol, r.side) for r in lost}, []
+        for a in rows if isinstance(rows, list) else ():
+            if not isinstance(a, dict) or (a.get("symbol"), a.get("side")) not in want \
+                    or str(a.get("id")) in self.seen or str(a.get("id")) in self.foreign \
+                    or (t := _ts_or_none(a.get("transaction_time"))) is None or t >= before:
+                continue
+            try:
+                payloads.fill(a)
+            except PayloadError:
+                continue  # as the usual read, which never sees it
+            if str(a.get("order_id")) in self.by_id or self._claim(a) is not None:
+                out.append(a)
+        return out
+
     def read_fills(self) -> list[Fill]:
         look, self.look = self.look, {}
         after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK
@@ -1113,6 +1143,8 @@ class OrderManager:
             return []
         if look and after is not None:
             rows = self._missed_sales(look, after) + rows
+        if after is not None:
+            rows = self._late_lost(after) + rows
         for a in rows:
             if not isinstance(a, dict):  # #545: cannot even be named: counted, nothing booked
                 self._refused(f"activity:{len(self.invalid)}", f"an activity is not an object: {a!r}"[:200],
