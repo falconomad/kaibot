@@ -21,8 +21,8 @@ export interface Experiment {
   experiment: boolean;
   realMoney: boolean;
   level: string | null;
-  capPct: number | null;    // max_exposure_pct at the run's level
-  retirePct: number | null; // retire_drawdown_pct at the run's level
+  capPct: number | null;    // the running rule's own, else max_exposure_pct at the run's level
+  retirePct: number | null; // the same: its own, else retire_drawdown_pct at the level
   /** the verdict's date (registry `decided`, "2026-11-13"); null when the engine does not send it */
   decided?: string | null;
   /** the engine says the ten-year test is being run again (heartbeat `retest: true`); absent: its label stands */

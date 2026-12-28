@@ -12,6 +12,8 @@ import { spyGapText } from "./marks";
 import { curve } from "./model";
 import { type Sold, parseSold } from "./multiday";
 import { STALE } from "./poll";
+import { ownLimits } from "./rule";
+import { useRunProfile } from "../profiles/runs";
 import { type Contribution, type Order, type Period, type PeriodKey, type Week, arrowMoney, arrowPct, comparison, contributions, defaultPeriod, dm, figures, helpedHurt, ordersOf, periods,
   points, runOrders, spyGapIn, wdm, weeks } from "./results";
 
@@ -40,6 +42,7 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const series = useQuery({ queryKey: ["equity_series", run.id], queryFn: () => api.equitySeries(run.id), staleTime: STALE.daily, retry: false });
   const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: paper, staleTime: STALE.daily });
   const soldQ = useQuery({ queryKey: ["md-sold", run.id, 200], queryFn: () => api.bookClosed(run.id, 200), enabled: paper, staleTime: STALE.daily, retry: false });
+  const ended = paper && !LIVE.includes(run.status), rp = useRunProfile(run.id, ended);
   const daily = overview?.daily ?? [];
   const runStart = run.started_on ?? daily[0]?.session ?? null;
   const orderQ = useQuery({ queryKey: ["results-orders", run.id, runStart], enabled: !!runStart, staleTime: STALE.daily,
@@ -52,9 +55,10 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const marked: SeriesPoint[] = (series.data ?? []).filter((p) => p.marked).length ? series.data!
     : curve(run.amount_usd, daily).map((c) => ({ session: c.session, closeEquity: c.pot, marked: false }));
   const all = points(run.amount_usd, marked, daily);
-  const ended = paper && !LIVE.includes(run.status);
   const over = runOver(run);
-  const line = runEnd(overview, run)?.pct ?? null, off = line !== null && line >= 100; // S7-10 (#1650): lib/endline, the same as Home and Rule
+  // R58-WEB-2: an ended Custom run's own line; none while its rule is being read
+  const e = runEnd(overview, run), saved = ended && e?.source !== "book" && rp.data?.profile?.kind === "custom" ? ownLimits(rp.data.profile.current.settings).endPct : undefined;
+  const line = ended && rp.isPending && e?.source !== "book" ? null : saved ?? e?.pct ?? null, off = line !== null && line >= 100; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return { ...base, state: "empty" as const,
     text: firstResults(runStart) };

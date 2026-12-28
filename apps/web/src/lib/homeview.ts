@@ -7,7 +7,7 @@ import { RANGES, type RangeKey, changePct, chartCaption, rangesFor } from "./cha
 import { etToday } from "./derive";
 import { runEnd } from "./endline";
 import { dailyNote, showNote } from "./engineevents";
-import { engineDetail, experimentsFrom, multiDayFrom } from "./experiment";
+import { engineDetail, multiDayFrom, runExperiments } from "./experiment";
 import { bookFreshness, holdingsFreshness, newsFreshness } from "./freshness";
 import { holdingRows } from "./holdrows";
 import { type Marks, homeLine, investedShare, potLive } from "./marks";
@@ -77,9 +77,10 @@ export function homeView(x: HomeInput) {
     ? dailyNote(multiDayFrom(engineDetail(overview.heartbeat)), (events ?? []).filter((e) => e.run_id === null || e.run_id === run.id)) : null;
   const note = noteNow && showNote(noteNow) ? noteNow : null;
   // W-8 (#885): the running rule's own limits (the heartbeat's experiment row at the run's level), not the day rules'
-  const runExps = experimentsFrom(engineDetail(overview.heartbeat));
+  const runExps = runExperiments(run, overview.heartbeat);
   const runRule = runExps.find((e) => e.level === run.level) ?? runExps[0] ?? null;
-  const e = runEnd(overview, run), endL = e && e.pct < 100 ? e : null; // S7-10 (#1650): the one end line (lib/endline); R5-APP-3: 100% is off
+  // S7-10 (#1650): the one end line (lib/endline); R5-APP-3: 100% is off; R58-WEB-2: of an ended run only the engine's own figure, its rule is not read here
+  const e = runEnd(overview, run), endL = e && e.pct < 100 && !(ended && e.source !== "book") ? e : null;
   const allTime = pot - run.amount_usd;
   const src = live?.fresh?.kind ?? "none";
   // #604: one freshness rule for the pot, the holdings and the headlines (lib/freshness.ts); words only when not live

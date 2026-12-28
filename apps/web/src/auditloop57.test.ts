@@ -2,7 +2,9 @@
 // beside its label (R57-PHONE-2).
 import { describe, expect, it } from "vitest";
 import { experimentsFrom, runExperiments } from "./lib/experiment";
-import type { Heartbeat, Run } from "./lib/api";
+import { runEnd } from "./lib/endline";
+import { homeView } from "./lib/homeview";
+import type { Heartbeat, Overview, Run } from "./lib/api";
 
 const row = { strategy: "trend_momentum", label: "Custom paper run: not tested", evidence: null, experiment: true, level: "balanced", max_exposure_pct: 60, retire_drawdown_pct: 21 };
 const limits = { rule: "trend_momentum", gross_cap_pct: 20, book_line_pct: 8 };
@@ -22,5 +24,19 @@ describe("round 57", () => {
   });
   it("another rule's limits, or none sent: the row's", () => {
     for (const l of [{ ...limits, rule: "other" }, { rule: "trend_momentum" }, undefined]) expect(one({}, l)).toMatchObject({ capPct: 60, retirePct: 21 });
+  });
+  it("R58-WEB-1: the check-in's limits are not those of an ended run or a replay", () => {
+    const heartbeat = [{ process: "engine", ts: "2027-01-13T17:00:00Z", detail: { experiments: [row], multi_day: { limits } } }] as unknown as Heartbeat[];
+    const end = (over: Partial<Run>) => runEnd({ heartbeat }, { id: 7, kind: "paper", status: "running", level: "balanced", ...over } as Run)?.pct;
+    expect(end({})).toBe(8); expect(end({ status: "stopped" as Run["status"] })).toBe(21); expect(end({ kind: "replay", status: "completed" as Run["status"] })).toBe(21);
+  });
+  it("R58-WEB-1/2: Home names no limits of an ended run that the engine does not give", () => {
+    const heartbeat = [{ process: "engine", ts: "2027-01-13T17:00:00Z", detail: { experiments: [row], multi_day: { limits } } }] as unknown as Heartbeat[];
+    const view = (status: string) => {
+      const run = { id: 7, kind: "paper", status, level: "balanced", amount_usd: 10_000, created_at: "2026-12-01T10:00:00Z", started_on: "2026-12-01" } as unknown as Run;
+      const v = homeView({ run, runs: [run], overview: { run, heartbeat, daily: [], halts: [], pending_commands: [], segments: [] } as unknown as Overview, book: undefined, series: undefined, marks: null, stored: false, range: "ALL", watching: true, pricesAt: null });
+      return [v.runRule?.capPct ?? null, v.endL?.pct ?? null];
+    };
+    expect(view("running")).toEqual([20, 8]); expect(view("stopped")).toEqual([null, null]);
   });
 });
