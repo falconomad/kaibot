@@ -76,6 +76,16 @@ def test_the_summary_of_sell_everything_waits_for_all_of_it(kind):
 
 
 @needs_pg
+def test_so_does_the_summary_of_a_run_that_reached_its_own_end_line():
+    """R68-WEB-1: the engine sells there without a command; its book says whether anything is left."""
+    end, kept = ev(f"{DAY} 15:30:00+00", "multi_day_book_ended", {"own_line": True}), lambda n: ev(f"{DAY} 15:32:00+00", "positions_rewritten", {"sleeves": n})
+    day = lambda *s: of(told(*s, tick(f"{DAY} 15:40:00+00")), "summary")  # noqa: E731
+    assert day(end, flat("PFE"), kept(1)) == []
+    assert of(told(end, flat("PFE"), kept(1), tick(f"{DAY} 15:40:00+00"), tick(AFTER)), "summary") == ["Orders done: 1 sold, not everything is sold yet"]
+    assert day(end, flat("PFE"), kept(1), kept(0)) == day(end, flat("PFE")) == day(flat("PFE"), kept(1)) == ["Orders done: 1 sold, all filled"]
+
+
+@needs_pg
 def test_the_summary_of_every_other_send_is_as_before():
     say = lambda *s: of(told(*s, tick(f"{DAY} 21:05:00+00")), "summary")  # noqa: E731
     assert say(flat("PFE")) == say(ask("flatten_and_stop") + DONE, flat("PFE")) == ["Orders done: 1 sold, all filled"]

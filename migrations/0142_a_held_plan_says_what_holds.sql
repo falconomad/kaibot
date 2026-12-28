@@ -1,4 +1,4 @@
--- 0142 (frontend, 28 Dec 2026; audit loop, rounds 66 and 67): a plan notification held by quiet hours says what holds when they end,
+-- 0142 (frontend, 28 Dec 2026; audit loop, rounds 66 to 68): a plan notification held by quiet hours says what holds when they end,
 -- and "Orders done" waits for the whole of "Sell everything".
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -7,8 +7,8 @@
 -- What changes. `kaibot.notify_tick` (0120's body, R66-PHONE-1): the plan's notification is written when the engine decides, and quiet hours
 -- hold it until the morning. Paused, resumed or told to sell everything in between, it still said the night's words. Just before it is first
 -- sent it is now worked out once more and takes the words of that moment; nothing pressed, nothing changes. One sent at once keeps its words.
--- `kaibot.notify_due` (0133's body, R67-WEB-1): with "Sell everything" or a new run the engine reports each filled sale but no list of what it
--- sent. With one stock halted the summary said "18 sold, all filled" minutes later. It now waits until the command is done, or until 25
+-- `kaibot.notify_due` (0133's body, R67-WEB-1, R68-WEB-1): with "Sell everything", a new run or a run's own end line the engine reports each filled sale but no list of what it
+-- sent. With one stock halted the summary said "18 sold, all filled" minutes later. It now waits until all is sold, or until 25
 -- minutes after the close, and then says "not everything is sold yet".
 -- Two functions; their signatures and rights stay. No table, index or column. No key is new.
 -- Changes no order, size, price or stop. Creates no trial.
@@ -223,7 +223,10 @@ begin
                   bool_and(x.final_at is not null) as all_final,
                   max(x.run_id) as run_id, max(x.final_at) as last_final,
                   -- 0142 (R67-WEB-1): sales of "Sell everything" or of a new run that is not done; the engine names only those that were filled
-                  bool_or(x.purpose = 'flatten') and exists (select 1 from kaibot.command c where c.applied_at is null and c.kind in ('flatten_and_stop', 'new_run')) as selling
+                  -- (R68-WEB-1: and of a run that reached its own end line, while its book is not empty)
+                  bool_or(x.purpose = 'flatten') and (exists (select 1 from kaibot.command c where c.applied_at is null and c.kind in ('flatten_and_stop', 'new_run'))
+                    or exists (select 1 from kaibot.event b where b.run_id = max(x.run_id) and b.type = 'multi_day_book_ended')
+                       and coalesce((select kaibot.notify_num(p.payload->'sleeves') from kaibot.event p where p.run_id = max(x.run_id) and p.type = 'positions_rewritten' order by p.id desc limit 1), 0) > 0) as selling
              from kaibot.notify_order x
             where x.session >= today - 3 and x.purpose is distinct from 'stop'
             group by x.strategy, x.session loop

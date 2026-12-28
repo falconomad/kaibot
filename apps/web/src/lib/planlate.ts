@@ -64,6 +64,9 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
           time < sendUntil(pl.fillsAt) ? pl.stop && !pl.sized ? STOPPED[pl.stop] : "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
         skipped: [] });
     const c = lateSend(pl, carries), l = pl.last;
+    // R68-WEB-2: once a later session has tried again, only the reason is said: the buy may be done by then
+    const over = !!c && carries.some((x) => x.rule === pl.rule && x.session > c.session);
+    const left = (w: string) => { const s = skipText(w, true).text; return over ? s.slice(0, s.lastIndexOf("; ")) : s; };
     // R10-APP-1: the engine writes that event before it looks whether buying is allowed: a pause or a stop held its buys back
     const [why] = l && l.session && !Object.keys(l.sent).length && !Object.keys(l.bought).length ? Object.values(l.held) : [];
     if (c && pl.fillsAt && l?.session && typeof why === "string")
@@ -73,7 +76,7 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
     else if (c && pl.fillsAt)
       out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: `Sent late, at the close of ${short(c.session)}`,
         text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. They ${c.session === today ? "go" : "went"} out once, at the close of ${short(c.session)}, sized at that day's prices.`,
-        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: skipText(why, true).text })) });
+        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: left(why) })) });
     return out;
   });
 }
