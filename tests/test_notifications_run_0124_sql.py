@@ -45,7 +45,7 @@ def tick(ts: str) -> str:
 
 
 def told(*steps: str) -> list[dict]:
-    sql = "begin;\n" + SEED + DEVICE + "\n" + "\n".join(steps) + """
+    sql = "begin;\ndelete from kaibot.notify_delivery; delete from kaibot.notify_message;\n" + SEED + DEVICE + "\n" + "\n".join(steps) + """
       select coalesce(jsonb_agg(jsonb_build_object('key', m.key, 'category', m.category, 'title', m.title, 'body', m.body, 'tag', m.tag,
         'run', case when m.url = '/activity?run=' || :r1 then 1 when m.url like '/activity?run=%' then 2 end, 'url', m.url) order by m.id), '[]')
         from kaibot.notify_message m;

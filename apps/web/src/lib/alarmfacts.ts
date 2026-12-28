@@ -7,6 +7,7 @@ import { ruleName } from "./explain";
 import { unjudged } from "./eventcause";
 import { day, dateEt } from "./fmt";
 import type { StatusFact } from "./statusrows";
+import { refusedSales } from "./refusedsales";
 import type { StopFacts } from "./stopfacts";
 
 type Ev = Health["events"][number];
@@ -37,6 +38,19 @@ function unjudgedFact(events: Ev[], run: Run, stops: StopFacts): StatusFact[] {
     ...why.map((p) => ({ p, muted: true, small: true, hint: "engine note" }))] }];
 }
 
+/** R49-WEB-1: a refused sale, for as long as the stock is held. The engine's check-in carries only the buys still to be made. */
+function refusedFact(events: Ev[], run: Run, stops: StopFacts): StatusFact[] {
+  if (run.kind !== "paper" || !["running", "paused"].includes(run.status)) return [];
+  const r = refusedSales(events.filter((e) => e.run_id === run.id));
+  const held = stops.known ? new Set([...stops.resting, ...stops.rearming, ...stops.missing, ...stops.byDesign]) : null;
+  const names = r?.names.filter((s) => !held || held.has(s)) ?? [];
+  if (!r || !names.length) return [];
+  const list = names.join(", ");
+  return [{ key: "refused", tone: "breach", title: `The broker refused the sale of ${list}`, text: day(r.session), more: "tried again next session", body: [
+    { p: `${NAME} tried to sell ${list} through the whole send window of ${day(r.session)} and the broker refused each time. ${NAME} still holds ${names.length > 1 ? "them" : "it"} and tries again near the close of the next trading day.` },
+    ...(r.why ? [{ p: r.why, muted: true, small: true, hint: "the broker's words" }] : [])] }];
+}
+
 /** The end of a run is said on that run only: the one on the page, or the one the other pages show (a notification's own). */
 function endedFact(events: Ev[], run: Run, viewed: Run | null | undefined): StatusFact[] {
   return [run, ...(viewed && viewed.id !== run.id ? [viewed] : [])].flatMap((r): StatusFact[] => {
@@ -51,4 +65,4 @@ function endedFact(events: Ev[], run: Run, viewed: Run | null | undefined): Stat
   });
 }
 
-export const alarmFacts = (o: { events: Ev[]; run: Run; viewed?: Run | null; stops: StopFacts }): StatusFact[] => [...unjudgedFact(o.events, o.run, o.stops), ...endedFact(o.events, o.run, o.viewed)];
+export const alarmFacts = (o: { events: Ev[]; run: Run; viewed?: Run | null; stops: StopFacts }): StatusFact[] => [...refusedFact(o.events, o.run, o.stops), ...unjudgedFact(o.events, o.run, o.stops), ...endedFact(o.events, o.run, o.viewed)];

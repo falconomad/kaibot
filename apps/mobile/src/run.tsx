@@ -34,7 +34,8 @@ const hear = new Set<() => void>(), listen = (f: () => void) => { hear.add(f); r
 /** A notification's address as this app opens it: its run is shown, and the page's own address goes on. One of Activity that names no run is about the one in progress. */
 export function pageOfRun(page: string): string {
   if (/[?&]run=\w/.test(page) || page === "/activity") ask(page === "/activity" ? "?run=live" : page);
-  return page.replace(/([?&])run=\w*(&|$)/, (_m, a: string, b: string) => (b ? a : ""));
+  const to = page.replace(/([?&])run=\w*(&|$)/, (_m, a: string, b: string) => (b ? a : ""));
+  return /^\/activity(\?|$)/.test(to) && !/[?&]symbol=/.test(to) ? `${to}${to.includes("?") ? "&" : "?"}symbol=` : to; // every stock: Activity may still be filtered from the last visit
 }
 
 /** Read the clock again every 15 s and when the app comes back, so a status ages even while no answer arrives. */
