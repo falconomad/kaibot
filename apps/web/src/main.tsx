@@ -31,6 +31,7 @@ import { afterFirstData } from "./pwa/after";
 import { keepSnapshot, readSnapshot } from "./lib/snapshot";
 import { watchNavDirection } from "./lib/navDirection";
 import { deferPopstate } from "./lib/popTransition";
+import { holding } from "./lib/writes";
 import { KEPT } from "./components/KeptPages";
 
 // Lazy routes (see routes.ts). Sign-in, the shell and Home stay in the first load so the first screen is one round trip.
@@ -208,7 +209,7 @@ function Gate() {
   const ended = useRef<Ended | null>(null);
   if (code || entering) ended.current = null;
   const owner = useQuery({ queryKey: ["owner", session?.user.id, asked.current], queryFn: api.claimOwner, enabled: !!session && !code, staleTime: Infinity,
-    placeholderData: snap ? true : undefined });
+    ...(snap && { placeholderData: true, ...holding }) });
   // Not the owner: an invited member (0045's kb_me) gets their own page; anyone else, or before 0045, "Not your dashboard".
   // A member whose profile was not made at confirmation gets it made here first (0046's kb_profile_repair, #635).
   const me = useQuery({ queryKey: ["me", session?.user.id, asked.current], queryFn: async () => (await import("./lib/meorcode")).meOrCode(api.meAtSignIn, () => supa.auth.refreshSession(),

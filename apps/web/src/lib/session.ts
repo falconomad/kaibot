@@ -24,5 +24,5 @@ export function resetUserData(qc: QueryClient, stopRealtime: () => void, storage
 }
 
 function safeStorage(): Storage | null {
-  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+  try { return localStorage; } catch { return null; }
 }

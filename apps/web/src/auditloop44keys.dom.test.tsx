@@ -63,7 +63,7 @@ it("a main run started again after its first start is over is a new run (R44-WEB
   await mount(<Use />, {}); await settle(60);
   const press = async () => { await doing(() => { x.start.mutate({ kind: "default", settings: {}, amount: 10000, role: "main" }); }); await settle(80); };
   db.lose = true; await press(); expect(waiting()).toBe(1);
-  await press(); expect(db.queued).toHaveLength(1); // it is still on its way: the same start
+  db.lose = true; await press(); expect(db.queued).toHaveLength(1); // it is still on its way: the same start
   engine(); await act(async () => { void client.invalidateQueries(); }); await settle(40);
   await press(); expect(waiting()).toBe(1);
 });

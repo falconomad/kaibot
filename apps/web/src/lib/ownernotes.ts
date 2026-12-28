@@ -37,17 +37,17 @@ export function lagFreshness(detail: unknown): Freshness | null {
   return replicationLag(detail) ? { state: "stale", text: LAG_TEXT } : null;
 }
 
+/** No answer came back (the browser's own words for a failed fetch). The request may have arrived all the same. */
+export const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(((e as { message?: unknown } | null)?.message ?? e) as string);
 /** N9: an RPC error that is the connection to the database, not an answer from it. supabase-js reports a failed fetch
  *  as a message ("TypeError: Failed to fetch", "Load failed", "fetch failed", "NetworkError ..."); a gateway, pooler
  *  or timeout comes as a 502-504 page or PostgREST's PGRST000-PGRST003 (the database cannot be reached), or Postgres
  *  SQLSTATE 08xxx / 57P0x (connection lost, shutting down). A refusal (42501), a missing function or a bad argument is
  *  an answer: false. */
 export function dbUnreachable(e: unknown): boolean {
-  const x = obj(e) ?? (e instanceof Error ? { message: e.message } : null);
-  const code = typeof x?.code === "string" ? x.code : "";
-  if (/^PGRST00[0-3]$|^08|^57P0/.test(code)) return true;
-  const msg = typeof x?.message === "string" ? x.message : typeof e === "string" ? e : "";
-  return /failed to fetch|load failed|fetch failed|networkerror|network request failed|timed? ?out|timeout|\b50[234]\b|bad gateway|service unavailable|gateway time/i.test(msg);
+  const { code, message } = (e ?? {}) as { code?: unknown; message?: unknown };
+  return /^PGRST00[0-3]$|^08|^57P0/.test(code as string) || noConnection(e)
+    || /timed? ?out|\b50[234]\b|bad gateway|service unavailable|gateway time/i.test((message ?? e) as string);
 }
 export const DB_DOWN = `Can't reach ${NAME}'s database`;
 /** W9-5 (audit 8): it answered, but with an error (too many clients, an expired sign-in, a function not found): as little

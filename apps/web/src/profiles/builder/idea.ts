@@ -17,7 +17,7 @@ import { draftPath, editPath } from "./paths";
 /** What an idea in words may set: never a count, a size, a stop or an exit from the drafter. */
 const FROM_WORDS = ["rule", "own_signal", "own_signal_2", "own_signal_3", "own_weight", "own_weight_2", "own_weight_3", "universe", "universe_list_id", "schedule", "trade_day", "market_filter"];
 /** The list the address asks for is not here (R44-WEB-4): on its way, not readable, or gone. Nothing starts without it and without a word. */
-export const noListYet = (asked: string | null | undefined, from: unknown, lib: { isFetching: boolean; isError: boolean }) => (!asked || from ? null : lib.isFetching ? "wait" : lib.isError ? "failed" : "gone");
+export const noListYet = (asked: string | null | undefined, from: unknown, lib: { fetchStatus: string; isError: boolean }) => (!asked || from ? null : lib.fetchStatus === "fetching" ? "wait" : lib.isError || lib.fetchStatus === "paused" ? "failed" : "gone");
 export const NO_LIST = {
   wait: (l: string) => `Reading your list ${l}…`,
   failed: (l: string) => `Your list ${l} could not be read, so no rule is started from it.`,

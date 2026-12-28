@@ -4,6 +4,7 @@
 // and one that gets no answer within 20 s is given up, so it cannot go out after a long dead spot either.
 
 import { offlineNow } from "./keptsession";
+import { noConnection } from "./ownernotes";
 
 /** The functions that change something for the owner. Every `kb_*` the app names is sorted by writes.test.ts: a new one
  *  fails it until it is here or listed there as a read. */
@@ -34,6 +35,10 @@ const READ_MS = 15_000;
 const NO_REPLY = "Network request failed: no answer within 15 seconds";
 /** A failed read is tried once more, but not one that was waited for in full. */
 export const again = (failures: number, e: unknown) => failures < 1 && (e as { message?: unknown } | null)?.message !== NO_REPLY;
+/** For a read that the last visit's figures stand in for (only while there are some). In a dead spot the device says it is connected and nothing gets
+ *  through: it is asked again and again while they stay, instead of an error that takes them and the page away (R45-PHONE-2). More than one
+ *  failure while they stand in therefore means a dead spot. */
+export const holding = { retry: (failures: number, e: Error) => noConnection(e) || again(failures, e) };
 
 /** Whether a request given a limit by `within` may still go out. The device can stop every timer (a phone in the pocket, a tab
  *  asleep), so the clock is asked as well: a command pressed long ago is never sent when the app wakes up. */

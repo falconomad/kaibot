@@ -68,7 +68,8 @@ function Frame() {
     <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
   );
 }
-const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
+// not around the tabs: taken off the screen, their navigator would forget the page that was asked for. They hold each page themselves.
+const held = ({ children, route }: { children: ReactNode; route: { name: string } }) => (route.name === "(tabs)" ? <>{children}</> : <Held>{children}</Held>);
 /** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
 const Pages = memo(function Pages({ inside }: { inside: boolean }) {
   const t = useTheme(), still = useStill();

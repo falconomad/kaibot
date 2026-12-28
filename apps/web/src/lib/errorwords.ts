@@ -2,7 +2,7 @@
 // browser's own text ("{}", "Error sending magic link email", "canceling statement due to statement timeout", "JWT
 // expired", "Failed to fetch"). A refusal in the server's own plain words ("no open invite of yours with that id") stays.
 // The web and the phone app both use it. Kept out of the first load: main.tsx and lib/mfa.ts must not import it.
-import { dbUnreachable } from "./ownernotes";
+import { dbUnreachable, noConnection } from "./ownernotes";
 import { NOT_SENT, NO_ANSWER, refusedBy } from "./writes";
 
 export type Where = "device" | "phone";
@@ -13,8 +13,7 @@ const read = (e: unknown) => {
   return { name: str(x.name), message: str(x.message).trim(), code: str(x.code), status: typeof x.status === "number" ? x.status : 0 };
 };
 
-/** No answer came back (the browser's own words for a failed fetch). The request may have arrived all the same. */
-export const noConnection = (e: unknown) => /failed to fetch|load failed|fetch failed|networkerror|network request failed/i.test(read(e).message);
+export { noConnection };
 /** Asked too often, or the server failed (5xx, or a page instead of an answer): says nothing about what was typed. */
 export function serverFailed(e: unknown): boolean {
   const { name, status } = read(e);

@@ -19,7 +19,7 @@ export interface ScreenProps { children: ReactNode; /** the place it belongs to 
 
 export function Screen({ children, anchor = "more", title, back, tabs = back !== undefined, header = "app", onRefresh, refreshing, footer, scrollRef, fixed = false, flush = false, sticky, after, fallback, testID }: ScreenProps) {
   // without a tab bar below it the page itself keeps clear of the phone's own bar (Android's buttons, the iPhone's home line)
-  const t = useTheme(), [pulling, setPulling] = useState(false), alone = !useContext(InTabs) && !tabs, edge = useEdges(), under = alone ? edge.bottom : 0;
+  const t = useTheme(), [pulling, setPulling] = useState(false), inTabs = useContext(InTabs), alone = !inTabs && !tabs, edge = useEdges(), under = alone ? edge.bottom : 0;
   const pull = onRefresh && (() => { setPulling(true); void Promise.resolve(onRefresh()).finally(() => setPulling(false)); });
   const name = title !== undefined && <T size="xl" weight="600" accessibilityRole="header">{title}</T>;
   const top = (
@@ -43,7 +43,7 @@ export function Screen({ children, anchor = "more", title, back, tabs = back !==
         )}
         {footer && <View testID="screen-footer" style={{ paddingHorizontal: t.space[4], paddingTop: t.space[3], paddingBottom: Math.max(t.space[3], under && under + t.space[1]), backgroundColor: t.c.bg, borderTopWidth: 1, borderTopColor: t.c.surface2 }}>{footer}</View>}
       </KeyboardAvoidingView>
-      {tabs && <TabBar />}
+      {tabs && !inTabs && <TabBar />}
     </View>
   );
 }

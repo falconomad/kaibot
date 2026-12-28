@@ -34,8 +34,8 @@ function useLasting(on: boolean, ms: number): boolean {
 }
 /** A page waits here while there is no run behind it: its skeleton, an error with a retry, or the first screen ("Start
  *  your first paper run"), as on the web. The pages that start a run need none. */
-export function Held({ children }: { children: ReactNode }) {
-  const gate = useGate(), qc = useQueryClient(), path = usePathname(), t = useTheme(), frame = useFrame(), online = useOnline(), kept = frame?.ctx.asOf;
+export function Held({ children, at }: { children: ReactNode; /** the tab page it stands around (app/(tabs)/_layout.tsx) */ at?: string }) {
+  const now = usePathname(), path = at ?? now, gate = useGate(), qc = useQueryClient(), t = useTheme(), frame = useFrame(), online = useOnline(), kept = frame?.ctx.asOf;
   // Safety waits for the list of runs only, and not for long: Pause buying and Sell everything need none of it (audit 8,
   // W8-1, W8-6). They stay while their question is open or a command is on its way.
   const [held, setHeld] = useState(false), safety = path === "/safety", unread = !!gate && gate.kind !== "none" || (!gate && !!frame && !frame.runsLive), slow = useLasting(safety && unread, 1_500), failed = gate?.kind === "error";
@@ -45,7 +45,7 @@ export function Held({ children }: { children: ReactNode }) {
   if (!gate && kept && path !== "/" && !(safety && frame.runsLive))
     return (
       <Screen anchor={anchorFor(path)} tabs>
-        {frame.online ? <PageWait path={path} /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
+        {!frame.cut ? <PageWait path={path} /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
           <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
       </Screen>
     );

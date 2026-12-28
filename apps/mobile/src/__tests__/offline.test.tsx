@@ -33,6 +33,17 @@ test("stored figures carry their time and nothing live is worked out from them; 
   await waitFor(() => expect(probe().stored).toBeNull());
   expect(probe()).toMatchObject({ has: true, meters: true });
 });
+test("a dead spot: connected, nothing gets through. The figures stay while it is asked again, then the live ones come (R45-PHONE-2)", async () => {
+  const lost = async () => { throw new TypeError("Network request failed"); };
+  mockApi.runs.mockImplementation(lost); mockApi.overview.mockImplementation(lost);
+  try {
+    await draw(<RunProvider snapshot={snap}><Probe /></RunProvider>);
+    await act(async () => { await new Promise((r) => setTimeout(r, 3_300)); });
+    expect(mockApi.runs.mock.calls.length).toBeGreaterThan(2);
+    expect(probe()).toMatchObject({ stored: at, has: true, red: 0 });
+  } finally { mockApi.runs.mockImplementation(async () => [RUN]); mockApi.overview.mockImplementation(async () => overview()); }
+  await waitFor(() => expect(probe().stored).toBeNull(), { timeout: 6_000 });
+}, 15_000);
 test("without stored figures the pages wait", async () => {
   onlineManager.setOnline(false);
   await draw(<RunProvider><Probe /></RunProvider>);

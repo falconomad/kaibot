@@ -168,3 +168,8 @@ it("a saved change is read again by the side run that plays the rule (R43-WEB-2)
   await save();
   expect([["sideRuns"], ["sideRun", 3]].map((k) => client.getQueryState(k)?.isInvalidated)).toEqual([true, true]);
 });
+
+it("offline, a list saved since the library was read is not said to be gone", async () => {
+  const { noListYet } = await import("./idea");
+  expect(["paused", "fetching", "idle"].map((fetchStatus) => noListYet("Drinks", null, { fetchStatus, isError: false }))).toEqual(["failed", "wait", "gone"]);
+});

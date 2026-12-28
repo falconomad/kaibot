@@ -12,7 +12,8 @@ export function makeQueryClient(): QueryClient {
   return new QueryClient({
     mutationCache: new MutationCache({ onMutate: () => refuseOffline() }),
     defaultOptions: {
-      queries: { retry: again, refetchOnWindowFocus: true, staleTime: STALE.default, refetchIntervalInBackground: false },
+      // the library asks again by itself when the window has the focus
+      queries: { retry: again, staleTime: STALE.default, refetchIntervalInBackground: false },
       mutations: { networkMode: "always" },
     },
   });

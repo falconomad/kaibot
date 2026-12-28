@@ -17,6 +17,7 @@ import { meOrCode } from "@kaibot/shared/meorcode";
 import { aalOf, needsCode, tryCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
 import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
+import { holding } from "@kaibot/shared/writes";
 import { type Ended, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
@@ -116,7 +117,7 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   // an answer from before the code is not the answer after it (lib/meorcode.ts)
   const [asked, setAsked] = useState(code);
   if (code && !asked) setAsked(true);
-  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again, ...(snap && holding),
     placeholderData: snap ? true : undefined,
     refetchInterval: deadSpot });
   const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession(),

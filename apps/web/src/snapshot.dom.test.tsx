@@ -12,7 +12,12 @@ import { emptyOverview, paperRun } from "./pages/testkit";
 import type { Snapshot } from "./lib/snapshot";
 await loadLow(); // Home's second file, as on a page that has settled
 
-vi.mock("./lib/api", () => import("./pages/testkit-api"));
+const net = vi.hoisted(() => ({ fails: false, asked: 0 }));
+vi.mock("./lib/api", async () => {
+  const kit = await import("./pages/testkit-api");
+  const ask = (k: string) => (net.fails && (k === "runs" || k === "overview") ? async () => { net.asked++; throw new TypeError("Failed to fetch"); } : undefined);
+  return { ...kit, api: new Proxy({}, { get: (_t, k: string) => ask(k) ?? (kit.api as unknown as Record<string, unknown>)[k] }) };
+});
 
 const AT = new Date("2026-12-16T21:50:00").getTime();
 // a run that a limit ended: live, the shell shows a red halt bar for it
@@ -27,6 +32,7 @@ afterEach(async () => { await unmount(); });
 
 const open = (path: string) => mount(<Shell snapshot={snap} />, { path, route: "/", children: <>
   <Route index element={<Live />} />
+  <Route path="results" element={<div>RESULTS PAGE</div>} />
   <Route path="safety" element={<div>SAFETY PAGE: Pause buying, Sell everything</div>} />
 </> });
 
@@ -75,6 +81,34 @@ describe("the last visit's figures at start", () => {
       expect(page()).toContain(`Offline · as of ${hm}`);
       expect(page()).not.toContain("SAFETY PAGE");
     } finally { if (was) Object.defineProperty(navigator, "onLine", was); else delete (navigator as { onLine?: boolean }).onLine; }
+  });
+
+  it("a dead spot (connected, nothing gets through): the figures stay and it is asked again; another page says it needs a connection (R45-PHONE-2)", async () => {
+    net.fails = true; net.asked = 0;
+    try {
+      await open("/");
+      await settle(3_300); // asked again after 1 s and 2 s: more often than once
+      expect(net.asked).toBeGreaterThan(4);
+      expect(page()).toContain("$96,234.50");
+      expect(page()).not.toContain("couldn't load");
+      await open("/results");
+      await settle(1_300);
+      expect(page()).toContain("This page needs a connection.");
+    } finally { net.fails = false; }
+  });
+
+  it("a connection lost after the live answers is said, with the figures there are", async () => {
+    await open("/");
+    await act(async () => { client.setQueryData(["runs"], [run]); client.setQueryData(["overview", 7], { ...emptyOverview(run), daily }); client.setQueryData(["book", 7], null); });
+    await settle(20);
+    net.fails = true;
+    try {
+      await act(async () => { void client.refetchQueries({ queryKey: ["overview", 7] }); });
+      await settle(2_500);
+      expect(client.getQueryState(["overview", 7])!.status).toBe("error");
+      expect(page()).toContain("the figures below may be behind");
+      expect(page()).toContain("$96,234.50");
+    } finally { net.fails = false; }
   });
 
   it("without a snapshot nothing changes: a skeleton until the first answer", async () => {

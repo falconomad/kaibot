@@ -19,7 +19,7 @@ import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
-import { OFFLINE } from "../lib/writes";
+import { OFFLINE, holding } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, engineDetail, experimentTag, experimentView, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
@@ -319,7 +319,9 @@ function usePageTransition(visit: string): "kb-nav" | "none" {
 export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | null; tabs?: ComponentProps<typeof KeptPages>["tabs"]; ready?: boolean } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
+  // `waits`: only until they have landed. A connection lost later is said, with the figures there are.
+  const waits = useRef(!!snapshot);
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...(waits.current && holding), ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const all = runs.data ?? [];
   const { pathname, search, key: visit } = useLocation();
@@ -339,7 +341,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown,
-    placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
+    placeholderData: shown?.id === snapshot?.runId ? snapshot?.overview : undefined, ...(waits.current && holding), refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname) });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: !!shown && shown.kind === "paper",
@@ -353,6 +355,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData), o = stored ? undefined : told;
+  waits.current = stored;
   const [list, run] = useLiveRun(all, shown, o, overview.dataUpdatedAt);
   const online = useOnline();
   useTick(15_000);
@@ -393,7 +396,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
-  const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
+  const gone = dbDown ? overview.error : runs.error;
   const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
   const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
   const { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
@@ -469,7 +472,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* W8-6: Safety is drawn without the overview: its controls need no figures */}
       {(pathname === "/safety" ? unread : overview.isPending || (stored && pathname !== "/")) ? (
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
-          {stored && !online ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
+          {stored && (!online || runs.failureCount > 1 || overview.failureCount > 1) ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {atClock(snapshot.at)}.</span></div>
             : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>
