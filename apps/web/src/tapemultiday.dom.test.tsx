@@ -73,7 +73,7 @@ describe("Activity: the multi-day rule's buys and sells (0050)", () => {
     expect(t).toContain("Proceeds$3,177.24");
     expect(t).toContain("RuleTrend momentum");
     expect(t).toContain("Why it soldfell below its average");
-    expect(t).toContain("The result of the holding is under Positions, Closed.");
+    expect(t).toContain("The result of the holding is under Portfolio, Closed.");
     expect(t).not.toMatch(/Shadow price|Fees|Costs vs the shadow model|Result|Full trade details|—/);
     expect(q<HTMLAnchorElement>('[role="dialog"] a[href="/positions?show=closed"]')).not.toBeNull();
   });

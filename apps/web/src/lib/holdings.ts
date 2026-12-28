@@ -36,6 +36,10 @@ function margin(raw: Record<string, unknown>): number | null {
   if (raw.code === "trend") { const at = n(raw.reading_pct); return at !== null ? Math.max(0, Math.min(1, at / 10)) : null; }
   return null;
 }
+/** R55-WEB-1: a Custom rule's own exits (stop loss, trailing stop, take profit, longest time held, "sell everything when weak"): the decision's readings do not hold
+ *  them. The engine says only that the rule has one (`price_exits`), so the words name none as set (R56-WEB-1, R56-PHONE-1). */
+export const OWN_EXITS = "by an exit set in your rule";
+export const OWN_EXITS_MORE = `Also ${OWN_EXITS} (a stop, a profit, a time limit or a weak market): checked after each close, sold at the next. The Rule page says which.`;
 /** The rule's sell reading nearest its line (a met one first); null without readings. */
 export function nearestSell(raw: unknown): Reading | null {
   const list = sellWhen(raw);
@@ -62,6 +66,10 @@ export function sellShort(r: Reading | null): string {
   if (trend) return `${trend[1]} · out below it`;
   return r.text;
 }
+
+/** The line under "Sells when": the nearest reading, and the rule's own exits when it has any (`prices`). */
+export const sellsLine = (near: Reading | null, prices?: boolean): string | undefined =>
+  [near && `${near.met ? "Met: " : ""}${sellShort(near)}`, prices && OWN_EXITS].filter(Boolean).join(", or ") || undefined;
 
 export type SortKey = "stock" | "weight" | "value" | "gain" | "day" | "days";
 export type SortDir = "ascending" | "descending";

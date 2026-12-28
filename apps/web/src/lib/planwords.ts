@@ -81,6 +81,8 @@ const limitText = (l: Limit) => isWeak(l) ? WAS_WEAK : `Not ${l.add ? "added to"
  *  that adjusts sizes the trims go first and can make room, so no buy is called off (the push: 0133 kaibot.limit_words). */
 export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string; /** the row's words for no buy at all */ why?: string } {
   const ls = p.limits ?? [], all = ls.some((l) => l.why !== "sector");
+  const own = ls.find((l) => l.text)?.text;
+  if (own) return { names: [], why: own.charAt(0).toLowerCase() + own.slice(1), text: [`${own}.`] }; // R53-WEB-1: "Your rule paused buying: the pot fell 2% or more this month", or "All places for stocks are taken"
   if (ls.some(isWeak)) return { names: [], why: "the market is weak", text: ["The market is weak: the rule buys nothing new."] };
   if (ls[0]?.resize) return { names: p.buySoon ?? [], text: [], room: "the size changes make room" };
   return { names: all ? [] : (p.buySoon ?? []).filter((s) => !ls.some((l) => l.symbols.includes(s))),
