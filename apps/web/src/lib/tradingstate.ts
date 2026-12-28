@@ -257,7 +257,7 @@ function stateNow(run: Run, o: Pick<Overview, "heartbeat" | "pending_commands" |
   if (eb.state !== "active" || !eb.reported) return make("holding", NOT_REPORTED, "warn");
   if (!md) return state === "trading" ? make("buying", NOTHING_BLOCKS, "ok") : make("holding", UNKNOWN, "calm");
   if (sendingNow(rules, now)) return make("buying", SENDING, "ok");
-  if (marketFilterOff(d.multi_day)) return make("holding", "market filter off", "calm");
+  if (marketFilterOff(d.multi_day)) return make("holding", "the market is weak", "calm");
   return make("running", NOTHING_BLOCKS, "calm");
 }
 

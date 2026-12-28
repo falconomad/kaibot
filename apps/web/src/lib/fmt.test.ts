@@ -41,6 +41,7 @@ describe("the header's clock", () => {
   it("R26-APP-1: follows the device when its time zone changes with the page open", () => {
     const at = Date.parse("2026-12-15T17:35:00Z"), real = Intl.DateTimeFormat.prototype.resolvedOptions;
     let zone = "Europe/Berlin";
+    vi.useFakeTimers({ now: at, toFake: ["Date"] });
     const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
       return { ...real.call(this), timeZone: zone };
     });
@@ -48,7 +49,10 @@ describe("the header's clock", () => {
       expect(atClock(at)).toBe("18:35");
       zone = "America/New_York";
       expect(atClock(at)).toBe("12:35");
-    } finally { spy.mockRestore(); }
+      // R61-PHONE-2: another day is the device's day, not New York's
+      zone = "Europe/Berlin"; vi.setSystemTime(Date.parse("2027-01-04T17:31:00Z"));
+      expect(atClock(Date.parse("2027-01-01T00:30:00Z"))).toBe("Fri 1 Jan, 01:30");
+    } finally { spy.mockRestore(); vi.useRealTimers(); }
   });
 });
 
