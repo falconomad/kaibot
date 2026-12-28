@@ -23,7 +23,7 @@ export const quietLabel = (cats: readonly string[]) => (cats.includes("safety") 
 export const quietProblem = (quiet: boolean, from: string, until: string): string | null => (!quiet ? null
   : ![from, until].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t)) ? "Write a time as 22:00." : from === until ? "Choose two different times." : null);
 /** What Save did: with every kind off the device stays on the list and gets nothing. */
-export const savedWords = (cats: readonly string[]) => (cats.length ? "Saved." : "Saved. Every kind is off, so nothing comes to this device.");
+export const savedWords = (cats: readonly string[]) => (cats.length ? "Saved." : "Saved. Every kind is off: only a rule with “Tell me when it trades” still sends its message.");
 export type Category = (typeof CATEGORIES)[number]["id"];
 export const DEFAULT_CATEGORIES: Category[] = CATEGORIES.map((c) => c.id);
 /** The settings screen says it plainly: a large send means many notifications (up to 54 orders in one day). */
