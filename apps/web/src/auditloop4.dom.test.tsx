@@ -101,8 +101,11 @@ it.each([["goes on", {}, true], ["is over", ENDED, false]])("R4-APP-9: Rule, whe
   await mount(<Rule />, at({ run_id: 7, profile: null }));
   expect(page().includes("Why it runs anyway")).toBe(on); expect(page().includes("Why it ran anyway")).toBe(!on);
 });
-it.each([["goes on", {}, "Run ends at"], ["is over", ENDED, "End line"]])("R4-APP-9: Results, the name of the line when the run %s", async (_n, over, label) => {
+const own5 = { ...custom, profile: { ...custom.profile, pending: false, current: { ...custom.profile.current, settings: { rule: "own_rule", run_end_pct: 5 } } } };
+it.each([["goes on", {}, "Run ends at", "21%", { run_id: 7, profile: null }], ["is over", ENDED, "End line", "21%", { run_id: 7, profile: null }],
+  ["is over and was a Custom run with its own line (R58-WEB-2)", ENDED, "End line", "5%", own5],
+  ["is over and its rule was saved again since (R59-WEB-1)", ENDED, "End line", "Not known yet", { ...own5, profile: { ...own5.profile, pending: true } }]])("R4-APP-9: Results, the name of the line when the run %s", async (_n, over, label, end, profile) => {
   const run = own(over), o = { ...emptyOverview(run), daily: ["2026-12-16", "2026-12-17"].map((session) => ({ session, pnl: 1, pnl_venue: 1, pnl_shadow: 1, spy_ret: 0.001, trades: 0 })) };
-  await mount(<Results />, { ctx: ctxFor(run, { overview: o }), path: "/results", route: "/results", seeds: [{ key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-16", close_equity: 10_001, marked: true }, { session: "2026-12-17", close_equity: 10_003.3, marked: true }]) }] });
-  expect(page()).toContain(`${label}21%`); expect(page().includes("Run ends at")).toBe(label === "Run ends at");
+  await mount(<Results />, { ctx: ctxFor(run, { overview: o }), path: "/results", route: "/results", seeds: [{ key: ["runProfile", 7], data: profile }, { key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-16", close_equity: 10_001, marked: true }, { session: "2026-12-17", close_equity: 10_003.3, marked: true }]) }] });
+  expect(page()).toContain(`${label}${end}`); expect(page().includes("Run ends at")).toBe(label === "Run ends at");
 });

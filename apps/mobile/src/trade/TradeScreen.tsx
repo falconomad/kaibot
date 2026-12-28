@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { type Experiment, experimentsOf, findExperiment, ruleBadge } from "@kaibot/shared/experiment";
+import { type Experiment, findExperiment, ruleBadge, runExperiments } from "@kaibot/shared/experiment";
 import { experimentView } from "@kaibot/shared/experimentwords";
 import { STATUS_TAG, exitText, ruleName } from "@kaibot/shared/explain";
 import { R, money, signedMoney } from "@kaibot/shared/fmt";
@@ -51,7 +51,7 @@ export function TradeScreen() {
 }
 
 function Trade({ d, tab }: { d: TradeDetail; tab?: string }) {
-  const t = useTheme(), x = d.trade, exp = findExperiment(x.strategy, experimentsOf(useFrame()?.ctx?.overview?.heartbeat)), paper = d.run.kind === "paper", rp = useRunProfile(paper ? d.run.id : null);
+  const t = useTheme(), x = d.trade, exp = findExperiment(x.strategy, runExperiments(d.run, useFrame()?.ctx?.overview?.heartbeat)), paper = d.run.kind === "paper", rp = useRunProfile(paper ? d.run.id : null);
   const pf = rp.data !== undefined && paper ? runFacts(d.run, rp.data) : null, hue = pf ? t.profile(pf.kind) : null;
   return (
     <>

@@ -72,7 +72,7 @@ export const RUNS_WORDS = {
 export function levelsView(run: Run, current: Level | null | undefined, beats: Heartbeat[] | undefined) {
   const on = LIVE.includes(run.status), detail = beats?.find((b) => b.process === "engine")?.detail ?? null;
   const line = run.kind === "paper" ? bookLine((detail as { multi_day?: unknown } | null)?.multi_day, run.id) : null;
-  const rule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.level === current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
+  const rule = run.kind === "paper" ? experimentsFrom(detail).find((e) => e.experiment && e.level === current && (e.capPct !== null || e.retirePct !== null)) ?? null : null;
   return {
     // R4-APP-9: a run that is over has no level now, and is at no distance from its end
     levels: (Object.keys(LEVELS) as Level[]).map((k) => {

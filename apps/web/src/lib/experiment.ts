@@ -9,7 +9,7 @@
 // - halt rows (#207): `book_drawdown` (the book reached its stop line), `multi_day_retired` (reason
 //   "rule=<rule>; <rule> retired: book fell 21.3% from its peak on <date>"), `multi_day_reenabled`.
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
-import type { Heartbeat } from "./api";
+import type { Heartbeat, Run } from "./api";
 import type { Halt } from "./api";
 import { EXPERIMENT_LABEL, RETIRED_TEXT, ruleStatus, ruleStatusText } from "./rulenames";
 import { dateWord } from "./fmt";
@@ -21,8 +21,8 @@ export interface Experiment {
   experiment: boolean;
   realMoney: boolean;
   level: string | null;
-  capPct: number | null;    // max_exposure_pct at the run's level
-  retirePct: number | null; // retire_drawdown_pct at the run's level
+  capPct: number | null;    // the running rule's own, else max_exposure_pct at the run's level
+  retirePct: number | null; // the same: its own, else retire_drawdown_pct at the level
   /** the verdict's date (registry `decided`, "2026-11-13"); null when the engine does not send it */
   decided?: string | null;
   /** the engine says the ten-year test is being run again (heartbeat `retest: true`); absent: its label stands */
@@ -59,6 +59,8 @@ export const baseRule = (code: string) => code.split("~", 1)[0];
 export function experimentsFrom(detail: unknown): Experiment[] {
   const list = obj(detail)?.experiments;
   if (!Array.isArray(list)) return [];
+  // R57-PHONE-2: the running rule's own limits; the label's row has its level's, and 0% for a rule of the owner's own signals
+  const lim = obj(obj(obj(detail)?.multi_day)?.limits), cap = numOrNull(lim?.gross_cap_pct), line = numOrNull(lim?.book_line_pct);
   const out: Experiment[] = [];
   for (const raw of list.slice(0, 20)) {
     const r = obj(raw);
@@ -69,7 +71,8 @@ export function experimentsFrom(detail: unknown): Experiment[] {
       strategy, label, evidence: str(r.evidence, 40), experiment: r.experiment === true,
       // Anything but an explicit `true` reads as paper only: the engine never sends true (registry.EVIDENCE asserts it).
       realMoney: r.real_money === true, level: str(r.level, 20),
-      capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct),
+      ...(cap !== null && lim?.rule === strategy ? { capPct: cap, retirePct: line !== null && line < 100 ? line : null }
+        : { capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct) }),
       decided: str(r.decided, 10), retest: r.retest === true,
       endsOn: typeof r.ends_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.ends_on) ? r.ends_on : null,
     });
@@ -164,6 +167,8 @@ export function retirementUndone(h: Halt, all: Halt[]): boolean {
 export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
 
 export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
+/** Of this run: the check-in names the rules of the run in progress, so an ended run has none here (R57-WEB-1). */
+export const runExperiments = (run: Pick<Run, "status">, beats: Heartbeat[] | undefined) => (["scheduled", "running", "paused"].includes(run.status) ? experimentsOf(beats) : []);
 
 /** What stands after a rule's name: its experiment, or its status. An experiment keeps its badge without the heartbeat's
  *  label row (market closed, older engine), only without limits. */

@@ -84,6 +84,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0139", "kaibot.plan_limits"): (1, "all places taken, said in the evening (R54-WEB-2)"),
     ("0139", "kaibot.notify_places"): (1, "a Custom rule may hold more than the levels' 30 stocks"),
     ("0139", "public.kb_multiday_plan"): (1, "the evening's sales by the rule's own lines"),
+    ("0140", "public.kb_book_closed"): (1, "the price of the last part, from its fills (R57-WEB-2)"),
 }
 
 

@@ -6,7 +6,7 @@ import { type Book, bookChecks } from "./book";
 import { TEST_PHASE, ruleName } from "./explain";
 import { runEnd } from "./endline";
 import { bookOneStock, booksCleared } from "./accountread";
-import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom, parseRetired, retiredText } from "./experiment";
+import { type Experiment, engineDetail, experimentTag, multiDayFrom, parseRetired, retiredText, runExperiments } from "./experiment";
 import { noDecisionText, reviewLine } from "./experimentwords";
 import { money, timeBoth } from "./fmt";
 import { LEVELS } from "./model";
@@ -44,7 +44,7 @@ const expLine = (e: Experiment) => { const t = experimentTag(e).replace(/^Experi
 
 export function homeFacts({ run, overview, risk, engineLive, engine, book, events }: HomeFactsInput): StatusFact[] {
   const active = run.kind === "paper" && ["scheduled", "running", "paused"].includes(run.status);
-  const exps = experimentsFrom(engineDetail(overview.heartbeat)).filter((e) => e.experiment);
+  const exps = runExperiments(run, overview.heartbeat).filter((e) => e.experiment);
   const md = multiDayFrom(engineDetail(overview.heartbeat));
   const retired = md?.rules.find((r) => r.retired) ?? null;
   const checks = book && book.session ? bookChecks(book, exitKinds(md)) : null;
