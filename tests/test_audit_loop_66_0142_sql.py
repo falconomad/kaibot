@@ -1,5 +1,6 @@
 """Migration 0142 (audit loop, round 66, R66-PHONE-1): a plan notification held by quiet hours says what holds when they end.
 
+And R67-WEB-1: "Orders done" of "Sell everything" waits for all of it.
 The rows are those of 0124's tests: decided on Wed 30 Dec 2026 at 03:56 Berlin, quiet until 07:00."""
 
 # ruff: noqa: E501  (the SQL and the expected texts read best whole)
@@ -8,9 +9,9 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-from test_audit_loop_23_0131_sql import NEW, NONE, SALE, ask
-from test_notifications_run_0124_sql import DAY, decided, status, tick, told
-from test_push_notifications_sql import needs_pg, owner  # noqa: F401  (the fixture that seeds the owner)
+from test_audit_loop_23_0131_sql import DONE, NEW, NONE, SALE, ask
+from test_notifications_run_0124_sql import AFTER, DAY, decided, ev, fill, of, sent, status, tick, told
+from test_push_notifications_sql import RULE, needs_pg, owner  # noqa: F401  (the fixture that seeds the owner)
 
 FILE = Path(__file__).resolve().parents[1] / "migrations" / "0142_a_held_plan_says_what_holds.sql"
 QUIET = "update kaibot.notify_device set quiet_from = '22:00', quiet_until = '07:00', tz = 'Europe/Berlin';"
@@ -43,8 +44,8 @@ def test_what_was_sent_or_is_not_due_keeps_its_words():
     since = status(":r1", "paused")
     assert plan(decided(), tick(NIGHT), since, tick(MORNING)) == [(USUAL, BUY)]  # no quiet hours: it went out in the night
     assert plan(QUIET, decided(), tick(NIGHT), since, tick(DAWN)) == [(USUAL, BUY)]
-    sent = "update kaibot.notify_delivery set status = 'sent', attempts = 1;"
-    assert plan(QUIET, decided(), tick(NIGHT), sent, since, tick(MORNING)) == [(USUAL, BUY)]
+    gone = "update kaibot.notify_delivery set status = 'sent', attempts = 1;"
+    assert plan(QUIET, decided(), tick(NIGHT), gone, since, tick(MORNING)) == [(USUAL, BUY)]
 
 
 @needs_pg
@@ -60,8 +61,30 @@ def test_a_plan_that_cannot_be_worked_out_again_keeps_its_words():
     assert plan(QUIET, decided(), tick(NIGHT), status(":r1", "paused"), broken, tick(MORNING)) == [(USUAL, BUY)]
 
 
-def test_the_file_changes_one_function_and_no_rights():
+def flat(sym: str, ts: str = f"{DAY} 15:31:00+00") -> str:
+    return ev(ts, "multi_day_fill", {"symbol": sym, "side": "sell", "qty": 2, "px": 10, "coid": f"kb1-{RULE}-{sym}-20261230-flatten-1", "purpose": "flatten"})
+
+
+@needs_pg
+@pytest.mark.parametrize("kind", ["flatten_and_stop", "new_run"])
+def test_the_summary_of_sell_everything_waits_for_all_of_it(kind):
+    soon, later = f"{DAY} 15:40:00+00", f"{DAY} 15:50:00+00"
+    done = lambda *s: of(told(ask(kind), *s), "summary")  # noqa: E731
+    assert done(flat("PFE"), tick(soon)) == []  # KO is halted: the engine names no order for it
+    assert done(flat("PFE"), tick(soon), tick(AFTER)) == ["Orders done: 1 sold, not everything is sold yet"]
+    assert done(flat("PFE"), tick(soon), flat("KO", f"{DAY} 15:45:00+00"), DONE, tick(later), tick(AFTER)) == ["Orders done: 2 sold, all filled"]
+
+
+@needs_pg
+def test_the_summary_of_every_other_send_is_as_before():
+    say = lambda *s: of(told(*s, tick(f"{DAY} 21:05:00+00")), "summary")  # noqa: E731
+    assert say(flat("PFE")) == say(ask("flatten_and_stop") + DONE, flat("PFE")) == ["Orders done: 1 sold, all filled"]
+    # asked after the usual sales went out: those are done
+    assert say(sent(("PFE",), "sell"), fill("PFE", "sell"), ask("flatten_and_stop")) == ["Orders done: 1 sold, all filled"]
+
+
+def test_the_file_changes_two_functions_and_no_rights():
     text = FILE.read_text().lower()
     assert "if lvl > 142 then" in text and "0142 needs 0141" in text and text.rstrip().endswith("commit;")
     assert not any(w in text for w in ("drop ", "truncate", "alter ", "grant ", "revoke "))
-    assert text.count("create or replace function") == 1 and text.count("delete from") == 2
+    assert text.count("create or replace function") == 2 and text.count("delete from") == 2

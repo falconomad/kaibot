@@ -69,11 +69,11 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
     if (c && pl.fillsAt && l?.session && typeof why === "string")
       out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: "Sent late: no buy yet",
         text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. Its buys were tried at the close of ${short(l.session)} and ${notSent(why, l.session < today || closeOver(l.session))}.`,
-        skipped: Object.entries(c.skipped).map(([symbol, w]) => ({ symbol, text: skipText(w).text })) });
+        skipped: Object.entries(c.skipped).map(([symbol, w]) => ({ symbol, text: skipText(w, true).text })) });
     else if (c && pl.fillsAt)
       out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: `Sent late, at the close of ${short(c.session)}`,
         text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. They ${c.session === today ? "go" : "went"} out once, at the close of ${short(c.session)}, sized at that day's prices.`,
-        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: skipText(why).text })) });
+        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: skipText(why, true).text })) });
     return out;
   });
 }

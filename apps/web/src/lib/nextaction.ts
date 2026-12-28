@@ -221,7 +221,7 @@ export function nextAction(x: NextInput): string | null {
     // R52-WEB-1: what a price exit sold after the decision ("sold since the decision", engine/daily.py carry_targets) is not bought back before
     // the next one. R53-PHONE-1: a day on which more of it is sold leaves it out of the list, so an earlier day's word counts too
     const missing = (Array.isArray(st?.short) ? st.short : []).map((s) => String(Array.isArray(s) ? s[0] : s))
-      .filter((s) => !carries.some((e) => /^sold/.test(String(obj(e.payload?.skipped)?.[s]))));
+      .filter((s) => !carries.some((e) => !e.payload?.late_of && /^sold/.test(String(obj(e.payload?.skipped)?.[s]))));
     if (state === "sent" && missing.length) {
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
         ? "the market is weak" : null);
