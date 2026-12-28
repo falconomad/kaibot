@@ -114,11 +114,11 @@ export function carryHold(plans: Plan[], carries: Carry[], today: string): strin
   for (const p of latest.values()) {
     const ofP = carryOf(p, carries);
     const c = carries.find((x) => x.session > p.fillsAt! && x.session <= today && ofP(x));
-    if (c?.riskOff) return "the market is weak";
+    if (c?.riskOff) return "the market was weak at the last check";
   }
   return null;
 }
-/** "Carried buys on hold — the market is weak" */
+/** "Carried buys on hold — the market was weak at the last check" */
 export const carryHoldText = (why: string) => `Carried buys on hold — ${why}`;
 
 export interface LastPlan { rule: string; session: string; buys: number; filled: number; carried: number; expired: number | null; text: string }

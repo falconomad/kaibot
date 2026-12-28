@@ -63,7 +63,10 @@ export function caEvent(e: Ev): CaEvent | null {
       line: "The pot", detail: `${parent} spun off ${symbol}, and the shares arrived in the paper account. ${NAME} took them into its books and sells them at the next closing auction; it doesn't keep stocks it didn't choose.` } : null;
   }
   if (e.type === "symbol_change_adopted") {
-    const from = words(p.symbol, 10), to = words(p.new_symbol, 10);
+    const from = words(p.symbol, 10), to = words(p.new_symbol, 10), ratio = qtyOf(p.ratio), cash = qtyOf(p.cash_in_lieu);
+    // R62-PHONE-1: a merger for shares comes under the same event
+    if (from && to && p.kind === "stock_merger") return { ts: e.ts, type: e.type, symbol: to, head: `Merged: ${from} became ${shares(qtyOf(p.qty))}${to}`, tone: "note", icon: "took",
+      line: "The pot", detail: `${to} took over ${from}${ratio ? ` and gave ${Number(ratio.toFixed(4))} of its shares for each one` : ""}. What was paid for ${from} stays with the new shares${cash ? `; $${cash.toFixed(2)} came in cash for a part of a share` : ""}.` };
     return from && to ? { ts: e.ts, type: e.type, symbol: to, head: `Renamed: ${from} is now ${to}`, tone: "note", icon: "took",
       line: "The pot", detail: `${from} trades as ${to} from now on. Same shares, same cost; the books follow the new ticker.` } : null;
   }

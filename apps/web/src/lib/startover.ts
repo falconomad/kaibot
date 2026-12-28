@@ -18,7 +18,8 @@ export function holding(b: Book): Holding | null {
   return { stocks, invested, pot: b.equityReported ?? b.equity };
 }
 
-/** R5-APP-1: what was sold and bought after the close that the book is of (lib/book.heldBook), in one line; null when nothing
+/** R62-PHONE-2: new shares may also come from a spin-off or a merger, so no buy is claimed.
+ *  R5-APP-1: what was sold and bought after the close that the book is of (lib/book.heldBook), in one line; null when nothing
  *  was. `closed`: under the closed holdings, where only what was sold belongs. */
 export function soldSince(b: Book | null | undefined, now = new Date(), closed = false): string | null {
   const x = b?.now;
@@ -29,10 +30,10 @@ export function soldSince(b: Book | null | undefined, now = new Date(), closed =
   // with a close between the two that was never booked, the row does not say on which day it was
   const today = day === etDay(now) && next === day, when = today ? "today" : next < day ? `since the close of ${dateWord(b.session!)}` : `on ${dateWord(day)}`;
   const shows = today ? "" : ` once ${next < day ? "the next" : "that day's"} close is booked`, held = b.positions.length + x.bought.length;
-  const list = (s: string[]) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)} were` : `${s[0]} was`), got = x.bought.map((p) => p.symbol);
+  const list = (s: string[], many = "were", one = "was") => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)} ${many}` : `${s[0]} ${one}`), got = x.bought.map((p) => p.symbol);
   return [x.sold.length && `${!held && !x.open ? "Every stock was" : x.sold.length > 2 ? `${x.sold.length} stocks were` : list(x.sold)} sold ${when}; the result ${today ? "is booked after the close" : `shows${shows}`}.`,
-    !closed && got.length && `${list(got)} bought ${when}; ${got.length > 1 ? "they show" : "it shows"} here${shows || " after the close"}.`,
-    !closed && x.resized.length && `Shares of ${x.resized.join(", ")} were bought or sold ${when}.`,
+    !closed && got.length && `${list(got, "are", "is")} new ${when}; what is still held shows here${shows || " after the close"}.`,
+    !closed && x.resized.length && `The number of shares of ${x.resized.join(", ")} changed ${when}.`,
     x.open && !closed && `Orders were still open at ${new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit" }).format(new Date(x.ts))} ET.`].filter(Boolean).join(" ") || null;
 }
 

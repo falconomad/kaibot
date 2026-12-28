@@ -88,7 +88,9 @@ export function parsePlan(raw: unknown): Plan[] {
   return arr(obj(raw)?.rules, 20).flatMap((r) => {
     const o = obj(r), rule = str(o?.rule, 80);
     if (!o || !rule) return [];
-    const orders = arr(o.orders).flatMap((x) => {
+    // R66-WEB-1: taken after its own order day (late prices, the Mac off): that day's plan is not this decision's
+    const fills = str(o.fills_at_close_of, 10), late = !!fills && (str(o.decided_at, 40) ?? "").slice(0, 10) > fills;
+    const orders = (late ? [] : arr(o.orders)).flatMap((x) => {
       const q = obj(x), symbol = str(q?.symbol, 12), now = num(q?.shares_now), target = num(q?.shares_target);
       const action = ["buy", "sell", "resize"].includes(String(q?.action)) ? q!.action as PlanOrder["action"] : null;
       const state = STATES.find((s) => s === q?.state) ?? "planned", held = str(q?.held, 160);
@@ -98,7 +100,7 @@ export function parsePlan(raw: unknown): Plan[] {
     const l = obj(o.last);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
     // without a plan of the send day the note says so (kb_multiday_plan)
-    const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
+    const sized = !late && (!!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00") || note === "no decision")); // R65-WEB-1: the empty plan of the day the decision was late
     const paused = (["week_loss", "month_loss", "losing_sales"] as const).find((x) => x === o.paused), unaffordable = arr(o.unaffordable, 100).flatMap((x) => str(x, 12) ?? []), overOrders = arr(o.over_orders_max, 100).flatMap((x) => str(x, 12) ?? []);
     const limits = arr(o.limits, 20).flatMap((x): Limit[] => { const l = obj(x), why = str(l?.why, 20), symbols = arr(l?.symbols, 100).flatMap((s) => str(s, 12) ?? []), pct = num(l?.pct), max = num(l?.max);
       const text = why === "rule" ? str(l?.text, 120) : null;

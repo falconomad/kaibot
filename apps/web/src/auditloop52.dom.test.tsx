@@ -46,9 +46,12 @@ describe("R53-PHONE-1: a stock sold again on a later day", () => {
     expect(next([carry("2027-01-01", {}), carry("2026-12-31", { KO: SOLD })])).toBe("Next: 1 short buy sent again today at 15:50 ET");
     expect(next([carry("2027-01-01", { NEE: SOLD }), carry("2026-12-31", { KO: SOLD })])).toBe(WEEKLY);
   });
+  it("R67-WEB-2: left out of a late send it stays due", () => {
+    expect(next([carry("2026-12-31", { KO: SOLD }, { late_of: "2026-12-30" })])).toBe("Next: 2 short buys sent again today at 15:50 ET");
+  });
   it("and is no carried buy on hold", () => {
     expect(next([carry("2026-12-31", { KO: SOLD, NEE: SOLD }, { risk_off: true })])).toBe(WEEKLY);
-    expect(next([carry("2026-12-31", { KO: SOLD }, { risk_off: true })])).toBe("Next: carried buys on hold, the market is weak");
+    expect(next([carry("2026-12-31", { KO: SOLD }, { risk_off: true })])).toBe("Next: carried buys on hold, the market was weak at the last check");
   });
 });
 

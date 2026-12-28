@@ -81,7 +81,9 @@ export interface DaySummary { sold: number; bought: number; planned: boolean; fi
 export function daySummary(orders: readonly Order[], plans: readonly Plan[], notFilled = 0, part = 0): DaySummary {
   const session = orders[0]?.session ?? null;
   const plan = session ? plans.find((p) => p.fillsAt === session && p.orders.length) : undefined;
-  const filled = notFilled + part > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") ? "all" : "some") : null;
+  // R69-WEB-1: a sale beside the plan ("Sell everything", an end line) is no part of it: what else it was to sell is not known here
+  const inPlan = (o: Order) => plan!.orders.some((q) => q.symbol === o.symbol && (q.action === "resize" ? (q.sharesTarget > q.sharesNow ? "buy" : "sell") : q.action) === o.side);
+  const filled = notFilled + part > 0 ? "some" : plan ? (plan.orders.every((o) => o.state === "filled") && orders.every(inPlan) ? "all" : "some") : null;
   return { sold: orders.filter((o) => o.side === "sell").length, bought: orders.filter((o) => o.side === "buy").length,
     planned: !!plan, filled, notFilled, part };
 }

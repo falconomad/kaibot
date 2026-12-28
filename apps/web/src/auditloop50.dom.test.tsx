@@ -23,6 +23,13 @@ describe("R50-WEB-1: a weak market", () => {
   it("R51-WEB-1: without a sale by the list the row still says that sizes may be adjusted", () => {
     expect(planView({ ...plan(), sized: false }).line).toBe("nothing to sell · no buys: the market is weak · sizes may be adjusted at the close of Wed 16 Dec");
   });
+  it("R70-PHONE-1: a rule with 'Hold half' sells half of every stock: never 'nothing to sell'", () => {
+    const text = "The market is weak: your rule holds every stock at half its size and buys nothing new", limits = [{ why: "rule", symbols: [], text }];
+    const p = plan({ limits, note: "sized at 09:00" }), sale = plan({ limits, note: "sized at 09:00", sell: [{ symbol: "AMZN", why: "rank" }] });
+    expect(planView(p).line).toBe("the market is weak: your rule holds every stock at half its size and buys nothing new · sizes may be adjusted at the close of Wed 16 Dec");
+    expect(planView(sale).line).toBe("sell AMZN · no buys: the market is weak: your rule holds every stock at half its size and buys nothing new · orders at the close of Wed 16 Dec");
+    expect(sheet(p, evening)).toContain(`${text}.`);
+  });
   it("after the orders, with and without a sale", () => {
     const none = plan(), sold = plan({ sell: [{ symbol: "AMZN", why: "rank" }], orders: [{ symbol: "AMZN", action: "sell", shares_now: 3, shares_target: 0, state: "filled", filled_qty: 3 }] });
     expect(planView(none).line).toBe("no orders at the close of Wed 16 Dec · the market was weak");

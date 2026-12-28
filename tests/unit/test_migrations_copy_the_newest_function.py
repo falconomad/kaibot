@@ -104,6 +104,12 @@ COPIED = {
              "kaibot.plan_limits(bigint, jsonb, boolean)": ("0137", "8555fc1a6bbf"),
              "public.kb_multiday_plan(bigint)": ("0133", "f0295c915c0d")},
     "0140": {"public.kb_book_closed(bigint, int)": ("0136", "3204d17a7427")},
+    "0141": {"kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0139", "7bc3b4c82690"),
+             "public.kb_book(bigint, date)": ("0132", "01b215c9f71e")},
+    "0142": {"kaibot.notify_tick(timestamptz)": ("0120", "6a9f0d8b5cea"),
+             "kaibot.notify_due(timestamptz)": ("0133", "edbb99925911"),
+             "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0139", "4d0008c8371b"),
+             "kaibot.plan_limits(bigint, jsonb, boolean)": ("0139", "35c223d96f32")},
 }
 
 

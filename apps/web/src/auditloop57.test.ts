@@ -2,7 +2,10 @@
 // beside its label (R57-PHONE-2).
 import { describe, expect, it } from "vitest";
 import { experimentsFrom, runExperiments } from "./lib/experiment";
+import { parsePlan } from "./lib/multiday";
 import { runEnd } from "./lib/endline";
+import { nextAction, shortNext } from "./lib/nextaction";
+import { nextDecisionShort } from "./lib/nextdecision";
 import { homeFacts } from "./lib/statusrows";
 import { homeView } from "./lib/homeview";
 import type { Heartbeat, Overview, Run } from "./lib/api";
@@ -45,5 +48,41 @@ describe("round 57", () => {
     const said = (status: string) => JSON.stringify(homeFacts({ run: { id: 7, kind: "paper", status, level: "balanced" } as unknown as Run,
       overview: { heartbeat, daily: [], halts: [], pending_commands: [], segments: [] } as unknown as Overview, risk: undefined, engineLive: true, book: undefined }));
     expect(said("running")).toContain("ailed the ten-year test"); expect(said("stopped")).not.toContain("ailed the ten-year test");
+  });
+});
+
+describe("round 64", () => {
+  const says = (last: string, iso: string, over: object = {}) => nextAction({ run: { kind: "paper", status: "running" }, detail: { state: "trading", multi_day: { book: "open", rules: { trend_momentum:
+    { last_decision: last, next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30", short: [] }, ...over } } } }, engine: { live: true, asleep: false }, calendar: null, held: 0, now: Date.parse(iso), tz: "America/New_York" });
+  it("R64-WEB-1: a decision day whose prices were late is made up at the next session, not 'not reported'", () => {
+    const line = "Next: the decision missed for Wed 6 Jan is made up once its prices are in; any orders go out late, ", bare = (x: string | null) => x?.replace(/ 2027/g, "");
+    expect(bare(says("2027-01-06", "2027-01-07T00:30:00Z"))).toBe(`${line}on Thu 7 Jan at 15:50 ET`);
+    expect(bare(says("2027-01-06", "2027-01-07T13:30:00Z"))).toBe(`${line}today at 15:50 ET`);
+    expect(shortNext(says("2027-01-06", "2027-01-07T00:30:00Z")!)).toBe("Next: missed decision, made up late");
+    expect(says("2027-01-05", "2027-01-07T00:30:00Z")).toContain("the engine has not reported them yet");
+  });
+  it("nothing is promised of a day that comes from a changed rule, or that is too long ago (qa_64 B1, B2)", () => {
+    const sent = (fill: string) => ({ standing: { state: "sent", fill_session: fill, short: [] } });
+    expect(says("2027-01-07", "2027-01-08T00:30:00Z", { next_fill: "2027-01-07", ...sent("2027-01-06") })).toContain("not reported them yet"); // Wednesday's orders went out, then the day became Thursday
+    for (const at of ["2027-01-15T00:30:00Z", "2027-01-15T17:00:00Z", "2027-01-21T00:30:00Z"])
+      expect(says("2027-01-14", at, { rhythm: "monthly", next_fill: "2027-01-04", ...sent("2026-12-01") })).toContain("not reported them yet");
+    expect(says("2027-01-06", "2027-01-07T17:30:00Z")).toContain("not reported them yet"); // the market is open: the engine has looked again
+    expect(says("2027-01-11", "2027-01-12T00:30:00Z")).toContain("made up"); expect(says("2027-01-12", "2027-01-13T00:30:00Z")).toContain("not reported them yet");
+  });
+  it("R65-WEB-1: a late decision that only buys lists its buys, not the empty plan of the missed day", () => {
+    const [p] = parsePlan({ rules: [{ rule: "trend_momentum", decides: true, decided_after_close_of: "2027-01-05", fills_at_close_of: "2027-01-06", orders: [], sell: [], buy_candidates: ["KO", "PG"], note: "no decision" }] });
+    expect([p.sized, p.buySoon, p.note]).toEqual([false, ["KO", "PG"], null]);
+  });
+  it("R66-WEB-1: an order of the week before in the missed day's plan is not the late decision's", () => {
+    const of = (decided_at: string) => parsePlan({ rules: [{ rule: "trend_momentum", decides: true, decided_at, decided_after_close_of: "2027-01-05", fills_at_close_of: "2027-01-06", sell: [{ symbol: "ABT", why: "rank" }], buy_candidates: ["PLD"], note: null,
+      orders: [{ symbol: "SPG", action: "resize", shares_now: 9, shares_target: 8, state: "planned" }] }] })[0];
+    const late = of("2027-01-07T14:31:00+00:00"), usual = of("2027-01-06T00:45:00+00:00"); // the usual one: Tuesday evening in New York
+    expect([late.orders, late.sized, late.sellSoon]).toEqual([[], false, ["ABT"]]); expect([usual.orders.map((x) => x.symbol), usual.sized]).toEqual([["SPG"], true]);
+  });
+  it("R64-PHONE-1: the next decision's day is the viewer's, as its clock", () => {
+    const of = (iso: string, tz: string) => nextDecisionShort({ multi_day: { book: "open", rules: { trend_momentum: { next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30" } } } } }, Date.parse(iso), tz);
+    expect(of("2027-01-05T00:30:00Z", "Asia/Tokyo")).toBe("Wed after 06:00"); expect(of("2027-01-05T15:30:00Z", "Asia/Tokyo")).toBe("Today after 06:00");
+    expect(of("2027-01-05T00:30:00Z", "Europe/Berlin")).toBe("Today after 22:00"); expect(of("2027-01-04T17:00:00Z", "Europe/Berlin")).toBe("Tue after 22:00");
+    expect(of("2027-01-05T17:00:00Z", "America/Los_Angeles")).toBe("Today after 13:00");
   });
 });

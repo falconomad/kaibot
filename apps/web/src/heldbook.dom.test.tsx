@@ -59,20 +59,20 @@ const [N, K, V] = CLOSE, LLY: S = ["LLY", 1, 810, 812], XOM: S = ["XOM", 4, 114,
 const D = "on Wed 16 Dec", B = "once that day's close is booked";
 const STATES: [string, S[], string | null, string | null][] = [
   ["nothing", [N, K, V], null, null],
-  ["a stock bought", [N, K, V, LLY], "LLY was bought today; it shows here after the close.", `LLY was bought ${D}; it shows here ${B}.`],
-  ["part of one sold", [N, K2, V], "Shares of KO were bought or sold today.", `Shares of KO were bought or sold ${D}.`],
-  ["part of one sold, two bought", [N, K2, V, LLY, XOM], "LLY and XOM were bought today; they show here after the close. Shares of KO were bought or sold today.",
-    `LLY and XOM were bought ${D}; they show here ${B}. Shares of KO were bought or sold ${D}.`],
+  ["a stock bought", [N, K, V, LLY], "LLY is new today; what is still held shows here after the close.", `LLY is new ${D}; what is still held shows here ${B}.`],
+  ["part of one sold", [N, K2, V], "The number of shares of KO changed today.", `The number of shares of KO changed ${D}.`],
+  ["part of one sold, two bought", [N, K2, V, LLY, XOM], "LLY and XOM are new today; what is still held shows here after the close. The number of shares of KO changed today.",
+    `LLY and XOM are new ${D}; what is still held shows here ${B}. The number of shares of KO changed ${D}.`],
   ["one sold", [N, K], "V was sold today; the result is booked after the close.", `V was sold ${D}; the result shows ${B}.`],
-  ["one sold, one bought", [N, K, LLY], "V was sold today; the result is booked after the close. LLY was bought today; it shows here after the close.",
-    `V was sold ${D}; the result shows ${B}. LLY was bought ${D}; it shows here ${B}.`],
-  ["one sold and part of another", [N, K2], "V was sold today; the result is booked after the close. Shares of KO were bought or sold today.",
-    `V was sold ${D}; the result shows ${B}. Shares of KO were bought or sold ${D}.`],
-  ["one sold, part of another, one bought", [N, K2, LLY], "V was sold today; the result is booked after the close. LLY was bought today; it shows here after the close. Shares of KO were bought or sold today.",
-    `V was sold ${D}; the result shows ${B}. LLY was bought ${D}; it shows here ${B}. Shares of KO were bought or sold ${D}.`],
+  ["one sold, one bought", [N, K, LLY], "V was sold today; the result is booked after the close. LLY is new today; what is still held shows here after the close.",
+    `V was sold ${D}; the result shows ${B}. LLY is new ${D}; what is still held shows here ${B}.`],
+  ["one sold and part of another", [N, K2], "V was sold today; the result is booked after the close. The number of shares of KO changed today.",
+    `V was sold ${D}; the result shows ${B}. The number of shares of KO changed ${D}.`],
+  ["one sold, part of another, one bought", [N, K2, LLY], "V was sold today; the result is booked after the close. LLY is new today; what is still held shows here after the close. The number of shares of KO changed today.",
+    `V was sold ${D}; the result shows ${B}. LLY is new ${D}; what is still held shows here ${B}. The number of shares of KO changed ${D}.`],
   ["everything sold", [], "Every stock was sold today; the result is booked after the close.", `Every stock was sold ${D}; the result shows ${B}.`],
-  ["everything sold, two bought", [LLY, XOM], "3 stocks were sold today; the result is booked after the close. LLY and XOM were bought today; they show here after the close.",
-    `3 stocks were sold ${D}; the result shows ${B}. LLY and XOM were bought ${D}; they show here ${B}.`],
+  ["everything sold, two bought", [LLY, XOM], "3 stocks were sold today; the result is booked after the close. LLY and XOM are new today; what is still held shows here after the close.",
+    `3 stocks were sold ${D}; the result shows ${B}. LLY and XOM are new ${D}; what is still held shows here ${B}.`],
 ];
 const FRESH = ["2026-12-16T20:58:00Z", "2026-12-16T20:58:20Z"], OLD = ["2026-12-16T20:58:00Z", "2026-12-20T17:44:00Z"], NONE = ["", "2026-12-16T20:58:20Z"];
 const TABLE = STATES.flatMap(([name, held, today, later]) => ([["fresh", FRESH, today], ["of an earlier day", OLD, later], ["missing", NONE, null]] as const).map(([r, [ts, now], words]) => [name, r, held, ts, now, words] as const));
@@ -137,7 +137,7 @@ describe("the edges of it", () => {
   it("the first buys after a close in cash", () => {
     at(FRESH[1]);
     const cash = book([], "2026-12-15", POT0), l = { ...row([LLY], FRESH[0]), equity_venue: POT0, equity_shadow: POT0 }, b = heldBook(cash, l);
-    expect(noHoldings(b, false)).toEqual({ title: "Holding 1", line: "LLY was bought today; it shows here after the close." });
+    expect(noHoldings(b, false)).toEqual({ title: "Holding 1", line: "LLY is new today; what is still held shows here after the close." });
     expect(cents(b.invested! + b.cash!)).toBe(cents(POT0)); expect(heldBook(cash, row([], FRESH[0]))).toBe(cash);
   });
   it("a split is no trade: the shares and the close's mark follow it, and nothing is said to be bought", () => {
@@ -148,7 +148,7 @@ describe("the edges of it", () => {
   });
   it("a close in between that was never booked: the day of the trade is not claimed", () => {
     at("2026-12-17T16:00:00Z");
-    expect(soldSince(heldBook(BOOK, row([N, K, LLY], "2026-12-17T15:59:00Z")))).toBe("V was sold since the close of Tue 15 Dec; the result shows once the next close is booked. LLY was bought since the close of Tue 15 Dec; it shows here once the next close is booked.");
+    expect(soldSince(heldBook(BOOK, row([N, K, LLY], "2026-12-17T15:59:00Z")))).toBe("V was sold since the close of Tue 15 Dec; the result shows once the next close is booked. LLY is new since the close of Tue 15 Dec; what is still held shows here once the next close is booked.");
   });
   it("the questions: 'at the last close' is always the close's own book, 'now' only a fresh row with nothing under way", () => {
     const ask = (held: S[], ts: string, now: string, settling: string[] = []) => { at(now); const a = askHeld(BOOK, row(held, ts, settling), new Date(now)); return flattenWords({ stocks: a.held!.stocks, value: a.held!.invested, since: a.since, fresh: a.fresh, started: null, now: new Date(now) }); };
