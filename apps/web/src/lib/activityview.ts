@@ -170,11 +170,11 @@ export interface SheetRow { k: string; v: string; num?: boolean; tone?: string }
 /** A row's sheet. `text` comes before the rows, `notes` after them. A halt's body is the app's own (HaltSheetBody). */
 export interface RowSheet { title: string; /** the rule whose experiment label stands on top */ rule: string | null; text: { t: string; muted?: boolean }[]; rows: SheetRow[];
   /** fills or planned orders: [bold, plain, muted] */ list: { title: string | null; items: [string, string, string][] } | null;
-  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Positions, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
+  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Portfolio, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
 const blank = (title: string): RowSheet => ({ title, rule: null, text: [], rows: [], list: null, notes: [], closed: false, tradeId: null, roomSignal: null });
 /** "Thu 19 Nov 18:15 (12:15 ET)": a row shows the viewer's time only, its sheet both. */
 const when = (ts: string) => `${dateEt(ts)} ${clock(ts)}`;
-export const CLOSED_NOTE = ["The result of the holding is under ", "Positions", ", Closed."] as const;
+export const CLOSED_NOTE = ["The result of the holding is under ", "Portfolio", ", Closed."] as const;
 
 const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };

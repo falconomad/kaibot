@@ -80,8 +80,8 @@ describe("round 54", () => {
 describe("R55-WEB-1: the rule's own exits stand beside the decision's readings", () => {
   const near = sellWhen([{ code: "rank", reading: 3, threshold: 9, of: 14, met: false, as_of: "2026-12-17" }])[0];
   it("in the line, also without readings; nothing for a rule without them", () => {
-    expect(sellsLine(near, true)).toBe("rank 3 of 14 · out past 9, or at your rule's own stop, profit or time limit");
-    expect(sellsLine(null, true)).toBe("at your rule's own stop, profit or time limit");
+    expect(sellsLine(near, true)).toBe("rank 3 of 14 · out past 9, or by an exit set in your rule");
+    expect(sellsLine(null, true)).toBe("by an exit set in your rule");
     expect(sellsLine(near, false)).toBe("rank 3 of 14 · out past 9");
     expect(sellsLine(null)).toBeUndefined();
   });
