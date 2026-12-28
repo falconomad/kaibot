@@ -237,6 +237,9 @@ export function nextAction(x: NextInput): string | null {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past, nor
       // (an old report) a day already past
+      // R64-WEB-1: the engine's record of that day's close says it had no decision to send: it makes that one up at the next session
+      if (nextFill && !open(nextFill) && sendDay && (date(r.last_decision) ?? "") >= nextFill)
+        return `Next: the decision missed for ${dayText(nextFill)} is made up once its prices are in; any orders go out late, ${at(sendDay)}`;
       if (nextFill && !open(nextFill))
         return `Next: ${nextFill === today ? `${rhythm ? ORDERS[rhythm][1] : "the"} orders were due today` : `orders were due on ${dayText(nextFill)}`} at ${hm(sendFromMin(nextFill))} ET; the engine has not reported them yet`;
       // W-14: one event, said with the rule's rhythm ("weekly orders"), not "next decision, orders" (two events merged)
@@ -267,7 +270,7 @@ function words(head: string): string {
     .replace(/\d\d:\d\d ET \((\d\d:\d\d) your time\)/, "$1").replace(/ \([A-Z][a-z]{2} \d\d:\d\d your time\)/, "")
     .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
     .replace("no new buys while the run is paused", "sales only, run paused").replace(/th[ei][^:]* orders were due today at .*/, "today's orders not reported yet")
-    .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "")
+    .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "").replace(/the decision missed for .* is made up once.*/, "missed decision, made up late")
     .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again")
     .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
