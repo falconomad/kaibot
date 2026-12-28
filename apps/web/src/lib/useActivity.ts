@@ -7,6 +7,7 @@ import { heldBook } from "./book";
 import { carriesFrom } from "./carry";
 import { caEvents } from "./corpactions";
 import { unfilledFrom } from "./engineevents";
+import { closeAt } from "./extended";
 import { experimentTag, experimentsFrom, findExperiment } from "./experiment";
 import { ruleName } from "./explain";
 import { parsePlan, parseSold, withExpired } from "./multiday";
@@ -42,7 +43,8 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const caRows: Row[] = caEvents(events.filter((e) => e.run_id === null || e.run_id === run.id))
     .map((c) => ({ kind: "ca", c, ts: c.ts }));
   // #333: an order of the multi-day rule the venue let expire at the close with shares left (kb_health's events)
-  const gone = unfilledFrom(events, run.id), unfRows: Row[] = gone.map((u) => ({ kind: "unf", u, ts: u.ts }));
+  // R51-PHONE-1: booked after its day (the engine was away at the close, or everything was being sold), it stands at the close it expired at
+  const gone = unfilledFrom(events, run.id), unfRows: Row[] = gone.map((u) => ({ kind: "unf", u, ts: u.session && u.session < sessionOf(u.ts) ? new Date(closeAt(u.session)).toISOString() : u.ts }));
   // Product, 24 Nov 2026: a plan whose fill session is over is not shown as planned buys anywhere; here it is one quiet
   // line, how it ended (lib/plantoday.ts). Same queries as Positions', so they are shared.
   const paper = run.kind === "paper";
@@ -69,7 +71,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
   const daySummaries = new Map<string, string>();
   for (const d of new Set(orders.map((o) => o.session))) {
     const os = orders.filter((o) => o.session === d);
-    const nf = gone.filter((u) => sessionOf(u.ts) === d), part = nf.filter((u) => u.filled > 0).length;
+    const nf = gone.filter((u) => (u.session ?? sessionOf(u.ts)) === d), part = nf.filter((u) => u.filled > 0).length;
     daySummaries.set(d, summaryText(daySummary(os, plans, nf.length - part, part)));
   }
   const exps = experimentsFrom(overview?.heartbeat.find((h) => h.process === "engine")?.detail ?? null);

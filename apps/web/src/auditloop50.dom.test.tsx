@@ -20,6 +20,9 @@ describe("R50-WEB-1: a weak market", () => {
     expect(mayBuy(p).names).toEqual([]);
     expect(sheet(p, evening)).toContain("The market is weak: the rule buys nothing new.");
   });
+  it("R51-WEB-1: without a sale by the list the row still says that sizes may be adjusted", () => {
+    expect(planView({ ...plan(), sized: false }).line).toBe("nothing to sell · no buys: the market is weak · sizes may be adjusted at the close of Wed 16 Dec");
+  });
   it("after the orders, with and without a sale", () => {
     const none = plan(), sold = plan({ sell: [{ symbol: "AMZN", why: "rank" }], orders: [{ symbol: "AMZN", action: "sell", shares_now: 3, shares_target: 0, state: "filled", filled_qty: 3 }] });
     expect(planView(none).line).toBe("no orders at the close of Wed 16 Dec · the market was weak");
