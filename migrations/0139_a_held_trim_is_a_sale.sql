@@ -1,0 +1,436 @@
+-- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1 and R52-PHONE-2): a trim that was held back is called a sale, and the sale of a part is
+-- not promised for the next session.
+--
+-- Status (applied or pending): docs/ops/migrations_pending.md.
+-- After 0138 (refused without it). Any time, also while the engine runs (it calls none of this), and in any order with the website, the apps
+-- and the engine: no key is new.
+--
+-- What changes.
+-- 1) `kaibot.notify_handle` (0138's body): an order that the engine held back (its stock is halted during the send window, or the window ended)
+--    counted as a sale only when the decision's list of sales names it. A trim and the sale of a part are worked out later, so they were
+--    called "Buy of AMZN not sent", and a day whose orders were all filled "1 not filled". The side comes from the day's plan too.
+-- 2) `kaibot.notify_order_text` (0136's body): the sale of a half or a third of a holding (a Custom rule) that was not filled is not sent
+--    again as it is: the stock is judged again after the close, and what is left of a sale filled in part stays (docs/prereg/addenda/
+--    sell_parts_limits.md). One that the broker refused is sent again, and keeps its words.
+-- Every other text is the same to the byte. Two functions; their signatures and rights stay. No table, index or column.
+--
+-- On a database with rows of today: nothing is said again.
+-- Changes no order, size, price or stop. Creates no trial.
+--
+-- Check after applying (read-only; the fingerprints of scripts/migration_body_check.py say the same):
+--   select prosrc like '%half_profit%' from pg_proc where proname = 'notify_order_text';                                       -- true
+--   select has_function_privilege('authenticated', 'kaibot.notify_handle(bigint, timestamptz)', 'execute');                  -- false
+
+begin;
+
+do $kb_level$
+declare lvl integer;
+begin
+  if to_regprocedure('public.kb_schema_level()') is not null then
+    execute 'select public.kb_schema_level()' into lvl;
+    if lvl > 139 then
+      raise exception '0139 is older than this database (schema level %): an applied migration is never run again (#1519)', lvl;
+    end if;
+  end if;
+end
+$kb_level$;
+
+do $kb_need$
+begin
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                  where n.nspname = 'kaibot' and p.proname = 'notify_handle' and p.prosrc like '%It may still adjust the sizes of its stocks%') then
+    raise exception '0139 needs 0138: apply it first';
+  end if;
+end
+$kb_need$;
+
+set local lock_timeout = '5s';  -- as every file: behind a long reader it fails instead, nothing changed
+
+-- ---------- 1) an order that was held back: 0138's body ----------
+create or replace function kaibot.notify_handle(p_event bigint, p_now timestamptz default null) returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  t timestamptz := coalesce(p_now, now());
+  tz text := coalesce((select c.tz from kaibot.notify_config c), 'Europe/Berlin');
+  e record;
+  p jsonb;
+  rule text;
+  run_st text;   -- 0124: the state of the event's run
+  d date;
+  sells text[];
+  buys text[];
+  s_at timestamptz;
+  c_at timestamptz;
+  x jsonb;
+  sym text;
+  sd text;
+  q numeric;
+  title text;
+  body text;
+  more text[];  -- 0127: what the rule's own lines sell that day
+  prev record;  -- 0127: the comparison before this one
+  full_ int;    -- 0127: the sales that free a place
+  prev_id bigint;  -- 0128: the comparison that explains the close
+  st text;      -- 0131: running, paused, or over
+  late_ date;   -- 0133: the day on which a decision taken after its own send window goes out
+  words_ text;  -- 0133: the limit that holds buys back
+  room_ text;   -- 0133: or that the size changes of this week may make room for them
+begin
+  select ev.id, ev.ts, ev.type, ev.payload, ev.run_id into e from kaibot.event ev where ev.id = p_event;
+  if not found then
+    return 'gone';
+  end if;
+  p := e.payload;
+  rule := kaibot.notify_run_key(coalesce(p->>'strategy', ''), e.run_id);  -- 0124: the rule and the run
+  select r.status into run_st from kaibot.run r where r.id = e.run_id;
+
+  if e.type = 'multi_day_decision' then
+    if p->>'decides' = 'false' or p->>'fill_session' is null then
+      return 'no decision';
+    end if;
+    d := kaibot.notify_day_in(p->>'fill_session');
+    if d is null then  -- 0128: a day that cannot be read: a decision is for the next session
+      d := (e.ts at time zone 'America/New_York')::date;
+      while coalesce(kaibot.notify_close_at(d) <= e.ts, true) loop d := d + 1; end loop;
+    end if;
+    sells := coalesce((select array_agg(k.k order by k.o) from jsonb_object_keys(
+               case when jsonb_typeof(p->'sell') = 'object' then p->'sell' else '{}'::jsonb end) with ordinality k(k, o)), '{}');
+    buys := coalesce((select array_agg(b order by o) from jsonb_array_elements_text(
+               case when jsonb_typeof(p->'buy_candidates') = 'array' then p->'buy_candidates'
+                    when jsonb_typeof(p->'buy') = 'array' then p->'buy' else '[]'::jsonb end) with ordinality b(b, o)), '{}');
+    -- 0127 (R16-ENGINE-1): what the rule's own lines (stop loss, take profit, longest hold) sell at that close is decided too:
+    -- `multi_day_price_exit` of the same run and evening, written just before the decision. A sale of a part frees no place
+    select coalesce(array_agg(y.s order by y.part, y.s), '{}'), (count(*) filter (where not y.part))::int into more, full_
+      from (select k.s, bool_and(k.part) as part
+              from kaibot.event pe
+              cross join lateral (
+                select jsonb_object_keys(case when jsonb_typeof(pe.payload->'sell') = 'object' then pe.payload->'sell' else '{}'::jsonb end) as s, false as part
+                union all
+                select jsonb_object_keys(case when jsonb_typeof(pe.payload->'sell_part') = 'object' then pe.payload->'sell_part' else '{}'::jsonb end), true) k
+             where pe.run_id = e.run_id and pe.type = 'multi_day_price_exit' and pe.payload->>'strategy' = p->>'strategy'
+               and pe.payload->>'fill_session' = p->>'fill_session' and pe.payload->>'session' is not distinct from p->>'session'
+               and not k.s = any (sells)
+             group by k.s) y;
+    full_ := cardinality(sells) + coalesce(full_, 0);
+    sells := sells || coalesce(more, '{}');
+    -- only as many candidates as there are free places (held less sold, against max_names; 0127, R16-ENGINE-2: the run's own
+    -- "at most N stocks" when that is less)
+    buys := buys[1:greatest(0, kaibot.notify_places(e.run_id, e.ts)
+                 - ((select count(*) from jsonb_object_keys(case when jsonb_typeof(p->'held') = 'object' then p->'held' else '{}'::jsonb end))::int
+                    - full_))];
+    buys := coalesce(buys, '{}');
+    c_at := kaibot.notify_close_at(d);
+    s_at := c_at - interval '10 minutes';
+    insert into kaibot.notify_send (strategy, session, decision_event_id, send_at, close_at, sells, buys, held)
+      values (rule, d, e.id, s_at, c_at, sells, buys,
+              (select count(*) from jsonb_object_keys(case when jsonb_typeof(p->'held') = 'object' then p->'held' else '{}'::jsonb end)))
+      on conflict (strategy, session) do update set decision_event_id = excluded.decision_event_id,
+        send_at = excluded.send_at, close_at = excluded.close_at, sells = excluded.sells, buys = excluded.buys,
+        held = excluded.held;
+    -- 0133 (R30-APP-1): no buy is promised that a limit holds back at this close already (`notify_send` keeps them: the reminder looks again)
+    select k.open, l.words, l.room into more, words_, room_ from kaibot.plan_known(e.id) k cross join lateral (
+      select string_agg(kaibot.limit_words(y.v, true), ' ') filter (where not y.v ? 'resize') as words, string_agg(kaibot.limit_words(y.v, true), '') filter (where y.v ? 'resize') as room
+        from jsonb_array_elements(k.waits) y(v)) l;
+    if words_ is not null then buys := more; end if;
+    if cardinality(sells) + cardinality(buys) = 0 then
+      -- 0127 (R16-ENGINE-1): not "No orders" and "keeps all": in a week in which sizes are adjusted orders do go out
+      title := 'Nothing to sell or buy on ' || kaibot.notify_day(d);
+      -- (the push sender has said it so since round 6, supabase/functions/notify-send/planwords.ts; now the row says it too)
+      body := case (select n.held from kaibot.notify_send n where n.strategy = rule and n.session = d)
+                when 0 then 'kaibo holds no stocks and buys none this time.'
+                when 1 then 'kaibo keeps its 1 stock. It may still adjust its size at the close.'
+                else 'kaibo keeps all ' || (select n.held from kaibot.notify_send n where n.strategy = rule and n.session = d)
+                     || ' stocks. It may still adjust their sizes at the close.' end;
+    else
+      if e.ts >= c_at - interval '3 minutes' then  -- 0133 (R37-APP-2): caught up after its own window: the engine sends it once, at the next close
+        late_ := d;
+        while late_ < d + 14 and coalesce(kaibot.notify_close_at(late_) - interval '3 minutes' <= e.ts, true) loop late_ := late_ + 1; end loop;
+      end if;
+      title := case when late_ is null then 'Plan for ' || coalesce(kaibot.notify_when(s_at, tz), kaibot.notify_day(d))
+                    else 'Late plan of ' || kaibot.notify_day(d) || coalesce(', for ' || kaibot.notify_when(kaibot.notify_close_at(late_) - interval '10 minutes', tz), '') end;
+      body := concat_ws(', ',
+                case when cardinality(sells) > 0 then 'sell ' || cardinality(sells) || ' (' || kaibot.notify_names(sells) || ')' end,
+                case when cardinality(buys) > 0 then 'buy up to ' || cardinality(buys) || ' (' || kaibot.notify_names(buys) || ')' end);
+      body := upper(left(body, 1)) || substr(body, 2) || coalesce(room_, '') || '.'
+              || case when run_st = 'paused' and cardinality(buys) > 0 then ' Buying is paused: no buy goes out until you resume.' else '' end;
+    end if;
+    if words_ is not null and cardinality(sells) + cardinality(buys) = 0 then
+      title := 'Plan for ' || kaibot.notify_day(d) || ': no buys as it stands';
+      body := words_;
+      if p->>'risk_off' = 'true' then  -- 0138 (R51-WEB-1): a weak market holds back the buys, not the sizes of what it keeps (R16-ENGINE-1)
+        body := body || case (select n.held from kaibot.notify_send n where n.strategy = rule and n.session = d)
+                  when 0 then '' when 1 then ' It may still adjust the size of its stock at the close.'
+                  else ' It may still adjust the sizes of its stocks at the close.' end;
+      end if;
+    elsif words_ is not null then
+      body := body || ' ' || words_;
+    end if;
+    -- 0131 (R23-APP-1): told to sell everything (a new run begins with that too), or over: no buy of this plan goes out as it stands.
+    -- What was asked and what holds while it waits, not what will be: a command can still be refused, and then the reminder names
+    -- the orders (`notify_send` keeps them)
+    select g.state into st from kaibot.notify_run_state(e.id) g;
+    if st = 'over' and run_st in ('stopped', 'ended') then
+      title := 'No orders on ' || kaibot.notify_day(d) || ': the run has ended';
+      body := 'What its rule decided for that day is not sent.';
+    elsif st = 'over' then
+      title := 'Plan for ' || kaibot.notify_day(d) || ': no buys as it stands';
+      body := case (select c.kind from kaibot.command c where c.applied_at is null and c.kind in ('flatten_and_stop', 'new_run') order by c.id limit 1)
+                when 'new_run' then 'You asked for a new run: kaibo is to sell everything first.' else 'You asked kaibo to sell everything.' end
+              || ' While that waits, this run buys nothing.';
+    end if;
+    if not kaibot.notify_said('plan', rule, d, e.id) then  -- 0124
+      perform kaibot.notify_emit('plan:' || rule || ':' || d, 'plan', title, body, kaibot.notify_run_url('/activity', e.run_id),
+                                 'plan-' || d, e.id, greatest(coalesce(c_at, t), e.ts) + interval '1 day', t);  -- 0133: of a late one, a day from then
+    end if;
+    return 'plan';
+
+  elsif e.type = 'multi_day_orders' then
+    d := kaibot.notify_session_in(p->>'session', null, e.ts);
+    select n.sells into sells from kaibot.notify_send n where n.strategy = rule and n.session = d;
+    for x in select * from jsonb_array_elements(case when jsonb_typeof(p->'sent') = 'array' then p->'sent' else '[]'::jsonb end) loop
+      continue when x->>'symbol' is null or coalesce(x->>'side', '') not in ('buy', 'sell');  -- 0128: also without a side
+      insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, ordered, coids, state, reason)
+        values (rule, d, x->>'symbol', x->>'side', e.run_id, x->>'side', kaibot.notify_num(x->'qty'),
+                array_remove(array[x->>'coid'], null), x->>'state', x->>'reason')
+        on conflict (strategy, session, symbol, side) do update set
+          ordered = greatest(o.ordered, excluded.ordered),
+          coids = case when excluded.coids[1] is null or excluded.coids[1] = any (o.coids) then o.coids
+                       else o.coids || excluded.coids end,
+          state = excluded.state, reason = coalesce(excluded.reason, o.reason), held_back = null;
+    end loop;
+    -- R10: a later day than the plan's own (it has no row in notify_send), on which every buy that was tried again is held back
+    -- for the reason its last try was held back for: that try has said it, and a pause of a week does not say it each evening.
+    -- Another reason, a reason that no earlier day gave (the engine was off on the plan's day), and a buy that was sent last time
+    -- and not filled are said. (`held_back` is null for a buy that was sent.)
+    if not exists (select 1 from kaibot.notify_send n where n.strategy = rule and n.session = d)
+       and not exists (select 1 from kaibot.notify_order o where o.strategy = rule and o.session = d and o.coids <> '{}')
+       and not exists (select 1 from jsonb_array_elements(
+                 (case when jsonb_typeof(p->'withheld') = 'array' then p->'withheld' else '[]'::jsonb end)
+                 || (case when jsonb_typeof(p->'skipped') = 'array' then p->'skipped' else '[]'::jsonb end)) h
+               where jsonb_typeof(h) = 'array' and (coalesce(h->>1, '') not like 'entries blocked: %'
+                 or kaibot.notify_held_words(h->>1, run_st) is distinct from (
+                   select o.held_back from kaibot.notify_order o where o.strategy = rule and o.symbol = h->>0 and o.side = 'buy'
+                      and o.session < d order by o.session desc limit 1))) then
+      return 'orders';
+    end if;
+    -- held back before sending ([[symbol, why]]): withheld buys and skipped targets; a sale only while its stock is halted
+    for x in select * from jsonb_array_elements(
+               (case when jsonb_typeof(p->'withheld') = 'array' then p->'withheld' else '[]'::jsonb end)
+               || (case when jsonb_typeof(p->'skipped') = 'array' then p->'skipped' else '[]'::jsonb end)) loop
+      continue when jsonb_typeof(x) <> 'array' or x->>0 is null;
+      sym := x->>0;
+      -- 0139 (R52-PHONE-1): a trim and the sale of a part are not in the decision's list of sales: the day's plan knows the side ([symbol, shares, target])
+      sd := case when sym = any (coalesce(sells, '{}')) or x->>1 like 'held: %' or exists (
+                select 1 from kaibot.event pe, jsonb_array_elements(case when jsonb_typeof(pe.payload->'targets') = 'array' then pe.payload->'targets' else '[]'::jsonb end) g
+                 where pe.type = 'multi_day_plan' and pe.run_id = e.run_id and pe.payload->>'strategy' = p->>'strategy' and pe.payload->>'session' = p->>'session'
+                   and pe.ts > e.ts - interval '1 day' and jsonb_typeof(g) = 'array' and g->>0 = sym and kaibot.notify_num(g->2) < kaibot.notify_num(g->1))
+              then 'sell' else 'buy' end;
+      insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, held_back)
+        values (rule, d, sym, sd, e.run_id, sd, kaibot.notify_held_words(coalesce(nullif(x->>1, ''), 'held back'), run_st))
+        on conflict (strategy, session, symbol, side) do update set
+          held_back = case when o.coids = '{}' then excluded.held_back else o.held_back end;
+    end loop;
+    return 'orders';
+
+  elsif e.type = 'multi_day_fill' then
+    q := kaibot.notify_num(p->'qty');
+    if q <= 0 then
+      return 'not a fill';
+    end if;
+    if q is null or kaibot.notify_num(p->'px') is null or p->>'symbol' is null or coalesce(p->>'side', '') not in ('buy', 'sell') then
+      -- 0128: a trade whose report cannot be read is said, and not counted with a wrong number
+      perform kaibot.notify_emit('safety:' || e.id, 'safety', 'A trade was reported that cannot be read',
+        'kaibo traded' || coalesce(' ' || case when jsonb_typeof(p->'symbol') = 'string' then p->>'symbol' end, '')
+        || '. How many shares or at what price is not known here. The summary of the day may leave it out.',
+        kaibot.notify_run_url('/activity', e.run_id), 'safety-' || e.id, e.id, t + interval '1 day', t);
+      return 'safety';
+    end if;
+    d := kaibot.notify_session_in(null, p->>'coid', kaibot.notify_time_in(p->>'ts', e.ts));
+    insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, coids, filled, value, last_fill_ts)
+      values (rule, d, p->>'symbol', p->>'side', e.run_id, coalesce(p->>'purpose', p->>'side'),
+              array_remove(array[p->>'coid'], null), q, q * kaibot.notify_num(p->'px'),
+              kaibot.notify_time_in(p->>'ts', e.ts))
+      on conflict (strategy, session, symbol, side) do update set
+        filled = o.filled + excluded.filled, value = o.value + excluded.value, run_id = coalesce(o.run_id, excluded.run_id),
+        purpose = case when excluded.purpose = 'stop' then 'stop' else coalesce(o.purpose, excluded.purpose) end,
+        coids = case when excluded.coids[1] is null or excluded.coids[1] = any (o.coids) then o.coids
+                     else o.coids || excluded.coids end,
+        last_fill_ts = greatest(o.last_fill_ts, excluded.last_fill_ts);
+    return 'fill';
+
+  elsif e.type = 'multi_day_unfilled' then
+    if p->>'symbol' is null or coalesce(p->>'side', '') not in ('buy', 'sell') then  -- 0128: also without a side
+      return 'not an order';
+    end if;
+    d := kaibot.notify_session_in(p->>'session', p->>'coid', e.ts);
+    insert into kaibot.notify_order as o (strategy, session, symbol, side, run_id, purpose, ordered, coids, state, unfilled_seen)
+      values (rule, d, p->>'symbol', p->>'side', e.run_id, coalesce(p->>'purpose', p->>'side'), kaibot.notify_num(p->'qty'),
+              array_remove(array[p->>'coid'], null), coalesce(p->>'status', 'expired'), true)
+      on conflict (strategy, session, symbol, side) do update set
+        ordered = greatest(o.ordered, excluded.ordered), state = excluded.state, unfilled_seen = true;
+    return 'unfilled';
+
+  elsif e.type in ('multi_day_data_late', 'daily_fetch_failed', 'multi_day_decision_lost', 'mac_alarms_off',
+                   'daily_job_failed') then  -- 0112: once per cause and day
+    return kaibot.notify_owner_alarm(e.id, e.type, p, t, tz);
+
+  elsif e.type = 'reconcile_blocked' and p->>'when' is distinct from 'accept_refused' then
+    -- 0127 (R16-APP-3): the engine writes it again every 15 minutes while the cause lasts. Nothing more is said only while the
+    -- same difference goes on unbroken: the comparison before this one (of this run, at most 35 minutes ago; one whose read
+    -- failed is passed over, and a failed read looks back at the failed read before it) found the same stocks, kinds and
+    -- amounts, the owner accepted nothing in between, and it was said in the last 24 hours (under 0124's key safety:<event>
+    -- too, so nothing repeats after applying). Another amount, a difference that is back after a gap or after an "accept",
+    -- and what is left after an "accept" are said
+    sd := kaibot.notify_books_cause(p);
+    select b.id, b.payload into prev from kaibot.event b
+     where b.run_id is not distinct from e.run_id and b.type = 'reconcile_blocked'
+       and b.payload->>'when' is distinct from 'accept_refused' and b.id < e.id and b.ts <= e.ts
+       and b.ts > e.ts - interval '35 minutes' and kaibot.notify_unread(b.payload) = (sd = 'unread')
+     order by b.ts desc, b.id desc limit 1;
+    if prev.id is not null and p->>'when' is distinct from 'accepted' and kaibot.notify_books_cause(prev.payload) = sd
+       and (prev.payload->>'when' = 'accepted'  -- written by the accept itself, just before its `command_accept_reconcile`
+            or not exists (select 1 from kaibot.event c where c.run_id is not distinct from e.run_id
+                              and c.type = 'command_accept_reconcile' and c.id > prev.id and c.id < e.id))
+       and exists (select 1 from kaibot.notify_message m
+                    where m.category = 'safety' and m.created_at > t - interval '24 hours' and m.created_at <= t
+                      and (m.key like 'books:' || sd || ':%'
+                           or exists (select 1 from kaibot.event b where b.id = m.source_event_id and m.key = 'safety:' || b.id
+                                         and b.type = 'reconcile_blocked' and b.payload->>'when' is distinct from 'accept_refused'
+                                         and kaibot.notify_books_cause(b.payload) = sd))) then
+      return 'said';
+    end if;
+    select o.title, o.body into title, body from kaibot.notify_one_stock(p) o;  -- R16-APP-5: one stock's buys wait, the rest go on
+    if title is null then
+      select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    end if;
+    perform kaibot.notify_emit('books:' || sd || ':' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id,
+                               t + interval '1 day', t);
+    return 'safety';
+
+  elsif e.type = 'ledger_mismatch' and p->>'during' is null then
+    -- 0128 (R17-APP-4): only what is new at the close (`during`: a sale of an emergency stop, said as before)
+    select o.left_, o.by_ into x, prev_id from kaibot.notify_close_left(e.id) o;
+    if x is null and prev_id is null then
+      return 'accepted';
+    elsif x is null then
+      select b.payload into p from kaibot.event b where b.id = prev_id;
+      sd := kaibot.notify_books_cause(p);
+      if exists (select 1 from kaibot.notify_message m join kaibot.event b on b.id = m.source_event_id
+                  where m.category = 'safety' and b.run_id is not distinct from e.run_id
+                    and (m.key like 'books:' || sd || ':%'
+                         or (b.type = 'reconcile_blocked' and b.payload->>'when' is distinct from 'accept_refused' and kaibot.notify_books_cause(b.payload) = sd))) then
+        return 'said';
+      end if;
+      select o.title, o.body into title, body from kaibot.notify_one_stock(p) o;
+      if title is null then
+        select s.title, s.body into title, body from kaibot.notify_safety_text('reconcile_blocked', p) s;
+      end if;
+      perform kaibot.notify_emit('books:' || sd || ':' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id, t + interval '1 day', t);
+    else
+      select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, x) s;
+      perform kaibot.notify_emit('safety:' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id, t + interval '1 day', t);
+    end if;
+    return 'safety';
+
+  elsif e.type = 'multi_day_no_decision' then
+    -- 0128 (R17-APP-2): the engine writes it each morning for a retired rule (only then with `reenable`, engine/live_daily.py
+    -- say_retired). One notification a run, the first time; none while the run's check-in names another rule that still trades
+    if jsonb_typeof(p->'reenable') is distinct from 'string'
+       or exists (select 1 from kaibot.heartbeat h
+                   cross join lateral jsonb_each(case when jsonb_typeof(h.detail->'multi_day'->'rules') = 'object' then h.detail->'multi_day'->'rules' else '{}'::jsonb end) r
+                   where h.process = 'engine' and h.detail->>'run_id' = e.run_id::text and r.value->>'retired' is distinct from 'true') then
+      return 'no news';
+    end if;
+    perform kaibot.notify_emit('retired:' || coalesce(e.run_id::text, '-'), 'safety', 'This run buys nothing: its rule is retired',
+                               'A new run does not switch it back on. Only you can, at the Mac. Safety has the line to add.', '/safety',
+                               'safety-' || e.id, e.id, t + interval '1 day', t);
+    return 'safety';
+
+  elsif e.type in ('stop_not_judged', 'run_ended_unchecked') then
+    -- 0128 (R17-QA-3): the engine writes each once: a stop on the second evening in a row, for as long as it lasts, and the end of a
+    -- run once. A crash just after the event writes the same one again, so the key is what it says, not its row
+    select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    perform kaibot.notify_emit(e.type || ':' || case
+        when e.run_id is not null and e.type = 'run_ended_unchecked' then e.run_id::text
+        when e.run_id is not null and jsonb_typeof(p->'stocks') = 'object' and p->'stocks' <> '{}' and p->>'session' is not null
+          then rule || ':' || md5(p->>'session' || (select string_agg(k, ',' order by k) from jsonb_object_keys(p->'stocks') k))
+        else 'event-' || e.id end, 'safety', title, body, kaibot.notify_run_url('/safety', e.run_id), 'safety-' || e.id, e.id,
+      t + interval '1 day', t);
+    return 'safety';
+
+  else  -- the critical events: one safety notification each
+    select s.title, s.body into title, body from kaibot.notify_safety_text(e.type, p) s;
+    if e.type = 'reconcile_blocked' and (select o.title from kaibot.notify_one_stock(p) o) is not null then  -- 0127: a refused "accept" there
+      select o.title, o.body || ' Your "accept" was not taken: look at it again.' into title, body from kaibot.notify_one_stock(p) o;
+    end if;
+    perform kaibot.notify_emit('safety:' || e.id, 'safety', title, body, '/safety', 'safety-' || e.id, e.id,
+                               t + interval '1 day', t);
+    return 'safety';
+  end if;
+end $$;
+
+-- ---------- 2) an order's own text: 0136's body ----------
+create or replace function kaibot.notify_order_text(o kaibot.notify_order, p_tz text, out title text, out body text)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  avg_px numeric := case when o.filled > 0 then o.value / o.filled end;
+  cost numeric;
+  pnl numeric;
+  got numeric; paid numeric; had numeric; was numeric;  -- 0135
+  missing numeric := greatest(coalesce(o.ordered, o.filled) - o.filled, 0);
+  why text;
+  part boolean := o.side = 'sell' and coalesce(o.coids[1], '') ~ '-(half_stop|half_profit|third_profit)-';  -- 0139: the sale of a part of a holding
+  verb text := case o.side when 'buy' then 'Bought' else 'Sold' end;
+  noun text := case o.side when 'buy' then 'Buy' else 'Sale' end;
+  at_ text := case when o.last_fill_ts is not null then kaibot.notify_when(o.last_fill_ts, p_tz) end;
+begin
+  if o.side = 'sell' and o.filled > 0 then  -- the book's average cost at the last close it held the shares
+    select lp.avg_cost into cost from kaibot.ledger_position lp
+     where lp.strategy = split_part(o.strategy, '#', 1) and lp.symbol = o.symbol and lp.session < o.session and lp.qty > 0
+       and (o.run_id is null or lp.run_id = o.run_id)
+     order by lp.session desc limit 1;
+    -- 0135: shares bought earlier in this session count at what they cost, with those held at the last close; a holding of the same stock that
+    -- ended before that close does not count then
+    select sum(b.filled), sum(b.value) into got, paid from kaibot.notify_order b
+     where b.strategy = o.strategy and b.session = o.session and b.symbol = o.symbol and b.side = 'buy' and b.filled > 0
+       and b.last_fill_ts <= o.last_fill_ts;
+    if got > 0 then
+      select h.qty, h.avg_cost into had, was from kaibot.ledger_position h
+       where (o.run_id is null or h.run_id = o.run_id) and h.strategy = split_part(o.strategy, '#', 1) and h.symbol = o.symbol and h.qty > 0
+         and h.session = (select max(l.session) from kaibot.ledger_day l where (o.run_id is null or l.run_id = o.run_id) and l.session < o.session)
+       order by h.run_id desc limit 1;  -- 0136: also for a fill that names no run
+      cost := (coalesce(had * was, 0) + paid) / (coalesce(had, 0) + got);
+    end if;
+    pnl := case when cost is not null then round((avg_px - cost) * o.filled, 2) end;
+  end if;
+  why := case
+    when o.held_back is not null and o.filled = 0 and o.coids = '{}' then 'held back before sending: ' || o.held_back
+    when o.state = 'rejected' then 'the broker refused it' || coalesce(': ' || kaibot.notify_clip(regexp_replace(o.reason, '<[^>]*>', ' ', 'g'), 120), '')
+    when o.state in ('expired', 'canceled', 'cancelled') or o.unfilled_seen then 'the order ' || o.state || ' at the close'
+    else 'no fill was reported by the close' end;
+
+  if o.purpose = 'stop' then
+    title := 'Last-resort stop sold ' || kaibot.notify_qty(o.filled) || ' ' || o.symbol || ' at '
+             || kaibot.notify_money(avg_px) || coalesce(' · ' || kaibot.notify_change(pnl), '');
+    body := concat_ws(' · ', at_, kaibot.notify_money(o.value) || ' in total',
+                      case when cost is not null then 'bought at ' || kaibot.notify_money(cost) || ' on average' end);
+  elsif o.filled > 0 and missing = 0 then
+    title := verb || ' ' || kaibot.notify_qty(o.filled) || ' ' || o.symbol || ' at ' || kaibot.notify_money(avg_px)
+             || coalesce(' · ' || kaibot.notify_change(pnl), '');
+    body := concat_ws(' · ', at_, kaibot.notify_money(o.value) || ' in total',
+                      case when cost is not null then 'bought at ' || kaibot.notify_money(cost) || ' on average' end);
+  elsif o.filled > 0 then
+    title := verb || ' ' || kaibot.notify_qty(o.filled) || ' of ' || kaibot.notify_qty(o.ordered) || ' ' || o.symbol
+             || ' at ' || kaibot.notify_money(avg_px) || coalesce(' · ' || kaibot.notify_change(pnl), '');
+    body := kaibot.notify_qty(missing) || ' not filled: ' || why || '.'
+            || case when part then ' The rest stays in the holding.' when o.side = 'sell' then ' The rest is sold at the next session.' else '' end
+            || coalesce(' ' || at_, '');
+  else
+    title := noun || ' of ' || coalesce(kaibot.notify_qty(o.ordered) || ' ', '') || o.symbol || ' not '
+             || case when o.held_back is not null and o.coids = '{}' then 'sent' else 'filled' end;
+    body := upper(left(why, 1)) || substr(why, 2) || '.'
+            || case when part and o.state is distinct from 'rejected' then ' kaibo judges the stock again after the close.' when o.side = 'sell' then ' kaibo tries again at the next session.' else '' end;
+  end if;
+end $$;
+
+commit;

@@ -218,15 +218,16 @@ export function nextAction(x: NextInput): string | null {
     if (again && sendDay && sendDay > again.session && (!fill || again.session >= fill)) return `Next: the sale of ${again.names.join(", ")} is tried again ${at(sendDay)}`;
     const missing = Array.isArray(st?.short) ? st.short : [];
     if (state === "sent" && missing.length) {
-      const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
+      const carry = (x.events ?? []).filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
         && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
         ? "market filter off" : null);
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
       // what the engine left out at today's send is not sent again today
-      const skipped = sendDay === today && date(carry?.payload?.session) === today ? obj(carry?.payload?.skipped) ?? {} : {};
-      const short = missing.filter((s) => !(String(Array.isArray(s) ? s[0] : s) in skipped)).length;
+      const skipped = obj(carry?.payload?.skipped) ?? {}, now = sendDay === today && date(carry?.payload?.session) === today;
+      // R52-WEB-1: what a price exit sold after the decision is "sold since the decision", not bought back before the next one (engine/daily.py carry_targets)
+      const short = missing.filter((s) => { const why = skipped[Array.isArray(s) ? s[0] : s]; return !(why && (now || /^sold/.test(String(why)))); }).length;
       if (sendDay && short) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
       if (!sendDay) continue; // all of them left out today: the orders after them come next
     }

@@ -1,0 +1,74 @@
+"""Migration 0139 (audit loop, round 52): a trim that was held back while its stock was halted is called a sale (R52-PHONE-1), and the sale
+of a part of a holding that was not filled is not promised for the next session (R52-PHONE-2)."""
+
+# ruff: noqa: E501  (the SQL and the expected texts read best whole)
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from test_audit_loop_15_0126_sql import plan
+from test_notifications_run_0124_sql import DAY, RULE, decided, ev, fill, sent, told
+from test_push_notifications_sql import needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+
+FILE = Path(__file__).resolve().parents[1] / "migrations" / "0139_a_held_trim_is_a_sale.sql"
+HALTED = "held: the stock is halted (the sale goes out once it trades again; never forced)"
+TRIM = ["KO", 9, 8, "resize", "resize"]
+SOON, END = "2026-12-30 21:22:00+00", "2026-12-30 21:26:00+00"
+
+
+def held(why: str, sym: str = "KO") -> str:
+    return ev(f"{DAY} 20:50:12+00", "multi_day_orders", {"session": DAY, "sent": [], "withheld": [], "skipped": [[sym, why]]})
+
+
+def told_of(*steps: str) -> list[tuple[str, str]]:
+    return [(m["title"], m["body"]) for m in told(*steps, *(f"select kaibot.notify_tick('{t}');" for t in (SOON, END))) if m["category"] in ("order", "summary")]
+
+
+@needs_pg
+def test_a_trim_whose_halt_ends_in_the_window_is_one_sale_and_all_is_filled():
+    got = told_of(decided(()), plan([TRIM]), held(HALTED), sent(["KO"], "sell"), fill("KO", "sell"))
+    assert [t for t, _ in got] == ["Sold 2 KO at $10.00", "Orders done: 1 sold, all filled"]
+
+
+@needs_pg
+@pytest.mark.parametrize("why", [HALTED, "the send window ended"])
+def test_a_trim_that_is_not_sent_is_a_sale(why):
+    assert told_of(decided(()), plan([TRIM]), held(why))[0][0] == "Sale of KO not sent"
+
+
+@needs_pg
+def test_a_buy_and_a_larger_holding_stay_a_buy_and_without_a_plan_the_reason_decides():
+    for target in (["NEE", 0, 5, "buy", "rank"], ["NEE", 5, 9, "resize", "resize"]):
+        assert told_of(decided(), plan([target]), held("the send window ended", "NEE"))[0][0] == "Buy of NEE not sent"
+    assert told_of(decided(()), held(HALTED))[0][0] == "Sale of KO not sent"
+    assert told_of(decided(()), plan([["KO", "x", None], "y", 3]), held("the send window ended"))[0][0] == "Buy of KO not sent"  # a plan that cannot be read: as before
+
+
+def unfilled(purpose: str, filled: int, status: str = "expired") -> str:
+    return ev(f"{DAY} 21:00:30+00", "multi_day_unfilled", {"session": DAY, "symbol": "KO", "side": "sell", "qty": 30, "filled": filled, "left": 30 - filled, "status": status,
+              "purpose": purpose, "coid": f"kb1-{RULE}-KO-20261230-{purpose}-1"})
+
+
+@needs_pg
+@pytest.mark.parametrize("purpose", ["half_stop", "half_profit", "third_profit"])
+def test_the_unfilled_sale_of_a_part_promises_nothing(purpose):
+    assert told_of(decided(()), unfilled(purpose, 0))[0][1] == "The order expired at the close. kaibo judges the stock again after the close."
+    coid = {"coid": f"kb1-{RULE}-KO-20261230-{purpose}-1", "purpose": purpose, "symbol": "KO", "side": "sell", "qty": 10, "px": 10}
+    body = told_of(decided(()), ev(f"{DAY} 20:51:00+00", "multi_day_fill", coid), unfilled(purpose, 10))[0][1]
+    assert body.startswith("20 not filled: the order expired at the close. The rest stays in the holding.") and "next session" not in body
+
+
+@needs_pg
+def test_a_whole_sale_keeps_its_promise():
+    assert told_of(decided(()), unfilled("sell", 0))[0][1] == "The order expired at the close. kaibo tries again at the next session."
+
+
+@needs_pg
+def test_the_file_runs_twice_and_leaves_the_rights_as_they_were():
+    fns = ("notify_handle(bigint, timestamptz)", "notify_order_text(kaibot.notify_order, text)")
+    ask = "select jsonb_agg(array[has_function_privilege('anon', f, 'execute'), has_function_privilege('authenticated', f, 'execute'), has_function_privilege('service_role', f, 'execute')])::text from unnest(array[" + ", ".join(f"'kaibot.{f}'" for f in fns) + "]) f;"
+    body = FILE.read_text().replace("\nbegin;\n", "\n", 1).replace("\ncommit;\n", "\n")
+    before, after = (json.loads(x) for x in psql("begin;\n" + ask + body + body + ask + "\nrollback;").splitlines() if x.startswith("[["))
+    assert before == after and [r[:2] for r in after] == [[False, False]] * 2
