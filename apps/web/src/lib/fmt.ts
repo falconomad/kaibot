@@ -15,6 +15,8 @@ export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "ga
 // - A clock time is the viewer's own time first, then New York's: "21:50 (15:50 ET)". A viewer whose clock is New
 //   York's sees "15:50 ET". Every time on screen says its zone.
 // - Shares are spelled out with the right singular: "1 share", "9 shares".
+/** The New York date of a moment, "2026-12-28". */
+export const etDay = (t: Date | number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
 const etTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ET_ZONE = "America/New_York";
 const viewerZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };

@@ -26,6 +26,9 @@ export function useNewClose(run: Pick<Run, "id" | "kind"> | undefined, book: Boo
     // the overview has a close that this book has not: asked once for it, then the book's own five minutes go on
     if (day > session && was.asked !== day) { was.asked = day; void qc.invalidateQueries({ queryKey: ["book", id], exact: true }); }
   }, [qc, id, close, session, day]);
+  // the last visit's figures give way to live ones: what failed meanwhile (a dead spot) is asked once more, not at its next poll in minutes (R45-PHONE-2)
+  const live = !!overview;
+  useEffect(() => { if (live) void qc.refetchQueries({ type: "active", predicate: (q) => q.state.status === "error" }); }, [qc, live]);
 }
 
 /** The hook as a part of the page, for the web's frame, which loads it after the first screen. */

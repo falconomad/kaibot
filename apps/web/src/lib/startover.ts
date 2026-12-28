@@ -2,7 +2,7 @@
 // empty list (Home, Portfolio). In the first load; what only a start or a sale asks is lib/startrun.ts. Pure: startover.test.ts.
 import type { Book } from "./book";
 import { bookTotals } from "./book";
-import { dateWord } from "./fmt";
+import { dateWord, etDay } from "./fmt";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
 
@@ -23,11 +23,11 @@ export function holding(b: Book): Holding | null {
 export function soldSince(b: Book | null | undefined, now = new Date(), closed = false): string | null {
   const x = b?.now;
   if (!b || !x) return null;
-  const et = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d), day = et(new Date(x.ts));
+  const day = etDay(new Date(x.ts));
   let next = addDays(b.session!, 1);
   while (!isTradingDay(next)) next = addDays(next, 1);
   // with a close between the two that was never booked, the row does not say on which day it was
-  const today = day === et(now) && next === day, when = today ? "today" : next < day ? `since the close of ${dateWord(b.session!)}` : `on ${dateWord(day)}`;
+  const today = day === etDay(now) && next === day, when = today ? "today" : next < day ? `since the close of ${dateWord(b.session!)}` : `on ${dateWord(day)}`;
   const shows = today ? "" : ` once ${next < day ? "the next" : "that day's"} close is booked`, held = b.positions.length + x.bought.length;
   const list = (s: string[]) => (s.length > 1 ? `${s.slice(0, -1).join(", ")} and ${s.at(-1)} were` : `${s[0]} was`), got = x.bought.map((p) => p.symbol);
   return [x.sold.length && `${!held && !x.open ? "Every stock was" : x.sold.length > 2 ? `${x.sold.length} stocks were` : list(x.sold)} sold ${when}; the result ${today ? "is booked after the close" : `shows${shows}`}.`,

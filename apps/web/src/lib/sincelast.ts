@@ -45,7 +45,7 @@ export function takeLook(run: number, now = Date.now(), store: Store | null = sa
 }
 
 function safeStorage(): Store | null {
-  try { return typeof localStorage === "undefined" ? null : localStorage; } catch { return null; }
+  try { return localStorage; } catch { return null; }
 }
 
 /** "Fri 25 Dec, 14:00 (08:00 ET)": the viewer's own day with the viewer's clock (R40-PHONE-1). `zone` for tests. */

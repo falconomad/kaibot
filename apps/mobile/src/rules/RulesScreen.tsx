@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { engineDetail, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { experimentView } from "@kaibot/shared/experimentwords";
 import { type Draft, dropDraft, editKey, useDrafts } from "@kaibot/shared/profiles/builder/drafts";
 import { NEW_RULE, asNewRule, goOn, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { MAIN_RUN, notFinished } from "@kaibot/shared/profiles/builder/words";

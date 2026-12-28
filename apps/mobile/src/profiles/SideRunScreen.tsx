@@ -1,7 +1,8 @@
 // A side run's page (the web's profiles/SideRunPage.tsx; answers and actions are profiles/useSideRun.ts). Its figures
 // always carry "simulated". "Make it the main run" sells the main book: it needs the typed words, and while it is being
 // sent nothing closes the sheet.
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { openPage } from "@/openPage";
+import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { companyName } from "@kaibot/shared/companies";
@@ -28,7 +29,7 @@ import { ProfileChip } from "./RunMenu";
 const Small = ({ children }: { children: string }) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{children}</T>;
 const Line = ({ children }: { children: ReactNode }) => <View style={{ borderTopWidth: 1, borderTopColor: useTheme().c.line }}>{children}</View>;
 export function SideRunScreen() {
-  const [about, setAbout] = useState(false), t = useTheme(), router = useRouter(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, useWhenShown(() => router.replace("/")));
+  const [about, setAbout] = useState(false), t = useTheme(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, useWhenShown(() => openPage("/")));
   const back = { label: "Home", to: "/" };
   if (x.res.isPending) return <Screen back={back} title="Side run"><Loading what="the side run" variant="detail" /></Screen>;
   if (!x.data) return <Screen back={back} title="Side run"><ErrorState what="The side run" error={x.res.error ?? new Error("side runs are not in the database yet")} retry={() => void x.res.refetch()} /></Screen>;

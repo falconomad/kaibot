@@ -16,7 +16,7 @@ const shared = {
   // the web's modules live outside this folder: their imports resolve from here
   moduleDirectories: ["node_modules", "<rootDir>/node_modules"],
   transformIgnorePatterns: [
-    "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@supabase/.*|test-renderer|react-reconciler)",
+    "node_modules/(?!((jest-)?react-native|@react-native(-community)?)|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|standard-navigation|@react-navigation/.*|@sentry/react-native|native-base|react-native-svg|@supabase/.*|test-renderer|react-reconciler)",
   ],
   testPathIgnorePatterns: ["/node_modules/"],
 };

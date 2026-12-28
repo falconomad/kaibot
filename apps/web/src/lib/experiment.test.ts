@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Halt } from "./api";
 import { ruleName } from "./explain";
-import { reviewLine, experimentHaltText, experimentTag, experimentView, retesting, verdictWords, experimentsFrom, findExperiment, haltRule, haltTone, multiDayFrom, noDecisionText,
-  parseRetired, retirementUndone } from "./experiment";
+import { experimentHaltText, experimentTag, retesting, verdictWords, experimentsFrom, findExperiment, haltRule, haltTone, multiDayFrom, parseRetired, retirementUndone } from "./experiment";
+import { reviewLine, experimentView, noDecisionText } from "./experimentwords";
 
 // The heartbeat detail as #205 (risk/profiles.experiments) and #207 (LiveDaily.status) send it.
 const EXP_ROW = { strategy: "trend_momentum", evidence: "failed_gate_b", experiment: true, label: "Experiment: failed the ten-year test",

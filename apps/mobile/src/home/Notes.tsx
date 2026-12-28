@@ -1,8 +1,9 @@
 // Home's quiet cards under the chart, each its own answer and gone when it has nothing to say: the status rows, "Since
 // you last looked", the market notices, the headline line, the upcoming earnings and the engine's daily note. The facts
 // and the sentences are the web's (lib/statusrows, sincelast, notices, headlines, earnings, engineevents).
+import { openPage } from "@/openPage";
 import { useQuery } from "@tanstack/react-query";
-import { router, useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { Linking, View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from "react-native-reanimated";
@@ -62,7 +63,7 @@ export function FactRow({ f, onShow }: { f: StatusFact; /** the new run's button
 export function Said({ b, close }: { b: Say; close: () => void }) {
   const t = useTheme();
   if ("list" in b) return <View style={{ gap: t.space[2] }}>{b.list.map((x) => <View key={x} style={{ flexDirection: "row", gap: t.space[2] }}><T>{"\u2022"}</T><T style={{ flex: 1 }}>{x}</T></View>)}</View>;
-  if ("to" in b) return <Button kind="link" label={b.label} onPress={() => { close(); router.navigate(b.to as never); }} />;
+  if ("to" in b) return <Button kind="link" label={b.label} onPress={() => { close(); openPage(b.to as never); }} />;
   if ("href" in b) return <Button kind="link" label={b.label} hint="Opens in the browser" onPress={() => { void Linking.openURL(b.href); }} />;
   if ("experiment" in b) return <ExperimentBody e={b.experiment} md={b.md} />;
   if ("journal" in b) return (
@@ -99,8 +100,8 @@ export function SinceLastLook({ run }: { run: Run }) {
     <View style={{ gap: t.space[2] }}>
       <T size="cap" weight="600" tone="text2" accessibilityRole="header">{`Since you last looked · ${lookWords(since)}`}</T>
       {d.lines.map((l) => (
-        <Quiet key={l.key} label={l.text} onPress={() => router.navigate(l.to as never)} start={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: l.tone === "red" ? t.c.fail : l.tone === "warn" ? t.c.warn : t.c.text3 }} />} />))}
-      {d.more > 0 && <Button kind="link" label={`${d.more} more on Activity`} onPress={() => router.navigate("/activity?symbol=")} />}
+        <Quiet key={l.key} label={l.text} onPress={() => openPage(l.to as never)} start={<View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: l.tone === "red" ? t.c.fail : l.tone === "warn" ? t.c.warn : t.c.text3 }} />} />))}
+      {d.more > 0 && <Button kind="link" label={`${d.more} more on Activity`} onPress={() => openPage("/activity?symbol=")} />}
       {(health.isError || tape.isError) && <T size="cap" tone="text2">{`Part of the record couldn't be read: ${health.isError ? "engine events" : "buys and sells"}.`}</T>}
     </View>
   );

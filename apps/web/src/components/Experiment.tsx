@@ -4,7 +4,8 @@ import { useState, type KeyboardEvent, type MouseEvent } from "react";
 import { Sheet } from "./SheetLater";
 import type { Heartbeat } from "../lib/api";
 import { ruleName } from "../lib/rulenames";
-import { type Experiment, experimentView, findExperiment, multiDayFrom, noDecisionText, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
+import { type Experiment, findExperiment, multiDayFrom, parseRetired, retiredText, experimentsOf } from "../lib/experiment";
+import { experimentView, noDecisionText } from "../lib/experimentwords";
 import { NAME } from "../brand/brand";
 
 export { engineDetail, experimentsOf } from "../lib/experiment";

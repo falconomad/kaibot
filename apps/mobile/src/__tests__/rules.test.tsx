@@ -194,7 +194,7 @@ test("halted: the level cannot be changed, and it says why", async () => {
   expect(await screen.findByRole("button", { name: "Change level" })).toBeDisabled();
   expect(screen.getByText("Change level waits until the problem above is cleared.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: /No level change until this is cleared/ }));
-  expect(router.navigate).toHaveBeenCalledWith("/safety");
+  expect(router.dismissTo).toHaveBeenCalledWith("/safety");
 });
 
 test("My lists: a removed ticker can be put back, a save sends the accepted ones, deleting asks first", async () => {

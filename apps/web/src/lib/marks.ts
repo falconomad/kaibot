@@ -24,7 +24,7 @@
 // scaled by the last close's invested share; else the last close, and the words say "at last close".
 import type { Overview, Run } from "./api";
 import type { Curve } from "./model";
-import { money } from "./fmt";
+import { money, etDay } from "./fmt";
 import { type Book, type LiveMark, type PotNow, type SeriesPoint, heldBook, parseMinuteBook, potNow, splitLike } from "./book";
 
 /** Prices older than this are not live any more (three missed polls). */
@@ -49,7 +49,6 @@ export interface LiveBook extends Marks { pot: number; dayPnl: number; dayPct: n
 export type Fresh = { kind: "live"; at: number } | { kind: "engine"; at: number } | { kind: "close"; session: string };
 
 const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
-const etDay = (t: number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
 
 /** The function's answer -> marks, or null when it is unavailable or not what api/marks.ts sends. `sent` is the
  *  answer's Date header: the prices' age is measured on the server's clock (Date less as_of) and counted back from

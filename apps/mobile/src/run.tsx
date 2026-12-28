@@ -8,6 +8,7 @@ import { AppState } from "react-native";
 import { defaultRun, liveRun, runAsked } from "@kaibot/shared/derive";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
+import { figuresStand } from "@kaibot/shared/writes";
 import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "@kaibot/shared/shellstate";
@@ -21,7 +22,7 @@ import { api } from "./webapi";
 export type { RunCtx } from "@kaibot/shared/shellstate";
 type Facts = ReturnType<typeof shellFacts>;
 /** The frame's own facts beside RunCtx: the header, the status strip, the halt bar and the tab bar read these. */
-export interface Frame { ctx: RunCtx; facts: Facts; ts: TradingState | null; readAt: number | null; dbDown: boolean; /** it failed with an error answer (W9-5) */ answered: boolean; online: boolean; pending: boolean; /** the list of runs is the server's, not the last visit's */ runsLive: boolean }
+export interface Frame { ctx: RunCtx; facts: Facts; ts: TradingState | null; readAt: number | null; dbDown: boolean; /** it failed with an error answer (W9-5) */ answered: boolean; online: boolean; /** nothing gets through: offline, or a dead spot that looks like a connection */ cut: boolean; pending: boolean; /** the list of runs is the server's, not the last visit's */ runsLive: boolean }
 
 const Ctx = createContext<Frame | null>(null);
 const RUN_KEY = "kb.run";
@@ -79,6 +80,10 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   // Stored figures: only Home gets them, with their time. The status, the halt bar and the meters are worked out from live
   // answers only, and every other page (Safety's Pause and Sell everything among them) waits: app/_layout.tsx.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
+  // while they stand in, a read without a connection is asked again and again; useNewClose asks once more for what failed all the same
+  useEffect(() => { figuresStand(stored); return () => figuresStand(false); }, [stored]);
+  // a dead spot: the phone says it is connected and nothing gets through
+  const cut = !online || runs.failureCount > 1 || overview.failureCount > 1;
   const { data: healthRead, isError: healthFailed, error: healthError, dataUpdatedAt: healthAt } = health;
   const events = health.data?.events, healthData = health.data, { data: read, error, isError: failed, isPending: pending, dataUpdatedAt: readAt, refetch } = overview, booked = book.data;
   const data = useMemo(() => toldBoth(read, failed, readAt, healthData, healthAt), [read, failed, readAt, healthData, healthAt]);
@@ -99,10 +104,10 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
       pickRun: (id) => { if (id === viewed?.id) return; setPicked(id); try { localStorage.setItem(RUN_KEY, String(id)); } catch { /* the pick lasts this visit */ } },
       risk: facts.risk, red: facts.red, close: facts.close, stops: stored ? undefined : facts.stops, filling,
       asOf: stored && snapshot ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null };
-    return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, answered, online, pending, runsLive };
+    return { ctx, facts, ts, readAt: stored && snapshot ? snapshot.at : readAt || null, dbDown, answered, online, cut, pending, runsLive };
     // `minute`: the clock is part of the status, so it is read again every 15 s
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [run, viewed, noRuns, list, data, error, failed, pending, readAt, refetch, booked, events, healthRead, healthFailed, healthError, healthAt, online, stored, snapshot, minute, runsLive, filling]);
+  }, [run, viewed, noRuns, list, data, error, failed, pending, readAt, refetch, booked, events, healthRead, healthFailed, healthError, healthAt, online, cut, stored, snapshot, minute, runsLive, filling]);
   const gate = useMemo<Gate | null>(() => (run ? null : noRuns ? { kind: "error", error: runsError, retry: () => { void askRuns(); } } : { kind: asking ? "loading" : "none" }), [run, noRuns, runsError, asking, askRuns]);
 
   if (!on) return children;

@@ -1,7 +1,8 @@
 // The top of every page, as on the web's phone layout: the logo at 20, PAPER in line, the run switcher, and the quiet
 // status line under them; then the strips for a lost connection and the red halt bar. All of it reads the run's frame
 // (src/run.tsx); before there is a run it shows the logo and PAPER alone.
-import { router, usePathname } from "expo-router";
+import { openPage } from "@/openPage";
+import { usePathname } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
@@ -35,7 +36,7 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
     <View style={{ zIndex: 2 }}>
       <View style={{ paddingTop: edge.top, backgroundColor: t.c.surface, borderBottomWidth: 1, borderBottomColor: t.c.surface2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingTop: t.space[1] }}>
-          <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => router.navigate("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
+          <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => openPage("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
           <Paper f={f} />
           <View style={{ flex: 1 }} />
           {f?.ctx.run.kind === "paper" && <RunSwitch run={f.ctx.run} runs={f.ctx.runs} pickRun={f.ctx.pickRun} overview={f.ctx.overview} />}
@@ -78,7 +79,7 @@ export function StatusStrip({ f }: { f: Frame }) {
   const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next ${narrow ? "" : "decision "}${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";
   const asOf = readAt && !f.ctx.asOf ? `as of ${hm(readAt)}` : "";
   return (
-    <Press scale={0.99} onPress={() => router.navigate("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
+    <Press scale={0.99} onPress={() => openPage("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
       accessibilityLabel={`Trading: ${ts ? `${tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}${next ? ` · next decision ${next}` : ""}` : `${facts.chip.text} ${facts.chip.sub}`}${asOf ? ` · ${asOf}` : ""}`}
       style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[4] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: 36, }}>
@@ -105,7 +106,7 @@ export function HaltBar({ items, f }: { items: string[]; f?: Frame }) {
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         {items.map((x) => <View key={x} style={{ flexDirection: "row", gap: t.space[2] }}><T>{"\u2022"}</T><T style={{ flex: 1 }}>{x}</T></View>)}
         <T tone="text2">{`${NAME} applies its limits by itself. ${f ? holdingsLine(f.facts.stops) : ""}`}</T>
-        <Button kind="link" label="Safety: pause buying or sell everything" onPress={() => { setOpen(false); router.navigate("/safety"); }} />
+        <Button kind="link" label="Safety: pause buying or sell everything" onPress={() => { setOpen(false); openPage("/safety"); }} />
       </Sheet>
     </View>
   );

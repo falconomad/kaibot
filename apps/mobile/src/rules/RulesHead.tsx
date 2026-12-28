@@ -1,5 +1,5 @@
 // The Rules tab's head (the web's RulesHead): its name, and Rules · Lists over the whole width.
-import { router } from "expo-router";
+import { openPage } from "@/openPage";
 import { View } from "react-native";
 import { useTheme } from "../theme";
 import { Segmented } from "../ui/Segmented";
@@ -11,7 +11,7 @@ export function RulesHead({ at }: { at: "rules" | "lists" }) {
   return (
     <View style={{ gap: t.space[4] }}>
       <T size="xl" accessibilityRole="header">Rules</T>
-      <Segmented tabs pages full label="Rules and lists" items={[["rules", "Rules"], ["lists", "Lists"]] as const} value={at} onChange={(k) => router.navigate((k === "rules" ? RULES : LISTS) as never)} />
+      <Segmented tabs pages full label="Rules and lists" items={[["rules", "Rules"], ["lists", "Lists"]] as const} value={at} onChange={(k) => openPage((k === "rules" ? RULES : LISTS) as never)} />
     </View>
   );
 }

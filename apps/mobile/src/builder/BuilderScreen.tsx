@@ -5,10 +5,10 @@
 // Next is always allowed: every value starts at a safe figure. Android's back goes one step back, as the Back button does.
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import { newKey } from "@kaibot/shared/intentkey";
-import { editKey } from "@kaibot/shared/profiles/builder/drafts";
+import { editKey, finishedAs } from "@kaibot/shared/profiles/builder/drafts";
 import { RULE_GONE, ruleGone } from "@kaibot/shared/profiles/errors";
 import { ICONS, STEPS } from "@kaibot/shared/profiles/builder/model";
 import { RULES_HOME, draftPath, savedPath } from "@kaibot/shared/profiles/builder/paths";
@@ -61,7 +61,8 @@ export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id:
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilderScreen() {
-  const { d } = useLocalSearchParams<{ d?: string }>(), caps = useBuilderCaps(), [fresh] = useState(newKey);
+  const { d } = useLocalSearchParams<{ d?: string }>(), caps = useBuilderCaps(), [fresh] = useState(newKey), rule = useMemo(() => (d ? finishedAs(d) : null), [d]); // looked up when it opens
+  if (rule !== null) return <Redirect href={savedPath(rule) as never} />;
   if (!d) return <Redirect href={draftPath(fresh) as never} />;
   if (caps.wait) return <Waits>{caps.wait}</Waits>;
   return caps.data && <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;

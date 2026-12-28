@@ -6,7 +6,7 @@
 // Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
 // report under "Other rules tested". The retired day rules' pages (Strategy, Fine-tune, their My lists) were removed
 // (#1602, owner 17 Dec 2026).
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Back } from "../components/Back";
@@ -22,9 +22,10 @@ import { runFacts, useRunProfile } from "../profiles/runs";
 import { bpPct, verdictText } from "../lib/tracking";
 import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
-import { type Level, type Overview, type Run } from "../lib/api";
+import { type Level, type Overview, type Run, api } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { engineDetail as beatDetail, experimentView, findExperiment, multiDayFrom, noneActive, type Experiment } from "../lib/experiment";
+import { engineDetail as beatDetail, findExperiment, multiDayFrom, noneActive, type Experiment } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { RETIRED_RULE, THEN_NEW } from "../lib/retired";
 import { busyBeat } from "../lib/safetychecks";
 import { bookLine } from "../lib/multiday";
@@ -62,8 +63,8 @@ export function Rule() {
   const md = multiDayFrom(detail);
   const line = bookLine(obj(detail)?.multi_day, run.id);
   const exp = findExperiment(RULE, experimentsOf(overview?.heartbeat));
-  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: skipToken });
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: () => import("../lib/notices").then((m) => m.fetchNotices()), enabled: false });
   const sessions = sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open);
   const paper = run.kind === "paper";
   // whose rule this run follows: nothing is said of the standard one until that is known

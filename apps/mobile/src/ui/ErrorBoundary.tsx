@@ -1,6 +1,6 @@
 // One broken part never takes the page down (the web's components/ErrorBoundary.tsx): the rest, the header, the halt bar
 // and the tabs stay. Every page has one (Screen), and so do Home's independent parts.
-import { router } from "expo-router";
+import { openPage } from "@/openPage";
 import { Component, Fragment, type ReactNode } from "react";
 import { View } from "react-native";
 import { Button } from "./Button";
@@ -18,7 +18,7 @@ export class ErrorBoundary extends Component<Props, { error: unknown; attempt: n
     return (
       <Card>
         <View accessibilityRole="alert"><T weight="600">{"This part couldn't load."}</T><T size="sm" tone="text2">Try again, or open Safety. Nothing in the engine changed.</T></View>
-        <Button small label="Try again" onPress={this.retry} /><Button kind="link" label="Safety" onPress={() => router.navigate("/safety")} />
+        <Button small label="Try again" onPress={this.retry} /><Button kind="link" label="Safety" onPress={() => openPage("/safety")} />
       </Card>
     );
   }

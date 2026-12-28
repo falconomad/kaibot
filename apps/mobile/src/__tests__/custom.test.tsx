@@ -102,7 +102,7 @@ test("Android's back goes one step back, and out of the first step to Rules; the
   await press("Back");
   expect(await screen.findByRole("button", { name: "Step 1 of 12" })).toBeTruthy();
   await act(async () => { expect(back()()).toBe(true); });
-  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  expect(router.dismissTo).toHaveBeenCalledWith("/rule/rules");
   expect(drafts()[0]).toMatchObject({ key: "k1", step: "stocks", id: null });
 });
 test("All steps: every step with what it says now; a tap opens one, the button goes back to the step it came from", async () => {
@@ -114,7 +114,7 @@ test("All steps: every step with what it says now; a tap opens one, the button g
   expect(await screen.findByRole("button", { name: "Step 6 of 12" })).toBeTruthy();
   await press("Step 6 of 12");
   await fireEvent.press(await screen.findByRole("link", { name: "Back to Rules" }));
-  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  expect(router.dismissTo).toHaveBeenCalledWith("/rule/rules");
   await press(/^Stop loss\. /);
   expect(await screen.findByRole("button", { name: "Step 7 of 12" })).toBeTruthy();
 });

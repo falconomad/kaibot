@@ -38,6 +38,8 @@ are shown on the lock screen (decision 28 proposed none); the VAPID key pair sta
   then no buy is called off, and the plan and the reminder say "Buy up to 1 (COST) as far as the size changes make room."
 - kaibo down ten minutes before the orders (0133, R37-APP-1): the reminder says **Orders are due in 10 minutes and kaibo is not
   running** · At 21:50 (15:50 ET). Sell PFE; buy COST. Nothing goes out until kaibo is back. After a planned stop: "and kaibo is stopped".
+- A run that its own end line ended after the decision (0134, R46-WEB-1) has no reminder and no "No orders went out": the end itself was said
+  when it happened (**The experiment ended**), and the engine sold everything then.
 - A decision caught up after its own send window (0133, R37-APP-2): **Late plan of Wed 30 Dec, for Thu 31 Dec, 21:50 (15:50 ET)**.
   It is delivered for a day from then. The late day has no reminder.
 - Sales in the plan (0127, R16-ENGINE-1): the decision's own sales and the ones the rule's lines (stop loss, take profit,
