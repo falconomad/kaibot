@@ -6,6 +6,7 @@ The rows are those of 0124's tests: decided on Wed 30 Dec 2026 at 03:56 Berlin, 
 # ruff: noqa: E501  (the SQL and the expected texts read best whole)
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -110,8 +111,32 @@ def test_hold_half_says_that_every_stock_is_held_at_half_its_size():
     assert "is weak" not in said(half, decided())
 
 
-def test_the_file_changes_three_functions_and_no_rights():
+def changed(at: str, **s) -> str:
+    return f"insert into kaibot.run_profile_version (profile_id, version, settings, idem, created_at) values (:p1, 2, '{json.dumps(s)}'::jsonb, 'own-2', '{at}');"
+
+
+@needs_pg
+def test_a_rule_changed_since_that_days_open_is_not_the_one_it_was_decided_with():
+    """R71-WEB-1: the engine decides with the version in force at 09:30 in New York; a later one is taken from the next session."""
+    half, stop = {"market_action": "hold_half", "market_filter": True}, {"market_action": "stop_buying", "market_filter": True}
+    says = lambda first, then, at: "half its size" in words(custom(**first), changed(at, **then), weak(), f"select kaibot.notify_tick('{NIGHT}');")[0][2]  # noqa: E731
+    noon, before = "2026-12-29 17:00:00+00", "2026-12-29 14:00:00+00"
+    assert [says(half, stop, noon), says(stop, half, noon)] == [True, False]
+    assert [says(half, stop, before), says(stop, half, before)] == [False, True]
+
+
+@needs_pg
+def test_a_late_decision_says_it_on_the_page_too():
+    """R71-PHONE-1: that order day has an empty plan with the note "no decision", written before the decision was made up."""
+    none = ev(f"{DAY} 20:50:00+00", "multi_day_plan", {"session": DAY, "targets": [], "note": "no decision"})
+    late = weak().replace("2026-12-30 02:56:12+00", "2026-12-31 14:31:00+00")
+    for steps in ((late,), (none, late)):
+        assert "half its size" in rules(custom(market_action="hold_half", market_filter=True), *steps)["limits"][0]["text"]
+    assert rules(none, late)["limits"] == [{"why": "weak", "symbols": []}]
+
+
+def test_the_file_changes_four_functions_and_no_rights():
     text = FILE.read_text().lower()
     assert "if lvl > 142 then" in text and "0142 needs 0141" in text and text.rstrip().endswith("commit;")
     assert not any(w in text for w in ("drop ", "truncate", "alter ", "grant ", "revoke "))
-    assert text.count("create or replace function") == 3 and text.count("delete from") == 2
+    assert text.count("create or replace function") == 4 and text.count("delete from") == 2
