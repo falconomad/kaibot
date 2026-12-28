@@ -2,7 +2,7 @@
 // level, with the web's own confirmation, one key per intent), what happens next, and what kaibo decides. There is no
 // live-trading control anywhere.
 import { openPage } from "@/openPage";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
@@ -11,7 +11,8 @@ import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
 import { busyBeat } from "@kaibot/shared/safetychecks";
-import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { type Experiment, engineDetail, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { experimentView } from "@kaibot/shared/experimentwords";
 import { RETIRED_RULE, THEN_NEW } from "@kaibot/shared/retired";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
@@ -46,6 +47,7 @@ import { Bar } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
 import { buzz } from "../ui/platform";
+import { fetchNotices } from "@kaibot/shared/notices";
 import { api } from "../webapi";
 import { OtherRules } from "./OtherRules";
 import { Btn, Alert, H2, HueIcon, Label, Note, useSaid } from "./parts";
@@ -59,8 +61,8 @@ const useSeries = (run: Run) => useQuery({ queryKey: ["equity_series", run.id], 
 export function CurrentRuleScreen() {
   const t = useTheme(), { run, overview, red, link, retryOverview } = useRunCtx(), now = serverNow();
   const detail = engineDetail(overview?.heartbeat), md = multiDayFrom(detail), line = bookLine(obj(detail)?.multi_day, run.id), exp = findExperiment("trend_momentum", experimentsFrom(detail));
-  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: skipToken });
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: fetchNotices, enabled: false });
   const paper = run.kind === "paper";
   // whose rule this run follows: nothing is said of the standard one until that is known
   const rp = useRunProfile(run.id, paper), wait = paper && rp.isPending, unknown = paper && rp.isError && rp.data === undefined, known = !wait && !unknown;

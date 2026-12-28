@@ -71,6 +71,8 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0133", "public.kb_book_closed"): (5, "a share's cost after a spin-off; what is why it closed (R31-APP-2)"),
     ("0133", "public.kb_results"): (2, "a share's cost after a spin-off booked before the sale"),
     ("0133", "public.kb_tape"): (1, "the event's id is read too (R31-APP-2)"),
+    # each of these lines is back around the same cost, with the shares bought earlier in the session (R47-WEB-1)
+    ("0135", "public.kb_results"): (3, "a share's cost with what was bought earlier in the session"),
 }
 
 

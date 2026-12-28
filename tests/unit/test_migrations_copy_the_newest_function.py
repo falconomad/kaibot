@@ -87,6 +87,8 @@ COPIED = {
              "public.kb_results_orders(bigint)": ("0132", "4687d36f8d4f"),
              "public.kb_tape(bigint, int, timestamptz)": ("0132", "d594fe186b91")},
     "0134": {"kaibot.notify_run_state(bigint, run_id bigint, state text)": ("0124", "87647522eeb0")},
+    "0135": {"kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0124", "a3031bbe0ca2"),
+             "public.kb_results(bigint, date, date)": ("0133", "58c4704da2a4")},
 }
 
 

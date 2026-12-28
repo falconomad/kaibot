@@ -21,7 +21,7 @@ import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
 import { OFFLINE, figuresStand } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
-import { type Experiment, engineDetail, experimentTag, experimentView, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
@@ -232,7 +232,7 @@ function useTick(ms: number): void {
 }
 
 /** The words of the PAPER pill's sheet: not in the first load. If they cannot be fetched, the one sentence stands there. */
-const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentView(e).tip}</p> })));
+const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentTag(e)}</p> })));
 
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads

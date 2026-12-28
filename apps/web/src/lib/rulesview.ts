@@ -2,7 +2,8 @@
 // step takes, its title and its one second line. Pure; the web and the phones draw the same rows. The tone never stands
 // alone: the words beside it say the same. Every shortened line keeps its full text in the sheet or the page it opens.
 import { dateWord } from "./fmt";
-import { experimentView, retesting, type Experiment } from "./experiment";
+import { retesting, type Experiment } from "./experiment";
+import { experimentView } from "./experimentwords";
 import { markRows, markWord } from "./ruleMarks";
 import { NOT_YET } from "./rule";
 import { stageOf, track, type StageMark } from "./ruletrack";

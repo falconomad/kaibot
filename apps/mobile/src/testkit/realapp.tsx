@@ -39,7 +39,7 @@ export const open = async (inside = true) => {
 export const at = () => { const r = getRouteInfoFromState(navigationRef.getRootState()); return (r.unstable_globalHref ?? r.pathname) as string; };
 /** Presses a tab and says where that leads. */
 export const tab = async (name: RegExp) => { await fireEvent.press(screen.getAllByRole("tab", { name }).at(-1)!); await wait(1_500); return at(); };
-type State = { routes: { name: string; state?: State }[] };
-const count = (s: State): number => s.routes.reduce((n, r) => n + (r.name === "(tabs)" ? 1 : r.name === "__root" && r.state ? count(r.state) : 0), 0);
-/** How many tab groups lie on top of each other. */
+type State = { index?: number; routes: { name: string; state?: State }[] };
+const count = (s: State): number => s.routes.slice(0, (s.index ?? s.routes.length - 1) + 1).reduce((n, r) => n + (r.name === "(tabs)" ? 1 : r.name === "__root" && r.state ? count(r.state) : 0), 0);
+/** How many tab groups lie on top of each other (one that src/warm.ts builds ahead comes after the page that is open). */
 export const groups = () => count(navigationRef.getRootState());

@@ -2,7 +2,7 @@
 // chart, the holdings, then the quiet notes and Details. Every figure and sentence comes from lib/homeview.ts, which the
 // web's Home draws too; this file only lays them out.
 import { openPage } from "@/openPage";
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -50,6 +50,7 @@ import { Segmented } from "../ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
 import { Tick } from "../ui/Tick";
+import { fetchNotices } from "@kaibot/shared/notices";
 import { api } from "../webapi";
 import { Banner, DailyNoteCard, FactRow, Headlines, MarketNotices, SinceLastLook, UpcomingEarnings } from "./Notes";
 
@@ -78,8 +79,8 @@ function Live({ online }: { online: boolean }) {
   const [first, setFirst] = useState(true);
   useEffect(() => { const id = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(id); }, []);
   const book0 = heldBook(bookQ.data ?? asOf?.book ?? undefined, overview?.ledger), ext = useExtended(run, book0);
-  const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: skipToken });
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: fetchNotices, enabled: false });
   const [range, setRange] = useState<RangeKey>("ALL");
   const v = homeView({ run, runs: runs ?? [], overview, book: book0, series: series.data ?? asOf?.series ?? undefined, marks: asOf ? null : mk.marks, events: health.data?.events, calendar: calendar.data?.sessions,
     link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });

@@ -26,7 +26,7 @@ export function TabBar() {
         const n = NAV.find((x) => x.to === to), label = n?.label ?? "More", on = here === to, mark = to === "/safety" ? dot : null;
         return (
           <Press key={to} scale={0.94} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={mark ? `${label}, ${mark === "breach" ? "halted" : "not running"}` : label}
-            onPress={() => { if (!on) buzz("tick"); openPage((on ? to : lastIn.get(to) ?? to) as never); }} style={{ flex: 1, minHeight: t.size.tabItem, alignItems: "center", justifyContent: "center", gap: t.space[1] }}>
+            onPress={() => { if (!on) buzz("tick"); const last = lastIn.get(to); openPage(to); if (!on && last && last !== to) openPage(last); }} style={{ flex: 1, minHeight: t.size.tabItem, alignItems: "center", justifyContent: "center", gap: t.space[1] }}>
             {on && <View style={{ position: "absolute", top: -t.space[2], width: 28, height: 3, borderBottomLeftRadius: 3, borderBottomRightRadius: 3, backgroundColor: t.c.sea }} />}
             <View><Icon d={n?.icon ?? MORE_ICON} size={22} color={on ? t.c.seaInk : t.c.text3} />
               {mark && <View style={{ position: "absolute", top: -2, right: -4, width: 9, height: 9, borderRadius: 5, borderWidth: 2, borderColor: t.c.bg, backgroundColor: mark === "breach" ? t.c.down : t.c.amber }} />}</View>
