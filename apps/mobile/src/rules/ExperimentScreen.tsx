@@ -39,9 +39,9 @@ export function ExperimentScreen() {
   if (q.isPending) return <Screen back={{ label: "Rules", to: RULES }}><Skeleton variant="detail" what="the rule" /></Screen>;
   if (q.data === undefined) return <Screen back={{ label: "Rules", to: RULES }}><Banner alert><T size="sm">{`Couldn't load this rule. ${NAME} keeps trading.`}</T><Btn label="Try again" onPress={() => { void q.refetch(); }} /></Banner></Screen>;
   const r = q.data, allowed = !!r && mayExperiment(r), level = run.level ?? "balanced", sent = go.data != null;
-  const page = () => (router.canGoBack() ? router.back() : router.replace(ruleHref(id) as never));
+  const page = () => router.dismissTo(ruleHref(id) as never);
   return (
-    <Screen back={r ? { label: r.name, to: ruleHref(r.id) } : { label: "Rules", to: RULES }} title="Start a paper experiment">
+    <Screen back={r ? { label: r.name, onPress: page } : { label: "Rules", to: RULES }} title="Start a paper experiment">
       {!allowed && !sent && <Banner><T size="sm">{r?.experiment ? `${experimentLine(r.experiment)}.` : r ? whyNoExperiment(r) : "This rule is not saved here."}</T>
         {r?.experiment && <Button kind="link" go label={`See ${r.experiment.state === "requested" ? "or cancel " : ""}the request on the rule's page`} onPress={page} />}</Banner>}
       {(allowed || sent) && <>

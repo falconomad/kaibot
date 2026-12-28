@@ -55,9 +55,9 @@ def test_kb_results_through_a_split_of_the_same_day():
     assert _results([_split("AVGO", DAY, 2.0), BOUGHT[0], SOLD[0]], held)[("AVGO", 9)] == (round((436.32 - avgo) * 9, 2), avgo)
 
 
-def _said(orders: list[tuple], held=HELD) -> str:
+def _said(orders: list[tuple], held=HELD, run: str = "(select max(id) from kaibot.run)") -> str:
     """The words of the last order: (symbol, side, shares, value, time)."""
-    rows = ",".join(f"('{RULE}', '{DAY}', '{y}', '{side}', (select max(id) from kaibot.run), '{side}', '{{c}}', {q}, {v}, '{DAY} {at}+00', {q})" for y, side, q, v, at in orders)
+    rows = ",".join(f"('{RULE}', '{DAY}', '{y}', '{side}', {run}, '{side}', '{{c}}', {q}, {v}, '{DAY} {at}+00', {q})" for y, side, q, v, at in orders)
     sym, side = orders[-1][:2]
     out = psql("begin; insert into kaibot.run (amount_usd, status) values (20000, 'running') returning id as r1 \\gset\n"
                + "insert into kaibot.ledger_day (run_id, session, start_equity, close_equity, close_equity_venue, cash, invested, realized_venue, pnl_venue, pnl_shadow, gross, overnight, positions, ts) values "
