@@ -52,6 +52,8 @@ const numOrNull = (v: unknown) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
 };
+/** The most in stocks, as the engine counts it (risk/gate.py): never more than "Cash aside" leaves (R73-WEB-2). Up to 3% is every rule's reserve, 100% is "off". */
+export const capBeside = (cap: number, cash?: unknown) => (typeof cash === "number" && cash > 3 && cash < 100 ? Math.min(cap, 100 - cash) : cap);
 /** "trend_momentum~a" (a neighbour setting) has its rule's label. */
 export const baseRule = (code: string) => code.split("~", 1)[0];
 
@@ -60,7 +62,7 @@ export function experimentsFrom(detail: unknown): Experiment[] {
   const list = obj(detail)?.experiments;
   if (!Array.isArray(list)) return [];
   // R57-PHONE-2: the running rule's own limits; the label's row has its level's, and 0% for a rule of the owner's own signals
-  const lim = obj(obj(obj(detail)?.multi_day)?.limits), cap = numOrNull(lim?.gross_cap_pct), line = numOrNull(lim?.book_line_pct);
+  const lim = obj(obj(obj(detail)?.multi_day)?.limits), top = numOrNull(lim?.gross_cap_pct), cap = top === null ? null : capBeside(top, numOrNull(lim?.cash_floor_pct)), line = numOrNull(lim?.book_line_pct);
   const out: Experiment[] = [];
   for (const raw of list.slice(0, 20)) {
     const r = obj(raw);

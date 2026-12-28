@@ -8,6 +8,7 @@ import type { Level } from "./api";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { addDays, closeMin, isTradingDay, OPEN_MIN, sendFromMin, sendUntilMin } from "./nyse";
 import { clock, dateWord } from "./fmt";
+import { capBeside } from "./experiment";
 import { date, etAt, etInstant, obj, sessionBefore, str } from "./nextaction";
 
 export const NOT_YET = "not available yet";
@@ -37,14 +38,15 @@ export const pct1 = (v: number) => `${Number(v.toFixed(1))}%`;
 
 export interface LevelLimits { capPct: number; namePct: number; sectorPct: number; endPct: number }
 /** The limits a Custom run sets itself: they stand at every level (risk/gate.py custom_book_limits). Off is 100. */
-export type OwnLimits = Partial<LevelLimits>;
-const OWN: [keyof LevelLimits, string][] = [["capPct", "max_exposure_pct"], ["namePct", "max_name_pct"], ["sectorPct", "max_sector_pct"], ["endPct", "run_end_pct"]];
+export type OwnLimits = Partial<LevelLimits> & { cashPct?: number };
+const OWN: [keyof OwnLimits, string][] = [["capPct", "max_exposure_pct"], ["namePct", "max_name_pct"], ["sectorPct", "max_sector_pct"], ["endPct", "run_end_pct"], ["cashPct", "min_cash_pct"]];
 export const ownLimits = (saved: Record<string, unknown>): OwnLimits =>
   Object.fromEntries(OWN.flatMap(([k, key]) => (saved[key] === undefined ? [] : [[k, typeof saved[key] === "number" ? saved[key] : 100]])));
 /** A level's limits: lib/model.ts BOOK_LEVELS (mirrors config/profiles.yaml, tested there), the run's own in their place,
  *  the engine's own end line for the current level where the heartbeat sends it. */
 export function levelLimits(level: Level, endPct?: number | null, own?: OwnLimits): LevelLimits {
   const b = BOOK_LEVELS[level], l = { capPct: b.capPct, namePct: b.namePct, sectorPct: b.sectorPct, endPct: b.endPct, ...own };
+  l.capPct = capBeside(l.capPct, own?.cashPct);
   return endPct == null ? l : { ...l, endPct };
 }
 /** A limit of 100% is one that is off (a Custom rule may switch its end line off): never written as "100% below its peak". */

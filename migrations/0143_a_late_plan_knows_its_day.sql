@@ -3,9 +3,10 @@
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0142 (refused without it). Any time, also while the engine runs (it calls none of this), and in any order with the website and the apps.
 --
--- What changes, all for a decision whose prices came too late for its own day.
+-- What changes, first for a decision whose prices came too late for its own day.
 -- `kaibot.plan_known` (0142's body, R72-WEB-1, R72-PHONE-1): what holds its buys back was read for the missed day. It is now read for the day its
--- orders go out: the level or the rule's limits in force then, and the rule's own pause.
+-- orders go out: the level or the rule's limits in force then, and the rule's own pause. And for every decision of an own rule (R73-WEB-1): the
+-- share "Cash aside" leaves for stocks holds buys back too, not only "In stocks overall".
 -- `kaibot.plan_left_out` (0133's body, R72-WEB-2): "No orders went out" gave a limit as the reason of a day that had no decision at all.
 -- Two functions; their signatures and rights stay. No table, index or column. No key is new.
 -- Changes no order, size, price or stop. Creates no trial.
@@ -98,7 +99,8 @@ begin
   if r.kind = 'custom' then
     eff := public.kb_engine_run_profile(e.run_id, (d + time '09:30') at time zone 'America/New_York')->'effective';
     if eff is null then return; end if;
-    most := coalesce((eff->>'max_exposure_pct')::numeric, 100);
+    -- 0143 (R73-WEB-1): never more than "Cash aside" leaves, as the engine counts it (risk/gate.py); up to 3% is the reserve below
+    most := least(coalesce((eff->>'max_exposure_pct')::numeric, 100), 100 - case when (eff->>'min_cash_pct')::numeric > 3 then (eff->>'min_cash_pct')::numeric else 0 end);
     sector_most := coalesce((eff->>'max_sector_pct')::numeric, 100);
   else
     most := (lim->>'max_exposure_pct')::numeric;

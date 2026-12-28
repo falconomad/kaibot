@@ -134,6 +134,11 @@ describe("the words say what the engine does (audit 8, round 7)", () => {
     expect(jumpNote(eff({ check_jump_max: 25 }))).toContain("15% is the limit");
     for (const s of [{}, { check_jump_max: 10 }, { check_jump_max: 25, trend_exit: false }]) expect(jumpNote(eff(s))).toBeNull();
   });
+  it("cash aside limits what can be in stocks (R73-WEB-2)", () => {
+    const most = (x: Settings) => L(x).size.long.split(", ").at(-1);
+    expect(most({ max_exposure_pct: 100, min_cash_pct: 50 })).toBe("50% in stocks at most"); expect(most({ max_exposure_pct: 40, min_cash_pct: 50 })).toBe("40% in stocks at most");
+    expect(most({ max_exposure_pct: 100, min_cash_pct: 0 })).toBe("100% in stocks at most");
+  });
   it("sizes back in line, off: what still happens", () => {
     expect(resizeNote(eff({}))).toContain("every second week"); expect(resizeNote(eff({ schedule: "monthly" }))).toContain("every second decision"); expect(resizeNote(eff({ market_action: "hold_half" }))).toContain("at every decision"); expect(resizeNote(eff({ rule: "mom_12_1_band" }))).toContain("once, when it buys"); expect(resizeNote(eff({ resize_off_pct: 5 }))).toBeNull();
   });

@@ -94,6 +94,20 @@ def test_a_day_without_a_decision_is_not_explained_by_a_limit():
     assert ("summary", "No orders went out", f"Wed 20 Jan. {COST}") in words(*late(), nothing("market weak"), tick(NEXT, "09:32"))
 
 
+@needs_pg
+def test_cash_aside_limits_the_stocks_of_an_own_rule():
+    """R73-WEB-1: the engine takes the smaller of "In stocks overall" and what "Cash aside" leaves (risk/gate.py)."""
+    [dec] = put("level", upto="2027-01-19T22", since="2027-01-19T21")
+
+    def got(**s) -> list:
+        return rules(*book("level"), custom(level="aggressive", **s), dec)["limits"]
+    held = [{"why": "stocks", "symbols": ["COST"], "pct": 54, "max": 50}]
+    assert got(max_exposure_pct=100, min_cash_pct=50) == got(max_exposure_pct=50, min_cash_pct=0) == got(max_exposure_pct=50) == held
+    assert got(max_exposure_pct=30, min_cash_pct=50)[0]["max"] == 30
+    for aside in (0, 3, 40, None):
+        assert got(max_exposure_pct=100, min_cash_pct=aside) == []
+
+
 def test_the_file_changes_two_functions_and_no_rights():
     text = FILE.read_text().lower()
     assert "if lvl > 143 then" in text and "0143 needs 0142" in text and text.rstrip().endswith("commit;")
