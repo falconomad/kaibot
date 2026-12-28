@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 from test_audit_loop_15_0126_sql import plan
-from test_notifications_run_0124_sql import DAY, RULE, decided, ev, fill, sent, told
-from test_push_notifications_sql import needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
+from test_audit_loop_30_0133_sql import custom
+from test_notifications_run_0124_sql import DAY, RULE, SEED, decided, ev, fill, sent, told
+from test_push_notifications_sql import OWNER, needs_pg, owner, psql  # noqa: F401  (the fixture that seeds the owner)
 
 FILE = Path(__file__).resolve().parents[1] / "migrations" / "0139_a_held_trim_is_a_sale.sql"
 HALTED = "held: the stock is halted (the sale goes out once it trades again; never forced)"
@@ -115,5 +116,48 @@ def test_only_the_check_in_of_that_evening_and_only_this_pause_count(step):
 
 @needs_pg
 def test_a_part_sale_keeps_the_promise_while_everything_is_to_be_sold():
+    coid = {"coid": f"kb1-{RULE}-KO-20261230-half_stop-1", "purpose": "half_stop", "symbol": "KO", "side": "sell", "qty": 10, "px": 10}
+    steps = (decided(()), ev(f"{DAY} 20:51:00+00", "multi_day_fill", coid), unfilled("half_stop", 10))
     ask = "insert into kaibot.command (idempotency_key, kind) values ('al52', 'flatten_and_stop');"
-    assert "The rest stays in the holding" not in told_of(decided(()), unfilled("half_stop", 10), ask)[0][1]
+    assert "The rest stays in the holding." in told_of(*steps)[0][1]
+    assert "The rest is sold at the next session." in told_of(*steps, ask)[0][1]
+
+
+SIZES = " It may still adjust the sizes of its stocks at the close."
+
+
+@needs_pg
+def test_sizes_may_still_change_during_the_rules_own_pause():
+    assert plan_of(pause(), decision())[1] == PAUSED + SIZES
+
+
+LATER = "insert into kaibot.run_profile_version (profile_id, version, settings, idem, created_at) values (:p1, 2, '{}'::jsonb, 'own-2', '2026-12-30 01:00:00+00');"
+OWN = {"level": "conservative", "month_loss_pct": 2, "max_names": 8}
+
+
+def later(**s) -> str:
+    return LATER.replace("{}", json.dumps({**OWN, **s}))
+
+
+@needs_pg
+def test_a_limit_changed_since_the_close_is_in_force_at_the_next_open():
+    """R54-PHONE-1: the check-in still speaks by the version of the session that closed."""
+    assert plan_of(custom(**OWN), pause(), decision())[1] == PAUSED + SIZES
+    assert plan_of(custom(**OWN), later(max_names=9), pause(), decision())[1] == PAUSED + SIZES  # another setting
+    for new in ({"month_loss_pct": 9}, {"month_loss_pct": None}):
+        assert "buy up to 1 (NEE)" in plan_of(custom(**OWN), later(**new), pause(), decision())[1].lower().replace("nee", "NEE")
+
+
+def page(*steps: str) -> dict:
+    out = psql("begin;\n" + SEED + "\n".join(steps) + f"\nset local test.uid = '{OWNER}'; set local role authenticated;\nselect public.kb_multiday_plan(:r1)::text;\nrollback;").splitlines()[-1]
+    return json.loads(out)["rules"][0]
+
+
+@needs_pg
+def test_all_places_taken_is_said_in_the_evening_too():
+    """R54-WEB-2: two stocks held, two places, nothing sold: the push says "Nothing to sell or buy"."""
+    two = custom(**{**OWN, "max_names": 2})
+    assert page(two, decision())["limits"] == [{"why": "places", "symbols": ["NEE"]}]
+    assert plan_of(two, decision())[0].startswith("Nothing to sell or buy")
+    assert page(two, decision(("KO",)))["limits"] == [] == page(custom(**OWN), decision())["limits"]
+    assert page(two, later(max_names=3), decision())["limits"] == []  # the places of the day of the orders

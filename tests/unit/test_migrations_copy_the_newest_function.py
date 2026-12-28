@@ -99,7 +99,9 @@ COPIED = {
     "0139": {"kaibot.notify_handle(bigint, timestamptz)": ("0138", "675de1481525"),
              "kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0136", "95bb34f48717"),
              "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0137", "15fcc8d7017f"),
-             "kaibot.limit_words(jsonb, boolean)": ("0137", "434dd6e9158e")},
+             "kaibot.limit_words(jsonb, boolean)": ("0137", "434dd6e9158e"),
+             "kaibot.plan_places(bigint)": ("0133", "70f7e9cfc8d4"),
+             "kaibot.plan_limits(bigint, jsonb, boolean)": ("0137", "8555fc1a6bbf")},
 }
 
 

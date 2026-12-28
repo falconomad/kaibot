@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { unfilledFrom, unfilledNext } from "./lib/unfilled";
 import { planView } from "./lib/activityview";
-import { parsePlan } from "./lib/multiday";
+import { parsePlan, sellWhen } from "./lib/multiday";
 import { nextAction, type NextInput } from "./lib/nextaction";
 import { mayBuy } from "./lib/planwords";
 
@@ -60,4 +60,18 @@ describe("R53-WEB-1: the rule's own limit paused its buys", () => {
     expect(mayBuy(plans(RULE)[0])).toMatchObject({ names: [], text: ["Your rule paused buying: the pot fell 2% or more this month."] });
   });
   it("a reason without its words is left out", () => expect(mayBuy(plans([{ why: "rule", symbols: [] }])[0]).names).toEqual(["UNH", "AMZN"]));
+});
+
+describe("round 54", () => {
+  it("R54-WEB-1: a stock that the shortest time held keeps is not said to be sold at the next close", () => {
+    const row = { code: "rank", reading: 8, threshold: 7, of: 14, as_of: "2026-12-29" };
+    expect(sellWhen([{ ...row, met: false, min_hold: 40 }])[0]).toMatchObject({ met: false, text: "Ranked 8 of 14, outside the top 7: kept until held 40 trading days" });
+    expect(sellWhen([{ ...row, reading: null, met: false, min_hold: 40 }])[0].text).toBe("Not ranked today, outside the top 7: kept until held 40 trading days");
+    expect(sellWhen([{ ...row, met: true }])[0]).toMatchObject({ met: true, text: "Ranked 8 of 14: sells when outside the top 7" });
+  });
+  it("R54-WEB-2: with all places taken Activity names no buy", () => {
+    const [p] = parsePlan({ rules: [{ rule: "own_rule", decided_after_close_of: "2026-12-15", fills_at_close_of: "2026-12-16", orders: [], sell: [], buy_candidates: ["NEE", "UNH"], note: "sized at 09:00", limits: [{ why: "places", symbols: ["NEE", "UNH"] }] }] });
+    expect(planView(p).line).toMatch(/^nothing to sell · no buys: all places for stocks are taken · sizes may be adjusted at the close of Wed 16 Dec/);
+    expect(mayBuy(p)).toMatchObject({ names: [], text: ["NEE, UNH are not bought: all places for stocks are taken."] });
+  });
 });

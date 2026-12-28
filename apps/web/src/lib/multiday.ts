@@ -46,6 +46,8 @@ function one(code: string, met: boolean, o: Record<string, unknown>): Reading[] 
   if (code === "rank") {
     const at = num(o.reading), cut = num(o.threshold), of = num(o.of);
     if (cut === null) return [];
+    const least = num(o.min_hold); // R54-WEB-1: out of the top, and kept by the rule's shortest time held (the engine since 28 Dec)
+    if (least !== null) return [{ code, met, text: `${at === null ? "Not ranked today" : `Ranked ${at}${of ? ` of ${of}` : ""}`}, outside the top ${cut}: kept until held ${least} trading days` }];
     return [{ code, met, text: at === null ? `Not ranked today: sells when outside the top ${cut}`
       : `Ranked ${at}${of ? ` of ${of}` : ""}: sells when outside the top ${cut}` }];
   }

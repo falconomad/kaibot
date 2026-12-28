@@ -1,4 +1,4 @@
--- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1, R52-PHONE-2 and R53-WEB-1): a trim that was held back is called a sale, the sale of a
+-- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1, R52-PHONE-2, R53-WEB-1, R54-PHONE-1 and R54-WEB-2): a trim that was held back is called a sale, the sale of a
 -- part is not promised for the next session, and the evening plan names no buy that the rule's own limit has paused.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -16,7 +16,11 @@
 --    paused its buys, the evening plan and Activity named buys that could not happen. The reason is said instead, in the words of 0126:
 --    {"why": "rule", "symbols": [], "text": "Your rule paused buying: the pot fell 2% or more this month"}. An older website
 --    leaves the unknown reason out and names the buys as before; an older engine reports no such pause.
--- Every other text is the same to the byte. Four functions; their signatures and rights stay. No table, index or column.
+--    Not when the owner has changed these limits since the last close: the new ones are in force at the next open.
+-- 4) `kaibot.plan_limits` (0137's body): with every place taken and nothing to sell, Activity offered buys that the notification rightly does
+--    not name. The evening says the reason too: {"why": "places", "symbols": [...]}. `kaibot.plan_places` (0133's body) counts the places of
+--    the rule's version on the day of the orders, so a number of stocks changed in the evening counts.
+-- The reminder at 15:40 New York names the pause of 3) in the same words. Every other text is the same to the byte. Six functions; their signatures and rights stay. No table, index or column.
 --
 -- On a database with rows of today: nothing is said again.
 -- Changes no order, size, price or stop. Creates no trial.
@@ -467,6 +471,13 @@ begin
   -- until this one (engine/live_daily.py `reported_hold`), by the check-in's own time, however old it is
   select kaibot.notify_buying_stopped(h.ts) into why_ from kaibot.heartbeat h
    where h.process = 'engine' and h.detail->>'entry_block' = 'rule_pause' and h.ts >= e.ts - interval '5 minutes' and h.ts < kaibot.notify_close_at(d) - interval '3 minutes';
+  -- R54-PHONE-1: before that day's open the engine reports by the version of the session that closed; limits saved since then are in force at the open
+  if why_ is not null and exists (select 1 from kaibot.heartbeat h where h.process = 'engine' and h.ts < (d + time '09:30') at time zone 'America/New_York')
+     and (select count(distinct array[x->>'week_loss_pct', x->>'month_loss_pct', x->>'losing_sales_max'])
+            from (select public.kb_engine_run_profile(e.run_id, (g + time '09:30') at time zone 'America/New_York')->'effective' as x
+                    from unnest(array[(e.p->>'session')::date, d]) g) y) > 1 then
+    why_ := null;
+  end if;
   if why_ is not null then
     open := '{}';
     waits := jsonb_build_array(jsonb_build_object('why', 'rule', 'symbols', '[]'::jsonb, 'text', why_));
@@ -551,6 +562,66 @@ language sql immutable set search_path = '' as $$
       when 'data' then 'The price data was not complete.'
       else 'A limit of the rule left no room.' end end
     from (select kaibot.notify_names(array(select u.s from jsonb_array_elements_text(x->'symbols') with ordinality u(s, o) order by u.o)) as names, jsonb_array_length(x->'symbols') as n) s
+$$;
+
+-- ---------- 5) the free places, by the rule's version of the day of the orders: 0133's body ----------
+create or replace function kaibot.plan_places(p_event bigint) returns int
+language sql stable security definer set search_path = '' as $$
+  select greatest(0, kaibot.notify_places(e.run_id, greatest(e.ts, (kaibot.notify_day_in(e.payload->>'fill_session') + time '09:30') at time zone 'America/New_York'))  -- 0139: the version in force on the day of the orders
+          
+           - (select count(*) from jsonb_object_keys(case when jsonb_typeof(e.payload->'held') = 'object' then e.payload->'held' else '{}'::jsonb end))::int
+           + (select count(*) from (
+                select jsonb_object_keys(case when jsonb_typeof(e.payload->'sell') = 'object' then e.payload->'sell' else '{}'::jsonb end)
+                union
+                select jsonb_object_keys(x.payload->'sell') from kaibot.event x
+                 where x.run_id = e.run_id and x.type = 'multi_day_price_exit' and x.payload->>'strategy' = e.payload->>'strategy'
+                   and x.payload->>'fill_session' = e.payload->>'fill_session' and x.payload->>'session' is not distinct from e.payload->>'session'
+                   and jsonb_typeof(x.payload->'sell') = 'object') s)::int)
+    from kaibot.event e where e.id = p_event
+$$;
+
+-- ---------- 6) all places taken, said in the evening too: 0137's body ----------
+create or replace function kaibot.plan_limits(p_event bigint, p jsonb, p_all boolean default false) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with e as materialized (select ev.payload as d, kaibot.plan_places(ev.id) as n, (select k.waits from kaibot.plan_known(ev.id) k) as waits from kaibot.event ev where ev.id = p_event),
+  target as materialized (
+    select t->>0 as s, t->>3 as purpose from jsonb_array_elements(case when jsonb_typeof(p->'targets') = 'array' then p->'targets' else '[]'::jsonb end) t where jsonb_typeof(t) = 'array'
+  ), cand as (
+    select b.s, b.o from e, jsonb_array_elements_text(case when jsonb_typeof(e.d->'buy_candidates') = 'array' then e.d->'buy_candidates'
+                                                           when jsonb_typeof(e.d->'buy') = 'array' then e.d->'buy' else '[]'::jsonb end) with ordinality b(s, o)
+  ), why as (
+    select k.list, u.s, kaibot.limit_kind(w.key) as kind
+      from (values ('left_out'), ('cut')) k(list)
+      cross join lateral jsonb_each(case when jsonb_typeof(p->'sizing'->k.list) = 'object' then p->'sizing'->k.list else '{}'::jsonb end) w
+      cross join lateral jsonb_array_elements_text(case when jsonb_typeof(w.value) = 'array' then w.value else '[]'::jsonb end) u(s)
+     where not exists (select 1 from target t where t.s = u.s)
+       -- `cut` is a smaller size: a new stock was held back by it only when an outer limit cut it (`guard:`) and nothing else explains it
+       and (k.list = 'left_out' or exists (select 1 from e where e.d->'held' ? u.s)
+            or w.key like 'guard:%' and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p)))
+  ), out_ as (
+    select w.kind, c.s, c.o, false as add from why w join cand c on c.s = w.s cross join e
+     where w.kind is not null and (c.o <= e.n or p_all and e.n = 0 and w.kind = 'places' and not exists (select 1 from target t where t.purpose = 'buy'))
+    union all
+    select w.kind, w.s, 0, true from why w cross join e
+     where p_all and w.list = 'cut' and w.kind not in ('data', 'other') and jsonb_typeof(e.d->'held') = 'object' and e.d->'held' ? w.s
+  )
+  select case
+    when p is null then coalesce(e.waits, case when e.n = 0 and exists (select 1 from cand)  -- 0139 (R54-WEB-2): nothing is sold and every place is taken
+      then jsonb_build_array(jsonb_build_object('why', 'places', 'symbols', (select jsonb_agg(c.s order by c.o) from cand c))) end)
+    when e.d->>'risk_off' = 'true' then '[{"why": "weak", "symbols": []}]'::jsonb  -- 0137: known in the evening, and still the reason afterwards
+    -- an engine that does not say why: a limit that was passed in the evening already
+    when jsonb_typeof(p->'sizing') is distinct from 'object' then (
+      select jsonb_agg(w - 'resize' || jsonb_build_object('symbols', y.l)) from jsonb_array_elements(e.waits) w
+        cross join lateral (select jsonb_agg(s order by o) as l from jsonb_array_elements_text(w->'symbols') with ordinality u(s, o)
+                             where not exists (select 1 from target t where t.s = u.s)
+                               -- the engine since 28 Dec writes no `sizing` either when every buy got its full size: then the pause or the order limit took it out
+                               and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p))) y where y.l is not null)
+    else (select jsonb_agg(jsonb_build_object('why', g.kind, 'symbols', g.l) || case when g.add then '{"add": true}'::jsonb else '{}'::jsonb end
+              || case when g.kind = 'stocks' and e.waits->0->>'why' = 'stocks' then jsonb_build_object('pct', e.waits->0->'pct', 'max', e.waits->0->'max') else '{}'::jsonb end
+              order by g.add, g.o, g.kind)
+            from (select o.kind, o.add, min(o.o) as o, jsonb_agg(o.s order by o.o, o.s) as l from out_ o group by o.kind, o.add) g)
+    end
+    from e
 $$;
 
 commit;
