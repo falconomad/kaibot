@@ -4332,7 +4332,7 @@ class LiveDaily:
             last = last_sent_session(self.now())
             fill = str(last) if last is not None else None
         elif looked is not None and fill is not None and (d := sending_after(date.fromisoformat(looked))) is not None:
-            # the evenings since then were judged by the rule of that day: a rhythm changed since names no day before (R57)
+            # the evenings since then were judged by the rule of that day: a changed rhythm names no day before (R57)
             fill = max(fill, str(d))
         if fill is not None:
             was = self._next_fill.get(strategy.name)
