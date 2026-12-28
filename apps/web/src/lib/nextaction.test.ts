@@ -77,10 +77,10 @@ describe("the next action, from the standing targets (multi_day.rules.<rule>.sta
     expect(next(detail(sent), { now: EVENING })).toBe("Next: 2 short buys sent again on Fri 27 Nov at 12:50 ET");
     const carry = (risk_off: boolean, session = "2026-11-25") =>
       ({ type: "multi_day_carry", ts: `${session}T20:51:00Z`, payload: { strategy: "trend_momentum", session, of: "2026-11-24", carried: [], skipped: {}, risk_off } });
-    expect(next(detail(sent), { events: [carry(true)] })).toBe("Next: carried buys on hold, market filter off");
+    expect(next(detail(sent), { events: [carry(true)] })).toBe("Next: carried buys on hold, the market is weak");
     expect(next(detail(sent), { events: [carry(true, "2026-11-24")] })).toBe("Next: 2 short buys sent again today at 15:50 ET"); // the fill day itself
     expect(next(detail(sent), { events: [carry(true), { ...carry(false), ts: "2026-11-25T20:55:00Z" }] })).toBe("Next: 2 short buys sent again today at 15:50 ET");
-    expect(next(detail({ ...sent, note: "carried buys skipped: market filter off" }))).toBe("Next: carried buys on hold, market filter off");
+    expect(next(detail({ ...sent, note: "carried buys skipped: market filter off" }))).toBe("Next: carried buys on hold, the market is weak");
   });
   it("a short buy that the engine left out at today's send is not said to be sent again today (round 36)", () => {
     const sent = { standing: { state: "sent", fill_session: "2026-11-24", sent_on: "2026-11-24", short: ["TMO", "XOM"] } }, SENT = at("2026-11-25T20:53:00Z");
@@ -144,7 +144,7 @@ describe("what comes first, and when there is nothing to say", () => {
   it("the market filter holds the carried buys only: a new decision's orders are not 'on hold'", () => {
     const off = block("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active");
     expect(next(detail(due, off))).toBe("Next: any orders go out today at 15:50 ET");
-    expect(next(detail({ standing: { state: "sent", fill_session: "2026-11-24", short: [["APA", 10, 0]] } }, off))).toBe("Next: carried buys on hold, market filter off");
+    expect(next(detail({ standing: { state: "sent", fill_session: "2026-11-24", short: [["APA", 10, 0]] } }, off))).toBe("Next: carried buys on hold, the market is weak");
   });
   it("a block while the next orders are days away is said as 'now'; with nothing else to say, on its own", () => {
     const met = { standing: { state: "met", decided: "2026-11-24", fill_session: "2026-11-25", sent_on: "2026-11-25" } };
@@ -264,7 +264,7 @@ describe("Home's line (owner, 23 Dec 2026)", () => {
     ["Next: decision once the prices for Tue 22 Dec are checked", "Next: decision after your price check"],
     ["Next: decision once the prices for Tue 22 Dec arrive", "Next: decision once prices arrive"],
     ["Next: decision on Tue 29 Dec after the close; the prices for Wed 23 Dec wait for your check", "Next: decision Tue 29 Dec, after close"],
-    ["Next: carried buys on hold, market filter off", "Next: carried buys on hold, market filter off"],
+    ["Next: carried buys on hold, the market is weak", "Next: carried buys on hold, the market is weak"],
     ["Next: 2 short buys sent again today at 15:50 ET (21:50 your time)", "Next: 2 short buys again today, 21:50"],
     ["Next: stops checked at the open, Mon 30 Nov 09:30 ET", "Next: stops checked Mon 30 Nov 09:30 ET"],
     ["Next: this week's orders were due today at 15:50 ET; the engine has not reported them yet", "Next: today's orders not reported yet"],

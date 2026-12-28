@@ -65,7 +65,7 @@ export function skipText(reason: string): { text: string; again: boolean } {
   const never = `it is not bought before ${NEXT}`;
   const r = reason.trim();
   const fixed: Record<string, [string, boolean]> = {
-    "market filter off": ["the market check is off: the rule doesn't buy while the market trend is down", true],
+    "market filter off": ["the market is weak: the rule doesn't buy while the market trend is down", true],
     "daily prices failed the check": ["its daily prices failed the data check", true],
     "split today": ["it splits today, so the planned share count no longer fits", false],
     "split since the decision": ["it split since the decision, so the planned share count no longer fits", false],
