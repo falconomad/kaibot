@@ -56,7 +56,8 @@ def test_only_0067_0121_0122_0125_0132_0133_and_0136_define_it_again_and_0067_an
                      "0122_sales_in_parts_and_splits.sql",  # sales in parts: tests/test_audit_loop_7_0122_sql.py
                      "0125_dividend_of_the_sale_day.sql",  # its dividend: tests/test_audit_loop_11_0125_sql.py
                      "0132_a_new_ticker_is_no_sale.sql",  # a stock's name of now: tests/test_audit_loop_28_0132_sql.py
-                     "0133_a_limit_that_holds_a_buy_is_said.sql"]  # the cost after a spin-off: tests/test_audit_loop_30_0133_sql.py
+                     "0133_a_limit_that_holds_a_buy_is_said.sql",
+                     "0136_the_closed_list_keeps_its_sales.sql"]  # rows without shares: tests/test_audit_loop_48_0136_sql.py
     keys = lambda p: set(re.findall(r"'(\w+)', (?:h|x|case|coalesce|round)", _fn(p)))  # noqa: E731
     assert keys(M20) <= keys(M67)
 
