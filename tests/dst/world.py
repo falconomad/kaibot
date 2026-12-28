@@ -2993,6 +2993,9 @@ class Checker:
             if waits:
                 w.say(f"Flatten and stop waits for {sorted(pos)}, halted from the press to the close")
                 pos = {}
+            elif pos and self.disk_failed_through(flat, close):  # soak of 28 Dec 2026: no sale could be journalled
+                w.say(f"Flatten and stop waits for {sorted(pos)}: the journal's disk failed from press to close")
+                waits, pos = True, {}
             if pos or (eng.run is not None and not waits):
                 w.bad(f"invariant 14: the owner pressed Flatten and stop at {flat.astimezone(NY):%H:%M} on {day}, and "
                       f"at {now.astimezone(NY):%H:%M} " + ("the venue still holds " + str(pos) if pos else "")
@@ -3626,6 +3629,13 @@ class Checker:
         minute between them in which an order of the stock could trade."""
         return set(self._with_new_tickers({sym for sym, a, b in self.w.halts if a <= start and b >= until}))
 
+    def disk_failed_through(self, start: datetime, until: datetime) -> bool:
+        """Soak of 28 Dec 2026 (seed 913389801): did the journal's disk fail (`journal_fail`) in every minute from
+        `start` to `until`? No order goes out before its intent is journalled (write-ahead), so a "Flatten and stop"
+        pressed at `start` had no pass that could sell by the close, and sells at the next open. One failure must
+        cover the whole span: a minute with a working disk is a chance to sell, and is judged."""
+        return any(a <= start and b >= until for a, b in self.w.journal_fails)
+
     def stuck_at_end(self, names, buys=frozenset()) -> set[str]:
         """Soak of 21 Dec 2026 (seeds 114316854, 760624355, 282737818): the names the last session's send window could
         not trade: fewer than two of its passes had neither a drawn host event (the Mac's clock off, the journal's
@@ -3790,6 +3800,9 @@ class Checker:
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
         stuck = self.stuck_at_end({*held, *wanted}, set(wanted) - set(held)) if w.s.flatten is None else \
             self.halted_through(w.s.flatten, w.close_of(w.week.sessions[-1])) & set(held)
+        no_disk = w.s.flatten is not None and self.disk_failed_through(w.s.flatten, w.close_of(w.week.sessions[-1]))
+        if no_disk:
+            stuck = set(held)  # soak of 28 Dec 2026: the flatten had no pass that could send a sale
         if stuck:
             w.say(f"the end state of {sorted(stuck)} is not judged: the last window could not trade them")
             held, wanted = tuple(s for s in held if s not in stuck), tuple(s for s in wanted if s not in stuck)
@@ -3811,6 +3824,9 @@ class Checker:
             if left and left <= halted:
                 w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, halted from the press "
                       "through the last session's close")
+            elif left and no_disk:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}: the journal's disk failed "
+                      "from the press through the last session's close")
             elif left and left <= kept:
                 w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
                       "liveness mode lost through the last session")

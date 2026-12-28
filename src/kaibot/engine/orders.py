@@ -771,9 +771,13 @@ class OrderManager:
 
     def watching(self) -> bool:
         """#535: an order called lost is still under watch (LOST_WATCH): its fills must still be read."""
+        return bool(self._watched())
+
+    def _watched(self) -> list[OrderRecord]:
+        """#535: the orders called lost that are still under watch."""
         now = self.now()
-        return any((r := self.orders.get(c)) is not None and r.created and now - _ts(r.created) <= LOST_WATCH
-                   for c in self.lost)
+        return [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.created
+                and now - _ts(r.created) <= LOST_WATCH]
 
     def lost_today(self, symbol: str, strategy: str, side: str, now: datetime) -> OrderRecord | None:
         """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the sleeve's order on `side` called lost whose New
@@ -800,9 +804,7 @@ class OrderManager:
         oid = str(a.get("order_id") or "")
         if not oid or not self.lost or oid in self.named:
             return None
-        now = self.now()
-        watched = [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.symbol == a.get("symbol")
-                   and r.side == a.get("side") and r.created and now - _ts(r.created) <= LOST_WATCH]
+        watched = [r for r in self._watched() if r.symbol == a.get("symbol") and r.side == a.get("side")]
         if not watched:
             return None
         try:
@@ -1090,6 +1092,21 @@ class OrderManager:
                 and str(a.get("order_id")) not in self.by_id
                 and (t := _ts_or_none(a.get("transaction_time"))) is not None and look[a["symbol"]] <= t < before]
 
+    def _late_lost(self, rows: list, before: datetime) -> tuple[list, set[str]]:
+        """Soak of 28 Dec 2026 (seed 913289748): `rows` without the fills older than the usual read (`before`) that
+        cannot be an order called lost, and the ids of the old ones that may be (a watched order's stock and side).
+        A fill on an order this manager knows, or one whose time cannot be read, is judged as before."""
+        want = {(r.symbol, r.side) for r in self._watched()}
+        out, late = [], set()
+        for a in rows:
+            if isinstance(a, dict) and (t := _ts_or_none(a.get("transaction_time"))) is not None and t < before \
+                    and str(a.get("order_id")) not in self.by_id:
+                if (a.get("symbol"), a.get("side")) not in want:
+                    continue
+                late.add(str(a.get("id")))
+            out.append(a)
+        return out, late
+
     def read_fills(self) -> list[Fill]:
         look, self.look = self.look, {}
         after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK
@@ -1102,6 +1119,12 @@ class OrderManager:
         waiting = [_ts(r.created) for r in list(self.settling.values()) if r.created]
         if after is not None and waiting:  # #507: a finished order's unbooked fill may be older than the last fill
             after = min(after, min(waiting) - FILL_LOOKBACK)  # booked: read from its order's start until it is
+        # soak of 28 Dec 2026 (seed 913289748): an order called lost is under watch, but its fill, listed by the venue
+        # a day late, was older than the last fill booked by then and was never read: the shares stayed unbooked
+        usual, late = after, set()
+        lost = [_ts(r.created) for r in self._watched()]
+        if after is not None and lost:
+            after = min(after, min(lost) - FILL_LOOKBACK)
         try:
             rows = self.broker.activities(after, types=("FILL",))
         except BrokerError as e:
@@ -1111,8 +1134,10 @@ class OrderManager:
         if not isinstance(rows, list):  # #545: an answer that is not a list of activities: nothing is read
             self.errors.append(("", f"activities: not a list ({type(rows).__name__})"))
             return []
-        if look and after is not None:
-            rows = self._missed_sales(look, after) + rows
+        if usual is not None and after < usual:
+            rows, late = self._late_lost(rows, usual)
+        if look and usual is not None:
+            rows = self._missed_sales(look, usual) + rows
         for a in rows:
             if not isinstance(a, dict):  # #545: cannot even be named: counted, nothing booked
                 self._refused(f"activity:{len(self.invalid)}", f"an activity is not an object: {a!r}"[:200],
@@ -1131,6 +1156,8 @@ class OrderManager:
             r = self.orders.get(coid) if coid else None
             if r is None:
                 r = self._claim(a)  # #535: an order called lost that the venue had after all
+                if r is None and aid in late and aid not in self.foreign:
+                    continue  # an old fill of another order: left out, as the usual read leaves it out
             if r is None:  # not ours, or not yet known to be ours (an unknown order is resolved later)
                 self.foreign[aid] = dict(a)
                 continue
