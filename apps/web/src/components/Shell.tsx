@@ -232,7 +232,7 @@ function useTick(ms: number): void {
 }
 
 /** The words of the PAPER pill's sheet: not in the first load. If they cannot be fetched, the one sentence stands there. */
-const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentTag(e)}</p> })));
+const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentTag(e)}. It never trades real money.</p> })));
 
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads

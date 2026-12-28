@@ -73,6 +73,9 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0133", "public.kb_tape"): (1, "the event's id is read too (R31-APP-2)"),
     # each of these lines is back around the same cost, with the shares bought earlier in the session (R47-WEB-1)
     ("0135", "public.kb_results"): (3, "a share's cost with what was bought earlier in the session"),
+    # each of these lines is back with one more thing it counts (R48-WEB-1 and the review of 0135)
+    ("0136", "public.kb_results"): (1, "shares bought before a split of the same day, in the shares of the sale"),
+    ("0136", "kaibot.notify_order_text"): (2, "a fill that names no run"),
 }
 
 

@@ -89,6 +89,9 @@ COPIED = {
     "0134": {"kaibot.notify_run_state(bigint, run_id bigint, state text)": ("0124", "87647522eeb0")},
     "0135": {"kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0124", "a3031bbe0ca2"),
              "public.kb_results(bigint, date, date)": ("0133", "58c4704da2a4")},
+    "0136": {"kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0135", "692378c94072"),
+             "public.kb_book_closed(bigint, int)": ("0133", "f200ad7adfc9"),
+             "public.kb_results(bigint, date, date)": ("0135", "7c6d1848444a")},
 }
 
 
