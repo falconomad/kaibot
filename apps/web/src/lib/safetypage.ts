@@ -36,7 +36,7 @@ function build(o: Input) {
   const line = ts && lost ? tradingState(run, answer, h.events, serverNow(), !o.link?.offline, NaN, !!o.link?.answered) : ts;
   const alarms = alarmFacts({ events: h.events, run: o.run, viewed: o.viewed, stops }); // R17-QA-3
   // a breach is a halt even where the shell's red list has not got it (the risk strip's items)
-  const hero = heroView({ unsure: o.unsure, run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: [...(risk?.severity === "warn" ? risk.items : []), ...alarms.filter((f) => f.key === "unjudged").map((f) => f.title)] });
+  const hero = heroView({ unsure: o.unsure, run, chip, ts, beat: engine, lost, answered: !o.link?.offline && !!o.link?.answered, red: red?.length ? red : risk?.severity === "breach" ? risk.items : [], warn: [...(risk?.severity === "warn" ? risk.items : []), ...alarms.filter((f) => f.key === "unjudged" || f.key === "refused").map((f) => f.title)] });
   return { chip, view, ts, line, lost, hero, alarms, facts: heroFacts({ unsure: o.unsure, run, chip, beat: engine, lost, tone: hero.tone, pending: answer.pending_commands }),
     rows: checkRows({ checks: view.checks, dead: view.dead, dm, dmFailed: o.dmFailed, engine, guard: h.heartbeat.find((b) => b.process === "watchdog"), recon: view.recon,
       lastRead: haltFeedFrom(engine?.detail)?.lastRead ?? null, chip, lost, unread: o.unread || cutOff(o.link), netsOff: o.netsOff, netsFailed: o.netsFailed }) };
