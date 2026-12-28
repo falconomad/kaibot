@@ -184,6 +184,9 @@ describe("N10: since you last looked", () => {
     expect(d.lines.map((l) => l.text)).toEqual(["Passed on 2 setups (CAT, AMD)", "Decided to buy COST", "kaibo carried 1 unfilled buy to the next session"]);
     expect(d.lines[0].to).toBe(`/activity?show=decisions&at=${encodeURIComponent(at(45))}`);
   });
+  it("R67-PHONE-1: orders sent a day late are no unfilled buys tried again", () => {
+    expect(digest(T0, [ev(33, "multi_day_carry", { late_of: "2026-12-29", carried: [], skipped: {} })], [], 1).lines).toEqual([]);
+  });
   it("nothing since: no lines", () => {
     expect(digest(T0, [ev(-1, "halt", { kind: "daily_stop" })], [fill(-2, "buy", "X")], 1)).toEqual({ lines: [], more: 0 });
     expect(digest(T0, undefined, undefined, 1)).toEqual({ lines: [], more: 0 });

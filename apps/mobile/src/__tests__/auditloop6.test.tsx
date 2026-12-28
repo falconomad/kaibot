@@ -21,7 +21,7 @@ const row = (l: typeof HELD) => { const invested = l.reduce((a, [, q, , m]) => a
 const run = { ...RUN, amount_usd: 10_000 } as typeof RUN;
 const seeds = [{ key: ["book", 7], data: BOOK }, { key: ["equity_series", 7], data: parseSeries([{ session: "2026-12-15", close_equity: 10_000, marked: true }]) }, { key: ["trades", 7, 0], data: { rows: [], total: 0 } }, { key: ["md-sold", 7, 50], data: { rows: [] } }];
 
-const SOLD2 = "NVDA and KO were sold today; the result is booked after the close.", GOT = "LLY was bought today; it shows here after the close.";
+const SOLD2 = "NVDA and KO were sold today; the result is booked after the close.", GOT = "LLY is new today; what is still held shows here after the close.";
 test.each([["one swapped", [HELD[0], ["LLY", 1, 810, 812]] as typeof HELD, 2, "$1,299.08", "13% invested, 87% cash", `KO was sold today; the result is booked after the close. ${GOT}`],
   ["everything swapped", [["LLY", 1, 810, 812]] as typeof HELD, 1, "$812.00", "8% invested, 92% cash", `${SOLD2} ${GOT}`]])("R5-APP-1: %s: Home and Portfolio give what is held now, and name what has no row yet", async (_n, now, n, usd, share, words) => {
   at("2026-12-16T20:58:20Z");

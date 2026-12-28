@@ -45,6 +45,8 @@ describe("each reason in plain words", () => {
   it("a buy that is not sent again says so", () => {
     expect(skipText("order canceled")).toEqual({ again: false, text: "its order was canceled; it is not bought before the rule's next decision" });
     expect(skipText("sold since the decision").again).toBe(false);
+    // R67-WEB-2: what a late send leaves out stays due
+    expect(skipText("sold since the decision", true)).toEqual({ again: true, text: "it was sold since the decision; it will try again next session until the rule's next decision" });
     expect(skipText("not buyable: universe").text).toMatch(/^it is not in the list of stocks the rule may buy today/);
     expect(skipText("no cash room at the last close (the cash reserve is kept)").text).toContain("not enough cash");
   });
