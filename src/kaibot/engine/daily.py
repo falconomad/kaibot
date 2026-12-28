@@ -718,14 +718,19 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
     the decision's `base` did not know the shares the fail-safe sold: a buy of an earlier session filled at the
     venue, its fill activity late, so the decision saw none held and planned the buy again; the watchdog closed
     those shares as unexplained, and once both fills were booked the sleeve held its base again (0 = 0 + 0) and
-    the carry-over bought the name back before the next decision."""
+    the carry-over bought the name back before the next decision.
+
+    Audit loop, 28 Dec 2026 (R68-PHONE-1; trend_momentum.md "This run only"): only the running run's orders and
+    fail-safe sales. The manager also knows the run before it: the old book sold on the day of the new run's first
+    orders counted as the new run's own sale, and a first buy that stayed open was not sent again for a week."""
     out: dict[str, str] = {}
     sold: set[str] = set()
     unbooked: set[str] = set()
     bought: dict[str, float] = {}
     marks = frozenset(failsafe_cancels)
+    runs = (None, getattr(om, "run_id", None))  # without a run (research, an adopted stop): the running run's
     for r in sorted(om.orders.values(), key=lambda r: (r.session, r.created or "")):
-        if r.strategy != strategy:
+        if r.strategy != strategy or getattr(r, "run_id", None) not in runs:
             continue
         if r.side == "sell":
             if r.purpose == "stop":
@@ -746,7 +751,7 @@ def ended_buys(om: OrderManager, strategy: str, since: str, before: str, *,
         out[r.symbol] = str(r.state)
     for first, sleeves, _ in getattr(om, "failsafe_sales", {}).values():  # the fail-safe's sales, by their record
         if since <= str(first.get("session") or "") <= before \
-                and any(st == strategy and float(q) > 1e-9 for st, q in sleeves):
+                and first.get("run_id") in runs and any(st == strategy and float(q) > 1e-9 for st, q in sleeves):
             sold.add(str(first.get("symbol")))
     if base is not None and held is not None:
         for sym in set(base) | set(bought):
