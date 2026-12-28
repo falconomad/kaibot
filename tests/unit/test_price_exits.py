@@ -131,6 +131,14 @@ def test_min_hold_stops_the_ranking_only(data):
         return tl.features["sell"].get(sym)
 
     assert sells(bad, 9) is None and sells(bad, 10) == "rank" and sells(bad, 9, TREND)
+
+    def reading(n, strategy=s):  # R54-WEB-1: "met" is the page's "sells at the next close"
+        tl = decide_after_close(strategy, data, k, ctx_day, {bad: 1.0}, {bad: (100.0, since(n))})
+        return tl.features["sell_when"][bad][0]
+
+    young, old, plain = reading(9), reading(10), reading(9, replace(s, min_hold=None))
+    assert young["met"] is False and young["min_hold"] == 10 and young["reading"] == old["reading"] > old["threshold"]
+    assert old["met"] is plain["met"] is True and old == plain and "min_hold" not in old
     assert sells(out, 2) == "rank"  # out of the index or the owner's stocks: sold whatever its age
     broken = next((data.symbols[int(j)] for j in order if TREND.signals(view)[2](int(j))), None)
     assert broken is None or sells(broken, 2, replace(s, trend_exit=True)) in ("trend", "gap")
