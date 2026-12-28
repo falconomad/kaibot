@@ -72,3 +72,48 @@ def test_the_file_runs_twice_and_leaves_the_rights_as_they_were():
     body = FILE.read_text().replace("\nbegin;\n", "\n", 1).replace("\ncommit;\n", "\n")
     before, after = (json.loads(x) for x in psql("begin;\n" + ask + body + body + ask + "\nrollback;").splitlines() if x.startswith("[["))
     assert before == after and [r[:2] for r in after] == [[False, False]] * 2
+
+
+def pause(why: str = "month loss: 2% or more, no buys for the rest of the month", ts: str = "2026-12-30 02:56:12+00", block: str = "rule_pause") -> str:
+    detail = json.dumps({"state": "active", "entry_block": block, "entry_block_why": why})
+    return f"insert into kaibot.heartbeat (process, ts, detail) values ('engine', '{ts}', '{detail}') on conflict (process) do update set ts = excluded.ts, detail = excluded.detail;"
+
+
+EVENING = "2026-12-30 02:56:12+00"  # the decision's own time: Tue 29 Dec, 21:56 in New York
+
+
+def decision(sells=()) -> str:
+    return ev(EVENING, "multi_day_decision", {"decides": True, "strategy": RULE, "session": "2026-12-29", "fill_session": DAY, "held": {"PFE": 1, "KO": 1},
+              "sell": dict.fromkeys(sells, "rank"), "buy_candidates": ["NEE"]})
+
+
+def plan_of(*steps: str) -> tuple[str, str]:
+    [m] = [m for m in told(*steps, "select kaibot.notify_tick('2026-12-30 02:58:00+00');") if m["category"] == "plan"]
+    return m["title"], m["body"]
+
+
+PAUSED = "Your rule paused buying: the pot fell 2% or more this month."
+
+
+@needs_pg
+def test_the_evening_plan_names_no_buy_that_the_rules_own_limit_paused():
+    """R53-WEB-1. The decision is of Tue 29 Dec, evening (New York), its orders go out on Wed 30 Dec."""
+    title, body = plan_of(pause(ts=EVENING), decision())
+    assert title.endswith(": no buys as it stands") and body.startswith(PAUSED)
+    title, body = plan_of(pause(ts=EVENING), decision(("KO",)))
+    assert body == f"Sell 1 (KO). {PAUSED}"
+    assert "3 losing sales in a row." in plan_of(pause("losing sales: 3 in a row, no buys for 5 sessions", EVENING), decision())[1]
+
+
+@needs_pg
+@pytest.mark.parametrize("step", ["other", "before", "after"])
+def test_only_the_check_in_of_that_evening_and_only_this_pause_count(step):
+    beat = {"other": pause(ts=EVENING, block="daily_stop"), "before": pause(ts="2026-12-29 20:00:00+00"), "after": pause(ts="2026-12-30 20:57:30+00")}[step]
+    assert plan_of(beat, decision()) == plan_of(decision())
+    assert "buy up to" in plan_of(decision())[1].lower()
+
+
+@needs_pg
+def test_a_part_sale_keeps_the_promise_while_everything_is_to_be_sold():
+    ask = "insert into kaibot.command (idempotency_key, kind) values ('al52', 'flatten_and_stop');"
+    assert "The rest stays in the holding" not in told_of(decided(()), unfilled("half_stop", 10), ask)[0][1]

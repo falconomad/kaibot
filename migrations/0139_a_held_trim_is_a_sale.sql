@@ -1,9 +1,9 @@
--- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1 and R52-PHONE-2): a trim that was held back is called a sale, and the sale of a part is
--- not promised for the next session.
+-- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1, R52-PHONE-2 and R53-WEB-1): a trim that was held back is called a sale, the sale of a
+-- part is not promised for the next session, and the evening plan names no buy that the rule's own limit has paused.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
 -- After 0138 (refused without it). Any time, also while the engine runs (it calls none of this), and in any order with the website, the apps
--- and the engine: no key is new.
+-- and the engine.
 --
 -- What changes.
 -- 1) `kaibot.notify_handle` (0138's body): an order that the engine held back (its stock is halted during the send window, or the window ended)
@@ -12,7 +12,11 @@
 -- 2) `kaibot.notify_order_text` (0136's body): the sale of a half or a third of a holding (a Custom rule) that was not filled is not sent
 --    again as it is: the stock is judged again after the close, and what is left of a sale filled in part stays (docs/prereg/addenda/
 --    sell_parts_limits.md). One that the broker refused is sent again, and keeps its words.
--- Every other text is the same to the byte. Two functions; their signatures and rights stay. No table, index or column.
+-- 3) `kaibot.plan_known` and `kaibot.limit_words` (0137's bodies): while a Custom rule's own limit (a week's or month's loss, losing sales) has
+--    paused its buys, the evening plan and Activity named buys that could not happen. The reason is said instead, in the words of 0126:
+--    {"why": "rule", "symbols": [], "text": "Your rule paused buying: the pot fell 2% or more this month"}. An older website
+--    leaves the unknown reason out and names the buys as before; an older engine reports no such pause.
+-- Every other text is the same to the byte. Four functions; their signatures and rights stay. No table, index or column.
 --
 -- On a database with rows of today: nothing is said again.
 -- Changes no order, size, price or stop. Creates no trial.
@@ -157,7 +161,7 @@ begin
     if words_ is not null and cardinality(sells) + cardinality(buys) = 0 then
       title := 'Plan for ' || kaibot.notify_day(d) || ': no buys as it stands';
       body := words_;
-      if p->>'risk_off' = 'true' then  -- 0138 (R51-WEB-1): a weak market holds back the buys, not the sizes of what it keeps (R16-ENGINE-1)
+      if p->>'risk_off' = 'true' or words_ like 'Your rule paused buying%' then  -- 0138 (R51-WEB-1), 0139: a weak market and the rule's own pause hold back the buys, not the sizes of what it keeps (R16-ENGINE-1)
         body := body || case (select n.held from kaibot.notify_send n where n.strategy = rule and n.session = d)
                   when 0 then '' when 1 then ' It may still adjust the size of its stock at the close.'
                   else ' It may still adjust the sizes of its stocks at the close.' end;
@@ -379,7 +383,8 @@ declare
   got numeric; paid numeric; had numeric; was numeric;  -- 0135
   missing numeric := greatest(coalesce(o.ordered, o.filled) - o.filled, 0);
   why text;
-  part boolean := o.side = 'sell' and coalesce(o.coids[1], '') ~ '-(half_stop|half_profit|third_profit)-';  -- 0139: the sale of a part of a holding
+  part boolean := o.side = 'sell' and coalesce(o.coids[1], '') ~ '-(half_stop|half_profit|third_profit)-'  -- 0139: the sale of a part of a holding
+    and not exists (select 1 from kaibot.command c where c.applied_at is null and c.kind in ('flatten_and_stop', 'new_run'));  -- told to sell everything: the rest goes too
   verb text := case o.side when 'buy' then 'Bought' else 'Sold' end;
   noun text := case o.side when 'buy' then 'Buy' else 'Sale' end;
   at_ text := case when o.last_fill_ts is not null then kaibot.notify_when(o.last_fill_ts, p_tz) end;
@@ -432,5 +437,120 @@ begin
             || case when part and o.state is distinct from 'rejected' then ' kaibo judges the stock again after the close.' when o.side = 'sell' then ' kaibo tries again at the next session.' else '' end;
   end if;
 end $$;
+
+-- ---------- 3) what already holds a buy back in the evening: 0137's body ----------
+create or replace function kaibot.plan_known(p_event bigint, out open text[], out waits jsonb)
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  e record; l record; r record;
+  cands text[]; named text[]; sold text[]; over_ text[];
+  n int; d date; eff jsonb; lim jsonb;
+  most numeric; sector_most numeric; kept numeric; all_ numeric; tol numeric; pct numeric; sizes boolean;
+  why_ text;  -- 0139
+begin
+  select ev.id, ev.run_id, ev.ts, ev.payload as p into e from kaibot.event ev where ev.id = p_event and ev.type = 'multi_day_decision';
+  if not found then return; end if;
+  cands := coalesce((select array_agg(b order by o) from jsonb_array_elements_text(
+             case when jsonb_typeof(e.p->'buy_candidates') = 'array' then e.p->'buy_candidates'
+                  when jsonb_typeof(e.p->'buy') = 'array' then e.p->'buy' else '[]'::jsonb end) with ordinality b(b, o)), '{}');
+  if e.p->>'risk_off' = 'true' then  -- 0137: the rule buys nothing while the market is weak, so the decision names no stock
+    open := '{}';
+    waits := '[{"why": "weak", "symbols": []}]';
+    return;
+  end if;
+  n := kaibot.plan_places(p_event);
+  named := coalesce(cands[1:n], '{}');
+  open := named;
+  if cardinality(named) = 0 or coalesce(e.p->>'session', '') !~ '^\d{4}-\d\d-\d\d$' or coalesce(e.p->>'fill_session', '') !~ '^\d{4}-\d\d-\d\d$' then return; end if;
+  d := (e.p->>'fill_session')::date;
+  -- 0139 (R53-WEB-1): the rule's own limit has paused its buys for the session of these orders: the engine's check-in says so from the last send
+  -- until this one (engine/live_daily.py `reported_hold`), by the check-in's own time, however old it is
+  select kaibot.notify_buying_stopped(h.ts) into why_ from kaibot.heartbeat h
+   where h.process = 'engine' and h.detail->>'entry_block' = 'rule_pause' and h.ts >= e.ts - interval '5 minutes' and h.ts < kaibot.notify_close_at(d) - interval '3 minutes';
+  if why_ is not null then
+    open := '{}';
+    waits := jsonb_build_array(jsonb_build_object('why', 'rule', 'symbols', '[]'::jsonb, 'text', why_));
+    return;
+  end if;
+  select x.cash, x.gross * 100 as pct, x.close_equity as eq into l from kaibot.ledger_day x where x.run_id = e.run_id and x.session = (e.p->>'session')::date;
+  if not found or coalesce(l.eq, 0) <= 0 or l.cash is null then return; end if;
+
+  -- the limits in force on the day of the orders: the level's (the newest change up to that day), or a Custom rule's own; null there: switched off
+  select x.kind, x.level into r from (select p.kind, r_.level from kaibot.run r_ left join kaibot.run_profile p on p.id = r_.profile_id where r_.id = e.run_id) x;
+  select y into lim from jsonb_array_elements(kaibot.book_level_limits()) y
+   where y->>'level' = coalesce((select s.level from kaibot.segment s where s.run_id = e.run_id and s.from_session <= d order by s.from_session desc, s.id desc limit 1), r.level);
+  if r.kind = 'custom' then
+    eff := public.kb_engine_run_profile(e.run_id, (d + time '09:30') at time zone 'America/New_York')->'effective';
+    if eff is null then return; end if;
+    most := coalesce((eff->>'max_exposure_pct')::numeric, 100);
+    sector_most := coalesce((eff->>'max_sector_pct')::numeric, 100);
+  else
+    most := (lim->>'max_exposure_pct')::numeric;
+    sector_most := (lim->>'max_sector_pct')::numeric;
+  end if;
+  if most is null or sector_most is null then return; end if;
+  -- every second week (strategies/momentum.py resize_week: even weeks since 1970; the band rule never), or a Custom rule's own setting at every decision
+  sizes := e.p->>'strategy' is distinct from 'mom_12_1_band' and (d - date '1969-12-29') / 7 % 2 = 0
+           or coalesce(eff->>'resize_off_pct' is not null or eff->>'market_action' = 'hold_half', false);
+
+  -- a sale of a part counts as a sale of all: then nothing is claimed that its money could make untrue
+  sold := array(select jsonb_object_keys(case when jsonb_typeof(e.p->'sell') = 'object' then e.p->'sell' else '{}'::jsonb end)
+                union select k from kaibot.event x, lateral (
+                  select jsonb_object_keys(case when jsonb_typeof(x.payload->'sell') = 'object' then x.payload->'sell' else '{}'::jsonb end)
+                  union select jsonb_object_keys(case when jsonb_typeof(x.payload->'sell_part') = 'object' then x.payload->'sell_part' else '{}'::jsonb end)) y(k)
+                 where x.run_id = e.run_id and x.type = 'multi_day_price_exit' and x.payload->>'strategy' = e.p->>'strategy'
+                   and x.payload->>'fill_session' = e.p->>'fill_session' and x.payload->>'session' is not distinct from e.p->>'session');
+  select coalesce(sum(p.qty * p.mark), 0), coalesce(sum(p.qty * p.mark) filter (where p.symbol <> all (sold)), 0) into all_, kept
+    from kaibot.ledger_position p where p.run_id = e.run_id and p.session = (e.p->>'session')::date and p.qty > 0;
+  tol := l.eq * 0.0025;
+  if kept > most / 100 * l.eq + tol then
+    pct := l.pct;
+    waits := jsonb_build_array(jsonb_build_object('why', 'stocks', 'symbols', to_jsonb(named),
+      'pct', case when round(pct) = round(most) then round(pct, 1) else round(pct) end, 'max', trim_scale(most)));
+    open := '{}';
+  elsif l.cash + all_ - kept < 0.03 * l.eq - tol then  -- 3%: the reserve of every rule (engine/daily.py CASH_RESERVE)
+    waits := jsonb_build_array(jsonb_build_object('why', 'cash', 'symbols', to_jsonb(named)));
+    open := '{}';
+  elsif jsonb_typeof(e.p->'sectors') = 'object' then
+    over_ := array(select e.p->'sectors'->>p.symbol from kaibot.ledger_position p
+                    where p.run_id = e.run_id and p.session = (e.p->>'session')::date and p.qty > 0 and p.symbol <> all (sold) and e.p->'sectors'->>p.symbol <> ''
+                    group by 1 having sum(p.qty * p.mark) > sector_most / 100 * l.eq + tol);
+    if exists (select 1 from unnest(named) s where e.p->'sectors'->>s = any (over_)) then
+      waits := jsonb_build_array(jsonb_build_object('why', 'sector', 'symbols',
+        (select jsonb_agg(s order by o) from unnest(named) with ordinality u(s, o) where e.p->'sectors'->>s = any (over_)), 'max', trim_scale(sector_most)));
+      -- the engine goes on with the next name of its list
+      open := coalesce((array(select s from unnest(cands) with ordinality u(s, o) where (e.p->'sectors'->>s = any (over_)) is not true order by o))[1:n], '{}');
+    end if;
+  end if;
+  if sizes and waits is not null then
+    waits := jsonb_set(waits, '{0,resize}', 'true');
+    open := named;
+  end if;
+exception when others then  -- a row that cannot be read claims nothing
+  open := named; waits := null;
+end $$;
+
+-- ---------- 4) the sentence for it: 0137's body ----------
+create or replace function kaibot.limit_words(x jsonb, p_now boolean) returns text
+language sql immutable set search_path = '' as $$
+  select case when x->>'why' = 'weak' then case when p_now then 'The market is weak: the rule buys nothing new.' else 'The market was weak: the rule bought nothing new.' end  -- 0137
+    when x->>'why' = 'rule' then (x->>'text') || '.'  -- 0139
+    when p_now and x ? 'resize' then ' as far as the size changes make room' when p_now then s.names || case when s.n = 1 then ' is' else ' are' end || ' not bought while ' || case x->>'why'
+      when 'stocks' then 'stocks are ' || (x->>'pct') || '% of the pot and the limit is ' || (x->>'max') || '%.'
+      when 'cash' then 'the cash is used up, apart from the reserve the rule keeps.'
+      else case when s.n = 1 then 'its sector is' else 'their sector is' end || ' over the limit of ' || (x->>'max') || '%.' end
+    else 'Not bought: ' || s.names || '. ' || case x->>'why'
+      when 'stocks' then case when x ? 'pct' then 'Stocks were ' || (x->>'pct') || '% of the pot, the limit is ' || (x->>'max') || '%.' else 'The limit for money in stocks was reached.' end
+      when 'cash' then 'The cash was used up, apart from the reserve the rule keeps.'
+      when 'sector' then 'The limit for one sector was reached.'
+      when 'places' then 'All places for stocks were taken.'
+      when 'market' then 'The rule buys nothing while the market is weak.'
+      when 'loss' then 'The limit for a loss overnight was reached.'
+      when 'one' then 'The limit for one stock was reached.'
+      when 'trade' then 'Too little is traded for an order of this size.'
+      when 'data' then 'The price data was not complete.'
+      else 'A limit of the rule left no room.' end end
+    from (select kaibot.notify_names(array(select u.s from jsonb_array_elements_text(x->'symbols') with ordinality u(s, o) order by u.o)) as names, jsonb_array_length(x->'symbols') as n) s
+$$;
 
 commit;

@@ -35,7 +35,7 @@ import { type Experiment, experimentTag, findExperiment } from "../lib/experimen
 import { experimentView } from "../lib/experimentwords";
 import { clock, dateEt, money, pct, px, R, shares, signedMoney, day } from "../lib/fmt";
 import { type Sold, lineText, readingsAsOf, soldPct, sellWhen } from "../lib/multiday";
-import { type Unfilled} from "../lib/engineevents";
+import { type Unfilled } from "../lib/unfilled";
 import { DayChange} from "../components/Marks";
 import { ExtendedPot} from "../components/Extended";
 import { FreshNote } from "../components/Fresh";

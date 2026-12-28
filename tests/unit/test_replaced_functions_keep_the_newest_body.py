@@ -79,7 +79,7 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # the line is back behind the sentence for a weak market (R50-WEB-1)
     ("0137", "kaibot.limit_words"): (1, "a week without buys because the market is weak"),
     # the line is back with the day's plan asked too (R52-PHONE-1)
-    ("0139", "kaibot.notify_handle"): (1, "a trim that was held back is a sale"),
+    ("0139", "kaibot.notify_handle"): (2, "a held trim is a sale; the rule's own pause leaves the sizes"),
     ("0139", "kaibot.notify_order_text"): (2, "the sale of a part of a holding (R52-PHONE-2)"),
 }
 
