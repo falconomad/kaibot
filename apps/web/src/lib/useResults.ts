@@ -50,15 +50,15 @@ export function useResults(run: Run, overview: Overview | undefined, pick: Perio
   const base = { series, book, orderQ, runStart, paper };
   // S7-1 (#1642): a failed pot by day is an error with Try again, also when the overview has sessions.
   if (series.isError) return { ...base, state: "error" as const };
-  if (series.isPending || !overview) return { ...base, state: "loading" as const };
+  if (series.isPending || !overview || rp.isLoading) return { ...base, state: "loading" as const };
   // A replay (or a run before the ledger) has no marked closes: its line is the realised results by day, as on Home.
   const marked: SeriesPoint[] = (series.data ?? []).filter((p) => p.marked).length ? series.data!
     : curve(run.amount_usd, daily).map((c) => ({ session: c.session, closeEquity: c.pot, marked: false }));
   const all = points(run.amount_usd, marked, daily);
   const over = runOver(run);
-  // R58-WEB-2: an ended Custom run's own line; none while its rule is being read
-  const e = runEnd(overview, run), saved = ended && e?.source !== "book" && rp.data?.profile?.kind === "custom" ? ownLimits(rp.data.profile.current.settings).endPct : undefined;
-  const line = ended && rp.isPending && e?.source !== "book" ? null : saved ?? e?.pct ?? null, off = line !== null && line >= 100; // S7-10 (#1650): lib/endline, the same as Home and Rule
+  // R58-WEB-2: an ended Custom run's own line; none when its rule can't be read or was saved again since it started (R59-WEB-1)
+  const e = runEnd(overview, run), p = ended && e?.source !== "book" && rp.data !== null ? rp.data?.profile : null, saved = p?.kind === "custom" ? ownLimits(p.current.settings).endPct : undefined;
+  const line = p === undefined || (p?.kind === "custom" && p.pending) ? null : saved ?? e?.pct ?? null, off = line !== null && line >= 100; // S7-10 (#1650): lib/endline, the same as Home and Rule
 
   if (!all.length) return { ...base, state: "empty" as const,
     text: firstResults(runStart) };

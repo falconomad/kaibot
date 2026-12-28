@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { experimentsFrom, runExperiments } from "./lib/experiment";
 import { runEnd } from "./lib/endline";
+import { homeFacts } from "./lib/statusrows";
 import { homeView } from "./lib/homeview";
 import type { Heartbeat, Overview, Run } from "./lib/api";
 
@@ -38,5 +39,11 @@ describe("round 57", () => {
       return [v.runRule?.capPct ?? null, v.endL?.pct ?? null];
     };
     expect(view("running")).toEqual([20, 8]); expect(view("stopped")).toEqual([null, null]);
+  });
+  it("R59-WEB-2: the verdict on the rule in progress is not said of an ended run", () => {
+    const heartbeat = [{ process: "engine", ts: "2027-01-13T17:00:00Z", detail: { experiments: [{ ...row, label: "Experiment: failed the ten-year test" }] } }] as unknown as Heartbeat[];
+    const said = (status: string) => JSON.stringify(homeFacts({ run: { id: 7, kind: "paper", status, level: "balanced" } as unknown as Run,
+      overview: { heartbeat, daily: [], halts: [], pending_commands: [], segments: [] } as unknown as Overview, risk: undefined, engineLive: true, book: undefined }));
+    expect(said("running")).toContain("ailed the ten-year test"); expect(said("stopped")).not.toContain("ailed the ten-year test");
   });
 });
