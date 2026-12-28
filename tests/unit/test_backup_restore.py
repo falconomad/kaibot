@@ -57,7 +57,7 @@ def mac(tmp_path):
     home = tmp_path / "home"
     r = home / "Projects" / "kaibot"
     (r / "scripts").mkdir(parents=True)
-    for n in ("backup_local.sh", "restore_drill.sh", "backup_rights.sql"):
+    for n in ("backup_local.sh", "restore_drill.sh", "backup_rights.sql", "backup_guards.sql"):
         shutil.copy(SCRIPTS / n, r / "scripts")
     live = r / "data" / "live"
     (live / "history").mkdir(parents=True)
@@ -482,3 +482,18 @@ def test_record_writes_the_dated_block_without_the_home_folder(mac, tmp_path):
     assert text.startswith("# Restore drill, ") and ": PASSED" in text and "```text\nrestore drill " in text
     assert str(home) not in text and "~/Projects/kaibot-backups" in text
     assert drill(r, env, "--no-code", "--record", str(rec)).returncode == 2  # never overwrites a record
+
+
+def test_only_the_owner_can_read_what_the_backup_writes(mac):
+    """Owner's audit, Dec 2026: the archive holds the database and the journal; a loose umask must not open it."""
+    r, env, home = mac
+    before = os.umask(0o022)
+    try:
+        backup(r, env)
+    finally:
+        os.umask(before)
+    dest = home / "Projects" / "kaibot-backups"
+    made = [p for p in dest.rglob("*") if p.is_file()]
+    assert any(p.name.endswith(".tar.gz") for p in made)
+    assert {p.name: oct(p.stat().st_mode & 0o077) for p in made if p.stat().st_mode & 0o077} == {}
+    assert dest.stat().st_mode & 0o077 == 0

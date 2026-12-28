@@ -191,7 +191,8 @@ class TwoHosts(World):
 
 
 def start_vm(w: TwoHosts) -> None:
-    w.copy_journal()
+    if not getattr(w, "copied", False):  # the seeded mode's one cut-over may have come first (`_freeze_holder`)
+        w.copy_journal()
     w.vm.enabled = True
 
 

@@ -430,9 +430,11 @@ runner_perms() {
       done
     fi
   done
-  if [ -f "$RUNNER/data/trials.jsonl" ] && [ ! -L "$RUNNER/data/trials.jsonl" ]; then
-    chgrp "$GROUP" "$RUNNER/data/trials.jsonl"; chmod g+r "$RUNNER/data/trials.jsonl"
-  fi
+  for n in trials.jsonl holdout_access.jsonl; do  # the second: R9-ENGINE-1
+    if [ -f "$RUNNER/data/$n" ] && [ ! -L "$RUNNER/data/$n" ]; then
+      chgrp "$GROUP" "$RUNNER/data/$n"; chmod g+r "$RUNNER/data/$n"
+    fi
+  done
   p="$RUNNER/data/runner"
   if [ -d "$p" ] && [ ! -L "$p" ]; then
     chgrp "$GROUP" "$p"; chmod g+x "$p"
@@ -443,7 +445,7 @@ runner_perms() {
       acl_set "group:$GROUP allow $RO_FILE,file_inherit,limit_inherit" "$p"
     fi
   fi
-  echo "install_runner: the runner's stores in $RUNNER/data (reports/, alarm/, fundamentals/, runner/logs/, trials.jsonl, runner/done.json," \
+  echo "install_runner: the runner's stores in $RUNNER/data (reports/, alarm/, fundamentals/, runner/logs/, trials.jsonl, holdout_access.jsonl, runner/done.json," \
        "runner/*.log) are readable by the group $GROUP$([ "$mac" = 1 ] && echo ', new files too (ACL)'); nothing writable"
 }
 as_runner() { sudo -u "$RUSER" -H "$@"; }

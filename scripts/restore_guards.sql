@@ -1,0 +1,12 @@
+-- R2-OPS-1: for a real restore from a backup that has no supabase/guards.sql.gz (made before that part existed). It puts
+-- back Kaibo's triggers on auth tables and its policies on realtime.messages; without them anyone can sign up to the
+-- restored database. Load it straight after the dump and its rights, as the project's postgres role
+-- (docs/ops/backup_restore.md, "A real database restore", step 2). Safe to run twice. Not a migration: nothing runs it by
+-- itself. It is what scripts/backup_guards.sql gives for a database with every migration (a test compares the two).
+CREATE OR REPLACE TRIGGER kaibot_invite_admit BEFORE INSERT ON auth.users FOR EACH ROW EXECUTE FUNCTION kaibot.invite_admit();
+CREATE OR REPLACE TRIGGER kaibot_invite_redeem AFTER INSERT OR UPDATE OF email_confirmed_at ON auth.users FOR EACH ROW EXECUTE FUNCTION kaibot.invite_redeem();
+CREATE OR REPLACE TRIGGER kaibot_change_log_mfa AFTER INSERT OR DELETE OR UPDATE OF status ON auth.mfa_factors FOR EACH ROW EXECUTE FUNCTION kaibot.change_log_on_mfa_factor();
+CREATE OR REPLACE TRIGGER kaibot_change_log_account AFTER INSERT OR DELETE ON auth.users FOR EACH ROW EXECUTE FUNCTION kaibot.change_log_on_account();
+do $kb$ begin if not exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'kb helper sends prices') then create policy "kb helper sends prices" on realtime.messages as PERMISSIVE for INSERT to authenticated with check (((( SELECT realtime.topic() AS topic) = 'kb:prices'::text) AND (extension = 'broadcast'::text) AND ( SELECT public.kb_price_stream_sender() AS kb_price_stream_sender))); end if; end $kb$;
+do $kb$ begin if not exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'kb mfa required') then create policy "kb mfa required" on realtime.messages as RESTRICTIVE for ALL to authenticated using (( SELECT public.kb_mfa_ok() AS kb_mfa_ok)) with check (( SELECT public.kb_mfa_ok() AS kb_mfa_ok)); end if; end $kb$;
+do $kb$ begin if not exists (select 1 from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'kb owner receives prices') then create policy "kb owner receives prices" on realtime.messages as PERMISSIVE for SELECT to authenticated using (((( SELECT realtime.topic() AS topic) = 'kb:prices'::text) AND (extension = 'broadcast'::text) AND ( SELECT public.kb_price_stream_reader() AS kb_price_stream_reader))); end if; end $kb$;

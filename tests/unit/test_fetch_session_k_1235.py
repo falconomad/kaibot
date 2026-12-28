@@ -93,6 +93,37 @@ def test_two_late_keys_block_the_marker_and_a_rerun_asks_them(tmp_path, capsys):
     assert db.read_meta(db.bars_path(root, "S00"))["last"] == K.isoformat()
 
 
+def test_the_marker_is_written_only_after_this_fetchs_own_split_check(tmp_path, monkeypatch):
+    """R1-QUANT-3 (audit loop): the check ran as a second process after the marker, so the engine could decide on
+    tonight's prices with last night's verdicts."""
+    fd = load_script()
+    root = tmp_path / "daily"
+    report = root / "check" / "adjustment.csv"
+    report.parent.mkdir(parents=True)
+    report.write_text("key,verdict,split_basis_days\nOLD,ok,0\n")
+    seen, write = [], db.write_complete
+    monkeypatch.setattr(db, "write_complete", lambda *a, **k: (seen.append(report.read_text()), write(*a, **k)))
+    assert fd.download(args(), Vendor(), REQS, root, NOW) == 0
+    [text] = seen
+    assert "OLD" not in text and "S39" in text and (root / "check" / "adjustment_steps.csv").exists()
+    assert db.read_complete(root)["through"] == K.isoformat()
+
+
+def test_a_split_check_that_fails_never_holds_the_marker_back(tmp_path, monkeypatch, capsys):
+    from kaibot.ingest import daily_check as dc
+
+    fd = load_script()
+    root = tmp_path / "daily"
+    report = root / "check" / "adjustment.csv"
+    report.parent.mkdir(parents=True)
+    report.write_text("key,verdict,split_basis_days\nOLD,ok,0\n")
+    monkeypatch.setattr(dc, "check_adjustment", lambda store: 1 / 0)
+    assert fd.download(args(), Vendor(), REQS, root, NOW) == 0
+    assert db.read_complete(root)["through"] == K.isoformat() and "OLD" in report.read_text()
+    out = capsys.readouterr().out
+    assert "WARNING: the split check of these prices failed (ZeroDivisionError" in out and "last check" in out
+
+
 def test_a_halted_key_is_recorded_after_max_asks_with_a_reason(tmp_path, capsys):
     fd = load_script()
     root = tmp_path / "daily"

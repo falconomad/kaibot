@@ -83,6 +83,24 @@ def test_a_buys_extra_shares_at_the_venue_keep_the_cancel_unconfirmed(monkeypatc
     assert r.state is St.FILLED and r.cum == 30
 
 
+@pytest.mark.parametrize("side", ["buy", "sell"])
+def test_a_part_filled_known_from_the_orders_own_view_explains_the_venues_shares(monkeypatch, side):
+    """The order's last view said 10 filled (`cum`); their activity is late, so the ledger has not booked them. The
+    venue's 10 shares of difference are those, and the cancel is confirmed with 10 filled (before: it waited)."""
+    b, om, r = adopted_stop(monkeypatch)  # the venue holds 30
+    r.side, r.cum = side, 10.0
+    ledger = {"buy": 20.0, "sell": 40.0}[side]
+    om.position = lambda symbol: ledger
+    monkeypatch.setattr(b, "open_orders", lambda: [])
+    monkeypatch.setattr(b, "activities", lambda after=None, types=("FILL",): [])
+    om.cancel(r.coid)
+    assert r.state is St.CANCELED and r.cum == 10
+    _, om2, r2 = adopted_stop(monkeypatch, ledger={"buy": 15.0, "sell": 45.0}[side])  # 5 more nobody explains
+    r2.side, r2.cum = side, 10.0
+    om2.cancel(r2.coid)
+    assert r2.state is St.PENDING_CANCEL
+
+
 def test_a_buys_cancel_is_confirmed_when_the_venue_holds_what_the_ledger_does(monkeypatch):
     b, om, r = adopted_stop(monkeypatch)
     r.side = "buy"

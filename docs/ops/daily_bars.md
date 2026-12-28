@@ -65,6 +65,12 @@ split, 0.1 for a 1-for-10 reverse split, 1.05 for a 5% stock dividend), `cash` (
 - An action is tied to a key when the ticker matches and the ex-date lies inside that key's bars.
 - Alpaca sometimes lists one payment twice (two ids, often two CUSIPs). A row with the same key, type, ex-date,
   amount and special flag as an earlier row gets `dup = true` and is skipped by the reader. Nothing is deleted.
+- A record of Alpaca's that is not an action of that share gets `dup = true` too, by a reviewed line with its evidence
+  in `src/kaibot/ingest/corporate_action_refused.csv` and never without one (R17-QA-1: RJF, a 30% stock dividend of
+  13 Apr 2023 that never was). Each fetch prints it. The line holds the refused ratio: a ratio Alpaca corrects
+  under the same id is applied again. One cash dividend listed under two ids with another `special` flag has a line
+  too, with its cash and the company's own source (R18-ENGINE-3: TDG, $90, 2 Sep 2025); the live engine reads it as
+  well. Two equal payments can be real (F, 18 Feb 2025), so none is left out without a line. Actions Alpaca lacks are in `corporate_action_fixes.csv`.
 - Spin-offs and name changes are stored but not applied to prices (see "Known limits").
 
 ## Reading it
@@ -428,7 +434,7 @@ plan table):
 | Does the free plan serve `/v1/corporate-actions`? | yes (project research; `scripts/smoke_test_keys.py` probes it) | HTTP 403 stops the run and says so; the bars stay |
 | How far back do corporate actions go? | to 2016 | the first ex-date is printed; `missing_in_table` steps and "fewer than 4 SPY dividends" show a shorter history |
 | Do `start` / `end` filter on the process date, may `end` lie in the future, is there a maximum range? | one request from 2016 to today + 120 days | a 400 or 422 switches to one calendar year per request, automatically |
-| Meaning of `stock_dividend.rate` | extra shares per share (ratio = 1 + rate) | the split-basis check against Alpaca's adjusted volume |
+| Meaning of `stock_dividend.rate` | settled (R17-QA-1): `rate` is the total (1.05 for 5%), `additional_rate` the extra (0.05); `common.stock_dividends.stock_dividend_ratio` | Alpaca's changelog of 12 Dec 2026, <https://docs.alpaca.markets/us/changelog/2026-12-12-additional-rate-6d2e88d>. Not the check against Alpaca's adjusted bars: those apply no stock dividend (CBSH, 1 Dec 2022, 2 Dec 2025, 1 Dec 2026) |
 | Are actions booked under a former ticker returned for today's ticker (META / FB, ELV / ANTM)? | not relied on | `missing_in_table` steps before the rename date for those keys; `source="auto"` covers prices meanwhile |
 | What `asof` returns for a delisted ticker (the page describes renames only) | the old company's bars | holes with `asof_not_covered` in `holes.csv` |
 | How Alpaca rounds adjusted prices, and its exact dividend formula | none assumed: the check tolerates rounding and 25% of a dividend's size | `noisy` verdicts |

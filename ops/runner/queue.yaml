@@ -567,6 +567,13 @@ jobs:
     args: []
     posts_to_issue: 1247
     note: "re-score under the B2 drawdown ceiling of config/gate_v3.yaml (#1247)"
+  # Decision 33 (engine audit A1-D2): S3 also reads the random portfolios sized by their own volatility and judges the
+  # lower percentile. It re-scores the stored reports under the new gate; it runs no rule and logs no trial.
+  - id: gate-v3-rescore-second-control-2026-12-24
+    script: scripts/gate_v3_rescore.py
+    args: []
+    posts_to_issue: 1247
+    note: "re-score under the second random control (S3) of config/gate_v3.yaml (decision 33)"
 
   # #1569 (audit 6 S6-5): trend_momentum_gbm ranked its features across the buy candidates at prediction but across
   # the day's universe in training; the code now matches pre-registration row 3. The rule's model-ordered decisions

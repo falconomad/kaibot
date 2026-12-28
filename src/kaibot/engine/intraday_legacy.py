@@ -275,8 +275,9 @@ class IntradayEngine(Engine):
         if any(p.carried for p in self.pos.values()):
             for p in [p for p in self.pos.values() if p.carried and p.status in ("open", "pending")]:
                 self._exit(p, "carried_over")
-        eq, unreal = self.equity_now()
-        self._risk_halts(m, eq)
+        now = self.now()  # one time for the equity, the book's P&L and the minute row (the age of each price)
+        eq, unreal = self.equity_now(now)
+        self._risk_halts(m, eq, now)
         intraday = self.intraday_live()  # M9 1.5: no intraday rule and no intraday position: none of its steps
         if intraday:
             self._manage_stops(m)
@@ -298,7 +299,7 @@ class IntradayEngine(Engine):
                 d.decided[strat.name] = m
         if intraday:
             self._close_outs(m)
-        self._ledger(eq)
+        self._ledger(eq, now)
         shadow.on_minute(self, m)  # S14: shadow ORB / news continuation (signal rows only; exceptions contained)
         d.done_m = m
         d.done_skewed = self.clock_skew is not None  # #1510: a skew held this minute's new orders
@@ -501,7 +502,8 @@ class IntradayEngine(Engine):
             vix = self.market.regime_at(int(feats.get("m", 0)))[1]
         q = self._quotes.get(s) or {}
         q_age = _age_s(q.get("t"), decision)
-        eq, _ = self.equity_now()
+        at = self.now()
+        eq, _ = self.equity_now(at)
         live = [p for p in self.pos.values() if p.status in ("pending", "open")]
         exposure = sum((p.fill or p.ref) * p.qty for p in live)
         for (_, sym), sl in self._md_sleeves().items():  # S80: the cash multi-day sleeves hold is not buying power
@@ -520,7 +522,7 @@ class IntradayEngine(Engine):
             data_ok=(self.market.last_bar_minute(s) or -99) >= int(feats.get("m", 0)) - 2,
             in_entry_window=True,
             entries_today=d.entries,
-            run_peak_equity=gate_peak(self.peak, eq, self._book_pnl()),  # #206: the intraday run end, as _risk_halts
+            run_peak_equity=gate_peak(self.peak, eq, self._book_pnl(now=at)),  # #206: as _risk_halts
             # the account's figure already nets its open positions; subtract what this loop has added since
             buying_power=eq - exposure if bp is None else min(eq - exposure, bp - self._bp_added),
         )

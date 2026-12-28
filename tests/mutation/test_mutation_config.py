@@ -34,7 +34,8 @@ def test_the_targets_are_the_tickets_modules_and_their_tests_exist():
     assert set(t) == {"ledger", "orders", "journal", "risk_caps", "reconcile", "lease", "watchdog",
                       "decision", "sizing", "targets", "flatten",  # these four: #866
                       "execution", "fence", "order_path", "failsafe",  # audit 6, T-4 (#1685)
-                      "live_send"}  # T6-4's second half: live_daily.py's send, gates and window, by function
+                      "live_send",  # T6-4's second half: live_daily.py's send, gates and window, by function
+                      "live_view"}  # and the store's availability check, in daily_view.py since the split
     assert t["decision"]["source"] == "src/kaibot/engine/daily.py"
     assert t["sizing"]["source"] == "src/kaibot/risk/portfolio.py"
     assert t["targets"]["source"] == "src/kaibot/engine/targets.py"
@@ -452,11 +453,13 @@ def test_t6_4_a_target_with_functions_gives_mutmut_only_their_names(monkeypatch)
     assert mr.part_names({"source": t["source"]}, 1, 1) == (set(), [])  # no functions, one part: the whole file
 
 
-def test_t6_4_the_live_send_target_names_the_audits_functions():
-    t = mr.load_targets()["live_send"]
-    assert t["source"] == "src/kaibot/engine/live_daily.py"
-    for f in ("xǁLiveDailyǁsend", "xǁLiveDailyǁ_gate_check", "xǁ_Gateǁ*", "xǁLiveDailyǁin_window",
-              "xǁStoreLoaderǁavailable"):
+@pytest.mark.parametrize(("target", "module", "functions"), [
+    ("live_send", "live_daily", ("xǁLiveDailyǁsend", "xǁLiveDailyǁ_gate_check", "xǁ_Gateǁ*", "xǁLiveDailyǁin_window")),
+    ("live_view", "daily_view", ("xǁStoreLoaderǁavailable", "xǁStoreLoaderǁ_missing"))])
+def test_t6_4_the_live_send_target_names_the_audits_functions(target, module, functions):
+    t = mr.load_targets()[target]
+    assert t["source"] == f"src/kaibot/engine/{module}.py"
+    for f in functions:
         assert f in t["functions"], f
     src = (ROOT / t["source"]).read_text()
     for f in t["functions"]:  # each still names a def in the file (mutmut's own check is in `chosen`)

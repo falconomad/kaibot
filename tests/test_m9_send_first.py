@@ -155,7 +155,7 @@ def test_the_first_tick_after_a_restart_inside_the_window_checks_the_risk_halts_
     a.ticks(a.open2, 0, 30)
     a.restart()  # the engine was down from 10:00 and comes back inside the window
     stop = a.eng.policy().max_daily_loss_pct  # the day is just past the level's daily stop
-    a.eng.equity_now = lambda: (a.eng.day.start_equity * (1 - stop / 100) - 1.0, 0.0)
+    a.eng.equity_now = lambda now=None: (a.eng.day.start_equity * (1 - stop / 100) - 1.0, 0.0)
     assert a.ticks(a.open2, SEND + 2, SEND + 3, catch=True) == []
     assert a.eng.day.halted and a.eng.entry_block() == "daily stop"
     a.ticks(a.open2, SEND + 3, 390)

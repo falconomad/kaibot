@@ -215,3 +215,35 @@ def test_unreadable_runner_paths_fail_on_the_third_day_in_a_row_and_a_clean_run_
     x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "KAIBOT_BACKUP_OFFBOX_DIR": str(home / "offbox")})
     assert x.returncode == 0, x.stdout + x.stderr
     assert not days.exists()
+
+
+@pytest.mark.parametrize("unread", [True, False])
+def test_a_days_file_that_cannot_be_changed_is_a_note_and_the_backup_goes_on(mac, tmp_path, unread):
+    """A folder of that name stands for a file this user cannot write or delete (also as root)."""
+    r, env, home, rd = mac
+    days = home / "Projects" / "kaibot-backups" / ".runner-unreadable-days"
+    days.mkdir(parents=True)
+    b = tmp_path / "bin"
+    b.mkdir()
+    real = shutil.which("cp")
+    (b / "cp").write_text(f'#!/bin/sh\ncase "$*" in *after812*) exit {int(unread)} ;; esac\nexec {real} "$@"\n')
+    (b / "cp").chmod(0o755)
+    if not ROOT_USER:
+        for f in rd.rglob("*"):
+            f.chmod(0o755 if f.is_dir() else 0o644)
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "PATH": f"{b}{os.pathsep}{os.environ['PATH']}"})
+    assert x.returncode == 3 and "backup: note: cannot" in x.stdout and str(days) in x.stdout, x.stdout + x.stderr
+    assert ("path(s) of the runner's checkout" in x.stdout) == unread and "integer" not in x.stderr
+    assert archive_names(home)
+
+
+@pytest.mark.skipif(ROOT_USER, reason="root writes every file; CI runs this as an ordinary user")
+def test_the_third_day_still_fails_when_it_cannot_be_written_down(mac):
+    r, env, home, rd = mac
+    days = home / "Projects" / "kaibot-backups" / ".runner-unreadable-days"
+    days.parent.mkdir(parents=True)
+    days.write_text("2026-12-01\n2026-12-02\n")
+    days.chmod(0o444)
+    (rd / "runner").chmod(0o600)
+    x = sh(["bash", "scripts/backup_local.sh"], r, env)
+    assert x.returncode == 1 and "unreadable paths on 3 days in a row" in x.stderr, x.stdout + x.stderr

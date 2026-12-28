@@ -1,5 +1,5 @@
 # Audit 4 O-7 (#1256): the watchdog as its own container (compose.yaml `watchdog`; on the Mac run_engine.sh starts
-# it beside the engine). Always on: it cancels entries, keeps stops and flattens intraday positions when the engine
+# it beside the engine). Always on: it cancels entries, keeps the stop of a rule that has one, and flattens intraday positions when the engine
 # is gone, so it must not depend on the engine unit.
 [Unit]
 Description=Kaibot watchdog (paper)

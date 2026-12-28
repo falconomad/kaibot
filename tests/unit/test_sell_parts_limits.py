@@ -12,7 +12,7 @@ from test_live_daily import I0, I1, Harness, reference, venue_fills, venue_order
 from test_live_daily import data as _data
 from test_price_exits import Down, builder, path
 from test_profile_rules import one
-from test_side_runs import Server, custom, evening
+from test_side_runs import Server, _any_time_of_day, custom, evening  # noqa: F401  (the autouse fixture too)
 from test_side_runs import fx as _fx
 
 from kaibot.engine import live_daily as ld
@@ -131,6 +131,8 @@ def test_the_rest_is_not_resized(data):
     from kaibot.engine.daily import builder_sizing
     p = builder_sizing(builder(free), tl, held, {}, data, k + 1, 100_000.0, 90_000.0)
     assert names[1] in dict(p.resize) and names[0] not in dict(p.resize)
+    # R1-ENGINE-4: it is in the plan as it is, so the record does not call it left out for missing data
+    assert names[0] not in p.left_out and names[0] not in p.cut and p.px[names[0]] == held[names[0]][1]
 
 
 # ------------------------------------------------------------------ limits on new buys

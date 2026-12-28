@@ -28,6 +28,8 @@ from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from kaibot.evaluation import execution_quality
+
 # decision 15 s.11 stop rule 2, as config/gate_v2.yaml `gate_c` settles it (decision 15 s.10); a test holds them equal
 STOP_BP = 10.0          # gate_c.tracking.tolerance_bp_per_session
 ROLLING = 20            # gate_c.tracking.rolling_sessions
@@ -260,7 +262,9 @@ def staleness(written: str | None, today: date, regenerated: date | None = None)
     a missed regeneration: it is older than STALE_DAYS days, `today` is a weekday (at weekends the Mac is off and no
     run is due) and the runner has not regenerated it in the last STALE_DAYS days (`regenerated`: the day of its
     newest successful run, None when unknown). A page the runner did regenerate but whose results pull request is not
-    merged yet is not an alarm here: that run's comment on #874 carries the pull request."""
+    merged yet is not an alarm here: that run's comment on #874 carries the pull request. Nor is a page that stays old
+    because the newest paper run cannot be compared (R3-OPS-4: Custom rules, a level change): that weekly job ends well
+    with "NOT COMPARED", so its day is `regenerated`."""
     try:
         w = date.fromisoformat(str(written)[:10])
     except ValueError:
@@ -415,12 +419,13 @@ def active_vs_spy(live: pd.Series, spy: pd.Series, periods: int = 252, effect: f
             "mean_bp": float(a.mean() * 1e4), "tracking_error": te, "t": t, "effect": effect, "sessions_needed": need}
 
 
-def _fill_lines(rows: Sequence[Mapping]) -> list[str]:
+def _fill_lines(rows: Sequence[Mapping], execution: Mapping | None = None) -> list[str]:
     out = ["", "## Fill quality of the paper orders (#1249, audit 4 R-10)", "",
            "From the journal only: orders sent per session, the share of their quantity the paper venue filled, and "
            "the send minute against 15:50 ET (the minute the judged backtest fills at). SimBroker fills every order "
            "in full; the paper venue may not (18 Nov 2026: 23 of 30 expired). Prices against the 15:50 open and the "
            "send minute's open need minute bars: they are in the next section (#1483).", "",
+           *([execution_quality.line(execution), ""] if execution is not None else []),
            "| Session | Orders (buy / sell) | Filled share of quantity | Full / part / none | Expired | "
            "Sent, minutes after 15:50 (first / median / last) |", "|---|---|---|---|---|---|"]
     if not rows:
@@ -519,7 +524,7 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
            notes: Sequence[str] = (), free_run: Sequence[dict] = (), decided: Mapping[str, str] | None = None,
            pooled: Mapping | None = None, gaps: Sequence[Mapping] = (), fills: Sequence[Mapping] | None = None,
            active: Mapping | None = None, slippage: Mapping | None = None,
-           send_minute: Mapping | None = None) -> str:
+           send_minute: Mapping | None = None, execution: Mapping | None = None) -> str:
     """The weekly page: the stop rule judged on the whole record (#1241), with the gap split by likely cause; then
     one section per universe segment (information), the target-list check. #1250: every session without a ledger
     row (`ledger_gaps`) is named at the top and the session after it is left out."""
@@ -577,7 +582,7 @@ def render(rule: str, run: Mapping, parts: Sequence[dict], targets: Sequence[dic
     if active is not None:
         out += _active_lines(active)
     if fills is not None:
-        out += _fill_lines(fills)
+        out += _fill_lines(fills, execution)
         out += _slip_lines(slippage)
     decided = decided or {}
     out += ["", "## The journalled target lists against the replay's decisions", "",

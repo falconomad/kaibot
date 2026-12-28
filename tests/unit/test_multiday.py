@@ -839,9 +839,11 @@ def test_nothing_the_engine_runs_knows_about_the_multiday_research():
         # replay/oneshots_daily.py: the research-only one-shot rules of #112 (test_oneshots checks nobody imports it)
         # evaluation/rule_tests.py: the rule-test runner (research only; S3's matched control is multiday_core's;
         # tests/unit/test_rule_tests.py checks the engine never imports it)
+        # evaluation/sleeve_run.py: a pre-registered sleeve's one run (test_low_beta_sleeve.py checks the same)
         rel = f.relative_to(ROOT / "src" / "kaibot").as_posix()
         if f.name not in ("multiday.py", "multiday_rules.py", "multiday_core.py", "earnings.py") \
-                and rel not in ("engine/daily_report.py", "replay/oneshots_daily.py", "evaluation/rule_tests.py"):
+                and rel not in ("engine/daily_report.py", "replay/oneshots_daily.py", "evaluation/rule_tests.py",
+                                "evaluation/sleeve_run.py"):
             text = f.read_text()
             assert "multiday" not in text and "replay.earnings" not in text, f
     from kaibot.broker import shadow_costs

@@ -34,8 +34,9 @@ class Past:
 
 
 def past_of(book, strategy: str, before: Past | None = None) -> Past:
-    """`Past` from a ledger book (engine/ledger.Book); `before`: what a resumed account had already."""
-    closes = tuple((c.session, float(c.close_equity_venue)) for c in book.closes)
+    """`Past` from a ledger book (engine/ledger.Book); `before`: what a resumed account had already. The closes with
+    every split booked since (`Book.true_closes`): one booked a night late is no loss, and hides none."""
+    closes = tuple(book.true_closes())
     sales = tuple((s, sym, pnl) for st, sym, s, pnl in book.sold if st == strategy)
     if before is None:
         return Past(float(book.amount), closes, sales)
@@ -125,6 +126,14 @@ def paused(strategy, past: Past, fill: date) -> str | None:
         if since is not None and sum(1 for d, _ in closes if d > since) < PAUSE_SESSIONS:
             return "losing_sales"
     return None
+
+
+def pause_words(strategy, why: str) -> str:
+    """`paused`'s answer for the heartbeat: the limit's name, then the rule's own numbers."""
+    if why == "losing_sales":
+        return f"losing sales: {strategy.losing_sales} in a row, no buys for {PAUSE_SESSIONS} sessions"
+    kind = why.removesuffix("_loss")
+    return f"{kind} loss: {getattr(strategy, why) * 100:g}% or more, no buys for the rest of the {kind}"
 
 
 def _lost(past: Past, closes, share: float, same) -> bool:

@@ -5,6 +5,8 @@ from __future__ import annotations
 
 from datetime import UTC, date, datetime
 
+import numpy as np
+import pandas as pd
 import pytest
 import yaml
 
@@ -49,3 +51,27 @@ def test_the_rescore_prints_the_idle_cash_on_every_row():
     assert "| Book | Index cap at Hunter | Universe | Idle cash |" in src
     assert '"cash": gate.book_cash(rep.get("run_at"))' in src
     assert "books judged at 0% on this table" in src
+
+
+# ---------------------------------------------------------------- engine audit A1-D5: bills are no skill
+
+
+def test_the_loader_refuses_to_judge_bills_until_the_marks_can():
+    cfg = yaml.safe_load((ROOT / "config" / "gate_v3.yaml").read_text())
+    cfg["book"]["cash"]["judged"] = "tbill"
+    with pytest.raises(ValueError, match="above the bill rate"):
+        g3.GateV3.from_bytes(yaml.safe_dump(cfg).encode())
+
+
+def test_a_mix_of_spy_and_bills_shows_no_skill_above_the_bill_rate():
+    gate = g3.GateV3.load(ROOT)
+    idx = pd.bdate_range("2017-05-01", periods=1900)
+    spy = pd.Series(np.random.default_rng(4).normal(0.0004, 0.011, 1900), index=idx)
+    bills = pd.Series(0.05 / 252, index=idx)
+    mix = 0.4 * spy + 0.6 * bills
+    raw = g3.b2_chance(gate, mix, spy, 1)
+    assert raw["met"] is True  # raw Sharpes: a book is "better" for holding bills
+    above = g3.b2_chance(gate, mix, spy, 1, rf=bills)
+    assert above["numbers"]["sharpe_over_spy"] == pytest.approx(0.0, abs=1e-9) and above["met"] is False
+    zero = g3.b2_chance(gate, mix, spy, 1, rf=0.0 * bills)
+    assert zero == raw  # cash at 0%, as judged today: nothing changes

@@ -127,3 +127,17 @@ def test_the_dump_is_off_on_purpose_without_a_warning(mac):
     r, env, home = mac
     x = sh(["bash", "scripts/backup_local.sh"], r, env)  # the fixture sets KAIBOT_BACKUP_DB=0
     assert "database dump off (KAIBOT_BACKUP_DB=0)" in x.stdout and "no database dump" not in x.stdout
+
+
+@pytest.mark.parametrize("says,line", [("", "pg_dump failed: no error text"),
+                                       ("Killed", "pg_dump failed: Killed"),
+                                       ("pg_dump: error: no route", "pg_dump failed: pg_dump: error: no route")])
+def test_a_failed_dump_always_says_something(mac, tmp_path, says, line):
+    r, env, _home = mac
+    b = tmp_path / "dumpbin"
+    b.mkdir()
+    (b / "pg_dump").write_text(f"#!/bin/sh\n[ -z '{says}' ] || echo '{says}' >&2\nexit 1\n")
+    (b / "pg_dump").chmod(0o755)
+    x = sh(["bash", "scripts/backup_local.sh"], r, {**env, "PATH": f"{b}{os.pathsep}{env['PATH']}",
+                                                    "KAIBOT_BACKUP_DB": "1", "KAIBOT_MIGRATIONS_PGSERVICE": "x"})
+    assert x.returncode == 1 and f"database dump FAILED: {line}\n" in x.stderr, x.stdout + x.stderr

@@ -258,6 +258,21 @@ def test_script_never_prints_the_key_and_refuses_a_big_budget(tmp_path, monkeypa
         mod.main(["--data", str(tmp_path / "c"), "--budget", "24"])
 
 
+def test_a_refused_key_stays_a_failure_for_the_rest_of_the_day(tmp_path, monkeypatch):
+    """Round 7, remark 2: exit 2 at 03:15 but 0 at 07:45, so the check was green again with the key still refused."""
+    mod = _script()
+    calls = []
+
+    def refused(params):
+        calls.append(params)
+        return {"Error Message": "the parameter apikey is invalid or missing"}
+
+    monkeypatch.setattr(mod.av, "api_key", lambda *a: "k")
+    monkeypatch.setattr(mod.av, "http_getter", lambda key: refused)
+    monkeypatch.setattr(mod, "universe", lambda: ["AAA", "BBB"])
+    assert [mod.main(["--data", str(tmp_path)]) for _ in range(2)] == [2, 2] and len(calls) == 1
+
+
 def test_http_getter_sends_one_attempt_and_redacts(monkeypatch):
     from kaibot.common import http
 

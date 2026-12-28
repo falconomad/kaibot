@@ -31,7 +31,7 @@ RNG = np.random.default_rng(514)
 SPY = pd.Series(RNG.normal(0.0005, 0.011, len(IDX)), index=IDX)
 BILLS = pd.Series(4.0, index=pd.bdate_range("2017-01-02", "2024-12-31"))
 FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
-         "fill": "at_1550"}  # #876: decision 19 option B
+         "fill": "at_1550", "run_at": "2026-11-26T21:00:00Z"}  # #876: decision 19 option B
 RULE = "trend_momentum"  # seven rules in cross_sectional_momentum (#459, on #460 and #474)
 CONTROL = {"percentile": 99.95, "runs": 2000, "matched": True, "p_value": 1 / 2001, "pool": "candidate_pool"}
 
@@ -145,7 +145,7 @@ def test_s3_runs_needed_depend_on_the_family_size(rule, runs, state, why):
                "pool": "random_timing" if rule == "spy_trend_filter" else "candidate_pool",
                "kind": "random_timing" if rule == "spy_trend_filter" else None}
     acc = sleeve(0.03, control=control)
-    m = g3.s3(GATE, rule, acc.control, None, None)
+    m = g3.s3(GATE, rule, acc.control, None, None, datetime(2026, 11, 26, tzinfo=UTC))
     assert m["met"] is state and why in m["why"]
     assert m["limit"]["runs_min"] == (2000 if rule == "trend_momentum" else 500)
 
