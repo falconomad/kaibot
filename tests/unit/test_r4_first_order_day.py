@@ -54,3 +54,16 @@ def test_it_is_worked_out_once_until_the_day_changes(monkeypatch):
     assert n == [date(2027, 1, 4)]
     d.now = lambda: datetime(2027, 1, 5, 16, 30, tzinfo=ld.NY)
     assert d._rhythm_block(TUE, None)["next_fill"] == "2027-01-12"
+
+
+@pytest.mark.parametrize("now,day,fill,looked,want", [
+    ("2026-12-21T12:31", 3, "2026-12-16", "2026-12-18", "2026-12-24"),  # Wednesday to Thursday, on a Saturday
+    ("2026-12-16T12:31", 4, "2026-12-01", "2026-12-15", "2026-12-18"),  # monthly to weekly
+    ("2026-12-21T12:31", 2, "2026-12-16", "2026-12-18", "2026-12-23"),  # nothing changed
+    ("2026-12-15T18:46", 2, "2026-12-16", "2026-12-15", "2026-12-23"),  # the evening of the decision
+    ("2026-12-28T12:31", 2, "2026-12-16", "2026-12-18", "2026-12-23"),  # evenings missed: it stays overdue
+])
+def test_a_changed_rhythm_names_no_day_of_the_evenings_already_looked_at(now, day, fill, looked, want):
+    """R57-PHONE-1: those evenings were judged by the rule of that day, so nothing of the new rhythm was due then."""
+    d, s = _live(now), replace(TUE, weekday=day)
+    assert d._rhythm_block(s, fill, looked)["next_fill"] == want

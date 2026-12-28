@@ -449,6 +449,14 @@ def next_fill(strategy, fill: date) -> date | None:
     return None
 
 
+def sending_after(day: date) -> date | None:
+    """The session after `day`, by the local calendar; None outside its years."""
+    day += timedelta(days=1)
+    while (trades := local_session(day)) is False:
+        day += timedelta(days=1)
+    return day if trades else None
+
+
 def last_sent_session(now: datetime) -> date | None:
     """The latest session whose send window is over at `now`, by the local calendar (as `next_fill`); None outside its
     years."""
@@ -4211,7 +4219,7 @@ class LiveDaily:
             except Exception:
                 log.exception("standing targets unreadable (heartbeat)")
             try:
-                row |= self._rhythm_block(r.strategy, st.fill_session if st is not None else None)
+                row |= self._rhythm_block(r.strategy, st.fill_session if st is not None else None, last)
             except Exception:
                 log.exception("the rule's rhythm is unreadable (heartbeat)")
             miss = self._missed.get(r.name)
@@ -4311,7 +4319,7 @@ class LiveDaily:
             out["note"] = "; ".join(notes)[:300]
         return out
 
-    def _rhythm_block(self, strategy, fill: str | None) -> dict:
+    def _rhythm_block(self, strategy, fill: str | None, looked: str | None = None) -> dict:
         """The rule's own rhythm for the heartbeat (a Custom rule's is the owner's): `rhythm`, `next_fill` (the session
         its next decision fills in, after the standing one's) and `price_exits`. What is not known is left out.
         R4-ENGINE-4: without a standing decision (`fill` None) `next_fill` is the first session the run's first decision
@@ -4323,6 +4331,9 @@ class LiveDaily:
                 and not self.account.book_ended():
             last = last_sent_session(self.now())
             fill = str(last) if last is not None else None
+        elif looked is not None and fill is not None and (d := sending_after(date.fromisoformat(looked))) is not None:
+            # the evenings since then were judged by the rule of that day: a rhythm changed since names no day before (R57)
+            fill = max(fill, str(d))
         if fill is not None:
             was = self._next_fill.get(strategy.name)
             if was is None or was[0] is not strategy or was[1] != fill:  # worked out once per decision, not per beat
