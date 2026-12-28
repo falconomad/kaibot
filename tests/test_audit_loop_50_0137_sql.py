@@ -19,8 +19,8 @@ NOW, WAS = "The market is weak: the rule buys nothing new.", "The market was wea
 DAY = "2026-12-30"
 
 
-def weak(sells=(), flag: object = True) -> str:
-    return ev("2026-12-30 02:56:12+00", "multi_day_decision", {"decides": True, "strategy": RULE, "session": "2026-12-29", "fill_session": DAY, "held": {"PFE": 1, "KO": 1},
+def weak(sells=(), flag: object = True, held: dict | None = None) -> str:
+    return ev("2026-12-30 02:56:12+00", "multi_day_decision", {"decides": True, "strategy": RULE, "session": "2026-12-29", "fill_session": DAY, "held": {"PFE": 1, "KO": 1} if held is None else held,
               "sell": dict.fromkeys(sells, "rank"), "buy_candidates": [], "buy": [], "risk_off": flag})
 
 
@@ -35,7 +35,14 @@ def test_a_week_with_only_a_sale_says_why_nothing_is_bought_in_every_text():
 
 @needs_pg
 def test_a_week_with_nothing_to_do_says_it_in_the_plan_and_sends_no_reminder():
-    assert words(weak(), f"select kaibot.notify_tick('{REMIND}');") == [("plan", "Plan for Wed 30 Dec: no buys as it stands", NOW)]
+    assert words(weak(), f"select kaibot.notify_tick('{REMIND}');") == [
+        ("plan", "Plan for Wed 30 Dec: no buys as it stands", f"{NOW} It may still adjust the sizes of its stocks at the close.")]  # 0138 (R51-WEB-1)
+
+
+@needs_pg
+@pytest.mark.parametrize(("held", "says"), [({}, ""), ({"KO": 1}, " It may still adjust the size of its stock at the close.")])
+def test_0138_the_sizes_are_named_only_with_stocks_held(held, says):
+    assert words(weak(held=held), f"select kaibot.notify_tick('{REMIND}');")[0][2] == NOW + says
 
 
 @needs_pg

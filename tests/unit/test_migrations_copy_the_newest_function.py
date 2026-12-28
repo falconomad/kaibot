@@ -95,6 +95,7 @@ COPIED = {
     "0137": {"kaibot.limit_words(jsonb, boolean)": ("0133", "8d41e7754fba"),
              "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0133", "1f01ee7239a0"),
              "kaibot.plan_limits(bigint, jsonb, boolean)": ("0133", "5a801e132bb9")},
+    "0138": {"kaibot.notify_handle(bigint, timestamptz)": ("0133", "ad095e88649d")},
 }
 
 
