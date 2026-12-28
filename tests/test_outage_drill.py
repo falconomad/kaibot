@@ -13,6 +13,7 @@ import os
 import stat
 import subprocess
 import textwrap
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -545,3 +546,99 @@ def test_drill_dry_run_prints_the_plan_and_stops_nothing(tmp_path):
 
 def test_drill_refuses_without_a_running_engine(tmp_path):
     assert _drill(tmp_path, hm="1800", engine=False).returncode == 2
+
+
+# ---------- R2-OPS-3: no PASS for a restart the drill did not measure (stand-ins; nothing real is stopped) ----------
+def _real_drill(tmp_path, *args, launchd="", start="ok"):
+    """The real outage_drill.sh and engine_guard.sh on a copy of the folder. The "engine" is a `sleep` whose pid is in
+    engine.pid; its heartbeat is fresh while it lives, and once it is dead 100 s old (50 s
+    with launchd, which is back before 90 s). `launchd`: "seen" (launchctl says
+    the service runs and starts it again) or "unseen" (the same, but nothing says so). `start`: "ok" or "refused"."""
+    repo, bin_ = tmp_path / "repo", tmp_path / "rbin"
+    (repo / "scripts").mkdir(parents=True)
+    bin_.mkdir()
+    for n in ("outage_drill.sh", "engine_guard.sh"):
+        (repo / "scripts" / n).write_text((ROOT / "scripts" / n).read_text())
+        (repo / "scripts" / n).chmod(0o755)
+    pid, started = tmp_path / "engine.pid", tmp_path / "started"
+    _stub(repo / "scripts", "run_engine.sh", f"echo x >> {started}\n" + (
+        "echo refused; exit 1\n" if start == "refused" else f"echo $$ > {pid}; exec /bin/sleep 60\n"))
+    _stub(bin_, "ps", f"p=$(cat {pid})\nkill -0 $p 2>/dev/null &&\n"
+                      f"  echo \"  $p /x/.venv/bin/python -m kaibot.engine\"\ntrue\n")
+    _stub(bin_, "date", """\
+        case "$*" in +%u) echo 3;; +%H%M) echo 1800;; *) exec /bin/date "$@";; esac
+        """)
+    _stub(bin_, "sleep", "exec /bin/sleep 0.05\n")
+    _stub(bin_, "launchctl", f"echo '\tstate = {'running' if launchd == 'seen' else 'not running'}'\n")
+    _stub(bin_, "curl", f"""\
+        cat >/dev/null
+        old={50 if launchd else 100}; kill -0 $(cat {pid}) 2>/dev/null && old=0
+        python3 - $old <<'PY'
+        import json, sys
+        from datetime import UTC, datetime, timedelta
+        ts = datetime.now(UTC) - timedelta(seconds=int(sys.argv[1]))
+        print(json.dumps([{{"ts": ts.isoformat(), "detail": {{"state": "market_closed", "account_clean": True}}}}]))
+        PY
+        """)
+    first = subprocess.Popen(["/bin/sleep", "60"])
+    pid.write_text(f"{first.pid}\n")
+    again = tmp_path / "launchd.sh"
+    again.write_text(f"while kill -0 {first.pid} 2>/dev/null; do /bin/sleep 0.05; done; /bin/sleep 0.6\n"
+                     f"echo $$ > {pid}; exec /bin/sleep 60\n")
+    keeper = subprocess.Popen(["bash", str(again)]) if launchd else None
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("ALPACA_", "SUPABASE_", "KAIBOT_"))}
+    env.update(PATH=f"{bin_}:/usr/bin:/bin", KAIBOT_ENV_FILE=str(tmp_path / "none.env"),
+               SUPABASE_URL="https://example.invalid", SUPABASE_SERVICE_KEY=SECRET)
+    reap = threading.Thread(target=first.wait, daemon=True)  # a killed child stays a zombie until it is waited for
+    reap.start()
+    try:
+        r = subprocess.run(["bash", str(repo / "scripts" / "outage_drill.sh"), *args], env=env, capture_output=True,
+                           text=True, timeout=60)
+        r.own_starts = started.read_text().count("x") if started.exists() else 0
+        r.first_alive = first.returncode is None
+        return r
+    finally:
+        for p in (first, keeper):
+            if p is not None:
+                p.kill()
+        subprocess.run(["bash", "-c", f"kill -9 $(cat {pid})"], capture_output=True)
+
+
+def test_real_drill_without_the_service_starts_the_engine_itself_and_passes(tmp_path):
+    r = _real_drill(tmp_path)
+    assert r.returncode == 0 and r.stdout.rstrip().endswith("PASS"), r.stdout + r.stderr
+    assert r.own_starts == 1 and "100.0 s old: the dashboard now shows Engine offline" in r.stdout
+
+
+def test_real_drill_with_the_service_starts_nothing_and_times_launchd_from_the_kill(tmp_path):
+    r = _real_drill(tmp_path, launchd="seen")
+    assert r.returncode == 0 and r.stdout.rstrip().endswith("PASS"), r.stdout + r.stderr
+    assert r.own_starts == 0 and "not by this drill" in r.stdout
+    assert "recovery (T0 -> ok):" in r.stdout and "T1 -> ok" not in r.stdout
+    assert "Engine offline" not in r.stdout  # nobody saw that
+
+
+@pytest.mark.parametrize("args", [(), ("--no-wait",)])
+def test_real_drill_fails_when_something_else_started_the_engine(tmp_path, args):
+    r = _real_drill(tmp_path, *args, launchd="unseen", start="refused")
+    assert r.returncode == 1 and "PASS" not in r.stdout.splitlines(), r.stdout + r.stderr
+    assert "FAIL: no recovery was measured" in r.stdout
+    if not args:
+        assert "never went stale" in r.stdout and "Engine offline" not in r.stdout and r.own_starts == 0
+
+
+def test_real_drill_fails_at_once_when_its_start_is_refused(tmp_path):
+    r = _real_drill(tmp_path, start="refused")
+    assert r.returncode == 1 and "the start was refused or ended at once" in r.stdout, r.stdout + r.stderr
+    assert "No engine runs now" in r.stdout
+
+
+def test_real_drill_refuses_a_clean_stop_of_the_service(tmp_path):
+    r = _real_drill(tmp_path, "--graceful", launchd="seen")
+    assert r.returncode == 2 and "launchd may leave the engine off" in r.stderr and r.first_alive
+
+
+def test_dry_run_with_the_service_says_that_launchd_restarts(tmp_path):
+    r = _real_drill(tmp_path, "--dry-run", launchd="seen")
+    assert r.returncode == 0 and "launchd starts the engine again" in r.stdout and "T1 restart" not in r.stdout
+    assert r.first_alive

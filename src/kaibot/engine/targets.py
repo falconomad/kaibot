@@ -45,7 +45,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 
+from kaibot.broker.authority import sending_until
 from kaibot.engine.execution import NY, CashBudget, CashCut, ExecutionPolicy, ExecutionRefused
+from kaibot.engine.ledger import whole_count
 from kaibot.engine.orders import UNCONFIRMED, OrderManager, OrderRecord
 
 Key = tuple[str, str]
@@ -217,6 +219,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         diff = int(t.shares) - float(held.get(t.key, 0.0)) - working_shares(om, t.key, session)
         if resend:  # #775: as if an orphan's order had not gone out (it may not have)
             diff += sum((r.left if r.side == "buy" else -r.left) for r in _orphans(om, t, session))
+        diff = whole_count(diff)  # R17-ENGINE-1: what a float's arithmetic leaves beside a whole number is no fraction
         if abs(diff) < 1e-9:
             continue
         if diff < 0 and abs(diff - round(diff)) > 1e-9:
@@ -247,7 +250,7 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             # ledger holds less what the unbooked sales already took at the venue, and the result says so (`aged`).
             gone = om.unbooked_sold(t.symbol, t.strategy, now) if diff < 0 else None
             if gone is not None:
-                diff = min(diff + gone, 0.0)
+                diff = whole_count(min(diff + gone, 0.0))
             if gone is None or diff > -1e-9:
                 res.skipped.append((t.key, "a fill the venue reported is not booked yet: waiting"))
                 continue
@@ -261,7 +264,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
             if why is None:
                 if cap is not None:
                     cap.took(t.symbol, abs(diff))
-                res.sent.append(om.resend(orphans[0].coid))
+                with sending_until(clock, until):
+                    res.sent.append(om.resend(orphans[0].coid))
                 beat()
             elif why[0] == "withheld":
                 res.withheld.append((t.key, why[1], why[2]))
@@ -338,7 +342,8 @@ def reconcile_targets(om: OrderManager, policy: ExecutionPolicy, targets: Sequen
         except ExecutionRefused as e:
             res.skipped.append((t.key, str(e)))
             continue
-        res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
+        with sending_until(clock, until):  # engine audit A6 (D1): a call that slept sends nothing after the window
+            res.sent.append(om.submit(req, strategy=t.strategy, purpose=t.purpose, session=session, meta=meta))
         if cap is not None:
             cap.took(t.symbol, abs(diff))
         if side == "sell":

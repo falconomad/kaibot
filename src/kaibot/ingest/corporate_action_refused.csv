@@ -1,0 +1,18 @@
+# Records in Alpaca's /v1/corporate-actions that are NOT an action of that share, each reviewed by hand (R17-QA-1).
+# The counterpart of corporate_action_fixes.csv (actions Alpaca lacks). sync_actions keeps the row in the table as
+# Alpaca sent it and marks it `dup` (every reader skips such a row); each fetch prints the line. Nothing is ever left
+# out without a line here. A line names one record by key, type, ex-date, Alpaca's id and the ratio it had: a record
+# Alpaca corrects (another ratio or date, also under the same id) is applied until it is reviewed too, and so is the same
+# record when it comes under another id instead of this one. Another id listed BESIDE this one with the same ratio and
+# date is Alpaca's repeat: it stays out too when its id sorts after this one; one that sorts before needs its own line.
+# Evidence a line needs: the raw price made no step on the date, and a primary source (an https page of the company or
+# the SEC). Alpaca's own split-adjusted bars are NO evidence for a stock dividend: they do not apply real ones either
+# (CBSH, 5%: 1 Dec 2022, 2 Dec 2025, 1 Dec 2026).
+# A cash dividend (R18-ENGINE-3): one dividend Alpaca lists under two ids, one of them with another `special` flag, so
+# it is booked twice. Its line has the cash per share under `cash` and no ratio, and a primary source that says there was
+# one. It is left out by the id and that amount, and only while the other record of the same amount is there; the live
+# engine reads these lines too (common/refused_actions.py). Two equal payments can be real: Ford paid 0.15 regular and
+# 0.15 special on 18 Feb 2025, so nothing is left out for being equal.
+key,type,ex_date,id,ratio,cash,source,note
+RJF@2026-11-05,stock_dividend,2023-04-13,0c3b2854-cfc1-46b1-91c2-cf22aef1a594,1.3,,https://www.sec.gov/Archives/edgar/data/720005/000072000523000043/rjf-20230331.htm,"Alpaca lists a 30% stock dividend of Raymond James common stock. The raw close went 92.08 (12 Apr), 92.86, 93.59 (30% more shares would give about 71), and the company had 211,910,694 common shares on 4 May 2023 (cover of this 10-Q) after 215,351,531 on 1 Feb 2023 (cover of the 10-Q before it): not 30% more"
+TDG@2026-11-05,cash_dividend,2025-09-02,e86d8488-e01b-46c8-9ad7-d1c40997c83a,,90,https://www.sec.gov/Archives/edgar/data/1260221/000119312525183753/d49796dex991.htm,"TransDigm declared one dividend: a special one of $90.00 per share, record date 2 Sep 2025, paid 12 Sep 2025. Alpaca lists it twice: f9d7d660-bfba-4668-a5d4-9086fa9aefe9 (special true, kept) and this one (special false). Its results for fiscal 2025 give $90.00 as the year's dividends per share (sec.gov/Archives/edgar/data/1260221/000126022125000078/exhibit991tdg2025q4earning.htm), and the price fell once: 1398.88 to an open of 1304.79"

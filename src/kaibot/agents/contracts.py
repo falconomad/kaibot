@@ -1,7 +1,7 @@
 """Agent-room contracts. Agents return structured JSON validated against these models.
 
-Invalid or missing output => no trade (fail closed). Agents may VETO or DOWNGRADE a deterministic
-candidate; they never set entry, stop, size or exit (those come from strategies + risk gate).
+Invalid or missing output, or a field nobody asked for => no trade (fail closed). Agents may VETO or DOWNGRADE a
+deterministic candidate; they never set entry, stop, size or exit (those come from strategies + risk gate).
 """
 
 from __future__ import annotations
@@ -27,12 +27,16 @@ class Confidence(StrEnum):
 
 
 class EvidenceRef(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     id: str = Field(description="deduplicated story/filing id from the evidence store")
     source: str
     published_at: str
 
 
 class ProposerCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     candidate_id: str
     thesis: str = Field(max_length=400)
     cause: DropCause
@@ -40,6 +44,8 @@ class ProposerCase(BaseModel):
 
 
 class CriticCase(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     candidate_id: str
     strongest_counter: str = Field(max_length=400)
     cause: DropCause
@@ -48,6 +54,8 @@ class CriticCase(BaseModel):
 
 
 class JudgeVerdict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     candidate_id: str
     verdict: str = Field(pattern="^(allow|downgrade|veto)$")
     cause: DropCause

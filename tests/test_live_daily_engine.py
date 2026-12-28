@@ -1063,7 +1063,7 @@ def test_the_book_line_after_the_close_never_breaches_ends_or_sells(tmp_path, mo
     n_orders = len(a.broker.orders)
     for i in range(2):
         eng = a.eng if i == 0 else a.restart()
-        eng._book_pnl = lambda live=True: -5_000.0  # half the pot gone at the close marks
+        eng._book_pnl = lambda live=True, now=None: -5_000.0  # half the pot gone at the close marks
         eng.book_line = None
         for _ in range(3):
             eng._book_line_marked()

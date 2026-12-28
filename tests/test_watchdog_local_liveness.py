@@ -242,6 +242,30 @@ def test_ended_buys_does_not_count_a_buy_the_watchdog_cancelled():
     assert ended_buys(om, "r", "d1", "d3", base={}, held={"C": 4.0, "E": 10.0}, failsafe_cancels=marked) == got
 
 
+def test_ended_buys_reads_this_runs_orders_only():
+    """R68-PHONE-1 (docs/prereg/trend_momentum.md, "This run only"): a new run starts on the day its old one
+    is sold. The old run's sale of T is not the new run's: T, not bought yet, is sent again at the next session."""
+    from types import SimpleNamespace as O
+
+    from kaibot.engine.daily import ended_buys
+    from kaibot.engine.orders import St
+
+    def order(sym, side, state, run_id, purpose=None, booked=0.0):
+        return O(strategy="r", symbol=sym, side=side, session="d1", state=state, qty=10.0, booked=booked, cum=booked,
+                 purpose=purpose or side, reason=None, created="d1", coid=f"{run_id}-{sym}", order_id=sym, ids=[sym],
+                 client_ids=[], open=False, run_id=run_id)
+
+    orders = [order("T", "sell", St.FILLED, 3, "flatten", 10.0), order("T", "buy", St.EXPIRED, 3),
+              order("V", "buy", St.EXPIRED, 4), order("W", "sell", St.FILLED, 4, booked=10.0),
+              order("X", "sell", St.FILLED, None, "stop", 10.0)]  # a stop adopted without a run: the running run's
+    sale = {"session": "d1", "run_id": 3, "symbol": "Y"}, [("r", 5.0)], set()
+    mine = {"session": "d1", "run_id": 4, "symbol": "Z"}, [("r", 5.0)], set()
+    om = O(run_id=4, orders=dict(enumerate(orders)), failsafe_sales={"a": sale, "b": mine})
+    assert ended_buys(om, "r", "d1", "d2") == {"V": "expired", "W": "sold", "X": "sold", "Z": "sold"}
+    om.run_id = 3  # as the old run saw its own day
+    assert ended_buys(om, "r", "d1", "d2") == {"T": "sold", "X": "sold", "Y": "sold"}
+
+
 def test_a_buy_the_watchdog_cancelled_is_carried_at_the_next_session(tmp_path, monkeypatch):
     """The drill of test_carry_failsafe_drill, with D1's buy cancelled by the watchdog (a forced trip: its heartbeat
     read says five minutes) instead of expiring. D2's carry-over must send it again, at the plan's shares."""

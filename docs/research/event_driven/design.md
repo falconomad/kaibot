@@ -70,7 +70,7 @@ accept "no early buying of new listings". The other decisions are in section 7.
 |---|---|
 | `trend_momentum` is the only rule that sends paper orders. It decides on the first session of each week that falls on Wednesday or later. Its score is the slope of a **90-session** regression of the price (about four months), times how straight the line is | `strategies/momentum.py`, `docs/prereg/trend_momentum.md` |
 | It is a labelled experiment: it failed the ten-year test (Gate B) and can never go to real money | decision 15, section 11 |
-| Its universe is the S&P 500 as it was on each day, with price >= $5 and 20-day average dollar volume >= $50M | `engine/live_daily.py` (`mode="pit"`), `engine/daily.py` |
+| Its universe is the S&P 500 as it was on each day, with price >= $5 and 20-day average dollar volume >= $50M | `engine/daily_view.py` (`mode="pit"`), `engine/daily.py` |
 | The twelve-month rule `mom_12_1_band` is **off** | `config/profiles.yaml` |
 | Two news-type rules run in shadow, intraday only, on the live list (about 75 symbols by #355; Q2 in section 5 prints the exact number): `news_continuation` and `orb_stocks_in_play`. They write `signal` rows and one `shadow_session_end` event a day. No orders | `engine/shadow.py`, `strategies/news_continuation.py`, `strategies/orb.py` |
 | The shadow news rule never needed the empty news table: it asks Alpaca directly whether a headline exists | `engine/shadow.py` `_news_flags`, `engine/alpaca.py` `news_count` |

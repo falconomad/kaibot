@@ -118,3 +118,17 @@ def test_a_stale_copy_never_starts():
     res = w.run()
     assert not w.vm.ups, f"the VM started on its stale copy at {w.vm.ups}"
     assert res.ok, res.report()
+
+
+@pytest.mark.parametrize("copied", [False, True])
+def test_the_vms_start_never_copies_a_journal_over_the_one_already_moved(copied):
+    """Round 20: a pause with a cut-over came before the VM's start; the second copy made two journals of one id."""
+    import types
+
+    from hosts import start_vm
+
+    copies = []
+    w = types.SimpleNamespace(copied=copied, vm=types.SimpleNamespace(enabled=False),
+                              copy_journal=lambda: copies.append(1))
+    start_vm(w)
+    assert w.vm.enabled and len(copies) == (0 if copied else 1)

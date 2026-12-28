@@ -35,6 +35,15 @@ With --service it also asks production whether the `net` schema (pg_net) is clos
 (from then on any visitor could make the database send HTTP requests once `net` is an exposed schema). An answer it
 cannot read is a difference too. #892 stays the plan to close `net` itself.
 
+With --against-main (the Saturday run) the files and the record are those of `origin/main`, fetched and read with git;
+nothing is checked out. A migration is applied before the release that carries it, so the installed release's own record
+is old by design and rang a false alarm (audit loop R4-OPS-2). The live function bodies then count too: a body that is
+not the last one of main's files that production's history names is a difference (a migration on main that is not
+applied yet is not expected in it). When origin/main cannot be read, the installed release's own files are used, and
+the output says so. What production has and they do not know (a row with no file, a row for a migration their record
+calls pending) cannot be judged then: exit 3 when that is all there is. Every other difference is still exit 1.
+Exit 3 too when the function bodies should count and could not be compared: a half check is never exit 0.
+
 Gaps (#1253, audit 4 O-4) are printed too, after the differences: a file from 0022 on with no history row while a
 later number has one. `kb_schema_level()` (0069) stops below the first gap, so the release gate waits for it. A gap
 the record calls pending is no difference (exit code unchanged), but the line says what the level answers.
@@ -43,11 +52,14 @@ the record calls pending is no difference (exit code unchanged), but the line sa
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -307,27 +319,80 @@ def history_from_service(service: str) -> list[tuple[str, str]]:
     return rows
 
 
+def _git(*args: str) -> bytes:
+    """git in this checkout; never asks for a login. A failure raises RuntimeError."""
+    out = subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, stdin=subprocess.DEVNULL, timeout=120,
+                         env=dict(os.environ, GIT_TERMINAL_PROMPT="0"), check=False)
+    if out.returncode != 0:
+        raise RuntimeError(f"git {args[0]}: {out.stderr.decode(errors='replace').strip()[-200:]}")
+    return out.stdout
+
+
+def main_files(folder: Path) -> tuple[Path, str, str]:
+    """origin/main as GitHub has it now: (its migrations/ copied into `folder`, its record, "<sha> of <date>").
+    Refs only: the checkout stays on its release."""
+    _git("fetch", "-q", "--no-tags", "origin", "+refs/heads/main:refs/remotes/origin/main")
+    ref = "refs/remotes/origin/main"
+    at = _git("log", "-1", "--format=%h of %cd", "--date=short", ref).decode().strip()
+    record = _git("show", f"{ref}:docs/ops/migrations_pending.md").decode()
+    with tarfile.open(fileobj=io.BytesIO(_git("archive", "--format=tar", ref, "migrations"))) as tar:
+        for m in tar.getmembers():
+            name = m.name.removeprefix("migrations/")
+            if m.isfile() and FILE_RE.match(name):
+                (folder / name).write_bytes(tar.extractfile(m).read())
+    if not repo_numbers(folder) or not record_status(record):
+        raise RuntimeError("no migrations or no record in it")
+    return folder, record, at
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     src = ap.add_mutually_exclusive_group(required=True)
     src.add_argument("--json", type=Path, help="list_migrations answer saved as a file")
     src.add_argument("--service", help="libpq service name (password in ~/.pgpass)")
+    ap.add_argument("--against-main", action="store_true",
+                    help="compare with origin/main's files and record (git fetch), not this checkout's")
     a = ap.parse_args(argv)
     try:
         history = history_from_json(a.json.read_text()) if a.json else history_from_service(a.service)
     except (OSError, ValueError, KeyError, RuntimeError, subprocess.TimeoutExpired) as e:
         print(f"migration record: FAILED to read the history: {e}")
         return 2
-    text = RECORD.read_text()
+    with tempfile.TemporaryDirectory() as tmp:
+        folder, text, ahead = MIGRATIONS, None, []
+        if a.against_main:
+            try:
+                folder, text, at = main_files(Path(tmp))
+                print(f"compared with: origin/main at {at}")
+            except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired, tarfile.TarError) as e:
+                print("compared with: the installed release's own files (origin/main could not be read: "
+                      f"{' '.join(str(e).split())[:300]})")
+                ahead = unknown_here(repo_numbers(), history, record_status(RECORD.read_text()))
+        return report(a, history, folder, RECORD.read_text() if text is None else text, ahead)
+
+
+def unknown_here(files: list[str], history: list[tuple[str, str]], record: dict[str, str]) -> list[str]:
+    """Numbers production has a row for, and these files or this record do not know as applied yet."""
+    placed = {n for _, name in history if (n := number_of(name))}
+    return sorted(n for n in placed if n not in files or record.get(n) == "pending")
+
+
+def report(a: argparse.Namespace, history: list[tuple[str, str]], folder: Path, text: str, ahead: list[str]) -> int:
+    """Prints every difference between production and the files in `folder` with the record `text`; the exit code.
+    `ahead`: numbers these files cannot judge (origin/main could not be read); their rows are left out and named."""
+    files = repo_numbers(folder)
+    judged = [(v, n) for v, n in history if number_of(n) not in ahead]
     notes: list[str] = []
-    diffs = compare(repo_numbers(), history, record_status(text), record_dates(text), notes, record_bodies(text))
+    diffs = compare(files, judged, record_status(text), record_dates(text), notes, record_bodies(text))
     if a.service:
         diffs += net_from_service(a.service)  # B6-9 (#1588)
     for d in diffs:
         print(d)
     for n in notes:
         print(n)
-    files = repo_numbers()
+    if ahead:
+        print(f"not judged: production has {', '.join(ahead)}, which the installed release does not know as applied; "
+              "only main's record can say if that is right")
     holes = gaps(history)
     level = schema_level(history)
     if holes:
@@ -337,29 +402,38 @@ def main(argv: list[str] | None = None) -> int:
           f"{GAP_FLOOR:04d}; highest row {max(placed_numbers(history), default=0):04d})")
     print(f"migration record: {len(diffs)} differences ({len(files)} files, {len(history)} history rows, "
           f"last file {files[-1] if files else 'none'})")
+    bodies: int | None = 0
     if a.service:
-        body_report(a.service)
-    return 1 if diffs else 0
+        # the bodies are judged only against files that hold everything production ran
+        strict = a.against_main and all(n in files for n in ahead)
+        applied = {n for _, name in history if (n := number_of(name))} if a.against_main else None
+        bodies = body_report(a.service, folder, applied, strict)
+    return 1 if diffs or bodies else 3 if ahead or bodies is None else 0
 
 
-def body_report(service: str) -> None:
+def body_report(service: str, folder: Path = MIGRATIONS, applied: set[str] | None = None,
+                strict: bool = False) -> int | None:
     """#1520: the live function bodies against the files (scripts/migration_body_check.py), printed after the record.
-    A report only: it never changes this check's exit code (the record's own gate is the entry's body-check line)."""
+    `applied`: only the files of these numbers count (a file not applied yet is not expected in the database).
+    Returns the number of differences when `strict`, else 0: then it is a report only (the record's own gate is the
+    entry's body-check line). A check that could not run is said: None when `strict` (nobody knows), else 0."""
     import importlib.util
 
+    label = "body check" if strict else "body check (report only)"
     try:
         path = ROOT / "scripts" / "migration_body_check.py"
         spec = importlib.util.spec_from_file_location("migration_body_check", path)
         bc = importlib.util.module_from_spec(spec)
         sys.modules["migration_body_check"] = bc
         spec.loader.exec_module(bc)
-        diffs, n = bc.check(bc.rows_from_psql([f"service={service}"]))
+        diffs, n = bc.check(bc.rows_from_psql([f"service={service}"]), folder, applied)
     except Exception as e:  # noqa: BLE001 - a report: any failure is printed, never raised
-        print(f"body check (report only): could not run: {str(e)[:300]}")
-        return
+        print(f"{label}: could not run: {str(e)[:300]}")
+        return None if strict else 0
     for d in diffs:
-        print(f"body check (report only): {d}")
-    print(f"body check (report only): {len(diffs)} differences ({n} functions compared)")
+        print(f"{label}: {d}")
+    print(f"{label}: {len(diffs)} differences ({n} functions compared)")
+    return len(diffs) if strict else 0
 
 
 if __name__ == "__main__":

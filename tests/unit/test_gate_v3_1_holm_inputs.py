@@ -5,6 +5,7 @@ inside another rule's report is no longer read as that rule's own run."""
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -15,8 +16,9 @@ from kaibot.evaluation import gate_v3 as g3
 from kaibot.evaluation import results
 
 GATE = g3.GateV3.load(ROOT)
+RUN_AT = datetime(2026, 11, 26, 21, tzinfo=UTC)  # before the second random control (decision 33)
 FINAL = {"engine": "simbroker", "cost_model": "v2", "data_repairs": True, "benchmark": "spy_total_return",
-         "fill": "at_1550"}  # #876: decision 19 option B
+         "fill": "at_1550", "run_at": "2026-11-26T21:00:00Z"}  # #876: decision 19 option B
 RULE = "trend_momentum_gbm"  # cross_sectional_momentum: several rules, 2,000 runs needed
 
 
@@ -53,7 +55,7 @@ def test_one_unfilled_slot_of_946_no_longer_voids_s3(unfilled, gap, ok):
     c = control(matched=False, unfilled=unfilled, committed_exposure_gap_pts={"mean": 0.4, "max": gap})
     got, how = g3.control_matched(GATE, g3.control_numbers(c))
     assert got is ok
-    m = g3.s3(GATE, RULE, c)
+    m = g3.s3(GATE, RULE, c, run_at=RUN_AT)
     if ok:
         assert m["met"] is not None and "within the tolerance of 4 (0.5%)" in m["numbers"]["matched_reading"]
     else:
@@ -63,13 +65,13 @@ def test_one_unfilled_slot_of_946_no_longer_voids_s3(unfilled, gap, ok):
 def test_the_gbm_control_of_474_is_judged_and_fails_it_does_not_pass():
     """#474: 1 of 946 slots unfilled, percentile 83.6 of 2,000 (p 0.16). Within the tolerance S3 is judged; times
     the family's rules and under Holm it fails. The tolerance turns an unknown into a fail, not into a pass."""
-    m = g3.s3(GATE, RULE, control(matched=False, unfilled=1))
+    m = g3.s3(GATE, RULE, control(matched=False, unfilled=1), run_at=RUN_AT)
     assert m["met"] is False and m["numbers"]["family_p"] > 0.5
 
 
 def test_a_control_without_its_counts_stays_unmatched():
     m = g3.s3(GATE, RULE, {"kind": "exposure_matched", "runs": 2000, "sharpe_percentile": 99.0, "matched": False,
-                           "pool": "candidate_pool"})
+                           "pool": "candidate_pool"}, run_at=RUN_AT)
     assert m["met"] is None and "not matched" in m["why"]
 
 

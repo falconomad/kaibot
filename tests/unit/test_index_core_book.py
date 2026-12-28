@@ -30,7 +30,7 @@ def test_the_book_and_its_sleeve_are_registered_as_pre_registered():
     assert gate.family_of("trend_momentum_sleeve") == "cross_sectional_momentum"
     # six rules on main before the sleeve, seven with it (trend_momentum_sleeve.md, Amendment 1); it only grows
     assert len(gate.families["cross_sectional_momentum"]["rules"]) >= 7
-    assert len(gate.families) == 12  # no new family: the count of the correction is unchanged
+    assert len(gate.families) == 13  # the book adds no family (13 since low_beta, 24 Dec 2026)
 
 
 def test_the_sleeve_is_the_rule_at_one_tenth_and_sees_only_its_own_stocks():

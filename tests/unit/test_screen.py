@@ -16,6 +16,16 @@ from kaibot.evaluation.trials import Registry
 
 CFG = sc.load_config()
 B = sc.Budget.from_config(CFG)
+_TEXT = (ROOT / CFG["ledger"]).read_text()
+START = _TEXT[:_TEXT.index("\n", _TEXT.index("| start |")) + 1]  # the committed ledger before its first batch
+
+
+@pytest.fixture
+def first_batch(tmp_path, monkeypatch):
+    """The script reads a ledger that no batch has used yet, whatever the committed one holds by now."""
+    f, real = tmp_path / "start.md", sc.load_config
+    f.write_text(START)
+    monkeypatch.setattr(sc, "load_config", lambda *a, **k: {**real(*a, **k), "ledger": str(f)})
 
 
 def test_the_config_holds_the_design():
@@ -42,9 +52,13 @@ def test_the_batch_levels_halve_without_a_confirmed_survivor_and_the_budget_runs
 
 
 def test_the_committed_ledger_replays_and_a_wrong_line_is_refused(tmp_path):
-    led = sc.read_ledger(ROOT / CFG["ledger"], B)
+    led = sc.read_ledger(ROOT / CFG["ledger"], B)  # one batch so far (24 Dec 2026), no survivor
+    assert led["wealth"] == pytest.approx(0.04288) and led["batches"] == ["2026_12_residual_quality"]
+    assert led["next_level"] == pytest.approx(0.02144)
+    (tmp_path / "s.md").write_text(START)
+    led = sc.read_ledger(tmp_path / "s.md", B)
     assert led["wealth"] == pytest.approx(0.09) and led["batches"] == [] and led["next_level"] == pytest.approx(0.045)
-    good = (ROOT / CFG["ledger"]).read_text() + sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n" \
+    good = START + sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n" \
         + sc.payout_line("2027-01-10", "b1", "rule_b1", "pass", 0.042880, B) + "\n"
     f = tmp_path / "l.md"
     f.write_text(good)
@@ -61,7 +75,7 @@ def test_the_committed_ledger_replays_and_a_wrong_line_is_refused(tmp_path):
 def test_the_budget_is_refilled_only_by_a_survivor_the_engine_confirmed(tmp_path):
     """QA-Ops (#574), design section 4: 0.10 back only for a survivor of an earlier batch whose engine verdict is
     `pass`; never for `evidence_based`, never without a batch or beyond its survivors, never twice for one rule."""
-    head = (ROOT / CFG["ledger"]).read_text()
+    head = START
     b1 = sc.ledger_line("2026-12-01", "b1", 0.09, 0.045, 1, B) + "\n"
     w = 0.09 - B.cost(0.045)
     f = tmp_path / "l.md"
@@ -89,7 +103,7 @@ def test_the_budget_is_refilled_only_by_a_survivor_the_engine_confirmed(tmp_path
     refused("| 2026-12-02 | - | start | 0.09 | - | 0.09 | - | 0.18 |\n", "only the first line")
 
 
-def test_the_batch_runs_benjamini_hochberg_at_the_budgets_level_not_a_fixed_one(tmp_path, monkeypatch):
+def test_the_batch_runs_benjamini_hochberg_at_the_budgets_level_not_a_fixed_one(tmp_path, monkeypatch, first_batch):
     """QA-Ops (#574): the script passes the ledger's q_b (0.045 for the first batch) to Benjamini-Hochberg."""
     sys.path.insert(0, str(ROOT / "scripts"))
     import screen_batch
@@ -168,7 +182,7 @@ def test_a_screen_candidate_does_not_change_s4s_count():
     assert two["numbers"]["whole_registry_configurations"] == 2  # still a trial in the registry
 
 
-def test_the_batch_script_on_the_fixture(tmp_path):
+def test_the_batch_script_on_the_fixture(tmp_path, first_batch):
     sys.path.insert(0, str(ROOT / "scripts"))
     import screen_batch
 
@@ -243,3 +257,58 @@ def test_a_proposal_screened_again_counts_again(tmp_path):
     got = [(r["batch"], r["n_trials"]) for r in map(json.loads, trials.read_text().splitlines())
            if r.get("candidate") == "prop_1"]
     assert got == [("fixture_a", 0), ("fixture_b", 1)]
+
+
+# ---------------------------------------------------------------- engine audit A1-D4: stocks that stop trading
+
+
+def _closes(n=60, m=5):
+    c = 100 * np.cumprod(1 + np.random.default_rng(4).normal(0, 0.01, size=(n, m)), axis=0)
+    return c, c[:, 0]
+
+
+def test_a_stock_that_stops_trading_inside_the_month_counts_at_its_terminal_return():
+    c, spy = _closes()
+    full = sc.forward_excess(c, spy, np.array([10]), 21)
+    cut = c.copy()
+    cut[16:, 3] = np.nan
+    got = sc.forward_excess(cut, spy, np.array([10]), 21, terminal={3: (15, -0.30)})[0]
+    assert got[3] == pytest.approx(c[15, 3] * 0.7 / c[10, 3] - 1 - (spy[31] / spy[10] - 1))
+    assert np.allclose(np.delete(got, 3), np.delete(full[0], 3))  # everybody else as before
+    carried = c.copy()  # the panel carries a last close for 5 sessions: the terminal return still counts
+    carried[31:, 3] = np.nan
+    carried[27:32, 3] = carried[26, 3]
+    got = sc.forward_excess(carried, spy, np.array([10]), 21, terminal={3: (26, -1.0)})[0]
+    assert got[3] == pytest.approx(-1.0 - (spy[31] / spy[10] - 1))
+
+
+def test_a_hole_counts_at_the_last_price_and_a_later_end_changes_nothing():
+    c, spy = _closes()
+    full = sc.forward_excess(c, spy, np.array([10]), 21)
+    hole = c.copy()
+    hole[29:33, 2] = np.nan
+    got = sc.forward_excess(hole, spy, np.array([10]), 21)[0]
+    assert got[2] == pytest.approx(c[28, 2] / c[10, 2] - 1 - (spy[31] / spy[10] - 1))
+    assert np.allclose(sc.forward_excess(c, spy, np.array([10]), 21, terminal={2: (31, -0.3)}), full)
+    gone = c.copy()
+    gone[5:, 2] = np.nan  # no price at the decision: not ranked
+    assert np.isnan(sc.forward_excess(gone, spy, np.array([10]), 21, terminal={2: (4, -0.3)})[0, 2])
+    assert np.isnan(sc.forward_excess(c, spy, np.array([50]), 21)).all()  # past the data
+
+
+def test_a_signal_that_likes_failing_companies_no_longer_looks_kinder():
+    """The audit's synthetic case: high scores fail more often. Dropping the failures hid most of the damage."""
+    rng = np.random.default_rng(6)
+    kept, dropped = [], []
+    for _ in range(60):
+        s, z = rng.standard_normal(300), rng.normal(0, 0.08, 300)
+        die = rng.random(300) < 0.004 * np.exp(s)
+        c = np.vstack([np.full(300, 100.0), np.full(300, 100.0), 100 * (1 + z)])
+        c[2, die] = np.nan
+        spy = np.full(3, 100.0)
+        term = {int(j): (1, -0.3) for j in np.flatnonzero(die)}
+        f = sc.forward_excess(c, spy, np.array([0]), 2, terminal=term)
+        assert np.isfinite(f).all()
+        kept.append(sc.rank_ics(s[None], f)[0])
+        dropped.append(sc.rank_ics(s[None], np.where(die, np.nan, f))[0])
+    assert np.mean(kept) < np.mean(dropped)

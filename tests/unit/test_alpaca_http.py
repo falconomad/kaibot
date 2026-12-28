@@ -1,13 +1,18 @@
 """engine.alpaca._Http: pacing goes through the shared budget; retry/backoff/AlpacaError behaviour is unchanged."""
 
+import http.client
 import io
 import urllib.error
+from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from kaibot.common.ratelimit import Budget, BudgetSpec
 from kaibot.engine import alpaca
-from kaibot.engine.alpaca import AlpacaError, _Http
+from kaibot.engine.alpaca import AlpacaError, AlpacaPaper, _Http
+from kaibot.engine.live_daily import LiveDaily
+from kaibot.engine.session_hours import sessions_from_calendar
 
 
 class FakeClock:
@@ -309,3 +314,134 @@ def test_a_429_after_or_before_an_unanswered_attempt_gives_up_with_0(other):
         with pytest.raises(AlpacaError) as e:
             h.call("POST", "https://paper-api.alpaca.markets/v2/orders", body={"x": 1})
         assert e.value.status == 0
+
+
+# ---------------------------------------------------------------- R5-ENGINE-1 / -2: a blank, wrong or cut answer
+def _paper(script):
+    clock = FakeClock()
+    p, calls = AlpacaPaper("k", "s"), []
+
+    def opener(req, timeout):
+        calls.append((req.get_method(), req.full_url, req.data))
+        step = script.pop(0) if script else b""
+        if isinstance(step, Exception):
+            raise step
+        return _Resp(step) if isinstance(step, bytes) else step
+
+    p.http = _Http("k", "s", budget=Budget("alpaca_trading", UNLIMITED, clock), opener=opener, sleep=clock.sleep,
+                   timeout_s=6.0, deadline_s=20.0, wall=clock.monotonic)
+    return p, calls
+
+
+READS = {
+    "account": (lambda p: p.account(), b'{"status": "ACTIVE"}', {"status": "ACTIVE"}),
+    "clock": (lambda p: p.clock(), b'{"is_open": false}', {"is_open": False}),
+    "calendar": (lambda p: p.calendar("2026-08-04"), b'[{"date": "2026-08-04"}]', {"date": "2026-08-04"}),
+    "positions": (lambda p: p.positions(), b'[{"symbol": "GE"}]', {"GE": {"symbol": "GE"}}),
+    "open_orders": (lambda p: p.open_orders(), b"[]", []),
+    "activities": (lambda p: p.activities(), b"[]", []),
+    "asset": (lambda p: p.asset("GE"), b'{"symbol": "GE"}', {"symbol": "GE"}),
+    "order": (lambda p: p.order("1"), b'{"id": "1"}', {"id": "1"}),
+    "order_by_client_id": (lambda p: p.order_by_client_id("c"), b'{"id": "1"}', {"id": "1"}),
+}
+
+
+@pytest.mark.parametrize("name", READS)
+@pytest.mark.parametrize("blank", [b"", b"null"])
+def test_a_blank_answer_of_any_read_is_no_answer(name, blank):
+    read, good, want = READS[name]
+    p, calls = _paper([blank, good])
+    assert read(p) == want and len(calls) == 2  # asked again
+    p, calls = _paper([blank] * 9)
+    with pytest.raises(AlpacaError) as e:
+        read(p)
+    assert e.value.status == 0 and len(calls) <= 5
+
+
+@pytest.mark.parametrize("name", READS)
+@pytest.mark.parametrize("odd", [b'{"message": "internal"}', b"{}", b'"x"'])
+def test_an_answer_of_another_shape_is_no_answer(name, odd):
+    p, _ = _paper([odd])
+    with pytest.raises(AlpacaError) as e:
+        READS[name][0](p)
+    assert e.value.status == 0
+
+
+def test_an_empty_list_is_an_answer():
+    p, calls = _paper([b"[]"] * 4)
+    assert (p.calendar("2026-08-02"), p.positions(), p.open_orders(), p.activities()) == (None, {}, [], [])
+    assert len(calls) == 4
+
+
+class _Cut(_Resp):
+    def read(self, *a):
+        raise http.client.IncompleteRead(b'{"id"', 20)
+
+
+ORDER = OrderRequest(symbol="GE", qty=1, side="buy", type="market", client_order_id="kb1-s-GE-20260804-buy-1")
+
+
+TWICE = b'{"message": "client_order_id must be unique"}'
+
+
+def _refused(body):
+    return urllib.error.HTTPError("https://x", 422, "e", {}, body)
+
+
+def test_an_order_whose_answer_was_cut_is_never_a_second_order():
+    """The repeat carries the same client order id; the venue refuses it and the first order is adopted."""
+    first = b'{"id": "1", "client_order_id": "kb1-s-GE-20260804-buy-1", "qty": "1", "filled_qty": "0"}'
+    twice = _refused(io.BytesIO(TWICE))
+    p, calls = _paper([_Cut(), twice, first])
+    assert p.submit(ORDER)["id"] == "1"
+    assert [c[0] for c in calls] == ["POST", "POST", "GET"] and calls[0][2] == calls[1][2]
+
+
+def test_a_refusal_whose_body_was_cut_is_asked_again_not_taken_as_a_refusal():
+    first = b'{"id": "1", "client_order_id": "kb1-s-GE-20260804-buy-1", "qty": "1", "filled_qty": "0"}'
+    p, calls = _paper([TimeoutError(), _refused(_Cut()), _refused(io.BytesIO(TWICE)), first])
+    assert p.submit(ORDER)["id"] == "1" and len(calls) == 4
+
+
+@pytest.mark.parametrize("act", [lambda p: p.submit(ORDER), lambda p: p.replace("1", stop_price=9.0),
+                                 lambda p: p.close_position("GE")])
+@pytest.mark.parametrize("body", [b"", b"null", b'{"message": "internal"}'])
+def test_a_write_with_no_usable_answer_is_sent_once_and_its_outcome_is_unknown(act, body):
+    p, calls = _paper([body])
+    p.open_orders = lambda: []
+    with pytest.raises(AlpacaError) as e:
+        act(p)
+    assert e.value.status == 0 and len(calls) == 1
+
+
+def test_a_position_close_with_a_cut_answer_is_sent_once():
+    p, calls = _paper([b"[]", _Cut()])
+    with pytest.raises(AlpacaError) as e:
+        p.close_position("GE")
+    assert e.value.status == 0 and [c[0] for c in calls] == ["GET", "DELETE"]
+
+
+def test_a_blank_calendar_answer_never_closes_a_session():
+    """The decision of Monday 3 Aug was moved from Tuesday's session to Wednesday's by one blank answer."""
+    p, calls = _paper([b"", b'[{"date": "2026-08-04", "close": "16:00"}]'])
+    assert sessions_from_calendar(p.calendar)[0](date(2026, 8, 3)) == date(2026, 8, 4) and len(calls) == 2
+    told = []
+    p, _ = _paper([b"null"] * 9)  # blank for the whole call: the local calendar answers, and it is said
+    assert sessions_from_calendar(p.calendar, lambda d, e: told.append(d))[0](date(2026, 8, 3)) == date(2026, 8, 4)
+    assert told == [date(2026, 8, 4)]
+
+
+@pytest.mark.parametrize("answer", [b"", b"null", b'{"message": "internal"}', b"{}"])
+def test_an_account_that_was_not_read_is_no_restricted_account(answer):
+    """Seed 607: one such answer at 15:52 paged the owner "restricted" and held every buy of the session."""
+    said, day = [], date(2026, 12, 30)
+    p, _ = _paper([answer] * 9)
+    me = SimpleNamespace(broker=p, shorting=False, restricted=None, gate=SimpleNamespace(restricted=None),
+                         event=lambda t, b: said.append((t, b)), now=lambda: None, _shorting_day=None,
+                         _shorting_tries=(None, 0, None))
+    me._account_state = lambda acct: LiveDaily._account_state(me, acct)
+    assert LiveDaily._read_shorting(me, day) is False
+    assert me._shorting_day is None and me._shorting_tries[:2] == (day, 1)  # read again at a later pass
+    assert me.shorting is True and me.restricted is None and [t for t, _ in said] == ["multi_day_shorting_on"]
+    p.http._open = _paper([b'{"status": "ACTIVE", "shorting_enabled": false}'])[0].http._open
+    assert LiveDaily._read_shorting(me, day) is True and me.shorting is False and me.restricted is None

@@ -205,7 +205,7 @@ def test_max_adv_pct_is_validated():
 
 # ------------------------------------------------------------------ S-9: the label, and the ATR floor (off by default)
 def test_a_near_zero_atr_is_labelled_name_cap_not_vol():
-    market = {"A": Instrument(50.0, 0.000001, "x")}
+    market = {"A": Instrument(50.0, 0.01, "x")}  # 2 basis points; below 1 it is a fault in the bars (audit A3, D6)
     plan = ranked().build([tl({"A": 1.0})], {}, market, equity=95_000, index_up=True, cash=95_000)
     assert plan.targets[("trend_momentum", "A")] == 380  # 20% of $95,000 at $50: the per-name cap
     assert plan.binding[("trend_momentum", "A")] == "name_cap"
@@ -218,13 +218,13 @@ def test_a_volatility_size_below_the_cap_keeps_its_vol_label():
 
 
 def test_atr_floor_sizes_a_near_zero_atr_as_the_floor():
-    market = {"A": Instrument(50.0, 0.000001, "x")}
+    market = {"A": Instrument(50.0, 0.01, "x")}  # 2 basis points; below 1 it is a fault in the bars (audit A3, D6)
     plan = ranked(atr_floor_pct=0.5).build([tl({"A": 1.0})], {}, market, equity=95_000, index_up=True,
                                            cash=95_000)
     # ATR counted as 0.5% of $50 = $0.25: 95,000 x 0.001 / 0.25 = 380 shares... the cap is also 380: use $95,000
     # at a $100 stock instead for a clean case below; here both agree
     assert plan.targets[("trend_momentum", "A")] == 380
-    market = {"A": Instrument(100.0, 0.000001, "x")}
+    market = {"A": Instrument(100.0, 0.02, "x")}
     plan = ranked(atr_floor_pct=0.5).build([tl({"A": 1.0})], {}, market, equity=95_000, index_up=True,
                                            cash=95_000)
     assert plan.targets[("trend_momentum", "A")] == 190  # 95 / 0.50 = 190 ($19,000 < the $19,000 cap: equal)

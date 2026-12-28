@@ -456,7 +456,7 @@ refused_backoff() {
   # whose signal lands while it parses one, as in `say` or the alarm's hostname)
   say "engine refused to start (exit code 5): its run holds multi-day sleeves and it has no daily path" \
       "(KAIBOT_MULTIDAY off, or no multi-day rule enabled; the ERROR line above names the fix;" \
-      "docs/ops/run_engine.md). Nothing was sent; the broker-held stops stay. Next try in $wait_s s"
+      "docs/ops/run_engine.md). Nothing was sent, and nothing sells the held shares meanwhile. Next try in $wait_s s"
   # The caller's trap ('stopping=1') is set: a stop before or during the wait ends it. In 1 s slices: a stop whose
   # trap runs between the check and `wait` (a race a single long `wait` lost, sitting out the whole back-off) costs
   # at most one slice; a stop during `wait` interrupts it at once.
@@ -595,7 +595,11 @@ run_engine() {
 # (a WARNING: the daily job pings Healthchecks /log, not /fail, so a setup step the owner has not done yet does not
 # ring the alarm every Saturday); 1 once it is set up and the check finds a difference or cannot read the history
 # (psql cannot connect, a timeout): the /fail alarm. The record drifted twice while nothing compared it
-# (docs/ops/migrations_pending.md).
+# (docs/ops/migrations_pending.md). Audit loop R4-OPS-2: the comparison is with origin/main's files and record (a git
+# fetch, no checkout): a migration is applied before the release that carries it, so the installed release's own record
+# is old by design. Returns 4 when main could not be read and all there is to say is that production has migrations
+# this release does not know yet, or when the live function bodies could not be read: a WARNING, nothing is known to be
+# wrong and the check is not complete.
 migration_record() {
   local svc rc py=.venv/bin/python; [ -x "$py" ] || py=python3
   svc="$(setting KAIBOT_MIGRATIONS_PGSERVICE '')"
@@ -605,8 +609,9 @@ migration_record() {
   fi
   say "daily job: migration record against production (scripts/migration_record_check.py; log logs/migration_record.log)"
   rc=0
-  { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/migration_record_check.py --service "$svc" </dev/null; } \
+  { echo "== $(date '+%Y-%m-%d %H:%M:%S %Z')"; "$py" scripts/migration_record_check.py --service "$svc" --against-main </dev/null; } \
     >>logs/migration_record.log 2>&1 || rc=$?
+  [ "$rc" != 3 ] || return 4  # no difference found, but a part could not be judged
   [ "$rc" = 0 ] || return 1  # a difference (1) or no history read (2): set up, so a real failure, never the warning
 }
 
@@ -745,6 +750,7 @@ run_daily() {
     case "$rc" in
       0) ;;
       3) warned+=("migration record check not set up (KAIBOT_MIGRATIONS_PGSERVICE; docs/ops/migrations_pending.md)") ;;
+      4) warned+=("the migration record could not be checked in full: GitHub's main or the database's functions could not be read (logs/migration_record.log)") ;;
       *) failed+=(migration_record) ;;
     esac
   fi
@@ -752,7 +758,7 @@ run_daily() {
   if [ "${#warned[@]}" -gt 0 ]; then for w in "${warned[@]}"; do warn="$warn; WARNING: $w"; done; fi
   mac_alarms
   mac_file daily_job.json "{\"at\": \"$(date -u +%Y-%m-%dT%H:%M:%SZ)\", \"failed\": $(json_words ${failed[@]+"${failed[@]}"}), \"why\": $(json_words ${why[@]+"${why[@]}"})}"
-  # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, period 1 day), the nightly
+  # Audit 6 O-10 (#1558) and O-3 (#1551): with a check of its own (HEALTHCHECKS_DAILY_URL, always_on.md), the nightly
   # job pings success only when nothing failed AND the backup wrote its verified off-box copy (exit 0); anything else
   # is /fail there, and stays red until the next good night, since nothing else pings that check. A night the job
   # does not run at all turns it red by itself. The engine's check then gets only a /log line: a /fail there was

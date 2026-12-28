@@ -204,9 +204,12 @@ def parse_master_index(text: str, forms: Iterable[str] = FORMS) -> list[dict]:
     """EDGAR's master index (`CIK|Company Name|Form Type|Date Filed|File Name`, the quarterly one ending in
     `Filename`) -> the rows of `forms`. The daily index writes the date as YYYYMMDD, the quarterly one as
     YYYY-MM-DD; both are read. Other lines are skipped; a text without the column line is not an index
-    (ValueError)."""
+    (ValueError), nor is one whose last line has neither an end nor a filing's path (R6-ENGINE: cut on its way;
+    taken as whole, its missing filings were never read again)."""
     if not _INDEX_COLUMNS.search(text[:4000]):
         raise ValueError("not an EDGAR master index (no column line)")
+    if not text.endswith("\n") and not _PATH.match(text.rsplit("\n", 1)[-1].rsplit("|", 1)[-1].rstrip()):
+        raise ValueError("an EDGAR master index cut in the middle")
     forms = frozenset(forms)
     out = []
     for line in text.splitlines():
@@ -621,7 +624,10 @@ def _nasdaq(url: str, **http_kw) -> http.Response:
 def collect_symdir(root: Path, now: datetime, **http_kw) -> int:
     current: dict[str, dict] = {}
     for name, url in SYMDIR_URLS.items():
-        rows, made = parse_symdir(_nasdaq(url, **http_kw).body.decode("utf-8", errors="replace"))
+        text = _nasdaq(url, **http_kw).body.decode("utf-8", errors="replace")
+        rows, made = parse_symdir(text)
+        if not text.rstrip().rsplit("\n", 1)[-1].startswith("File Creation Time"):  # R6-ENGINE: false `gone` rows
+            raise ValueError(f"{name}: cut in the middle (no File Creation Time line at its end)")
         if not rows:
             raise ValueError(f"{name}: no symbol in the file")
         for r in rows:

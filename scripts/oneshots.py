@@ -50,6 +50,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import momentum_core as core  # noqa: E402
 from walk_forward import peak_rss_mb  # noqa: E402
 
+from kaibot.engine.daily_report import active_sharpe_of  # noqa: E402
 from kaibot.evaluation import holdout  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -248,6 +249,7 @@ def run_daily_rule(a: argparse.Namespace, rule: str) -> None:
            "window": [str(bars.dates[i0]), str(bars.dates[i1])]}
     trials: list[dict] = []
     dates = bars.dates[i0:i1 + 1]
+    spy_r, spy_tr = m.spy_price_only(i0, i1), m.spy_total_return(i0, i1)
 
     def one(spec: od.DailySpec, fill: str, cost: float, cap: float, seed: int | None, kind: str,
             log: bool = True, files: bool = True):
@@ -269,10 +271,11 @@ def run_daily_rule(a: argparse.Namespace, rule: str) -> None:
                                     (dates, mc.daily_returns(book)), {
                                         "trades": st["trades"], "net_return_pct": st["return_pct"],
                                         "cagr_pct": st["cagr_pct"], "daily_sharpe_ann": st["sharpe"],
+                                        trials_mod.ACTIVE_SHARPE: active_sharpe_of(
+                                            book, rule, spy_r if spy_tr is None else spy_tr),
                                         "max_drawdown_pct": st["max_drawdown_pct"]}, row["events_sha256"]))
         return row, book, r
 
-    spy_r, spy_tr = m.spy_price_only(i0, i1), m.spy_total_return(i0, i1)
     bench = {"spy": mc.series_stats(dates, spy_r), "universe_ew": mc.series_stats(dates, m.equal_weight(i0, i1))}
     if spy_tr is not None:
         bench["spy_total_return"] = mc.series_stats(dates, spy_tr)
@@ -329,7 +332,9 @@ def run_daily_rule(a: argparse.Namespace, rule: str) -> None:
             if control.get("control_result"):
                 (out / tag / f"control_{vname}.json").write_text(json.dumps(control["control_result"], default=str))
             base_row["control"] = {k: control.get(k) for k in ("kind", "runs", "sharpe_percentile",
-                                                               "cagr_percentile", "median", "matched")}
+                                                               "cagr_percentile", "median", "matched",
+                                                               "sharpe_percentile_copied_weights",
+                                                               "own_volatility")}
         nb: dict[str, dict] = {}
         nb_dist: dict[str, dict] = {}
         if is_base:

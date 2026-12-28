@@ -102,6 +102,13 @@ def _page(items, total=None):
                                       for n, s, c in items]})
 
 
+PUSH = json.dumps({"total_count": 1, "workflow_runs": [  # R3-OPS-1: the push's own runs are asked for first
+    {"name": "ci", "event": "push", "status": "completed", "conclusion": "success", "check_suite_id": 7,
+     "head_sha": SHA}]})
+RUNS = f"repos/falconomad/kaibot/actions/runs?event=push&head_sha={SHA}&per_page=100"
+SUITE = "repos/falconomad/kaibot/check-suites/7/check-runs?per_page=100"
+
+
 class GhRun:
     """subprocess.run for `gh auth status` (signed in or not) and `gh api <endpoint>`."""
 
@@ -112,16 +119,18 @@ class GhRun:
         self.calls.append((list(cmd), kw.get("env")))
         if cmd[1] == "auth":
             return subprocess.CompletedProcess(cmd, 0 if self.signed_in else 1, "", "")
-        return subprocess.CompletedProcess(cmd, self.rc, self.out, "HTTP 502" if self.rc else "")
+        out = PUSH if "/actions/runs?" in cmd[2] else self.out
+        return subprocess.CompletedProcess(cmd, self.rc, out, "HTTP 502" if self.rc else "")
 
 
 def test_with_gh_signed_in_the_checks_are_read_with_the_runners_own_token(tmp_path):
     run = GhRun(out=_page([("python", "completed", "success"), ("seeds", "in_progress", "None")]))
     got = REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, run, get=lambda url: 1 / 0)
     assert got == runs(("python", "completed", "success"), ("seeds", "in_progress", "None"))
-    (cmd, env), = [c for c in run.calls if c[0][1] == "api"]
-    assert cmd == ["gh", "api", f"repos/falconomad/kaibot/commits/{SHA}/check-runs?per_page=100"]
-    assert env["GH_TOKEN"].startswith("github_pat_") and env["GH_CONFIG_DIR"] == str(tmp_path / "gh")
+    asked = [c for c in run.calls if c[0][1] == "api"]
+    assert [cmd for cmd, _ in asked] == [["gh", "api", RUNS], ["gh", "api", SUITE]]
+    for _, env in asked:
+        assert env["GH_TOKEN"].startswith("github_pat_") and env["GH_CONFIG_DIR"] == str(tmp_path / "gh")
 
 
 def test_without_gh_the_checks_are_read_anonymously(tmp_path):
@@ -129,11 +138,11 @@ def test_without_gh_the_checks_are_read_anonymously(tmp_path):
 
     def get(url):
         urls.append(url)
-        return _page([("python", "completed", "success")])
+        return PUSH if "/actions/runs?" in url else _page([("python", "completed", "success")])
 
     got = REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, GhRun(signed_in=False), get=get)
     assert got == runs(("python", "completed", "success"))
-    assert urls == [f"https://api.github.com/repos/falconomad/kaibot/commits/{SHA}/check-runs?per_page=100"]
+    assert urls == [f"https://api.github.com/{RUNS}", f"https://api.github.com/{SUITE}"]
 
 
 def test_every_odd_answer_is_a_reason_never_an_empty_list(tmp_path):
@@ -146,7 +155,12 @@ def test_every_odd_answer_is_a_reason_never_an_empty_list(tmp_path):
                 REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, anon, get=lambda u: "<html>"),
                 REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, anon, get=lambda u: "{}"),
                 REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, anon,
-                                   get=lambda u: _page([("python", "completed", "success")], total=101)),
+                                   get=lambda u: PUSH if "/actions/runs?" in u else
+                                   _page([("python", "completed", "success")], total=101)),
+                REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, anon,
+                                   get=lambda u: PUSH if "/actions/runs?" in u else "{}"),
+                REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, anon,
+                                   get=lambda u: PUSH.replace('"total_count": 1', '"total_count": 101')),
                 REAL_COMMIT_CHECKS("falconomad/kaibot", SHA, tmp_path, GhRun(rc=1))):
         assert isinstance(got, str) and got, got
         assert rr.checks_verdict(got)[0] == "unreadable"

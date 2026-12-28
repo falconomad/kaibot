@@ -1,5 +1,5 @@
-"""M11 ticket 2.9 (#460): `trend_momentum_band`, docs/prereg/trend_momentum_band.md with Amendment 1. The ten years
-are on the owner's Mac; the engine runs here are on the committed fixture."""
+"""M11 ticket 2.9 (#460): `trend_momentum_band`, docs/prereg/trend_momentum_band.md with Amendments 1 and 2. The ten
+years are on the owner's Mac; the engine runs here are on the committed fixture."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import numpy as np
 import pytest
 
 from kaibot.engine.config import ROOT
+from kaibot.evaluation import research_runs as rr
 from kaibot.strategies.base import Event
 from kaibot.strategies.momentum import DailyContext, is_weekly_decision, ranking, week_number
 from kaibot.strategies.momentum_band import NEIGHBOURS, TrendMomentumBand
@@ -162,7 +163,199 @@ def test_the_script_on_the_fixture(tmp_path):
     assert rep["tier"] == "evidence_based" and rep["rule"] == "trend_momentum_band"
     assert "20 runs, 2000 needed" in rep["marks"]["s3"]["why"]
     t = out["turnover_mark"]
-    assert t["max_ratio"] == pytest.approx(2 / 3) and t["trend_momentum"] > 0 and isinstance(t["met"], bool)
+    assert t["max_ratio"] == pytest.approx(2 / 3)
+    assert t["met"] == (t["turnover"]["met"] and t["turnover_invested"]["met"])
+    # Amendment 2: every run at cost model v2 and the 15:50 price (the stress fill at the open), decision 33's second
+    # control judged, the reference on the same basis
+    assert out["source"]["cost_model"] == "v2" and out["source"]["fill"] == "at_1550" and out["source"]["run_at"]
+    assert {r["label"]: r["priced_at"] for r in out["rows"]}["rule|stress"] == "open"
+    assert {r["priced_at"] for r in out["rows"] if r["label"] != "rule|stress"} == {"at_1550"}
+    assert {r["cost_model"] for r in rows} == {"v2"} and out["control"]["own_volatility"]["p_value"] is not None
+    assert not [x for x in rep["provisional_reasons"] if "fill" in x or "cost_model" in x]
+    assert set(out["by_year"]) == {r["label"] for r in out["rows"]}
+
+
+def test_at_the_closing_print_the_script_says_provisional(tmp_path):
+    out = script.main(["--fixture", "--data", str(tmp_path), "--out", str(tmp_path / "o"), "--trials", "",
+                       "--control-runs", "0", "--fill", "close"])
+    assert any("fill is 'close'" in x for x in out["gate_v3_sleeve"]["provisional_reasons"])
+    assert {r["priced_at"] for r in out["rows"]} == {"close", "open"}
+
+
+def test_the_turnover_mark_needs_both_parts():
+    """Amendment 2, item 6: a book half the size trades half as much over its equity without any band."""
+    def row(a, b):
+        return {"turnover": a, "turnover_invested": b, "avg_exposure_pct": 40.0}
+
+    parent = row(12.0, 15.0)
+    assert script.turnover_mark(row(8.0, 10.0), parent)["met"]  # exactly two thirds, twice
+    half = script.turnover_mark(row(6.0, 15.0), parent)  # half the book, the same trading per dollar invested
+    assert half["turnover"]["met"] and not half["turnover_invested"]["met"] and not half["met"]
+    assert not script.turnover_mark(row(8.1, 9.0), parent)["met"]
+
+
+# ---------------------------------------------------------------- the rule against a hand-worked case and an oracle
+
+
+class Scored(TrendMomentumBand):
+    """The rule with its scores given: 40 stocks S00.. ranked as `order` says (best first), some not buyable."""
+
+    order: tuple = ()
+    blocked: dict = {}
+
+    def signals(self, v):
+        score = np.zeros(40)
+        for place, j in enumerate(self.order):
+            score[j] = 40 - place
+        return score, np.ones(40, dtype=bool), lambda j: self.blocked.get(j)
+
+
+class View:
+    symbols = [f"S{j:02d}" for j in range(40)]
+    spy, k = 0, 0
+
+    def __init__(self):
+        self.d = self
+        self._col = {s: j for j, s in enumerate(self.symbols)}
+
+    def close(self, n):
+        return np.ones((n, 40))
+
+
+def ask(r, slot, held=()):
+    fill = date(2024, 1, 3) + timedelta(weeks=(slot - week_number(date(2024, 1, 3))) % 4)  # a Wednesday
+    assert week_number(fill) % 4 == slot
+    return r.on_event(DailyContext(Event.AFTER_CLOSE, fill - timedelta(days=1), fill, View(),
+                                   dict.fromkeys(held, 1.0)))
+
+
+def names(*js):
+    return [f"S{j:02d}" for j in js]
+
+
+def test_a_cycle_worked_by_hand():
+    """40 ranked stocks: the entry line is the 4th place (10%), the exit line the 8th (20%)."""
+    r = Scored(market_filter=False)
+    r.order = tuple(range(40))
+    t = ask(r, 0)
+    assert t.weights == dict.fromkeys(names(0, 1, 2, 3), 0.25)
+    held = names(0, 1, 2, 3)
+    # tranche 1, a week later: S04 and S05 pass S02 and S03, which stay with tranche 0
+    r.order = (0, 1, 4, 5, 2, 3, *range(6, 40))
+    t = ask(r, 1, held)
+    assert t.weights == {"S00": 0.5, "S01": 0.5, "S02": 0.25, "S03": 0.25, "S04": 0.25, "S05": 0.25}
+    held = names(0, 1, 2, 3, 4, 5)
+    # tranche 0 again: S01 is 8th (kept), S02 9th (sold), S03 had a 15% day (sold), S00 and S09 lead
+    r.order = (0, 9, 4, 5, 3, 6, 7, 1, 2, 8, *range(10, 40))
+    r.blocked = {3: "gap"}
+    t = ask(r, 0, held)
+    assert r.tranches == {0: names(0, 1, 9, 4, 5), 1: names(0, 1, 4, 5)}
+    assert t.weights == {"S00": 0.5, "S01": 0.5, "S04": 0.5, "S05": 0.5, "S09": 0.25}
+    assert t.features["dropped"] == {"S02": "rank", "S03": "gap"} and t.features["sell"] == {"S02": "rank",
+                                                                                          "S03": "rank"}
+    # tranche 1 dropped nothing: a stock it holds that fell out of the top 20% waits for tranche 1's own week
+    r.order = (9, 0, 5, 1, 2, 3, 6, 7, 4, 8, *range(10, 40))
+    r.blocked = {}
+    assert ask(r, 2, names(0, 1, 4, 5, 9)).weights["S04"] == 0.5  # 9th now, sold by nobody this week
+
+
+def test_amendment_2_a_waiting_stock_is_not_listed_on_a_day_it_is_not_buyable():
+    r = Scored(market_filter=False)
+    r.order = tuple(range(40))
+    ask(r, 0)  # tranche 0 chose S00 to S03; say the builder bought S00 and S01 only
+    r.blocked = {2: "trend"}
+    t = ask(r, 1, names(0, 1))
+    assert "S02" not in t.weights and t.weights["S03"] == 0.5
+    assert "S02" in r.tranches[0]  # it stays in its tranche's list
+    r.blocked = {}
+    assert ask(r, 2, names(0, 1)).weights["S02"] == 0.5  # tranches 0 and 2
+
+
+def test_the_sizes_and_the_half_empty_book_of_amendment_2():
+    """equity 100,000 x 0.1% x weight / ATR 2.0: 50 shares at full weight, 25 at a half, 12 at a quarter (12.5 rounded
+    down). Eight stocks held by all four tranches at $100: 8 x 50 x 100 = 40% invested, however much cash is left."""
+    from kaibot.engine.daily import momentum_builder
+    from kaibot.risk.portfolio import Instrument
+    from kaibot.risk.profiles import load_profiles
+    from kaibot.strategies.base import TargetList
+
+    b = momentum_builder(TrendMomentumBand(), load_profiles()["balanced"], 100.0)
+
+    def shares(weights):
+        t = TargetList("trend_momentum_band", date(2024, 1, 3), weights, sizing="atr_risk", resize=True)
+        m = {s: Instrument(100.0, 2.0, s, can_open=True, adv20=1e9) for s in weights}
+        return {s: q for (_, s), q in b.build([t], {}, m, equity=100_000.0, cash=100_000.0).targets.items()}
+
+    assert shares({"A": 1.0, "B": 0.5, "C": 0.25}) == {"A": 50, "B": 25, "C": 12}
+    full = shares(dict.fromkeys(names(*range(8)), 1.0))
+    assert sum(full.values()) * 100.0 / 100_000.0 == pytest.approx(0.40)
+
+
+def oracle_lists(data, i0, i1, *, enter, leave):
+    """The tranches' lists of the whole fixture window, from the closes alone, written without the rule's code."""
+    out, log = {t: [] for t in range(4)}, []
+    c = data.sig_c
+    for k in range(i0 - 1, i1):
+        prev, fill = data.day(k), data.day(k + 1)
+        monday = fill - timedelta(days=fill.weekday())
+        if fill.weekday() < 2 or (prev >= monday and prev.weekday() >= 2):
+            continue
+        t = (monday - date(1969, 12, 29)).days // 7 % 4
+        scored, bad = [], set()
+        for j, s in enumerate(data.symbols):
+            y = np.log(c[k - 89:k + 1, j])
+            if not data.ok[k, j] or not np.isfinite(y).all():
+                continue
+            x = np.arange(90)
+            slope = np.polyfit(x, y, 1)[0]
+            scored.append((-(math.exp(250 * slope) - 1) * np.corrcoef(x, y)[0, 1] ** 2, j, s))
+            moves = np.abs(c[k - 89:k + 1, j] / c[k - 90:k, j] - 1)
+            if c[k, j] < c[k - 99:k + 1, j].mean() or moves.max() > 0.15:
+                bad.add(s)
+        ranked = [s for _, _, s in sorted(scored)]
+        band = ranked[:math.ceil(leave * len(ranked))]
+        keep = [s for s in out[t] if s in band and s not in bad]
+        spy = c[k - 199:k + 1, data.spy]
+        if spy[-1] > spy.mean():
+            for s in ranked[:math.ceil(enter * len(ranked))]:
+                if s not in keep and s not in bad and len(keep) < 8:
+                    keep.append(s)
+        out[t] = keep
+        log.append((k, {a: list(b) for a, b in out.items() if b}))
+    return log
+
+
+def test_the_whole_fixture_window_against_an_independent_calculation(fx):
+    data, i0, i1 = fx
+    r, seen = TrendMomentumBand(), []
+    for k in range(i0 - 1, i1):
+        if r.decision_day(data.day(k), data.day(k + 1)):
+            decide(r, data, k, {})
+            seen.append((k, {a: list(b) for a, b in sorted(r.tranches.items()) if b}))
+    want = oracle_lists(data, i0, i1, enter=0.10, leave=0.20)
+    assert len(want) > 40 and any(lists for _, lists in want) and seen == want
+
+
+def test_tomorrows_prices_change_nothing(fx):
+    import copy
+
+    data, i0, i1 = fx
+    ks = [k for k in range(i0, i1) if TrendMomentumBand().decision_day(data.day(k), data.day(k + 1))][:12]
+    later = copy.copy(data)
+    later.sig_c, later.ok = data.sig_c.copy(), data.ok.copy()
+    later.sig_c[ks[-1] + 1:] *= np.random.default_rng(1).uniform(0.3, 3.0, later.sig_c[ks[-1] + 1:].shape)
+    later.ok[ks[-1] + 1:] = False
+    a, b = TrendMomentumBand(market_filter=False), TrendMomentumBand(market_filter=False)
+    for k in ks:
+        assert decide(a, data, k, {}) == decide(b, later, k, {})
+    assert a.tranches == b.tranches and any(a.tranches.values())
+
+
+def test_a_store_without_minutes_is_refused_and_says_how_to_go_on(fx, tmp_path):
+    from kaibot.engine import daily_report as dr
+
+    with pytest.raises(SystemExit, match="--fill close"):
+        rr.priced(fx[0], "at_1550", store_root=dr.FIXTURE, data_dir=tmp_path, end="2024-12-31")
 
 
 def test_s6_3_the_sleeve_counts_its_own_run_in_s4(tmp_path):

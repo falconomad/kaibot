@@ -65,7 +65,7 @@ field names directly.
 | 13 | `account()` fields `status`, `cash`, `equity`, `buying_power`, `shorting_enabled` | `live_daily.py`, `reconcile.py` | Translate, and decide what stands in for `shorting_enabled` |
 | 14 | The broker's clock and calendar are REST reads | `clock()`, `calendar()` | May need another source (exchange hours from contract data) |
 | 15 | The fail-safes call Alpaca themselves: the watchdog builds `AlpacaPaper`, and the dead-man is SQL in Supabase that calls Alpaca's REST API with keys from Vault | `engine/watchdog.py`, `migrations/0006_failsafe.sql` | An off-box dead-man needs a broker reachable by plain HTTPS from Postgres |
-| 16 | Rate limiting through the `alpaca_trading` budget; every call ends within 20 s | `broker/alpaca.py`, `config/sources.yaml` | Per-adapter budget and deadline |
+| 16 | Rate limiting through the `alpaca_trading` budget; every call ends within 20 s (a write by the wall clock too, plus at most 25 s of lease questions); `authority.before_write()` before every write that leaves, repeats included | `broker/alpaca.py`, `broker/authority.py`, `config/sources.yaml` | Per-adapter budget and deadline; ask `authority.before_write()` before each request that writes |
 | 17 | Market data comes from Alpaca's data API | `engine/alpaca.AlpacaData`, `engine/market.py` | Separate from the trading adapter; licensing differs per broker |
 
 Items 1, 3, 5, 6 and 15 are the ones that shape an adapter; the rest are translation.
@@ -126,7 +126,7 @@ configuration alone.
 
 **Fail-safes (assumption 15).** The Supabase dead-man works because Alpaca is plain HTTPS with two keys. A socket
 to a gateway on the engine's own machine cannot be reached from Postgres, and dies with that machine. An IB
-deployment needs a different off-box protection: stops resting at the broker (already the multi-day design), plus
+deployment needs a different off-box protection: stops resting at the broker (today only for a rule with a stop, and `trend_momentum` has none), plus
 either IBKR's REST API from the dead-man if its session can be held without the machine, or a second small host.
 This is the hardest open question and should be answered before any adapter code.
 

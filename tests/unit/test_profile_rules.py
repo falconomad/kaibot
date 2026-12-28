@@ -210,6 +210,20 @@ def test_the_view_keeps_only_the_chosen_sectors_and_drops_the_never_hold_stocks(
     assert same is d
 
 
+@pytest.mark.parametrize("why", ["never", "sector", "list"])
+def test_a_stock_in_dispute_the_owner_took_away_is_not_kept_for_the_dispute(fx, why):
+    """NO-3: named in `in_doubt`, a held stock is kept as it is, so the owner's own choice never sold it."""
+    d, names, _ = _view_data(fx)
+    d.notes = {**d.notes, "in_doubt": {names[1]: "a", names[2]: "b"}}
+    d.sector = {**d.sector, names[1]: "XLE", names[2]: "XLK"}
+    s = {"never": {"universe_exclude": [names[1]]},
+         "sector": {"universe": "sectors", "universe_sectors": ["XLK"]},
+         "list": {"universe": "picked", "universe_symbols": [n for n in names if n != names[1]][:20]}}[why]
+    v = pr.profile_view(prof(s), d)
+    assert v.notes == {**d.notes, "in_doubt": {names[2]: "b"}}
+    assert set(d.notes["in_doubt"]) == {names[1], names[2]}  # the shared view is not changed
+
+
 def test_a_choice_that_leaves_no_stock_is_no_decision_not_a_sale_of_everything(fx):
     d, _, _ = _view_data(fx)
     with pytest.raises(ValueError, match="no stock"):

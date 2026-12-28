@@ -29,6 +29,7 @@ from world import D1, D2, NY, Outage, World, et  # noqa: E402
 
 from kaibot.broker.protocol import BrokerError  # noqa: E402
 from kaibot.engine import live_daily as ld  # noqa: E402
+from kaibot.engine import session_hours  # noqa: E402
 from kaibot.engine.core import Engine  # noqa: E402
 from kaibot.risk.profiles import load_profiles  # noqa: E402
 
@@ -140,7 +141,8 @@ def test_a_restart_before_the_calendar_goes_down_still_sends_in_the_window(monke
 def test_without_the_fallback_the_restart_sends_nothing_in_the_window(monkeypatch):
     """The bug as it was (no local calendar): the same scenario sends nothing on D2."""
     book_loop(monkeypatch)
-    monkeypatch.setattr(ld, "local_session", lambda d: None)
+    for module in (session_hours, ld):  # its own calls, and the names re-exported to the engine's
+        monkeypatch.setattr(module, "local_session", lambda d: None)
     w = World(quiet({D1: ("B",), D2: ("C",)}, outages=(Outage(et(D1, "20:00"), 600),)))
     calendar_down(w, "09:31")
     w.run()

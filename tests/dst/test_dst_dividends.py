@@ -186,6 +186,35 @@ def test_a_dividend_paid_at_a_different_net_amount_keeps_the_books_equal():
     assert res.ok, res.report()
 
 
+SOLD_BEFORE_IT_PAYS = {D1: ("B",), D2: ()}  # B is held over D2's open and sold in D2's window; paid on D3
+
+
+def test_a_different_net_amount_after_the_stock_was_sold_is_no_violation():
+    """Round 19, seed 20009: the true-up of a dividend of a stock no longer held is booked as an amount (`by`), and the
+    ledger takes it whoever holds the stock. The checker's own fold skipped it: a violation that was none."""
+    w, res = run(quiet(SOLD_BEFORE_IT_PAYS, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
+    assert res.ok, res.report()
+    assert w.check.kinds.get("dividend") == 2 and w.check.fills_qty.get("B", 0) == 0, w.check.kinds
+
+
+@pytest.mark.parametrize("factor", [2.0, 0.0])
+def test_a_wrong_or_missing_difference_after_the_stock_was_sold_is_still_caught(monkeypatch, factor):
+    """Plant: the difference is booked twice over, or not at all. The checker folds what the journal says, so the
+    venue's cash is what shows it (invariants 7 and 7b)."""
+    real = corporate.CorporateActions._true_up_dividend
+    monkeypatch.setattr(corporate.CorporateActions, "_true_up_dividend",
+                        lambda self, accrual, aid, diff: real(self, accrual, aid, factor * diff))
+    _, res = run(quiet(SOLD_BEFORE_IT_PAYS, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
+    assert any("the ledger's cash moved" in v for v in res.violations), res.report()
+
+
+def test_a_difference_the_ledger_does_not_book_after_the_sale_is_still_caught(monkeypatch):
+    """Plant: it is journalled and not folded. The checker's fold has it, the ledger does not (invariant 1)."""
+    monkeypatch.setattr(Ledger, "_dividend_by", staticmethod(lambda b, symbol, amount, by: None))
+    _, res = run(quiet(SOLD_BEFORE_IT_PAYS, forced=EX_D2 + (Forced("ca_dividend_net", f"B|{D2}", 0.9),)))
+    assert any("is not the run's amount plus its journalled fills" in v for v in res.violations), res.report()
+
+
 def test_a_share_of_the_seeds_draws_dividends_from_its_own_stream():
     """The seeds' dividends: about DIVIDEND_SHARE of the seeds draw them, only on the live process's engine with three
     stocks (not the big book, not the retired intraday build), and nothing else a seed draws moves (the plan, the

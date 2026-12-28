@@ -9,9 +9,9 @@ from kaibot.engine.config import ROOT
 from kaibot.evaluation import prereg
 
 GATE = yaml.safe_load((ROOT / "config" / "gate_v3.yaml").read_text())
-# Decision 20's rule is declared but waits for its one amendment (the owner's choice of pool and control, #877):
-# until that amendment is committed it must keep failing here, so it cannot run as if declared.
-AWAITING_AMENDMENT = {"earnings_surprise_drift"}
+# A rule that is declared but waits for an amendment goes here: until that amendment is committed it must keep failing,
+# so it cannot run as if declared. Decision 20's rule left the list with its Amendment 1 (24 Dec 2026).
+AWAITING_AMENDMENT: set[str] = set()
 
 FULL = """# Pre-registration: `r`
 

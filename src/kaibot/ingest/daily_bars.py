@@ -47,6 +47,8 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from kaibot.common.http import HttpError
+from kaibot.common.refused_actions import load_refused
+from kaibot.common.stock_dividends import stock_dividend_ratio
 from kaibot.ingest.alpaca_history import ET, SIP_DELAY, parse_symbols
 from kaibot.ingest.nyse_sessions import not_a_session_bar, sessions
 
@@ -113,6 +115,7 @@ ACTIONS_SCHEMA = pa.schema([
     ("special", pa.bool_()), ("foreign", pa.bool_()),
     ("process_date", pa.date32()), ("record_date", pa.date32()), ("payable_date", pa.date32()),
     ("cusip", pa.string()), ("id", pa.string()),
+    # R17-QA-1: also a reviewed false record (corporate_action_refused.csv)
     ("dup", pa.bool_()),  # same key, type, ex-date, amount and special flag as an earlier row: the reader skips it
     ("raw", pa.string()),  # the row as Alpaca returned it (JSON), so nothing is lost
 ])
@@ -1143,8 +1146,7 @@ def normalise_action(kind: str, r: dict) -> list[dict]:
         new, old = _num(r.get("new_rate")), _num(r.get("old_rate"))
         ratio = new / old if new > 0 and old > 0 else math.nan
     elif kind == "stock_dividend":
-        rate = _num(r.get("rate"))
-        ratio = 1.0 + rate if rate > 0 else math.nan
+        ratio = stock_dividend_ratio(r) or math.nan  # R17-QA-1: the live record's reader too
     elif kind == "cash_dividend":
         cash = _num(r.get("rate"))
         cash = cash if cash > 0 else math.nan
@@ -1468,6 +1470,32 @@ def with_fixes(kept: Sequence[dict], spans: Iterable[Span], fixes: Sequence[dict
     return out
 
 
+def without_refused(kept: Sequence[dict], refused: Mapping[tuple[str, str, date, str], tuple[float, str]],
+                    log: Callable[[str], None] | None = None) -> tuple[list[dict], int]:
+    """(`kept` with each reviewed false record marked `dup`, so every reader skips it, how many). The row stays in the
+    table as Alpaca sent it, and each is said. A record whose ratio is no longer the refused one was corrected: it is
+    applied. R18-ENGINE-3: a cash dividend goes by its cash, and only while the dividend's other record is there."""
+    out, n = [], 0
+    for r in kept:
+        amount, source = refused.get((r["key"], r["type"], r["ex_date"], r["id"]), (math.nan, ""))
+        if r["type"] == "cash_dividend":
+            if abs(r["cash"] - amount) <= 1e-9 and any(
+                    (o["key"], o["type"], o["ex_date"]) == (r["key"], r["type"], r["ex_date"]) and o["id"] != r["id"]
+                    and abs(o["cash"] - amount) <= 1e-9 and not o["dup"] for o in kept):
+                r, n = {**r, "dup": True}, n + 1
+                if log is not None:
+                    log(f"corporate actions: {r['key']} cash dividend of {r['ex_date']} (${r['cash']:g}, {r['id']}) is "
+                        "Alpaca's second record of one dividend (corporate_action_refused.csv): not applied. Source: "
+                        f"{source}")
+        elif abs(r["ratio"] - amount) <= 1e-9:
+            r, n = {**r, "dup": True}, n + 1
+            if log is not None:
+                log(f"corporate actions: {r['key']} {r['type']} of {r['ex_date']} (ratio {r['ratio']:g}) is not an "
+                    f"action of this share (corporate_action_refused.csv): not applied. Source: {source}")
+        out.append(r)
+    return out, n
+
+
 def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CHUNK,
                  log: Callable[[str], None] | None = None,
                  periods: Callable[[Sequence[Span]], Mapping[str, Sequence]] | None = None) -> dict:
@@ -1483,13 +1511,15 @@ def sync_actions(api, root: Path, start: date, now: datetime, chunk: int = CA_CH
     rows, info = fetch_actions(api, symbols, start, today, chunk, log)
     kept = attribute_actions(rows, spans, per)
     info["by_company"] = len(per)
+    kept, info["refused"] = without_refused(kept, load_refused(), log)
     n_alpaca = len(kept)
     kept = with_fixes(kept, spans, load_fixes())
     by_type: dict[str, int] = {}
     for r in kept:
         by_type[r["type"]] = by_type.get(r["type"], 0) + 1
     ex = [r["ex_date"] for r in kept if r["type"] in ADJUSTING_TYPES]
-    info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type, duplicates=sum(r["dup"] for r in kept),
+    info.update(rows=len(kept), fixes=len(kept) - n_alpaca, by_type=by_type,
+                duplicates=sum(r["dup"] for r in kept) - info["refused"],
                 first_ex_date=min(ex).isoformat() if ex else None, last_ex_date=max(ex).isoformat() if ex else None,
                 fetched_at=now.astimezone(UTC).isoformat(timespec="seconds"), schema=SCHEMA_VERSION)
     table = actions_table(kept)

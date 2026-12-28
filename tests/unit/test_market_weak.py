@@ -165,3 +165,13 @@ def test_the_profiles_settings_reach_every_rule():
 def test_a_bad_value_is_refused(bad):
     with pytest.raises(ValueError):
         one(bad)
+
+
+def test_a_decision_in_a_weak_market_says_so(data, weak):
+    """R50-WEB-1: `buy` is empty then, and `features.risk_off` is the reason; reporting only."""
+    k = _k(data)
+    got = decide(TREND, data, k)
+    assert got.features["risk_off"] is True and got.features["buy"] == []
+    weak["weak"] = False
+    got = decide(TREND, data, k)
+    assert "risk_off" not in got.features and got.features["buy"]
