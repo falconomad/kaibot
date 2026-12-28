@@ -77,7 +77,7 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
     const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { state: "trading", lease: "ok", account_clean: true, ...d } }) as Heartbeat;
     const filter = chipHtml(shell(paperRun(), b({ trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: trend_momentum (read at the close before 2026-11-20): carried buys on hold" })));
     expect(text(filter.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Holding — market filter off");
-    expect(filter).toContain('title="Holding — market filter off. The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked. · Running');
+    expect(filter).toContain('title="Holding — market filter off. The market is weak by the rule's own measure (as a rule SPY below its 200-day average). So it buys nothing new, and buys left over from the last plan wait. Sales still go out. · Running');
     const unknown = chipHtml(shell(paperRun(), b({ trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x_ray" })));
     expect(text(unknown.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Selling only — buys blocked, reason not known here");
     expect(unknown).not.toMatch(/solar|x_ray/);

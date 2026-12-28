@@ -8,7 +8,7 @@ import { unjudged } from "./eventcause";
 import { day, dateEt } from "./fmt";
 import type { StatusFact } from "./statusrows";
 import { refusedSales } from "./refusedsales";
-import type { StopFacts } from "./stopfacts";
+import { type StopFacts, heldNames } from "./stopfacts";
 
 type Ev = Health["events"][number];
 const newest = (es: Ev[]) => es.reduce<Ev | null>((a, b) => (a && Date.parse(a.ts) >= Date.parse(b.ts) ? a : b), null);
@@ -41,11 +41,9 @@ function unjudgedFact(events: Ev[], run: Run, stops: StopFacts): StatusFact[] {
 /** R49-WEB-1: a refused sale, for as long as the stock is held. The engine's check-in carries only the buys still to be made. */
 function refusedFact(events: Ev[], run: Run, stops: StopFacts): StatusFact[] {
   if (run.kind !== "paper" || !["running", "paused"].includes(run.status)) return [];
-  const r = refusedSales(events.filter((e) => e.run_id === run.id));
-  const held = stops.known ? new Set([...stops.resting, ...stops.rearming, ...stops.missing, ...stops.byDesign]) : null;
-  const names = r?.names.filter((s) => !held || held.has(s)) ?? [];
-  if (!r || !names.length) return [];
-  const list = names.join(", ");
+  const r = refusedSales(events, run.id, heldNames(stops));
+  if (!r) return [];
+  const names = r.names, list = names.join(", ");
   return [{ key: "refused", tone: "breach", title: `The broker refused the sale of ${list}`, text: day(r.session), more: "tried again next session", body: [
     { p: `${NAME} tried to sell ${list} through the whole send window of ${day(r.session)} and the broker refused each time. ${NAME} still holds ${names.length > 1 ? "them" : "it"} and tries again near the close of the next trading day.` },
     ...(r.why ? [{ p: r.why, muted: true, small: true, hint: "the broker's words" }] : [])] }];

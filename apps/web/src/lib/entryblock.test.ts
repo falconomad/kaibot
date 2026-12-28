@@ -37,7 +37,7 @@ describe("reading the heartbeat", () => {
     const b = engineBlock(hb("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold"));
     expect([b.state, b.code]).toEqual(["active", "market_filter_off"]);
     expect(blockWords(b)).toBe("market filter off");
-    expect(blockDetail(b)).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
+    expect(blockDetail(b)).toBe("The market is weak by the rule's own measure (as a rule SPY below its 200-day average). So it buys nothing new, and buys left over from the last plan wait. Sales still go out.");
   });
   it("an unknown code, 'reducing only' or 'halted' with no code, and the older shapes: blocked, reason not known here", () => {
     for (const d of [hb("solar_flare", "solar_flare: x"), { trading_state: "reducing_only" }, { trading_state: "halted" }, { entry_block: "lease unverified" },

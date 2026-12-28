@@ -1,4 +1,4 @@
-// Audit loop, round 49: a sale the broker refused is said on Safety and as the next step (R49-WEB-1), and after a session
+// Audit loop, rounds 49 and 50: a sale the broker refused is said on Safety and as the next step (R49-WEB-1), and after a session
 // without a booked close the change is not called "today" (R49-WEB-2).
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
@@ -17,13 +17,16 @@ const ended = (day: string, run_id = 1) => ({ type: "session_end", ts: `${day}T2
 
 describe("R49-WEB-1: a refused sale", () => {
   it("is known until a later session has closed without another refusal", () => {
-    expect(refusedSales([refused("2026-12-30"), ended("2026-12-30")])).toEqual({ session: "2026-12-30", names: ["MSFT"], why: "asset not tradable" });
-    expect(refusedSales([ended("2026-12-31"), refused("2026-12-31"), refused("2026-12-30")])?.session).toBe("2026-12-31");
-    expect(refusedSales([refused("2026-12-30"), ended("2026-12-31")])).toBeNull();
-    expect(refusedSales([refused("2026-12-30"), ended("2026-12-31", 2)])).not.toBeNull(); // another run's session says nothing
-    expect(refusedSales([refused("2026-12-30")], "other_rule")).toBeNull();
-    expect(refusedSales([refused("2026-12-30", [["a", "KO", "x", ""], ["b", "KO", "y", ""], ["a", "AMD", "z", ""]])])).toEqual({ session: "2026-12-30", names: ["AMD", "KO"], why: null });
-    for (const bad of [null, [], [{ ...refused("2026-12-30"), payload: null }], [refused("2026-12-30", "x" as never)], [refused("2026-12-30", [["a"], 7])]]) expect(refusedSales(bad as never)).toBeNull();
+    expect(refusedSales([refused("2026-12-30"), ended("2026-12-30")], 1)).toEqual({ session: "2026-12-30", names: ["MSFT"], why: "asset not tradable" });
+    expect(refusedSales([ended("2026-12-31"), refused("2026-12-31"), refused("2026-12-30")], 1)?.session).toBe("2026-12-31");
+    expect(refusedSales([refused("2026-12-30"), ended("2026-12-31")], 1)).toBeNull();
+    expect(refusedSales([refused("2026-12-30"), ended("2026-12-31", 2)], 1)).not.toBeNull(); // another run's session says nothing
+    expect(refusedSales([refused("2026-12-30")], 1, null, "other_rule")).toBeNull();
+    expect(refusedSales([refused("2026-12-30", [["a", "KO", "x", ""], ["b", "KO", "y", ""], ["a", "AMD", "z", ""]])], 1)).toEqual({ session: "2026-12-30", names: ["AMD", "KO"], why: null });
+    expect(refusedSales([refused("2026-12-30")], 2)).toBeNull(); // R50-WEB-2: an earlier run's refusal is not this run's
+    expect(refusedSales([refused("2026-12-30", [["a", "KO", "x", ""], ["a", "AMD", "z", ""]])], 1, ["KO"])?.names).toEqual(["KO"]); // R50-PHONE-1: AMD is sold since
+    expect(refusedSales([refused("2026-12-30")], 1, [])).toBeNull();
+    for (const bad of [null, [], [{ ...refused("2026-12-30"), payload: null }], [refused("2026-12-30", "x" as never)], [refused("2026-12-30", [["a"], 7])]]) expect(refusedSales(bad as never, 1)).toBeNull();
   });
   it("is a row on Safety while the stock is held, on the run in progress", () => {
     const of = (o: object = {}) => alarmFacts({ events: [refused("2026-12-30")], run: { id: 1, kind: "paper", status: "running" }, stops: { ...UNKNOWN_STOPS, known: true, n: 1, byDesign: ["MSFT"] }, ...o } as never);
@@ -36,10 +39,13 @@ describe("R49-WEB-1: a refused sale", () => {
   });
   it("is the next step, before the orders of next week", () => {
     const detail = { state: "trading", multi_day: { book: "open", rules: { trend_momentum: { last_decision: "2026-12-29", exit: "list", standing: { state: "met", fill_session: "2026-12-30" } } } } };
-    const next = (now: string, events: unknown[]) => nextAction({ run: { kind: "paper", status: "running" }, detail, engine: { live: true, asleep: false }, calendar: null, held: 7, now: Date.parse(now), tz: "America/New_York", events } as unknown as NextInput);
+    const next = (now: string, events: unknown[], over: object = {}) => nextAction({ run: { id: 1, kind: "paper", status: "running" }, detail, engine: { live: true, asleep: false }, calendar: null, held: 7, now: Date.parse(now), tz: "America/New_York", events, ...over } as unknown as NextInput);
     expect(next("2026-12-30T21:30:00Z", [refused("2026-12-30")])).toBe("Next: the sale of MSFT is tried again on Thu 31 Dec at 15:50 ET");
     expect(next("2026-12-31T17:00:00Z", [refused("2026-12-30")])).toBe("Next: the sale of MSFT is tried again today at 15:50 ET");
     expect(next("2026-12-31T21:30:00Z", [refused("2026-12-30"), ended("2026-12-31")])).not.toMatch(/MSFT/);
+    // R50-WEB-2, R50-PHONE-1: not of a new run, and not once the stock is gone
+    for (const over of [{ run: { id: 2, kind: "paper", status: "running" } }, { holds: ["KO"] }]) expect(next("2026-12-31T20:58:00Z", [refused("2026-12-30")], over)).not.toMatch(/MSFT/);
+    expect(next("2026-12-31T17:00:00Z", [refused("2026-12-30")], { holds: ["KO", "MSFT"] })).toMatch(/MSFT is tried again today/);
     expect(next("2026-12-31T17:00:00Z", [])).toBe("Next: weekly orders on Wed 6 Jan 2027 at 15:50 ET");
   });
 });
