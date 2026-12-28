@@ -6,7 +6,7 @@ import { usePathname } from "expo-router";
 import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentTag, experimentsFrom } from "@kaibot/shared/experiment";
+import { engineDetail, experimentTag, runExperiments } from "@kaibot/shared/experiment";
 import { marketSession, nextDecision, noDecision } from "@kaibot/shared/nextdecision";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR } from "@kaibot/shared/ownernotes";
 import { serverNow } from "@kaibot/shared/serverclock";
@@ -55,7 +55,7 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
 /** PAPER; while a rule runs as an experiment it opens the experiment's sheet. */
 function Paper({ f }: { f: Frame | null }) {
   const t = useTheme(), [open, setOpen] = useState(false);
-  const e = f?.ctx.run.kind === "paper" ? experimentsFrom(engineDetail(f.ctx.overview?.heartbeat)).find((x) => x.experiment) ?? null : null;
+  const e = f?.ctx.run.kind === "paper" ? runExperiments(f.ctx.run, f.ctx.overview?.heartbeat).find((x) => x.experiment) ?? null : null;
   const pill = <View style={{ backgroundColor: t.c.warn, borderRadius: t.radius.pill, paddingHorizontal: 6, minHeight: 18, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} style={{ fontSize: 12, lineHeight: 15, letterSpacing: 0.96, fontFamily: face("700"), color: t.c.onWarn }}>PAPER</T></View>;
   if (!e) return pill;
   return (
