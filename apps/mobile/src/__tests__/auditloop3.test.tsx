@@ -10,7 +10,7 @@ const { router } = jest.requireMock("expo-router");
 jest.mock("../webapi", () => ({ api: { runs: jest.fn(), book: jest.fn(async () => null), health: jest.fn(), newRun: jest.fn() }, optionalRpc: jest.fn() }));
 const rpc = optionalRpc as jest.Mock, runs = api.runs as jest.Mock, health = api.health as jest.Mock;
 beforeEach(() => {
-  router.push.mockClear(); router.replace.mockClear(); runs.mockReset(); health.mockReset(); rpc.mockReset(); runs.mockResolvedValue([]); health.mockResolvedValue({ heartbeat: [], pending_commands: [] });
+  router.push.mockClear(); router.dismissTo.mockClear(); runs.mockReset(); health.mockReset(); rpc.mockReset(); runs.mockResolvedValue([]); health.mockResolvedValue({ heartbeat: [], pending_commands: [] });
   rpc.mockImplementation(async (fn: string) => (fn === "kb_profile_capabilities" ? caps : fn === "kb_new_run" ? { queued: true } : fn === "kb_profile_save" ? { id: 40, kind: "default", name: "kaibo default", version: 1, settings: {} } : []));
 });
 const beat = () => ({ process: "engine", ts: new Date().toISOString(), detail: { state: "idle" } });
@@ -23,7 +23,7 @@ test("R3-APP-6: the first run is queued: said in place of the cards, and Home op
   expect(screen.getByText(/The engine is running and picks it up in a moment\./)).toBeTruthy(); expect(screen.queryByRole("button", { name: "Next" })).toBeNull();
   runs.mockResolvedValue([RUN]); health.mockResolvedValue({ heartbeat: [], pending_commands: [] });
   await act(async () => { await qc.invalidateQueries(); });
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+  await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/"));
 });
 test("R3-APP-6: with the engine off it says so", async () => {
   health.mockResolvedValue(waits([]));
@@ -37,7 +37,7 @@ test("R3-APP-6: Start, and this page again: queued, although the server does not
   await fireEvent.press(screen.getByRole("radio", { name: /^Main run/ }));
   await fireEvent.press(await screen.findByRole("button", { name: /^Start as the main run/ }));
   expect(await screen.findByText("Your first run is queued")).toBeTruthy();
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+  await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/"));
 });
 test("R5-APP-4: the engine refused the first run: the page opened afresh says so, and why", async () => {
   health.mockResolvedValue({ heartbeat: [], pending_commands: [], events: [{ type: "command_rejected", ts: "2026-12-21T14:31:00Z", run_id: null, payload: { kind: "new_run", code: "too_old", reason: "expired" } }] });

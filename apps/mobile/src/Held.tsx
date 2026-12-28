@@ -1,6 +1,7 @@
 // What stands in for a page while there is no run behind it (app/_layout.tsx puts it around every page).
+import { openPage } from "@/openPage";
 import { useQueryClient } from "@tanstack/react-query";
-import { Redirect, router, usePathname } from "expo-router";
+import { Redirect, usePathname } from "expo-router";
 import { type ReactNode, useEffect, useState } from "react";
 import { anchorFor } from "@kaibot/shared/glow";
 import { pageHeading } from "@kaibot/shared/pagetitle";
@@ -46,7 +47,7 @@ export function Held({ children, at }: { children: ReactNode; /** the tab page i
     return (
       <Screen anchor={anchorFor(path)} tabs>
         {!frame.cut ? <PageWait path={path} /> : <Card><T weight="600">{`Offline · as of ${hm(kept.at)}`}</T><T tone="text2">{`This page needs a connection. Home shows the figures from ${hm(kept.at)}.`}</T>
-          <Button kind="link" label="Home" onPress={() => router.navigate("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
+          <Button kind="link" label="Home" onPress={() => openPage("/")} style={{ marginTop: -t.space[2], minWidth: t.size.tap }} /></Card>}
       </Screen>
     );
   if (!gate || path === "/start" || path.startsWith("/profiles/")) return children;

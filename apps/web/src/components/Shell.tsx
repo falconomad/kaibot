@@ -19,7 +19,7 @@ import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
-import { OFFLINE, holding } from "../lib/writes";
+import { OFFLINE, figuresStand } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
 import { type Experiment, engineDetail, experimentTag, experimentView, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
@@ -263,6 +263,9 @@ const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer:
 /** S7-7: the pages with pull to refresh. */
 export const PULL_PAGES = ["/", "/positions", "/activity"];
 
+/** The logo and the PAPER pill while no run is known. */
+const Lockup = () => <div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill" title="Paper trading only">PAPER</span></div>;
+
 /** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
  *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
  *  nothing moves when it arrives. */
@@ -270,10 +273,7 @@ function PendingShell({ path, search, children }: { path: string; search: string
   return (
     <div className="shell shell-pending">
       <header className="top">
-        <div className="brand-lockup">
-          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title="Paper trading only">PAPER</span>
-        </div>
+        <Lockup />
         <TopNav dot={null} />
         <div className="spacer" />
         {/* the run switcher's place: on a phone the status then stands under the bar from the start */}
@@ -319,9 +319,7 @@ function usePageTransition(visit: string): "kb-nav" | "none" {
 export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | null; tabs?: ComponentProps<typeof KeptPages>["tabs"]; ready?: boolean } = {}) {
   // P7-2 (#1633): the last visit's run list and overview stand in (placeholderData: never in the cache) until the live
   // answers land; see `stored` below for what may use them.
-  // `waits`: only until they have landed. A connection lost later is said, with the figures there are.
-  const waits = useRef(!!snapshot);
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...(waits.current && holding), ...poll(60_000) });
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, placeholderData: snapshot?.runs, ...poll(60_000) });
   const [picked, setPicked] = useState<number | null>(() => { try { return Number(localStorage.getItem("kb.run")) || null; } catch { return null; } }); // W6-11: storage may be blocked
   const all = runs.data ?? [];
   const { pathname, search, key: visit } = useLocation();
@@ -341,7 +339,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown,
-    placeholderData: shown?.id === snapshot?.runId ? snapshot?.overview : undefined, ...(waits.current && holding), refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname) });
+    placeholderData: shown?.id === snapshot?.runId ? snapshot?.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname) });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: !!shown && shown.kind === "paper",
@@ -355,7 +353,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData), o = stored ? undefined : told;
-  waits.current = stored;
+  // while they stand in, a read without a connection is asked again and again; NewClose asks once more for what failed all the same
+  useEffect(() => { figuresStand(stored); return () => figuresStand(false); }, [stored]);
   const [list, run] = useLiveRun(all, shown, o, overview.dataUpdatedAt);
   const online = useOnline();
   useTick(15_000);
@@ -385,7 +384,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // The Custom set-up is on the way to that run (R22-APP-1): the start page's plain header and no run behind the page.
   if (!run) return !pathname.startsWith("/profiles/") ? <Navigate to="/start" replace /> : (
     <div className="shell">
-      <header className="top"><div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill">PAPER</span></div></header>
+      <header className="top"><Lockup /></header>
       <div className="body"><main id="main" ref={mainRef} tabIndex={-1}><Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}><KeptPages context={null} /></Suspense></main></div>
       <TabBar dot={null} />
       <footer className="site-foot"><LogoCredit /></footer>

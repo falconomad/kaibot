@@ -1,7 +1,9 @@
 // Settings (the web's pages/Settings.tsx): four plain lists, the colour in the icons; "Devices and notifications" and
 // "Levels" are their own short pages (/settings?s=device), and every group's address opens it alone, with a way back.
+import { openPage } from "@/openPage";
 import Constants from "expo-constants";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { router, useLocalSearchParams, useRouter } from "expo-router";
+import { useBackCloses } from "../ui/platform";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { levelPlan } from "@kaibot/shared/derive";
@@ -35,8 +37,11 @@ const isSection = (v: unknown): v is SectionId => SECTIONS.some((x) => x.id === 
 
 export function SettingsScreen() {
   const { s } = useLocalSearchParams<{ s?: string }>(), section = isSection(s) ? s : null, t = useTheme(), { runs } = useRunCtx();
+  // a part of Settings is this page with another address: the way back is the address, the tabs' own history knows only the page before Settings
+  const up = () => router.setParams({ s: undefined });
+  useBackCloses(section !== null, up);
   if (section) return (
-    <Screen key={section} anchor="more" back={{ label: "Settings", to: "/settings" }} tabs={false} title={SECTIONS.find((x) => x.id === section)!.label}>
+    <Screen key={section} anchor="more" back={{ label: "Settings", onPress: up }} tabs={false} title={SECTIONS.find((x) => x.id === section)!.label}>
       <Section id={section} />
     </Screen>
   );
@@ -82,7 +87,7 @@ function ThisApp() {
 
 /** The runs: a tap shows one. "Start a new paper run" keeps its red chip and its warning. */
 function Runs({ levels = false }: { levels?: boolean }) {
-  const router = useRouter(), { run, runs, overview, pickRun } = useRunCtx(), plan = levelPlan(run, overview?.segments);
+  const { run, runs, overview, pickRun } = useRunCtx(), plan = levelPlan(run, overview?.segments);
   const inProgress = runs.some((r) => r.kind === "paper" && LIVE.includes(r.status));
   return (
     <>
@@ -92,7 +97,7 @@ function Runs({ levels = false }: { levels?: boolean }) {
         <ListRow to="/start" icon="refresh" tone={inProgress ? "red" : "blue"} title={RUNS_WORDS.start} sub={RUNS_WORDS.startSub(inProgress)} />
       </ListCard>
       <Note>{`${runSentence(run, plan.current, overview?.segments)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
-      {LIVE.includes(run.status) && <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>}
+      {LIVE.includes(run.status) && <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => openPage("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>}
       <ProfileList />
       <SideRuns />
     </>
@@ -113,11 +118,11 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   );
 }
 function Levels() {
-  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, levelPlan(run, overview?.segments).current, overview?.heartbeat);
+  const t = useTheme(), { run, overview } = useRunCtx(), v = levelsView(run, levelPlan(run, overview?.segments).current, overview?.heartbeat);
   return (
     <Card style={{ gap: t.space[3] }}>
       <CardHead icon="gauge">The levels</CardHead>
-      <T size="sm" tone="text2">{v.lead} <T size="sm" tone="accent" accessibilityRole="link" onPress={() => router.navigate("/rule")}>Rule</T> page.</T>
+      <T size="sm" tone="text2">{v.lead} <T size="sm" tone="accent" accessibilityRole="link" onPress={() => openPage("/rule")}>Rule</T> page.</T>
       {v.levels.map((l) => (
         <View key={l.key} style={{ borderWidth: l.current ? 2 : 1, borderColor: l.current ? t.tone("blue").c : t.c.line, borderRadius: t.radius.row, padding: t.space[4] }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{l.name}</T>{l.current && <Tag>current</Tag>}</View>

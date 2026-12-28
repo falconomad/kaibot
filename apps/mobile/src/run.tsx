@@ -1,14 +1,14 @@
 // The run on screen and what every page needs to know about it: the phone app's side of the web's Shell. The answers and
 // their timing are the web's (lib/poll.ts), and so is the maths (lib/shellstate.ts shellFacts), so a halt, a limit or a
 // lost connection reads the same on both. Pages read it with useRunCtx(), the same fields as on the web.
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname } from "expo-router";
 import { AppState } from "react-native";
 import { defaultRun, liveRun, runAsked } from "@kaibot/shared/derive";
 import { dbUnreachable } from "@kaibot/shared/ownernotes";
 import { overviewPollMs, poll, STALE } from "@kaibot/shared/poll";
-import { holding } from "@kaibot/shared/writes";
+import { figuresStand } from "@kaibot/shared/writes";
 import { noteRead, useLiveRun } from "@kaibot/shared/commandstore";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { type RunCtx, fromHealth, pageLink, shellFacts, toldBoth } from "@kaibot/shared/shellstate";
@@ -59,9 +59,7 @@ export const useGate = () => useContext(GateCtx);
 export function RunProvider({ children, on = true, snapshot = null }: { children: ReactNode; on?: boolean; snapshot?: Snapshot | null }) {
   const online = useOnline(), path = usePathname();
   const [picked, setPicked] = useState<number | null>(savedRun);
-  // only until a read has its first live answer: a connection lost later is said, with the figures there are
-  const qc = useQueryClient(), hold = (...key: unknown[]) => (snapshot && !qc.getQueryData(key) ? holding : null);
-  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, placeholderData: snapshot?.runs, ...hold("runs"), ...poll(60_000) });
+  const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, enabled: on, placeholderData: snapshot?.runs, ...poll(60_000) });
   const all = useMemo(() => runs.data ?? [], [runs.data]);
   const wanted = useSyncExternalStore(listen, () => asked), named = wanted && !runs.isPlaceholderData ? runAsked(wanted, all) : null, askAgain = runs.refetch;
   useEffect(() => {
@@ -73,7 +71,7 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
   const viewed: Run | undefined = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (path === "/safety" ? liveRun(all) : null) ?? viewed;
   const paper = shown?.kind === "paper";
-  const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown, placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined, ...hold("overview", shown?.id),
+  const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown, placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined,
     refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, path), refetchIntervalInBackground: false });
   const book = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: paper, staleTime: STALE.daily, ...poll(300_000) });
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
@@ -82,6 +80,8 @@ export function RunProvider({ children, on = true, snapshot = null }: { children
   // Stored figures: only Home gets them, with their time. The status, the halt bar and the meters are worked out from live
   // answers only, and every other page (Safety's Pause and Sell everything among them) waits: app/_layout.tsx.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData);
+  // while they stand in, a read without a connection is asked again and again; useNewClose asks once more for what failed all the same
+  useEffect(() => { figuresStand(stored); return () => figuresStand(false); }, [stored]);
   // a dead spot: the phone says it is connected and nothing gets through
   const cut = !online || runs.failureCount > 1 || overview.failureCount > 1;
   const { data: healthRead, isError: healthFailed, error: healthError, dataUpdatedAt: healthAt } = health;

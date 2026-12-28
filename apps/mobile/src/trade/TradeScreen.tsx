@@ -1,7 +1,8 @@
 // The trade page (the web's pages/TradeDetail.tsx): the result, its facts, the prices, the company, and four parts that
 // open in place. `?tab=room` opens one of them. The words come from lib/tradeview.ts.
+import { openPage } from "@/openPage";
 import { useQuery } from "@tanstack/react-query";
-import { router, useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams } from "expo-router";
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { type Experiment, experimentView, experimentsOf, findExperiment, ruleBadge } from "@kaibot/shared/experiment";
@@ -43,7 +44,7 @@ export function TradeScreen() {
   return (
     <Screen anchor="positions" back={{ label: "Portfolio", to: "/positions" }} onRefresh={() => q.refetch()} testID="trade">
       {q.isPending ? <ListLoading rows={5} label="Loading This trade" /> : q.isError ? <ErrorState what="This trade" error={q.error} retry={() => { void q.refetch(); }} />
-        : !q.data ? <Card><T>{TRADE_NOT_FOUND}</T><Button kind="link" label="Portfolio" onPress={() => router.navigate("/positions")} /></Card> : <Trade d={q.data} tab={tab} />}
+        : !q.data ? <Card><T>{TRADE_NOT_FOUND}</T><Button kind="link" label="Portfolio" onPress={() => openPage("/positions")} /></Card> : <Trade d={q.data} tab={tab} />}
     </Screen>
   );
 }

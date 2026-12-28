@@ -13,7 +13,7 @@ import { T } from "./Text";
 import { InTabs } from "./inTabs";
 import { keyboardBehavior, useEdges } from "./platform";
 
-export interface ScreenProps { children: ReactNode; /** the place it belongs to (its name when the page breaks) */ anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** the page it came from: the round button before the title */ back?: string | { label: string; to?: string };
+export interface ScreenProps { children: ReactNode; /** the place it belongs to (its name when the page breaks) */ anchor?: Anchor; /** the page's name, as an h1 */ title?: string; /** the page it came from: the round button before the title */ back?: string | { label: string; to?: string; onPress?: () => void };
   /** a page over the tabs draws the tab bar itself (default: when it has `back`) */ tabs?: boolean; header?: "app" | "plain" | "none"; onRefresh?: () => unknown; refreshing?: boolean;
   /** stays under the scrolling part: a page's one action */ footer?: ReactNode; scrollRef?: ComponentProps<typeof ScrollView>["ref"]; /** no scrolling of its own (a list that scrolls itself) */ fixed?: boolean; /** and no margins: the list has them */ flush?: boolean; /** stays at the top while the page scrolls under it, and what comes after it (the Custom wizard's picture over its controls) */ sticky?: ReactNode; after?: ReactNode; /** what stands in when the page itself breaks (Safety) */ fallback?: (retry: () => void) => ReactNode; testID?: string }
 

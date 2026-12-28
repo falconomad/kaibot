@@ -73,6 +73,19 @@ def test_no_reminder_for_a_run_that_ended_or_is_being_sold():
 
 
 @needs_pg
+def test_no_reminder_after_the_runs_own_end_line():
+    """R46-WEB-1 (0134): the engine sold everything at the run's end line, but the run's row stays 'running'."""
+    ended = lambda ts, run=":r1": ev(ts, "multi_day_book_ended", {"reason": "book drawdown"}, run)  # noqa: E731
+    both = decided(sells=("PFE",))
+    assert of(told(both, tick(REMIND)), "reminder") == ["Orders go out in 10 minutes: 1 sell, up to 1 buy"]
+    assert of(told(both, ended(f"{DAY} 16:16:00+00"), tick(REMIND)), "reminder") == []
+    assert of(told(both, SILENT, ended(f"{DAY} 16:16:00+00"), tick(REMIND), tick(AFTER)), "reminder", "order", "summary") == []  # nor "are due", nor "No orders went out"
+    # an end before the decision (a run opened again) and the end of another run say nothing about this one
+    assert len(of(told(both, ended("2026-12-29 16:16:00+00"), tick(REMIND)), "reminder")) == 1
+    assert len(of(told(NEW_RUN, both, ended(f"{DAY} 16:16:00+00", ":r2"), tick(REMIND)), "reminder")) == 1
+
+
+@needs_pg
 def test_a_new_run_of_the_same_day_has_its_own_plan_reminder_and_summary():
     msgs = told(decided(), tick(f"{DAY} 03:00:00+00"),
                 *[fill(s, "sell", ts=f"{DAY} 15:01:00+00") for s in ("PFE", "KO")], status(":r1", "ended"), tick(f"{DAY} 15:07:00+00"),

@@ -13,7 +13,7 @@ import { holdingsFreshness } from "./freshness";
 import { markOf, potLive } from "./marks";
 import { type Plan, type Sold, bookLine, parsePlan, parseSold, withExpired } from "./multiday";
 import { planNotes } from "./planlate";
-import { withStop } from "./planwords";
+import { planRun, withStop } from "./planwords";
 import { type CarriedBuy, carriedToday, carryHold, carryNow, currentPlans, sessionDate } from "./plantoday";
 import { poll } from "./poll";
 import { type NextOrder, type Open, SOLD_PAGE, TRADES_PAGE, bookCaps, countWords, limitsLine } from "./portfolioview";
@@ -45,7 +45,7 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const sold: Sold[] = parseSold(soldQ.data, soldLimit);
   // #333: orders the venue let expire at the close (kb_health's events; the same query as Activity's and Engine's)
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: paper, retry: false, ...poll(60_000) });
-  const gone = unfilledFrom(health.data?.events, run.id), plans: Plan[] = withStop(withExpired(parsePlan(planQ.data), gone), run, overview?.pending_commands);
+  const gone = unfilledFrom(health.data?.events, run.id), plans: Plan[] = withStop(withExpired(parsePlan(planQ.data), gone), planRun(run, overview), overview?.pending_commands);
   const line = bookLine((engineDetail(overview?.heartbeat) as { multi_day?: unknown } | null)?.multi_day, run.id);
   // Product, 24 Nov 2026: only a plan whose fill session is today's (New York date) or a later one; a plan of a past
   // session is history, never "planned buys" here (Activity says in one line how it ended; lib/plantoday.ts).

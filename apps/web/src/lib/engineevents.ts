@@ -13,6 +13,7 @@
 //   (#310, KAIBOT_PREOPEN=shadow). An observer only: nothing in the engine reads it back.
 // Events arrive through kb_health's `events`, which lists a fixed set of types: until Backend adds these three types
 // to it, only the heartbeat's copies show.
+import { etDay } from "./fmt";
 import type { MultiDay } from "./experiment";
 import { marketHours } from "./engineclock";
 import { NAME } from "../brand/brand";
@@ -96,7 +97,6 @@ export function dailyNote(md: MultiDay | null | undefined, events: Ev[] | undefi
   return all.reduce<DailyNote | null>((best, n) => (!best || n.session > best.session || (n.session === best.session && later(n, best)) ? n : best), null);
 }
 
-const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 export const isToday = (n: DailyNote, now = new Date()) => n.session === etDay(now);
 
 /** Who wrote it, in plain words. */

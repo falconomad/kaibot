@@ -1,6 +1,7 @@
 // Home, the web's page (pages/Home.tsx) on a phone, in the same order: the pot and its changes, what comes next, the
 // chart, the holdings, then the quiet notes and Details. Every figure and sentence comes from lib/homeview.ts, which the
 // web's Home draws too; this file only lays them out.
+import { openPage } from "@/openPage";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
@@ -103,7 +104,7 @@ function Live({ online }: { online: boolean }) {
         {paper && !v.ended && <ExtendedPot v={ext} waiting={!!asOf} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
-          <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
+          <Card onPress={() => openPage(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
             {!narrow && <Icon d="calendar" size={19} color={t.c.seaInk} />}<T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </Arrive>
@@ -162,7 +163,7 @@ function TopHoldings({ waiting, loading, rows, max, none, more, note, fresh, fro
 function HoldRow({ r, from, waiting }: { r: HoldingRowData; from: string; waiting: boolean }) {
   const t = useTheme(), p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100, line = holdLine(r, shortName(r.symbol));
   return (
-    <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => router.navigate(r.to as never)}
+    <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => openPage(r.to as never)}
       label={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${line ? `, ${line}` : ""}${r.note ? `, ${r.note}` : ""}`}
       sub={<View>{line ? <T size="cap" tone="text2" numberOfLines={1}>{line}</T> : null}{r.bar && <PriceBar {...r.bar} />}</View>}
       end={<View style={{ alignItems: "flex-end", gap: 2, marginLeft: t.space[1] }}><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
@@ -205,11 +206,11 @@ function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunC
       {l && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak${l.runDd < 100 ? ` (ends at ${Number(l.runDd.toFixed(1))}%)` : ""}`} frac={l.dd / l.runDd} />}
       <T weight="600" accessibilityRole="header">Good enough for real money?</T>
       <T size="sm">{"No rule trades real money unless it passes its pass mark. The test counts closed trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money stays barred for it. Its paper run is judged by how closely it tracks its replay instead."}</T>
-      <Button kind="link" label="Details: Rule › Evidence" onPress={() => router.navigate(DEST.rule)} />
+      <Button kind="link" label="Details: Rule › Evidence" onPress={() => openPage(DEST.rule)} />
       {paper && <T size="sm" tone="text2">{PRICE_SOURCE}</T>}
       {paper && <T size="sm" tone="text2">{`The pot is the ${money(run.amount_usd).replace(/\.00$/, "")} this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.`}</T>}
       <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${on ? " Pause buying or sell everything on Safety." : ""}`}</T>
-      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub={on ? "Pause buying, or sell everything and end the run" : "Its safety checks"} chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
+      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => openPage(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => openPage("/how")} />{paper ? <Row title="Safety" sub={on ? "Pause buying, or sell everything and end the run" : "Its safety checks"} chevron onPress={() => openPage("/safety")} /> : null}</Rows>
       </View>}
     </View>
   );

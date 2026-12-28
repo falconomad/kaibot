@@ -33,12 +33,17 @@ export const refusedBy = (e: unknown): boolean => { const c = (e as { code?: unk
 /** A read ends too, as on the phones: without an end a page would wait for ever and its polling would stop behind it (audit 8, W8-6). */
 const READ_MS = 15_000;
 const NO_REPLY = "Network request failed: no answer within 15 seconds";
+/** True while the last visit's figures stand in for the live ones (the shell says so). In a dead spot the device says it is connected and
+ *  nothing gets through: every read is then asked again and again, instead of an error that takes the figures and the page away
+ *  (R45-PHONE-2). More than one failure of a read they stand in for therefore means a dead spot. */
+let standing = false;
+export const figuresStand = (on: boolean) => { standing = on; };
+/** The same for the question whose dashboard this is: only for a device that has figures of its owner. */
+export const holding = { retry: (failures: number, e: unknown) => noConnection(e) || again(failures, e) };
 /** A failed read is tried once more, but not one that was waited for in full. */
-export const again = (failures: number, e: unknown) => failures < 1 && (e as { message?: unknown } | null)?.message !== NO_REPLY;
-/** For a read that the last visit's figures stand in for (only while there are some). In a dead spot the device says it is connected and nothing gets
- *  through: it is asked again and again while they stay, instead of an error that takes them and the page away (R45-PHONE-2). More than one
- *  failure while they stand in therefore means a dead spot. */
-export const holding = { retry: (failures: number, e: Error) => noConnection(e) || again(failures, e) };
+export const again = (failures: number, e: unknown): boolean => (standing && noConnection(e)) || (failures < 1 && (e as { message?: unknown } | null)?.message !== NO_REPLY);
+/** 1, 2, 4, 8 s, then every 10 s: a connection that is back is soon noticed. */
+export const retryDelay = (failures: number) => Math.min(1_000 * 2 ** failures, 10_000);
 
 /** Whether a request given a limit by `within` may still go out. The device can stop every timer (a phone in the pocket, a tab
  *  asleep), so the clock is asked as well: a command pressed long ago is never sent when the app wakes up. */

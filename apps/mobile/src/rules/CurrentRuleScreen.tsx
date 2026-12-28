@@ -1,6 +1,7 @@
 // R1, the current rule's page (the web's pages/Rule.tsx): what kaibo follows, its evidence, what the owner can change (the
 // level, with the web's own confirmation, one key per intent), what happens next, and what kaibo decides. There is no
 // live-trading control anywhere.
+import { openPage } from "@/openPage";
 import { skipToken, useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -104,7 +105,7 @@ function RuleCard({ rule, word, tag: label, ended, over, retired, runEnded, leve
         <View style={{ flex: 1, minWidth: 0 }}><T size="cap" tone="text2">{word}</T><T size="lg" weight="600" accessibilityRole="header">{rule.name}</T><T size="cap" style={{ color: t.tone("violet").c }}>{tag}</T></View></View>
       <FactStrip facts={[{ label: "Holds", value: rule.holds }, { label: "Decides", value: rule.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
     </View>
-    {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => router.navigate("/safety" as never)} /></ListCard></View>}
+    {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => openPage("/safety" as never)} /></ListCard></View>}
     <SectionHead>What it does</SectionHead>
     <ListCard label="What it does">{rule.rows.map((r) => <ListRow key={r.title} icon={r.icon} tone={r.tone} title={r.title} label={`${r.title}: ${r.sub}`} sub={<T size="sm">{r.sub}</T>} />)}</ListCard>
     {retired ? <T tone="text2">{`${RETIRED_RULE} Safety has the line to add.${over ? ` ${THEN_NEW}` : ""}`}</T> : over && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}

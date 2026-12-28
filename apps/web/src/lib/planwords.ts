@@ -2,7 +2,8 @@
 // (kb_multiday_plan's `held`, from 0124; an older database sends none).
 import { etParts } from "../../api/_extsession";
 import { NAME } from "../brand/brand";
-import type { Run } from "./api";
+import type { Overview, Run } from "./api";
+import { runOver } from "./endline";
 import { type BuyStop, type Limit, type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
 import { saleAsked } from "./nextaction";
 import { closeMin } from "./nyse";
@@ -48,6 +49,9 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
 }
+/** R46-WEB-1: the run as withStop is to read it. At its own end line the engine sells everything and takes no trade any more, but the
+ *  run's row stays "running" (the push: 0134 kaibot.notify_run_state). */
+export const planRun = (run: Run, overview: Pick<Overview, "heartbeat"> | null | undefined): Pick<Run, "status" | "unsure"> => (runOver(overview, run.id) ? { status: "ended" } : run);
 /** R23-APP-1: the plans with why no buy of theirs goes out as things stand: everything is to be sold (asked, not carried out yet: the
  *  command can still be refused), the run has ended, or it is paused. The push says the same (0131 kaibot.notify_handle). An order
  *  that is not at the broker says so too. A plan whose close is over is not explained by what was asked since. */

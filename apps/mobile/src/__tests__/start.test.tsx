@@ -16,7 +16,7 @@ const side = { id: 2, role: "side", simulated: true, label: "simulated, not sent
   profile: { id: 12, kind: "custom", name: "My tech mix", started_version: 1, current_version: 1 }, level: "balanced", nets_off: ["trend_exit"], market_filter_off: false, not_tested: true, last_session: "2026-12-10", equity: 10100, day_change_pct: 0.4, total_change_pct: 1, positions: 0, note: null, note_at: null };
 let answers: Record<string, unknown>;
 beforeEach(() => {
-  router.push.mockClear(); router.replace.mockClear(); router.canGoBack.mockReturnValue(false); __route.params = { id: "2" }; rpc.mockReset(); (api.newRun as jest.Mock).mockReset(); runs.mockResolvedValue([RUN]);
+  router.push.mockClear(); router.dismissTo.mockClear(); router.canGoBack.mockReturnValue(false); __route.params = { id: "2" }; rpc.mockReset(); (api.newRun as jest.Mock).mockReset(); runs.mockResolvedValue([RUN]);
   answers = { kb_profile_capabilities: caps, kb_profile_list: [], kb_side_run_list: [side], kb_side_run_results: { label: side.label, run: side, days: [], positions: [], ledger: [] }, kb_run_profile: null,
     kb_profile_save: { id: 40, kind: "guided", name: "Guided", version: 1, settings: { level: "aggressive" }, effective: {}, nets_off: [], active_run_id: null }, kb_side_run_start: side, kb_new_run: { queued: true }, kb_side_run_promote: { new_run: { queued: true }, side_run: side } };
   rpc.mockImplementation(async (fn: string) => { const v = answers[fn]; if (v instanceof Promise) return v; return v ?? null; });
@@ -64,7 +64,7 @@ test("Guided as a side run saves the profile and starts it once; while it is sen
   await fireEvent.press(screen.getByTestId("start-run"));
   await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(2));
   expect(sent("kb_side_run_start")[1][1]).toEqual(sent("kb_side_run_start")[0][1]);
-  await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/"));
+  await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/"));
 });
 
 test("Flexible: switching the market filter off asks first; Keep leaves it on", async () => {
@@ -89,7 +89,7 @@ test("Make it the main run: locked until the words are typed, sent once with the
   await waitFor(() => expect(sent("kb_side_run_promote")).toHaveLength(1));
   expect(sent("kb_side_run_promote")[0][1]).toEqual({ p_id: 2, p_idem: expect.any(String), p_confirm: "replace main run", p_replaces: RUN.id });
   await waitFor(() => expect(screen.getByRole("button", { name: "Keep my main run" })).toBeDisabled());
-  expect(router.replace).not.toHaveBeenCalled();
+  expect(router.dismissTo).not.toHaveBeenCalled();
 });
 
 test("Make it the main run with no main run in progress: nothing is said of one that is sold (R1-WEBSITE-3)", async () => {

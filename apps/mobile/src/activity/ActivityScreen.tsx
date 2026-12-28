@@ -1,5 +1,6 @@
 // Activity (the web's pages/Activity.tsx; rows and words: lib/useActivity.ts, lib/activityview.ts): what kaibo did and
 // passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
+import { openPage } from "@/openPage";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { memo, useEffect, useState } from "react";
@@ -67,7 +68,7 @@ export function ActivityScreen() {
     </View>
   );
   const empty = q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
-    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} go label="What the rule does" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
+    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} go label="What the rule does" onPress={() => openPage("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
   const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
   return (
     <Screen anchor="activity" fixed flush testID="activity">

@@ -21,8 +21,6 @@ export function patient(send: typeof fetch, ms = READ_MS): typeof fetch {
     } catch (e) { end(); throw e; }
   };
 }
-/** A failed read is tried once more, but not one that was waited for in full: the page says so after 15 seconds, not 30. */
-export const again = (failures: number, e: unknown) => failures < 1 && !noReply(e);
 
 /** What is sent when an e-mail's button brings the app back: the link itself. */
 const LINK_REQUEST = /\/token\?(?:.*&)?grant_type=pkce(?:&|$)|\/verify(?:\?|$)/;

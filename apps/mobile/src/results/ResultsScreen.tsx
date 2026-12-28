@@ -1,5 +1,6 @@
 // Results (the web's pages/Results.tsx; figures and words: lib/useResults.ts): the week is the unit. The period is in the
 // address, as on the web.
+import { openPage } from "@/openPage";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
@@ -125,7 +126,7 @@ function WeekSheet({ week, close }: { week: Week | null; close: () => void }) {
         <T size="sm" weight="600" accessibilityRole="header">Day by day</T>
         <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: t.space[4], rowGap: t.space[2] }}>{w.days.map((d, i) => { const before = i ? w.days[i - 1].pot : w.prev?.pot ?? null, ch = before ? (d.pot / before - 1) * 100 : null; return (
           <View key={d.session} accessible style={{ flexDirection: "row", gap: t.space[1] }}><T>{wdm(d.session)}</T><Fig tone={tp(ch)}>{sp(ch)}</Fig></View>); })}</View>
-        <Button kind="link" label="See these orders in Activity" onPress={() => { close(); router.navigate("/activity?symbol="); }} />
+        <Button kind="link" label="See these orders in Activity" onPress={() => { close(); openPage("/activity?symbol="); }} />
       </>}
     </Sheet>
   );

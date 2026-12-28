@@ -14,7 +14,7 @@ import type { Daily, LedgerPos, Overview, Run } from "./api";
 import { type Told, parseTold } from "./accountread";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
-import { dateWord } from "./fmt";
+import { dateWord, etDay } from "./fmt";
 import { addDays, tradingDayFrom } from "./nyse";
 
 export interface BookPosition {
@@ -265,7 +265,6 @@ export function bookTotals(b: Book) {
 
 // ---------------------------------------------------------------- the pot now (Home hero, header meters, chart's end)
 
-const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 const sessionDay = (s: string) => dateWord(s); // #1328
 
 export interface PotNow {
