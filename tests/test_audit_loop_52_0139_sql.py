@@ -135,8 +135,8 @@ LATER = "insert into kaibot.run_profile_version (profile_id, version, settings, 
 OWN = {"level": "conservative", "month_loss_pct": 2, "max_names": 8}
 
 
-def later(**s) -> str:
-    return LATER.replace("{}", json.dumps({**OWN, **s}))
+def later(at="2026-12-30 01:00:00+00", **s) -> str:
+    return LATER.replace("{}", json.dumps({**OWN, **s})).replace("2026-12-30 01:00:00+00", at)
 
 
 @needs_pg
@@ -144,7 +144,9 @@ def test_a_limit_changed_since_the_close_is_in_force_at_the_next_open():
     """R54-PHONE-1: the check-in still speaks by the version of the session that closed."""
     assert plan_of(custom(**OWN), pause(), decision())[1] == PAUSED + SIZES
     assert plan_of(custom(**OWN), later(max_names=9), pause(), decision())[1] == PAUSED + SIZES  # another setting
-    for new in ({"month_loss_pct": 9}, {"month_loss_pct": None}):
+    at = f"{DAY} 20:40:00+00"  # 15:40 in New York: the check-in already speaks by the new version
+    assert page(custom(**OWN), later(month_loss_pct=9), pause(ts=at), decision())["limits"][0]["text"] == PAUSED[:-1]
+    for new in ({"month_loss_pct": 9}, {"month_loss_pct": None}, {"week_loss_pct": 9}, {"losing_sales_max": 9}):
         assert "buy up to 1 (NEE)" in plan_of(custom(**OWN), later(**new), pause(), decision())[1].lower().replace("nee", "NEE")
 
 
@@ -153,11 +155,31 @@ def page(*steps: str) -> dict:
     return json.loads(out)["rules"][0]
 
 
+FULL = [{"why": "rule", "symbols": [], "text": "All places for stocks are taken"}]
+AFTER = "2026-12-30 03:30:00+00"  # after the decision, before the open
+
+
 @needs_pg
 def test_all_places_taken_is_said_in_the_evening_too():
     """R54-WEB-2: two stocks held, two places, nothing sold: the push says "Nothing to sell or buy"."""
     two = custom(**{**OWN, "max_names": 2})
-    assert page(two, decision())["limits"] == [{"why": "places", "symbols": ["NEE"]}]
+    assert page(two, decision())["limits"] == FULL == page(two, later(AFTER, max_names=1), decision())["limits"]
     assert plan_of(two, decision())[0].startswith("Nothing to sell or buy")
     assert page(two, decision(("KO",)))["limits"] == [] == page(custom(**OWN), decision())["limits"]
-    assert page(two, later(max_names=3), decision())["limits"] == []  # the places of the day of the orders
+    assert page(two, later(AFTER, max_names=3), decision())["limits"] == []  # raised after the decision: in force at the open
+
+
+@needs_pg
+def test_a_custom_rule_may_hold_more_than_thirty():
+    held = {f"S{i}": 1 for i in range(30)}
+    dec = decision().replace('{"PFE": 1, "KO": 1}', json.dumps(held))
+    assert page(custom(**{**OWN, "max_names": 40}), dec)["limits"] == [] and page(dec)["limits"] == FULL == page(custom(**{**OWN, "max_names": 30}), dec)["limits"]
+    assert "Buy up to 1 (NEE)" in plan_of(custom(**{**OWN, "max_names": 40}), dec)[1]
+
+
+@needs_pg
+def test_the_evening_plan_names_what_the_rules_own_stop_sells():
+    stop = lambda **p: ev(EVENING, "multi_day_price_exit", {"strategy": RULE, "session": "2026-12-29", "fill_session": DAY, "sell": {"PFE": "stop_loss"}, **p})  # noqa: E731
+    assert page(decision(("KO",)), stop())["sell"] == [{"symbol": "KO", "why": "rank"}, {"symbol": "PFE", "why": "stop_loss"}]
+    for other in ({"fill_session": "2026-12-29"}, {"session": "2026-12-28"}, {"strategy": "other"}, {"sell": None}, {"sell": {}, "sell_part": {"PFE": "half_stop"}}):
+        assert page(decision(("KO",)), stop(**other))["sell"] == [{"symbol": "KO", "why": "rank"}]

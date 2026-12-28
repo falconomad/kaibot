@@ -40,7 +40,7 @@ import { DayChange} from "../components/Marks";
 import { ExtendedPot} from "../components/Extended";
 import { FreshNote } from "../components/Fresh";
 import { carryHoldText} from "../lib/plantoday";
-import { type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sortRows, totals, weightText } from "../lib/holdings";
+import { OWN_EXITS, OWN_EXITS_MORE, type HoldingRow, type SortDir, type SortKey, nearestSell, sectorName, sellShort, sellsLine, sortRows, totals, weightText } from "../lib/holdings";
 import { useLayout } from "../lib/useLayout";
 import { DAY_STOPS, noTrades, cashLine, ruleAndPrices, soldLine, soldNewest, type NextOrder, type Open, PHONE_SORTS, type PhoneSort, SOLD_PAGE, TRADES_PAGE, holdingFacts, nextClose, openKey, openRowWords, pagerText, pctOf, phoneOrder, secOf, dayListHidden, stopWords } from "../lib/portfolioview";
 import { HOLDING_STOP } from "../lib/stopfacts";
@@ -90,7 +90,7 @@ export function Positions() {
             {/* #1324: from 761 px a table (pos-table); phones keep the rows (pos-rows) */}
             {/* P7-15 (#1678): only the layout this width shows is drawn (lib/useLayout) */}
             {only === "cash" && pot !== null && <p className="muted num">{cashLine(pot - invested)}</p>}
-            {layout !== "phone" && <HoldingsTable rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} invested={invested} more={only === null ? more : null} multiRule={multiRule} onOpen={openSheet} />}
+            {layout !== "phone" && <HoldingsTable prices={stops?.prices} rows={tableRows.filter((r) => inFilter(only, open.find((o) => openKey(o) === r.key) ? secOf(open.find((o) => openKey(o) === r.key)!) : null))} pot={pot} invested={invested} more={only === null ? more : null} multiRule={multiRule} onOpen={openSheet} />}
             {/* S7-19 (#1655): phones sort the rows by value, today's change or the result since bought */}
             {layout !== "wide" && <div className="phone-only pos-list"><div className="lc-head"><h2 id="stocks-h">Stocks</h2>
               {open.length > 1 && <label className="pos-sort"><span className="sr-only">Sort by</span>
@@ -191,7 +191,7 @@ const COLS: { key: SortKey | null; label: string; num?: boolean }[] = [
 /** #1324: the holdings as a table on desktop and tablet: sortable by any figure (buttons in real column headers with
  *  aria-sort), a total row equal to the header's invested amount, and a cash row. A row opens the
  *  same sheet as a phone row. */
-function HoldingsTable({ rows, pot, invested, more, multiRule, onOpen }: { /** what was bought since the last close: it has no row yet (R5-APP-1) */ more: { value: number; gain: number } | null; rows: HoldingRow[]; pot: number | null; /** of all holdings, whatever the filter shows */ invested: number; multiRule: boolean; onOpen: (key: string) => void }) {
+function HoldingsTable({ rows, pot, invested, more, multiRule, prices, onOpen }: { /** the rule also sells at a price of its own */ prices?: boolean; /** what was bought since the last close: it has no row yet (R5-APP-1) */ more: { value: number; gain: number } | null; rows: HoldingRow[]; pot: number | null; /** of all holdings, whatever the filter shows */ invested: number; multiRule: boolean; onOpen: (key: string) => void }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({ key: "weight", dir: "descending" });
   const list = sortRows(rows, sort.key, sort.dir);
   const t0 = totals(rows, pot, invested), value = t0.value + (more?.value ?? 0);
@@ -201,8 +201,8 @@ function HoldingsTable({ rows, pot, invested, more, multiRule, onOpen }: { /** w
     <div className="pos-table-wrap">
       <table className="list pos-table" aria-label="Open positions">
         <thead><tr>{COLS.map((c) => (
-          <th key={c.label} className={c.num ? "r" : undefined} aria-sort={c.key && sort.key === c.key ? sort.dir : undefined} scope="col">
-            {c.key ? <button type="button" className="th-sort" onClick={() => press(c.key!)}>{c.label}<span aria-hidden="true">{sort.key === c.key ? (sort.dir === "descending" ? " ▾" : " ▴") : ""}</span></button> : c.label}
+          <th key={c.label} className={c.num ? "r" : undefined} title={!c.key && prices ? `Or ${OWN_EXITS}` : undefined} aria-sort={c.key && sort.key === c.key ? sort.dir : undefined} scope="col">
+            {c.key ? <button type="button" className="th-sort" onClick={() => press(c.key!)}>{c.label}<span aria-hidden="true">{sort.key === c.key ? (sort.dir === "descending" ? " ▾" : " ▴") : ""}</span></button> : prices ? "Sells when (by its place and trend)" : c.label}
           </th>))}</tr></thead>
         <tbody>
           {list.map((r) => (
@@ -312,10 +312,10 @@ export function BookSheet({ o, b, exp, exits, prices, live }: { o: Pick<Extract<
         {live && v.day !== null && v.dayPct !== null && <FactRow icon="gauge" tone="blue" k="Today"><Tick value={v.day} className={tone(v.day)}>{signedMoney(v.day)} · {pct(v.dayPct)}</Tick></FactRow>}
         {/* a stop that is not in place is never folded away */}
         {!stop.folded && <ListRow icon="warn" tone={stop.bad ? "red" : "amber"} title={HOLDING_STOP} sub={<span className={stop.bad ? "loss" : undefined}>{stop.text}</span>} />}
-        {rs.length > 0 && <FoldRow icon="out" tone="amber" title="Sells when" sub={near ? `${near.met ? "Met: " : ""}${sellShort(near)}` : undefined}>
+        {(rs.length > 0 || prices) && <FoldRow icon="out" tone="amber" title="Sells when" sub={sellsLine(near, prices)}>
           {/* W4-08 (#1223): these are the readings of one decision, dated, not of now */}
           {readingsAsOf(rs) && <p className="muted" data-note="readings-as-of">{readingsAsOf(rs)}</p>}
-          <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}</ul></FoldRow>}
+          <ul className="sell-when">{rs.map((r) => <li key={r.code} className={r.met ? "met" : ""}>{r.met && <b>Met: sells at the next close. </b>}{r.text}</li>)}{prices && <li>{OWN_EXITS_MORE}</li>}</ul></FoldRow>}
         {exp && <ExperimentRow e={exp} />}
         <FoldRow icon="list" tone="blue" title="More about the holding" sub="Sector, weight, how it leaves">
           <div className="kv">

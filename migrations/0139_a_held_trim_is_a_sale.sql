@@ -1,4 +1,4 @@
--- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1, R52-PHONE-2, R53-WEB-1, R54-PHONE-1 and R54-WEB-2): a trim that was held back is called a sale, the sale of a
+-- 0139 (frontend, 28 Dec 2026; audit loop, R52-PHONE-1, R52-PHONE-2, R53-WEB-1, R54-PHONE-1, R54-WEB-2 and the check of round 55): a trim that was held back is called a sale, the sale of a
 -- part is not promised for the next session, and the evening plan names no buy that the rule's own limit has paused.
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -18,9 +18,12 @@
 --    leaves the unknown reason out and names the buys as before; an older engine reports no such pause.
 --    Not when the owner has changed these limits since the last close: the new ones are in force at the next open.
 -- 4) `kaibot.plan_limits` (0137's body): with every place taken and nothing to sell, Activity offered buys that the notification rightly does
---    not name. The evening says the reason too: {"why": "places", "symbols": [...]}. `kaibot.plan_places` (0133's body) counts the places of
---    the rule's version on the day of the orders, so a number of stocks changed in the evening counts.
--- The reminder at 15:40 New York names the pause of 3) in the same words. Every other text is the same to the byte. Six functions; their signatures and rights stay. No table, index or column.
+--    not name. The evening says the reason too, in the form of 3) with "All places for stocks are taken" (an older website or app leaves it out).
+--    Not when the owner has raised the number of stocks since: the new one is in force at the next open.
+-- 5) `kaibot.notify_places` (0127's body): a Custom rule may hold up to 50 stocks; the notifications counted at most 30 places.
+-- 6) `public.kb_multiday_plan` (0133's body): what the rule's own stop loss, take profit or longest hold sells at that close is among the sales of
+--    the evening plan, as the notification says since 0127. Activity said "Sell none".
+-- The reminder at 15:40 New York names the pause of 3) in the same words. Every other text is the same to the byte. Seven functions; their signatures and rights stay. No table, index or column.
 --
 -- On a database with rows of today: nothing is said again.
 -- Changes no order, size, price or stop. Creates no trial.
@@ -564,21 +567,19 @@ language sql immutable set search_path = '' as $$
     from (select kaibot.notify_names(array(select u.s from jsonb_array_elements_text(x->'symbols') with ordinality u(s, o) order by u.o)) as names, jsonb_array_length(x->'symbols') as n) s
 $$;
 
--- ---------- 5) the free places, by the rule's version of the day of the orders: 0133's body ----------
-create or replace function kaibot.plan_places(p_event bigint) returns int
-language sql stable security definer set search_path = '' as $$
-  select greatest(0, kaibot.notify_places(e.run_id, greatest(e.ts, (kaibot.notify_day_in(e.payload->>'fill_session') + time '09:30') at time zone 'America/New_York'))  -- 0139: the version in force on the day of the orders
-          
-           - (select count(*) from jsonb_object_keys(case when jsonb_typeof(e.payload->'held') = 'object' then e.payload->'held' else '{}'::jsonb end))::int
-           + (select count(*) from (
-                select jsonb_object_keys(case when jsonb_typeof(e.payload->'sell') = 'object' then e.payload->'sell' else '{}'::jsonb end)
-                union
-                select jsonb_object_keys(x.payload->'sell') from kaibot.event x
-                 where x.run_id = e.run_id and x.type = 'multi_day_price_exit' and x.payload->>'strategy' = e.payload->>'strategy'
-                   and x.payload->>'fill_session' = e.payload->>'fill_session' and x.payload->>'session' is not distinct from e.payload->>'session'
-                   and jsonb_typeof(x.payload->'sell') = 'object') s)::int)
-    from kaibot.event e where e.id = p_event
-$$;
+-- ---------- 5) how many stocks a run may hold: 0127's body ----------
+create or replace function kaibot.notify_places(p_run bigint, p_at timestamptz) returns int
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  own int;
+begin
+  begin
+    own := (public.kb_engine_run_profile(p_run, p_at)->'effective'->>'max_names')::numeric::int;
+  exception when others then
+    own := null;
+  end;
+  return coalesce(case when own > 0 then own end, (select c.max_names from kaibot.notify_config c));  -- 0139: a Custom rule may hold more than the levels' 30
+end $$;
 
 -- ---------- 6) all places taken, said in the evening too: 0137's body ----------
 create or replace function kaibot.plan_limits(p_event bigint, p jsonb, p_all boolean default false) returns jsonb
@@ -606,8 +607,10 @@ language sql stable security definer set search_path = '' as $$
      where p_all and w.list = 'cut' and w.kind not in ('data', 'other') and jsonb_typeof(e.d->'held') = 'object' and e.d->'held' ? w.s
   )
   select case
-    when p is null then coalesce(e.waits, case when e.n = 0 and exists (select 1 from cand)  -- 0139 (R54-WEB-2): nothing is sold and every place is taken
-      then jsonb_build_array(jsonb_build_object('why', 'places', 'symbols', (select jsonb_agg(c.s order by c.o) from cand c))) end)
+    when p is null then coalesce(e.waits, (  -- 0139 (R54-WEB-2): nothing is sold and every place is taken, also by the version in force at the open of the orders' day
+      select '[{"why": "rule", "symbols": [], "text": "All places for stocks are taken"}]'::jsonb from kaibot.event v
+       where v.id = p_event and e.n = 0 and exists (select 1 from cand)
+         and kaibot.notify_places(v.run_id, greatest(v.ts, (kaibot.notify_day_in(v.payload->>'fill_session') + time '09:30') at time zone 'America/New_York')) <= kaibot.notify_places(v.run_id, v.ts)))
     when e.d->>'risk_off' = 'true' then '[{"why": "weak", "symbols": []}]'::jsonb  -- 0137: known in the evening, and still the reason afterwards
     -- an engine that does not say why: a limit that was passed in the evening already
     when jsonb_typeof(p->'sizing') is distinct from 'object' then (
@@ -623,5 +626,107 @@ language sql stable security definer set search_path = '' as $$
     end
     from e
 $$;
+
+-- ---------- 7) the plan on Activity: 0133's body ----------
+create or replace function public.kb_multiday_plan(p_run bigint) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not kaibot.is_owner() then raise exception 'not authorised' using errcode = '42501'; end if;
+  return jsonb_build_object('rules', coalesce((
+    select jsonb_agg(r.obj order by r.rule) from (
+      select dec.rule, jsonb_build_object(
+        'rule', dec.rule,
+        'decided_after_close_of', dec.p->>'session',
+        'decided_at', dec.p->>'decided_at',
+        'fills_at_close_of', dec.p->>'fill_session',
+        'decides', coalesce((dec.p->>'decides')::boolean, false),
+        'sell', coalesce((select jsonb_agg(jsonb_build_object('symbol', s.key, 'why', s.value) order by s.key)
+                          from jsonb_each_text(coalesce(dec.p->'sell', '{}'::jsonb)
+                            -- 0139: what the rule's own lines (stop loss, take profit, longest hold) sell at that close, as the push says since 0127
+                            || coalesce((select jsonb_object_agg(k.key, k.value) from kaibot.event pe
+                                 cross join lateral jsonb_each_text(case when jsonb_typeof(pe.payload->'sell') = 'object' then pe.payload->'sell' else '{}'::jsonb end) k
+                                where pe.run_id = p_run and pe.type = 'multi_day_price_exit' and pe.payload->>'strategy' = dec.rule
+                                  and pe.payload->>'fill_session' = dec.p->>'fill_session' and pe.payload->>'session' is not distinct from dec.p->>'session'), '{}'::jsonb)) s), '[]'::jsonb),
+        'buy_candidates', coalesce(dec.p->'buy_candidates', dec.p->'buy', '[]'::jsonb),
+        'orders', coalesce((
+          select jsonb_agg(jsonb_build_object(
+              'symbol', t->>0, 'shares_now', (t->>1)::numeric, 'shares_target', (t->>2)::numeric,
+              'action', case when t->>3 in ('sell', 'resize', 'buy') then t->>3
+                             when (t->>2)::numeric = 0 then 'sell'
+                             when (t->>1)::numeric > 0 then 'resize' else 'buy' end,
+              'why', t->4,
+              'coid', sent.x->>'coid',
+              -- 0124: why an order of the plan was not sent, in the engine's words ([[symbol, why]])
+              'held', case when sent.x is null then (
+                select kaibot.plan_held(p_run, (dec.p->>'fill_session')::date, h->>1) from jsonb_array_elements(
+                    (case when jsonb_typeof(ord.p->'withheld') = 'array' then ord.p->'withheld' else '[]'::jsonb end)
+                    || (case when jsonb_typeof(ord.p->'skipped') = 'array' then ord.p->'skipped' else '[]'::jsonb end)) h
+                 where jsonb_typeof(h) = 'array' and h->>0 = t->>0 limit 1) end,
+              -- 0124 (R11-APP-1): the shares of it that were filled that day: `filled` is also said of the first of five
+              'filled_qty', (select sum((f.payload->>'qty')::numeric) from kaibot.event f where f.run_id = p_run and f.type = 'multi_day_fill'
+                             and f.payload->>'strategy' = dec.rule and f.payload->>'symbol' = t->>0
+                             and f.payload->>'side' = case when (t->>2)::numeric > (t->>1)::numeric then 'buy' else 'sell' end
+                             and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date = (dec.p->>'fill_session')::date),
+              'state', case
+                when exists (select 1 from kaibot.event f where f.run_id = p_run and f.type = 'multi_day_fill'
+                             and f.payload->>'strategy' = dec.rule and f.payload->>'symbol' = t->>0
+                             and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date = (dec.p->>'fill_session')::date)
+                  then 'filled'
+                when ord.p->'deferred' ? (t->>0) then 'deferred'
+                when sent.x->>'state' = 'rejected' then 'refused'
+                when sent.x->>'state' in ('canceled', 'expired') then 'canceled'
+                when sent.x->>'state' = 'filled' then 'filled'
+                when sent.x is not null then 'working'
+                else 'planned' end)
+            order by case when t->>3 = 'sell' then 0 else 1 end, t->>0)
+          from jsonb_array_elements(coalesce(plan.p->'targets', '[]'::jsonb)) t
+          left join lateral (select x from jsonb_array_elements(coalesce(ord.p->'sent', '[]'::jsonb)) x
+                             where x->>'symbol' = t->>0 limit 1) sent on true
+          where (t->>1)::numeric <> (t->>2)::numeric), '[]'::jsonb),
+        -- 0124 (R10-APP-1): the latest day on which the plan's buys were tried, its own or a later one. A day whose try says
+        -- word for word what the last one said has no event of its own (engine/live_daily.py `_said`)
+        'last', (select jsonb_build_object('session', l.s,
+            'sent', coalesce((select jsonb_object_agg(y.sym, y.st) from (
+                select distinct on (o->>'symbol') o->>'symbol' as sym, coalesce(o->>'state', '') as st
+                  from kaibot.event e cross join lateral jsonb_array_elements(coalesce(e.payload->'sent', '[]'::jsonb)) o
+                 where e.run_id = p_run and e.type = 'multi_day_orders' and e.payload->>'strategy' = dec.rule
+                   and e.payload->>'session' = l.s and o->>'side' = 'buy' and o->>'symbol' is not null
+                 order by o->>'symbol', e.id desc) y), '{}'::jsonb),
+            'held', coalesce((select jsonb_object_agg(h->>0, kaibot.plan_held(p_run, l.s::date, h->>1))
+                from (select e.payload as p from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_orders'
+                        and e.payload->>'strategy' = dec.rule and e.payload->>'session' = l.s order by e.id desc limit 1) w
+                cross join lateral jsonb_array_elements(
+                  (case when jsonb_typeof(w.p->'skipped') = 'array' then w.p->'skipped' else '[]'::jsonb end)
+                  || (case when jsonb_typeof(w.p->'withheld') = 'array' then w.p->'withheld' else '[]'::jsonb end)) h
+                where jsonb_typeof(h) = 'array' and h->>0 is not null), '{}'::jsonb),
+            'bought', coalesce((select jsonb_object_agg(b.sym, b.qty) from (
+                select f.payload->>'symbol' as sym, sum((f.payload->>'qty')::numeric) as qty from kaibot.event f
+                 where f.run_id = p_run and f.type = 'multi_day_fill' and f.payload->>'strategy' = dec.rule
+                   and f.payload->>'side' = 'buy' and f.payload->>'symbol' is not null
+                   and (coalesce(kaibot.results_ts(f.payload->>'ts'), f.ts) at time zone 'America/New_York')::date >= (dec.p->>'fill_session')::date
+                 group by 1) b), '{}'::jsonb))
+          from (select max(e.payload->>'session') as s from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_orders'
+                  and e.payload->>'strategy' = dec.rule and e.payload->>'session' >= dec.p->>'fill_session') l),
+        'skipped', coalesce((plan.p->>'skipped')::int, 0),
+        -- 0126: why buys that were decided got no order (R15-APP-4, R15-APP-6)
+        'paused', kaibot.plan_pause(plan.p), 'unaffordable', to_jsonb(kaibot.plan_unaffordable(plan.p)),
+        -- 0127: the buys the rule's "orders at most" limit left out
+        'over_orders_max', to_jsonb(kaibot.plan_over_orders_max(plan.p)),
+        -- 0133: the buys that a limit left no room for; before the plan, what is known in the evening
+        'limits', coalesce(kaibot.plan_limits(dec.id, plan.p, true), '[]'::jsonb),
+        'note', case when plan.p is null then 'sized at 09:00 ET on the fill session' else plan.p->>'note' end
+      ) as obj
+      from (select distinct on (e.payload->>'strategy') e.payload->>'strategy' as rule, e.payload as p, e.id
+            from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_decision'
+            order by e.payload->>'strategy', (e.payload->>'session')::date desc, e.id desc) dec
+      left join lateral (select e.payload as p from kaibot.event e where e.run_id = p_run and e.type = 'multi_day_plan'
+                         and e.payload->>'strategy' = dec.rule and e.payload->>'session' = dec.p->>'fill_session'
+                         order by e.id desc limit 1) plan on true
+      left join lateral (select e.payload as p from kaibot.event e where e.run_id = p_run
+                         and e.type = 'multi_day_orders' and e.payload->>'strategy' = dec.rule
+                         and e.payload->>'session' = dec.p->>'fill_session'
+                         order by e.id desc limit 1) ord on true
+    ) r), '[]'::jsonb));
+end $$;
 
 commit;

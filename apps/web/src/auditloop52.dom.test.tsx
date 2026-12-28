@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { unfilledFrom, unfilledNext } from "./lib/unfilled";
 import { planView } from "./lib/activityview";
+import { sellsLine } from "./lib/holdings";
 import { parsePlan, sellWhen } from "./lib/multiday";
 import { nextAction, type NextInput } from "./lib/nextaction";
 import { mayBuy } from "./lib/planwords";
@@ -70,8 +71,18 @@ describe("round 54", () => {
     expect(sellWhen([{ ...row, met: true }])[0]).toMatchObject({ met: true, text: "Ranked 8 of 14: sells when outside the top 7" });
   });
   it("R54-WEB-2: with all places taken Activity names no buy", () => {
-    const [p] = parsePlan({ rules: [{ rule: "own_rule", decided_after_close_of: "2026-12-15", fills_at_close_of: "2026-12-16", orders: [], sell: [], buy_candidates: ["NEE", "UNH"], note: "sized at 09:00", limits: [{ why: "places", symbols: ["NEE", "UNH"] }] }] });
+    const [p] = parsePlan({ rules: [{ rule: "own_rule", decided_after_close_of: "2026-12-15", fills_at_close_of: "2026-12-16", orders: [], sell: [], buy_candidates: ["NEE", "UNH"], note: "sized at 09:00", limits: [{ why: "rule", symbols: [], text: "All places for stocks are taken" }] }] });
     expect(planView(p).line).toMatch(/^nothing to sell · no buys: all places for stocks are taken · sizes may be adjusted at the close of Wed 16 Dec/);
-    expect(mayBuy(p)).toMatchObject({ names: [], text: ["NEE, UNH are not bought: all places for stocks are taken."] });
+    expect(mayBuy(p)).toMatchObject({ names: [], text: ["All places for stocks are taken."] });
+  });
+});
+
+describe("R55-WEB-1: the rule's own exits stand beside the decision's readings", () => {
+  const near = sellWhen([{ code: "rank", reading: 3, threshold: 9, of: 14, met: false, as_of: "2026-12-17" }])[0];
+  it("in the line, also without readings; nothing for a rule without them", () => {
+    expect(sellsLine(near, true)).toBe("rank 3 of 14 · out past 9, or at your rule's own stop, profit or time limit");
+    expect(sellsLine(null, true)).toBe("at your rule's own stop, profit or time limit");
+    expect(sellsLine(near, false)).toBe("rank 3 of 14 · out past 9");
+    expect(sellsLine(null)).toBeUndefined();
   });
 });

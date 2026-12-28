@@ -81,8 +81,9 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # the line is back with the day's plan asked too (R52-PHONE-1)
     ("0139", "kaibot.notify_handle"): (2, "a held trim is a sale; the rule's own pause leaves the sizes"),
     ("0139", "kaibot.notify_order_text"): (2, "the sale of a part of a holding (R52-PHONE-2)"),
-    ("0139", "kaibot.plan_places"): (1, "the places of the rule's version on the day of the orders (R54-WEB-2)"),
     ("0139", "kaibot.plan_limits"): (1, "all places taken, said in the evening (R54-WEB-2)"),
+    ("0139", "kaibot.notify_places"): (1, "a Custom rule may hold more than the levels' 30 stocks"),
+    ("0139", "public.kb_multiday_plan"): (1, "the evening's sales by the rule's own lines"),
 }
 
 

@@ -82,10 +82,8 @@ const limitText = (l: Limit) => isWeak(l) ? WAS_WEAK : `Not ${l.add ? "added to"
 export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string; /** the row's words for no buy at all */ why?: string } {
   const ls = p.limits ?? [], all = ls.some((l) => l.why !== "sector");
   const own = ls.find((l) => l.text)?.text;
-  if (own) return { names: [], why: own.charAt(0).toLowerCase() + own.slice(1), text: [`${own}.`] }; // R53-WEB-1: "Your rule paused buying: the pot fell 2% or more this month"
+  if (own) return { names: [], why: own.charAt(0).toLowerCase() + own.slice(1), text: [`${own}.`] }; // R53-WEB-1: "Your rule paused buying: the pot fell 2% or more this month", or "All places for stocks are taken"
   if (ls.some(isWeak)) return { names: [], why: "the market is weak", text: ["The market is weak: the rule buys nothing new."] };
-  const full = ls.find((l) => l.why === "places")?.symbols; // R54-WEB-2 (0139): nothing is sold and no place is free, as the push says
-  if (full) return { names: [], why: "all places for stocks are taken", text: [`${some(full)} ${full.length > 1 ? "are" : "is"} not bought: all places for stocks are taken.`] };
   if (ls[0]?.resize) return { names: p.buySoon ?? [], text: [], room: "the size changes make room" };
   return { names: all ? [] : (p.buySoon ?? []).filter((s) => !ls.some((l) => l.symbols.includes(s))),
     text: ls.map(({ why, symbols: { length: n }, symbols, pct, max }) => `${some(symbols)} ${n > 1 ? "are" : "is"} not bought while ${why === "stocks" ? `stocks are ${pct}% of the pot and the limit is ${max}%.`
