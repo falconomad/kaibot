@@ -60,3 +60,33 @@ def test_the_market_filter_off_in_the_latest_send_is_reported(tmp_path, monkeypa
     a.eng.journal.append("md_send", {"run_id": a.rid + 1, "strategy": MD, "session": DAY2, "targets": [],
                                      "carry": {"risk_off": False}})
     assert d.market_filter_off() == [(MD, DAY2)]
+
+
+def test_a_decision_in_a_weak_market_is_reported_until_the_filter_is_read_again(tmp_path, monkeypatch):
+    """R50-WEB-1: such a decision names no buy, so no send has anything to carry and none reads the filter."""
+    a = DailyAccount(tmp_path, monkeypatch)
+    a.ticks(a.open1, 0, 30)
+    d, put = a.eng.daily, a.eng.journal.append
+
+    def decision(fill, off, rid=a.rid):
+        put("md_decision", {"run_id": rid, "strategy": MD, "session": "2020-01-01", "fill_session": fill,
+                            "target": {"weights": {}, "features": {"risk_off": True} if off else {}}})
+
+    decision(DAY1, True)
+    assert d.market_filter_off() == [(MD, DAY1)]
+    det = a.eng.trading_detail()
+    assert (det["trading_state"], det["entry_block"]) == ("active", "market_filter_off")
+    assert det["entry_block_why"].endswith("no new buys")
+    # an evening without a decision, another run's one, and a send that read nothing or could not read: nothing new
+    put("md_decision", {"run_id": a.rid, "strategy": MD, "session": DAY1, "fill_session": DAY2, "target": None})
+    decision(DAY2, False, a.rid + 1)
+    put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": []})
+    put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": [],
+                    "carry": {"carried": [], "skipped": {}, "risk_off": False, "unread": "the daily prices"}})
+    assert d.market_filter_off() == [(MD, DAY1)]
+    # a later send that read it on ends it, a later decision too, and an older send does not bring it back
+    put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": [], "carry": {"risk_off": False}})
+    assert d.market_filter_off() == []
+    put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": [], "carry": {"risk_off": True}})
+    decision(DAY2, False)
+    assert d.market_filter_off() == [] and a.eng.trading_detail()["entry_block"] is None

@@ -322,6 +322,7 @@ class _Momentum:
                                     "resize": resize,
                                     "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session)),
                                     "not_buyable": not_buyable,
+                                    **({"risk_off": True} if weak else {}),  # R50-WEB-1: why `buy` is empty
                                     **({} if fit is None else {"passed_checks": len(best)}),
                                     **({"market_weak": True, "market_action": self.market_action}
                                        if weak and self.market_action != "stop_buying" else {}),

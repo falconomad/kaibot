@@ -1570,6 +1570,7 @@ class LiveDaily:
                                               # #229, reporting only: the dashboard's plan, sell readings, sectors
                                               "decided_at": now.isoformat(), "held": holdings,
                                               "buy_candidates": buy[:60],
+                                              **({"risk_off": True} if tl and tl.features.get("risk_off") else {}),
                                               "ranked": tl.features.get("ranked") if tl else None,
                                               "sell_when": dict(tl.features.get("sell_when") or {}) if tl else {},
                                               "sectors": {s: data.sector.get(s) for s in [*holdings, *buy[:60]]},
@@ -4096,10 +4097,11 @@ class LiveDaily:
         return out
 
     def market_filter_off(self) -> list[tuple[str, str]]:
-        """#446 (heartbeat `entry_block`): the active rules of this run whose latest send found the market filter
-        off (SPY below its 200-day average at the close before it: `carry.risk_off` or, for a late send,
-        `late.risk_off` of the journalled `md_send`), each with that send's session. A send that read nothing about
-        the filter (a decision's own fill session, nothing short to carry) says nothing: not listed. Reads only."""
+        """#446 (heartbeat `entry_block`): the active rules of this run that read the market filter as off (SPY below
+        its 200-day average) when they last read it, each with the session that reading was for. A send reads it
+        for its carried or late buys (`carry.risk_off`, `late.risk_off` of the journalled `md_send`), a decision for
+        its new ones (R50-WEB-1: `features.risk_off` of its target). The later of the two counts; a send that read
+        nothing about the filter (nothing short to carry, prices unread) leaves the decision's word. Reads only."""
         rid = self.account.run_id()
         if rid is None:
             return []
@@ -4107,11 +4109,20 @@ class LiveDaily:
         for b in self._entries("md_send"):
             if b.get("run_id") == rid:
                 latest[str(b.get("strategy"))] = b
+        decided = {str(b.get("strategy")): b for b in self._entries("md_decision")
+                   if b.get("run_id") == rid and b.get("target")}
         out = []
         for r in self.active():
-            b = latest.get(r.name)
-            if b is not None and any(isinstance(b.get(k), dict) and b[k].get("risk_off") for k in ("carry", "late")):
-                out.append((r.name, str(b.get("session"))))
+            b, d = latest.get(r.name) or {}, decided.get(r.name) or {}
+            read = [b[k] for k in ("carry", "late") if isinstance(b.get(k), dict) and "risk_off" in b[k]
+                    and not (b[k].get("unread") or b[k].get("error"))]
+            session, fill = str(b.get("session")), str(d.get("fill_session"))
+            if read and (not d or session >= fill):
+                off, on = any(x["risk_off"] for x in read), session
+            else:
+                off, on = bool(((d.get("target") or {}).get("features") or {}).get("risk_off")), fill
+            if off:
+                out.append((r.name, on))
         return out
 
     def reported_hold(self) -> tuple[str, str] | None:

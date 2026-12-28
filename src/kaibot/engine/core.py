@@ -1264,9 +1264,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         no new position may be opened now as a short code (engine/state.py `BLOCK_CODES`), or None, with its words
         in `entry_block_why`. Only when nothing in the engine blocks: a hold of every buy that the daily path keeps
         itself (`LiveDaily.reported_hold`, engine/state.py `REPORTED_HOLDS`; the state stays active), else
-        `market_filter_off` when the latest send of a multi-day rule of this run found the market filter off (its
-        carried buys held back; the daily path's `market_filter_off`). Reads only; a part that cannot be read is left
-        out, never guessed."""
+        `market_filter_off` when a multi-day rule of this run last read the market filter as off (it then buys
+        nothing new and holds carried buys back; the daily path's `market_filter_off`). Reads only; a part that cannot
+        be read is left out, never guessed."""
         out: dict = {}
         try:
             out["trading_state"] = self.trading_state().state.value
@@ -1279,7 +1279,7 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 if hit:
                     r = ("market_filter_off", "market filter off: " + "; ".join(
                         f"{rule} (read at the close before {session})" for rule, session in hit)
-                         + ": carried buys on hold")
+                         + ": no new buys")
             out["entry_block"], out["entry_block_why"] = (r[0], r[1]) if r is not None else (None, None)
         except Exception:
             log.exception("trading state unreadable (heartbeat)")
