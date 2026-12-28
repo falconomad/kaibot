@@ -180,7 +180,7 @@ describe("the Settings card", () => {
     expect(text()).not.toContain("still come");
     await activate(button("Save")); await settle();
     expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ categories: [] }));
-    expect(text()).toContain("Saved. Every kind is off, so nothing comes to this device.");
+    expect(text()).toContain("Saved. Every kind is off: only a rule with “Tell me when it trades” still sends its message.");
     await unmount();
   });
   it("#1622: the rule-test kind is listed and on; a device whose stored list lacks it shows it off, and saving keeps her choice", async () => {
