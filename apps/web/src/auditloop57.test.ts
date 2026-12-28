@@ -66,11 +66,18 @@ describe("round 64", () => {
     expect(says("2027-01-07", "2027-01-08T00:30:00Z", { next_fill: "2027-01-07", ...sent("2027-01-06") })).toContain("not reported them yet"); // Wednesday's orders went out, then the day became Thursday
     for (const at of ["2027-01-15T00:30:00Z", "2027-01-15T17:00:00Z", "2027-01-21T00:30:00Z"])
       expect(says("2027-01-14", at, { rhythm: "monthly", next_fill: "2027-01-04", ...sent("2026-12-01") })).toContain("not reported them yet");
+    expect(says("2027-01-06", "2027-01-07T17:30:00Z")).toContain("not reported them yet"); // the market is open: the engine has looked again
     expect(says("2027-01-11", "2027-01-12T00:30:00Z")).toContain("made up"); expect(says("2027-01-12", "2027-01-13T00:30:00Z")).toContain("not reported them yet");
   });
   it("R65-WEB-1: a late decision that only buys lists its buys, not the empty plan of the missed day", () => {
     const [p] = parsePlan({ rules: [{ rule: "trend_momentum", decides: true, decided_after_close_of: "2027-01-05", fills_at_close_of: "2027-01-06", orders: [], sell: [], buy_candidates: ["KO", "PG"], note: "no decision" }] });
     expect([p.sized, p.buySoon, p.note]).toEqual([false, ["KO", "PG"], null]);
+  });
+  it("R66-WEB-1: an order of the week before in the missed day's plan is not the late decision's", () => {
+    const of = (decided_at: string) => parsePlan({ rules: [{ rule: "trend_momentum", decides: true, decided_at, decided_after_close_of: "2027-01-05", fills_at_close_of: "2027-01-06", sell: [{ symbol: "ABT", why: "rank" }], buy_candidates: ["PLD"], note: null,
+      orders: [{ symbol: "SPG", action: "resize", shares_now: 9, shares_target: 8, state: "planned" }] }] })[0];
+    const late = of("2027-01-07T14:31:00+00:00"), usual = of("2027-01-06T00:45:00+00:00"); // the usual one: Tuesday evening in New York
+    expect([late.orders, late.sized, late.sellSoon]).toEqual([[], false, ["ABT"]]); expect([usual.orders.map((x) => x.symbol), usual.sized]).toEqual([["SPG"], true]);
   });
   it("R64-PHONE-1: the next decision's day is the viewer's, as its clock", () => {
     const of = (iso: string, tz: string) => nextDecisionShort({ multi_day: { book: "open", rules: { trend_momentum: { next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30" } } } } }, Date.parse(iso), tz);
