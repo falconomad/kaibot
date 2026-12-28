@@ -2310,12 +2310,13 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
             return
         # QA-Ops on #342: the plan is kept for the session, so a rewrite after another sleeve's fill (`_md_rows`
         # without a plan) never drops a planned buy the target loop sends on a later tick (the send hook runs once
-        # per rule and session). The close forgets it (`_close_ledger`).
-        day, kept = getattr(self, "_md_plan", (None, {}))
-        plan = dict(kept) if day == today else {}
+        # per rule and session). The close forgets it (`_close_ledger`). R47-WEB-1: of this run only (a new run may
+        # start in the same session)
+        of, kept = getattr(self, "_md_plan", (None, {}))
+        plan = dict(kept) if of == (today, self._rid()) else {}
         for sym, q in planned.items():
             plan[(strategy, sym)] = max(plan.get((strategy, sym), 0.0), float(q))
-        self._md_plan = (today, plan)
+        self._md_plan = ((today, self._rid()), plan)
         self._md_rows(today, "daily-path buys about to be sent", plan)
 
     def _md_pending(self, today: date) -> dict[tuple[str, str], float]:
@@ -2331,6 +2332,19 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
                 out[(r.strategy, r.symbol)] = out.get((r.strategy, r.symbol), 0.0) + left
         return out
 
+    def _md_still_planned(self, today: date, planned: Mapping[tuple[str, str], float] | None) -> Mapping | None:
+        """R47-WEB-1: while the whole book is being sold ("Sell everything", a new run, the book's own end line) no
+        buy goes out any more, so a planned buy counts no longer: it brought a stock back that had just been sold, as
+        a holding opened today. What the venue may still fill or has filled unbooked is in `_md_pending`. Kept: a buy
+        of today called lost, a guess the venue may still fill (as `commands._om_unsettled`)."""
+        if not planned or not (self._cmd_waiting or self.daily.account.book_ended()):
+            return planned
+        om = getattr(self.daily, "om", None)
+        lost = {(r.strategy, r.symbol) for r in (om.orders.values() if om is not None else ())
+                if r.session == str(today) and r.side == "buy" and str(r.state) == "rejected"
+                and str(r.reason or "").startswith("lost")}
+        return {k: q for k, q in planned.items() if k in lost}
+
     def _md_rows(self, today: date, why: str, planned: Mapping[tuple[str, str], float] | None = None) -> None:
         """Today's ledger_position rows for the fail-safes, mid-session: each sleeve at its booked shares plus what
         today's daily buys may still add, at least a planned buy's target; a planned buy of a stock not held yet
@@ -2340,8 +2354,9 @@ class Engine(BookRisk, Flatten, Commands, Bookkeeping, CorporateActions):
         if b is None:
             return
         if planned is None:  # QA-Ops on #342: the session's planned buys (`_md_positions_planned`) still count
-            day, kept = getattr(self, "_md_plan", (None, {}))
-            planned = kept if day == today else None
+            of, kept = getattr(self, "_md_plan", (None, {}))
+            planned = kept if of == (today, self._rid()) else None
+        planned = self._md_still_planned(today, planned)
         want = {k: sl.qty for k, sl in b.sleeves.items() if sl.qty > 1e-9}
         for k, q in self._md_pending(today).items():
             want[k] = want.get(k, 0.0) + q

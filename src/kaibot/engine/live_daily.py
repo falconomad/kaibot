@@ -706,6 +706,7 @@ class LiveDaily:
             return self.om  # no run: the open orders and fills are still managed
         if self.om is None or self._rid != rid:
             self._rid = rid
+            self._presend = {}  # R47-WEB-1: a new run of the same session gives the fail-safes its own planned buys
             self.om = OrderManager(self.broker, self.journal, self.now, run_id=rid, on_fill=self._on_fill,
                                    position=getattr(self.account, "ledger_qty", None),  # M9 1.11 (#436)
                                    gate=getattr(self.account, "trading_state", None))  # #446 step 3
