@@ -8,7 +8,7 @@ const MORE: Partial<Record<BlockCode | "unknown", string>> = {
   session_start_incomplete: `${NAME} could not finish the start of its day, so it buys nothing until it has. It tries again every minute. Sales still go out.`,
   config_refused: "The engine could not use your strategy settings, so it buys nothing new this session. Sales still go out.",
   data_check: "New buys are blocked until the daily prices pass their check again. Sales still go out. The block ends by itself once the prices are right.",
-  market_filter_off: "The market is weak by the rule's own measure (as a rule SPY below its 200-day average). So it buys nothing new, and buys left over from the last plan wait. Sales still go out.",
+  market_filter_off: "The market is weak (most often: SPY is below its 200-day average), so the rule buys nothing new, and buys left over from the last plan wait. Sales still go out.",
   positions_unread: "The engine could not read what the broker holds, so it buys nothing until it can. Sales still go out.",
   account_restricted: `${NAME} buys nothing while Alpaca restricts the paper account, and Alpaca may refuse sales too. Sign in at Alpaca, open the paper account and see why. ${NAME} looks again before it next sends orders.`,
   shorting_on: `${NAME} buys nothing while the paper account allows selling short. Sales still go out. To switch it off, run ./scripts/alpaca_no_shorting.sh on the Mac. ${NAME} looks again before it next sends orders.`,
