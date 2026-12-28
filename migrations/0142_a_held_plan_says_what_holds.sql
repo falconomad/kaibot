@@ -1,4 +1,4 @@
--- 0142 (frontend, 28 Dec 2026; audit loop, rounds 66 to 70): a plan notification held by quiet hours says what holds when they end,
+-- 0142 (frontend, 28 Dec 2026; audit loop, rounds 66 to 71): a plan notification held by quiet hours says what holds when they end,
 -- and "Orders done" waits for the whole of "Sell everything".
 --
 -- Status (applied or pending): docs/ops/migrations_pending.md.
@@ -11,12 +11,14 @@
 -- sent. With one stock halted the summary said "18 sold, all filled" minutes later. It now waits until all is sold, or until 25
 -- minutes after the close, and then says "not everything is sold yet".
 -- `kaibot.plan_known` (0139's body, R70-PHONE-1): in a weak market a Custom rule with "Hold half" sells half of every stock; the plan said that
--- there is nothing to sell. It now says that the rule holds every stock at half its size. The website and the apps show the same words.
--- Three functions; their signatures and rights stay. No table, index or column. No key is new.
+-- there is nothing to sell. It now says that the rule holds every stock at half its size. The website and the apps show the same words;
+-- `kaibot.plan_limits` (0139's body, R71-PHONE-1) gives them also when the decision was made up late.
+-- Four functions; their signatures and rights stay. No table, index or column. No key is new.
 -- Changes no order, size, price or stop. Creates no trial.
 --
 -- Check after applying (read-only; the fingerprints of scripts/migration_body_check.py say the same):
---   select proname, prosrc like '%only the words%' or prosrc like '%s.selling%' or prosrc like '%hold_half%half its size%' from pg_proc where proname in ('notify_tick', 'notify_due', 'plan_known');  -- three times true
+--   select proname, prosrc like '%only the words%' or prosrc like '%s.selling%' or prosrc like '%hold_half%half its size%' or prosrc like '%''no decision''%' from pg_proc
+--    where proname in ('notify_tick', 'notify_due', 'plan_known', 'plan_limits');  -- four times true
 
 begin;
 
@@ -371,7 +373,10 @@ begin
     open := '{}';
     waits := '[{"why": "weak", "symbols": []}]';
     -- 0142 (R70-PHONE-1): "Hold half" sells there too: half of every stock, at the first decision in a weak market
-    if public.kb_engine_run_profile(e.run_id, e.ts)->'effective'->>'market_action' = 'hold_half' and exists (
+    -- (R71-WEB-1: by the version the engine decided with: the one in force at the last 09:30 open before it)
+    if public.kb_engine_run_profile(e.run_id, greatest(((e.p->>'session')::date + time '09:30') at time zone 'America/New_York',
+         case when (e.ts at time zone 'America/New_York')::time >= '09:30' then ((e.ts at time zone 'America/New_York')::date + time '09:30') at time zone 'America/New_York' end)
+       )->'effective'->>'market_action' = 'hold_half' and exists (
          select 1 from jsonb_object_keys(case when jsonb_typeof(e.p->'held') = 'object' then e.p->'held' else '{}'::jsonb end)) then
       waits := '[{"why": "rule", "symbols": [], "text": "The market is weak: your rule holds every stock at half its size and buys nothing new"}]';
     end if;
@@ -455,5 +460,51 @@ begin
 exception when others then  -- a row that cannot be read claims nothing
   open := named; waits := null;
 end $$;
+
+create or replace function kaibot.plan_limits(p_event bigint, p jsonb, p_all boolean default false) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with e as materialized (select ev.payload as d, kaibot.plan_places(ev.id) as n, (select k.waits from kaibot.plan_known(ev.id) k) as waits from kaibot.event ev where ev.id = p_event),
+  target as materialized (
+    select t->>0 as s, t->>3 as purpose from jsonb_array_elements(case when jsonb_typeof(p->'targets') = 'array' then p->'targets' else '[]'::jsonb end) t where jsonb_typeof(t) = 'array'
+  ), cand as (
+    select b.s, b.o from e, jsonb_array_elements_text(case when jsonb_typeof(e.d->'buy_candidates') = 'array' then e.d->'buy_candidates'
+                                                           when jsonb_typeof(e.d->'buy') = 'array' then e.d->'buy' else '[]'::jsonb end) with ordinality b(s, o)
+  ), why as (
+    select k.list, u.s, kaibot.limit_kind(w.key) as kind
+      from (values ('left_out'), ('cut')) k(list)
+      cross join lateral jsonb_each(case when jsonb_typeof(p->'sizing'->k.list) = 'object' then p->'sizing'->k.list else '{}'::jsonb end) w
+      cross join lateral jsonb_array_elements_text(case when jsonb_typeof(w.value) = 'array' then w.value else '[]'::jsonb end) u(s)
+     where not exists (select 1 from target t where t.s = u.s)
+       -- `cut` is a smaller size: a new stock was held back by it only when an outer limit cut it (`guard:`) and nothing else explains it
+       and (k.list = 'left_out' or exists (select 1 from e where e.d->'held' ? u.s)
+            or w.key like 'guard:%' and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p)))
+  ), out_ as (
+    select w.kind, c.s, c.o, false as add from why w join cand c on c.s = w.s cross join e
+     where w.kind is not null and (c.o <= e.n or p_all and e.n = 0 and w.kind = 'places' and not exists (select 1 from target t where t.purpose = 'buy'))
+    union all
+    select w.kind, w.s, 0, true from why w cross join e
+     where p_all and w.list = 'cut' and w.kind not in ('data', 'other') and jsonb_typeof(e.d->'held') = 'object' and e.d->'held' ? w.s
+  )
+  select case
+    -- 0142 (R71-PHONE-1): the empty plan of a day whose decision was made up late ("no decision") is no plan of this decision
+    when p is null or p->>'note' = 'no decision' then coalesce(e.waits, (  -- 0139 (R54-WEB-2): nothing is sold and every place is taken, also by the version in force at the open of the orders' day
+      select '[{"why": "rule", "symbols": [], "text": "All places for stocks are taken"}]'::jsonb from kaibot.event v
+       where v.id = p_event and e.n = 0 and exists (select 1 from cand)
+         and kaibot.notify_places(v.run_id, greatest(v.ts, (kaibot.notify_day_in(v.payload->>'fill_session') + time '09:30') at time zone 'America/New_York')) <= kaibot.notify_places(v.run_id, v.ts)))
+    when e.d->>'risk_off' = 'true' then '[{"why": "weak", "symbols": []}]'::jsonb  -- 0137: known in the evening, and still the reason afterwards
+    -- an engine that does not say why: a limit that was passed in the evening already
+    when jsonb_typeof(p->'sizing') is distinct from 'object' then (
+      select jsonb_agg(w - 'resize' || jsonb_build_object('symbols', y.l)) from jsonb_array_elements(e.waits) w
+        cross join lateral (select jsonb_agg(s order by o) as l from jsonb_array_elements_text(w->'symbols') with ordinality u(s, o)
+                             where not exists (select 1 from target t where t.s = u.s)
+                               -- the engine since 28 Dec writes no `sizing` either when every buy got its full size: then the pause or the order limit took it out
+                               and kaibot.plan_pause(p) is null and u.s <> all (kaibot.plan_over_orders_max(p))) y where y.l is not null)
+    else (select jsonb_agg(jsonb_build_object('why', g.kind, 'symbols', g.l) || case when g.add then '{"add": true}'::jsonb else '{}'::jsonb end
+              || case when g.kind = 'stocks' and e.waits->0->>'why' = 'stocks' then jsonb_build_object('pct', e.waits->0->'pct', 'max', e.waits->0->'max') else '{}'::jsonb end
+              order by g.add, g.o, g.kind)
+            from (select o.kind, o.add, min(o.o) as o, jsonb_agg(o.s order by o.o, o.s) as l from out_ o group by o.kind, o.add) g)
+    end
+    from e
+$$;
 
 commit;

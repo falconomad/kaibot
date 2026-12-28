@@ -108,7 +108,8 @@ COPIED = {
              "public.kb_book(bigint, date)": ("0132", "01b215c9f71e")},
     "0142": {"kaibot.notify_tick(timestamptz)": ("0120", "6a9f0d8b5cea"),
              "kaibot.notify_due(timestamptz)": ("0133", "edbb99925911"),
-             "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0139", "4d0008c8371b")},
+             "kaibot.plan_known(bigint, open text[], waits jsonb)": ("0139", "4d0008c8371b"),
+             "kaibot.plan_limits(bigint, jsonb, boolean)": ("0139", "35c223d96f32")},
 }
 
 
