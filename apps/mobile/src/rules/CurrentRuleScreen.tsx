@@ -7,7 +7,7 @@ import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { type BookLine, bookLine } from "@kaibot/shared/multiday";
-import { mtmCurve } from "@kaibot/shared/book";
+import { heldBook, mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
 import { busyBeat } from "@kaibot/shared/safetychecks";
@@ -183,9 +183,11 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
 
 function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { events?: Parameters<typeof nextAction>[0]["events"]; run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   const t = useTheme();
+  const book = useQuery({ queryKey: ["book", run.id], queryFn: () => api.book(run.id), enabled: run.kind === "paper", staleTime: STALE.daily });
   if (!overview) return <Bar w="60%" h={16} />;
+  const holds = heldBook(book.data, overview.ledger)?.positions.map((p) => p.symbol);
   const next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events, holds });
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
   if (!next) return <T tone="text2">{extra ? `${extra.charAt(0).toUpperCase()}${extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</T>;
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;

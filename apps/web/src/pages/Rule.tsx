@@ -29,7 +29,7 @@ import { experimentView } from "../lib/experimentwords";
 import { RETIRED_RULE, THEN_NEW } from "../lib/retired";
 import { busyBeat } from "../lib/safetychecks";
 import { bookLine } from "../lib/multiday";
-import { mtmCurve } from "../lib/book";
+import { heldBook, mtmCurve } from "../lib/book";
 import { dateWord } from "../lib/fmt";
 import { nextAction, saleAsked, sessionsFrom, etAt } from "../lib/nextaction";
 import { serverNow } from "../lib/serverclock";
@@ -274,9 +274,10 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
 
 function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { run: Run; overview: Overview | undefined; events?: Parameters<typeof nextAction>[0]["events"];
   next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
+  const holds = heldBook(useBook(run).book.data, overview?.ledger)?.positions.map((p) => p.symbol);
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events, holds });
   const off = !live && !asleep && !lost, next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
