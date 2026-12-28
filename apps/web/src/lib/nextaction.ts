@@ -93,7 +93,7 @@ export const pricesWait = (l: Late) => `the prices for ${dayText(l.session)} ${l
 // ---------------------------------------------------------------- the next action
 
 export interface NextInput {
-  run: { kind: string; status: string; unsure?: boolean; standard?: boolean };
+  run: { id?: number; kind: string; status: string; unsure?: boolean; standard?: boolean };
   /** the engine heartbeat's `detail` */
   detail: unknown;
   /** the engine chip (Shell.engineChip) */
@@ -105,6 +105,8 @@ export interface NextInput {
   calendar?: string[] | null;
   /** how many stocks the book holds */
   held?: number;
+  /** which, as held now; not given or null: not known (R50-PHONE-1: a refused sale that has gone through since is not tried again) */
+  holds?: readonly string[] | null;
   now?: number;
   /** the viewer's time zone (default: this device's); a viewer outside New York also sees the time in theirs (#887) */
   tz?: string;
@@ -212,7 +214,7 @@ export function nextAction(x: NextInput): string | null {
       const head = `Next: any orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
-    const again = refusedSales(x.events, name); // R49-WEB-1: a refused sale goes out at the next session, whatever comes after it
+    const again = refusedSales(x.events, run.id, x.holds, name); // R49-WEB-1: a refused sale goes out at the next session, whatever comes after it
     if (again && sendDay && sendDay > again.session && (!fill || again.session >= fill)) return `Next: the sale of ${again.names.join(", ")} is tried again ${at(sendDay)}`;
     const missing = Array.isArray(st?.short) ? st.short : [];
     if (state === "sent" && missing.length) {

@@ -23,7 +23,7 @@ import { closeState, oneStock, reconLine, reconcileFrom, unreadIn } from "./reco
 import { budgetText } from "./roomview";
 import { type Close, accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
-import { type StopFacts, holdingsLine } from "./stopfacts";
+import { type StopFacts, heldNames, holdingsLine } from "./stopfacts";
 import { endLine } from "./stopwords";
 import { decisionHead, decisionText } from "./nextdecision";
 
@@ -162,7 +162,7 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const rule = md?.rules.find((r) => !r.retired) ?? null;
   // R3-APP-2: what this run decided, never the engine's note of an evening that is no decision day (`last_decision`)
   const row = rule && obj(obj(md!.raw.rules)?.[rule.rule]), decided = date(obj(row?.standing)?.decided), last = decided ? `after the close of ${day(decided)}` : null;
-  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
+  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending, holds: heldNames(stops) }) : null;
   const rhythm = rule ? rhythmOf(rule.rule, row) : null;
   // R4-APP-6: the engine reports the decisions of the run that goes on; of a run that is over it says nothing, so no row
   const decision = rule && ["scheduled", "running", "paused"].includes(run.status) ? {

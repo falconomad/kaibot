@@ -118,10 +118,10 @@ describe("the engine's own entry block", () => {
     expect(of("halted")).toEqual(["selling_only", "red", true, "a safety halt is in force"]);
     expect(of("daily_stop")).toEqual(["selling_only", "red", false, "daily stop reached"]); // it ends by itself with the session
   });
-  it("the market filter: Holding, carried buys wait, and the tooltip says nothing else is blocked", () => {
+  it("the market filter: Holding, and the tooltip says that the rule buys nothing new", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));
     expect(tradingLine(x)).toBe("Holding — market filter off");
-    expect(stateDetail(x)).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
+    expect(stateDetail(x)).toBe("The market is weak (most often: SPY is below its 200-day average), so the rule buys nothing new, and buys left over from the last plan wait. Sales still go out.");
   });
   it("an unknown reason: a code this page has no words for, or 'reducing only' with no code at all", () => {
     for (const d of [blocked("solar_flare", "solar_flare: x_ray_class M5"), { trading_state: "reducing_only", entry_block: null, entry_block_why: null }]) {

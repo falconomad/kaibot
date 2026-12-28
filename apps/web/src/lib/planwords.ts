@@ -74,11 +74,14 @@ const LIMIT: Record<string, [string, string]> = {
   sector: ["its sector was at the limit", "The limit for one sector was reached."], places: ["all places were taken", "All places for stocks were taken."],
   market: ["the market was weak", "The rule buys nothing while the market is weak."], loss: ["a limit was reached", "The limit for a loss overnight was reached."],
   one: ["a limit was reached", "The limit for one stock was reached."], trade: ["too little is traded", "Too little is traded for an order of this size."], data: ["price data was missing", "The price data was not complete."] };
-const limitText = (l: Limit) => `Not ${l.add ? "added to" : "bought"}: ${some(l.symbols)}. ${l.pct ? `Stocks were ${l.pct}% of the pot, the limit is ${l.max}%.` : LIMIT[l.why]?.[1] ?? "A limit of the rule left no room."}`;
+/** R50-WEB-1: the market is weak, so the decision names no buy at all (0137). */
+const isWeak = (l: Limit) => l.why === "weak", WAS_WEAK = "The market was weak: the rule bought nothing new.";
+const limitText = (l: Limit) => isWeak(l) ? WAS_WEAK : `Not ${l.add ? "added to" : "bought"}: ${some(l.symbols)}. ${l.pct ? `Stocks were ${l.pct}% of the pot, the limit is ${l.max}%.` : LIMIT[l.why]?.[1] ?? "A limit of the rule left no room."}`;
 /** Before the orders: the names it may still buy, and why the others are not bought as things stand. `room`: a limit is passed, but in a week
  *  that adjusts sizes the trims go first and can make room, so no buy is called off (the push: 0133 kaibot.limit_words). */
-export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string } {
+export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string; /** the row's words for no buy at all */ why?: string } {
   const ls = p.limits ?? [], all = ls.some((l) => l.why !== "sector");
+  if (ls.some(isWeak)) return { names: [], why: "the market is weak", text: ["The market is weak: the rule buys nothing new."] };
   if (ls[0]?.resize) return { names: p.buySoon ?? [], text: [], room: "the size changes make room" };
   return { names: all ? [] : (p.buySoon ?? []).filter((s) => !ls.some((l) => l.symbols.includes(s))),
     text: ls.map(({ why, symbols: { length: n }, symbols, pct, max }) => `${some(symbols)} ${n > 1 ? "are" : "is"} not bought while ${why === "stocks" ? `stocks are ${pct}% of the pot and the limit is ${max}%.`
@@ -93,5 +96,5 @@ export function leftOut(p: Pick<Plan, "paused" | "unaffordable" | "overOrders" |
   const text = [...(limit ? [`Your rule had paused buying: its limit ${limit} was reached.`] : []),
     ...(over.length ? [`Not bought: ${over.join(", ")}: your rule's limit of orders a day.`] : []),
     ...(few.length ? [`Not bought: ${few.join(", ")}. One share costs more than the rule puts in a stock with this pot.`] : []), ...limits.map(limitText)];
-  return text.length ? { short: [limit ? "your rule had paused buying" : "", over.length ? `over your rule's limit of orders: ${some(over)}` : "", few.length ? `too dear for this pot: ${some(few)}` : "", ...limits.map((l) => (l.add ? "" : `${LIMIT[l.why]?.[0] ?? "a limit was reached"}: ${some(l.symbols)}`))].filter(Boolean).join(" · "), text } : null;
+  return text.length ? { short: [limit ? "your rule had paused buying" : "", over.length ? `over your rule's limit of orders: ${some(over)}` : "", few.length ? `too dear for this pot: ${some(few)}` : "", ...limits.map((l) => (l.add ? "" : isWeak(l) ? "the market was weak" : `${LIMIT[l.why]?.[0] ?? "a limit was reached"}: ${some(l.symbols)}`))].filter(Boolean).join(" · "), text } : null;
 }

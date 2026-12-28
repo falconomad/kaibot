@@ -76,6 +76,8 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # each of these lines is back with one more thing it counts (R48-WEB-1 and the review of 0135)
     ("0136", "public.kb_results"): (1, "shares bought before a split of the same day, in the shares of the sale"),
     ("0136", "kaibot.notify_order_text"): (2, "a fill that names no run"),
+    # the line is back behind the sentence for a weak market (R50-WEB-1)
+    ("0137", "kaibot.limit_words"): (1, "a week without buys because the market is weak"),
 }
 
 
