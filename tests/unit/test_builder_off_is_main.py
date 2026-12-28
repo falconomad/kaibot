@@ -17,10 +17,11 @@ from kaibot.engine.daily import momentum_limits
 from kaibot.strategies import momentum as mom
 
 data = _data
+# decisions and events: with R50-WEB-1's `risk_off`; without that field they are as before it
 MAIN = {
-    "trend_momentum": {"decisions": "e929116eaa976867", "plans": "44c81d2cb5d5eefa", "events": "b5cf0031d3253ff5",
+    "trend_momentum": {"decisions": "825864bf1950e450", "plans": "44c81d2cb5d5eefa", "events": "08d6fef31887d6da",
                        "orders": "6fdf9b4264a37a85", "fills": "f064fbff43177a78"},
-    "mom_12_1_band": {"decisions": "638bbf8761e7a4d7", "plans": "25c0d3d24dd269f3", "events": "2401a3690c42837d",
+    "mom_12_1_band": {"decisions": "e3d542d2ab8bef5f", "plans": "25c0d3d24dd269f3", "events": "aa3df5ee959e279f",
                       "orders": "68cdb1fc30266b74", "fills": "d5c0d279349926dd"},
 }
 RECORD_ONLY = {"took_s", "planned_at", "px", "sizing"}

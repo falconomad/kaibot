@@ -83,6 +83,10 @@ def test_a_decision_in_a_weak_market_is_reported_until_the_filter_is_read_again(
     put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": []})
     put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": [],
                     "carry": {"carried": [], "skipped": {}, "risk_off": False, "unread": "the daily prices"}})
+    # R51-WEB-2: nor does its own late send, which had no buy to read the filter for
+    put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY2, "late_of": DAY1,
+                    "targets": [["A", 0, "sell", "rank"]],
+                    "late": {"of": DAY1, "skipped": {}, "risk_off": False, "due": []}})
     assert d.market_filter_off() == [(MD, DAY1)]
     # a later send that read it on ends it, a later decision too, and an older send does not bring it back
     put("md_send", {"run_id": a.rid, "strategy": MD, "session": DAY1, "targets": [], "carry": {"risk_off": False}})

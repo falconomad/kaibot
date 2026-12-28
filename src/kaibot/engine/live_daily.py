@@ -4101,7 +4101,8 @@ class LiveDaily:
         its 200-day average) when they last read it, each with the session that reading was for. A send reads it
         for its carried or late buys (`carry.risk_off`, `late.risk_off` of the journalled `md_send`), a decision for
         its new ones (R50-WEB-1: `features.risk_off` of its target). The later of the two counts; a send that read
-        nothing about the filter (nothing short to carry, prices unread) leaves the decision's word. Reads only."""
+        nothing about the filter (nothing short to carry, prices unread), or a late one that found it on, leaves the
+        decision's word. Reads only."""
         rid = self.account.run_id()
         if rid is None:
             return []
@@ -4115,7 +4116,9 @@ class LiveDaily:
         for r in self.active():
             b, d = latest.get(r.name) or {}, decided.get(r.name) or {}
             read = [b[k] for k in ("carry", "late") if isinstance(b.get(k), dict) and "risk_off" in b[k]
-                    and not (b[k].get("unread") or b[k].get("error"))]
+                    and not (b[k].get("unread") or b[k].get("error"))
+                    # R51-WEB-2: a late send writes False also when it had no buy to read the filter for
+                    and (b[k]["risk_off"] or k == "carry")]
             session, fill = str(b.get("session")), str(d.get("fill_session"))
             if read and (not d or session >= fill):
                 off, on = any(x["risk_off"] for x in read), session
