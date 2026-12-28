@@ -121,7 +121,7 @@ describe("the engine's own entry block", () => {
   it("the market filter: Holding, and the tooltip says that the rule buys nothing new", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));
     expect(tradingLine(x)).toBe("Holding — the market was weak at the last check");
-    expect(stateDetail(x)).toBe("The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the next orders. Sales still go out.");
+    expect(stateDetail(x)).toBe("The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the rule buys again. Sales still go out.");
   });
   it("an unknown reason: a code this page has no words for, or 'reducing only' with no code at all", () => {
     for (const d of [blocked("solar_flare", "solar_flare: x_ray_class M5"), { trading_state: "reducing_only", entry_block: null, entry_block_why: null }]) {

@@ -264,7 +264,7 @@ describe("Home's line (owner, 23 Dec 2026)", () => {
     ["Next: decision once the prices for Tue 22 Dec are checked", "Next: decision after your price check"],
     ["Next: decision once the prices for Tue 22 Dec arrive", "Next: decision once prices arrive"],
     ["Next: decision on Tue 29 Dec after the close; the prices for Wed 23 Dec wait for your check", "Next: decision Tue 29 Dec, after close"],
-    ["Next: carried buys on hold, the market was weak at the last check", "Next: carried buys on hold, the market was weak"],
+    ["Next: carried buys on hold, the market was weak at the last check", "Next: carried buys on hold, market was weak"],
     ["Next: 2 short buys sent again today at 15:50 ET (21:50 your time)", "Next: 2 short buys again today, 21:50"],
     ["Next: stops checked at the open, Mon 30 Nov 09:30 ET", "Next: stops checked Mon 30 Nov 09:30 ET"],
     ["Next: this week's orders were due today at 15:50 ET; the engine has not reported them yet", "Next: today's orders not reported yet"],

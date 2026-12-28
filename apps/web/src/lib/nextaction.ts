@@ -274,7 +274,7 @@ function words(head: string): string {
     .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
     .replace("no new buys while the run is paused", "sales only, run paused").replace(/th[ei][^:]* orders were due today at .*/, "today's orders not reported yet")
     .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "").replace(/the decision missed for .* is made up once.*/, "missed decision, made up late")
-    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again").replace(" at the last check", "")
+    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again").replace("the market was weak at the last check", "market was weak")
     .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
 
