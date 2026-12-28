@@ -1,4 +1,4 @@
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { markPot } from "../lib/potmark";
 import { Link } from "react-router-dom";
@@ -88,7 +88,7 @@ export function Live() {
   const healthCache = useQuery({ queryKey: ["health"], queryFn: api.health, enabled: false });
   // #604: the market calendar for the "Next" line, from the market notices' answer when that chunk has fetched it
   // (kb_market_notices `sessions`); never asked for here.
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: () => import("../lib/notices").then((m) => m.fetchNotices()), enabled: false });
   const [first, setFirst] = useState(true);
   useEffect(() => { const t = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(t); }, []);
   // P7-19 (#1678): when the pot is on the screen with the server's figures (lib/vitals keeps it on this device)

@@ -291,11 +291,12 @@ export interface Contribution { symbol: string; usd: number; pct: number | null;
 
 /** What each stock added in the period, in dollars: its value at the latest close, less its value at the close before
  *  the period (`startBook`; null for the run's start: nothing held), less what was bought, plus what was sold, plus the
- *  dividends booked in the period, also of the holdings `sold` in it. Per cent of what was at work in it (start value plus buys). */
-export function contributions(startBook: Pick<Book, "positions"> | null, endBook: Pick<Book, "positions" | "session">, orders: Order[], sold: Pick<Sold, "symbol" | "closed" | "dividends">[] = []): Contribution[] {
-  const rows = new Map<string, { start: number; end: number; buys: number; sells: number; div: number; open: boolean }>();
+ *  dividends booked in the period, also of the holdings `sold` in it. A spin-off in the period moves its part of the parent's
+ *  cost to the new stock (R29-APP-2). Per cent of what was at work in it (start value, buys, and cost moved). */
+export function contributions(startBook: Pick<Book, "positions" | "spinOffs"> | null, endBook: Pick<Book, "positions" | "session" | "spinOffs">, orders: Order[], sold: Pick<Sold, "symbol" | "closed" | "dividends">[] = []): Contribution[] {
+  const rows = new Map<string, { start: number; end: number; buys: number; sells: number; div: number; moved: number; open: boolean }>();
   const row = (s: string) => {
-    const r = rows.get(s) ?? { start: 0, end: 0, buys: 0, sells: 0, div: 0, open: false };
+    const r = rows.get(s) ?? { start: 0, end: 0, buys: 0, sells: 0, div: 0, moved: 0, open: false };
     rows.set(s, r);
     return r;
   };
@@ -310,9 +311,14 @@ export function contributions(startBook: Pick<Book, "positions"> | null, endBook
     const r = row(o.symbol);
     if (o.side === "buy") r.buys += o.qty * o.avgPx; else r.sells += o.qty * o.avgPx;
   }
+  // each book lists the spin-offs of the run up to its own close: the period's are what the later one has more
+  for (const [b, k] of [[endBook, 1], [startBook, -1]] as const) for (const x of Array.isArray(b?.spinOffs) ? b.spinOffs : []) {
+    const usd = Number(x?.usd) * k, from = rows.get(x?.parent), to = rows.get(x?.symbol);
+    if (usd && from && to) { from.moved += usd; to.moved -= usd; }
+  }
   return [...rows].map(([symbol, r]) => {
-    const usd = r.end - r.start - r.buys + r.sells + Math.max(0, r.div);
-    const atWork = r.start + r.buys;
+    const usd = r.end - r.start - r.buys + r.sells + Math.max(0, r.div) + r.moved;
+    const atWork = r.start + r.buys - r.moved;
     return { symbol, usd: Math.round(usd * 100) / 100, pct: atWork > 0 ? (usd / atWork) * 100 : null, state: r.open ? "open" as const : "sold" as const };
   }).filter((c) => Math.abs(c.usd) >= 0.005 || c.state === "open");
 }

@@ -28,6 +28,7 @@ import { Card, Rows } from "./Parts";
 import { RULES_HOME, draftPath, savedPath } from "./paths";
 import { StocksStep } from "./Stocks";
 import { AddSignal, BuyingStep, ChecksStep, LossStep, MarketStep, NetsOffCard, NetsStep, ProfitStep, SignalsStep, SizeStep, StopStep, TestStep } from "./Steps";
+import { SAVE_ENDS, afterSave } from "./words";
 import { useBuilder, useBuilderCapsQuery } from "./useBuilder";
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
@@ -87,7 +88,8 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {off > 0 && <NetsOffCard b={b} />}
         {wide ? <StepBoard words={words} edit={go} /> : <Card><StepRows words={words} edit={go} /></Card>}
         {would}{!wide && tell}
-        <p className="muted bld-cap">{testedWords(x.tests)} You pick the pot and start it on the next page.</p>
+        <p className="muted bld-cap">{testedWords(x.tests)} {afterSave(x.running)}</p>
+        {x.ends && <p className="loss" role="alert">{x.ends}</p>}
         <SaveLine state={c.state} />
         {x.fix && <p className="cp-err" role="alert">{x.fix}</p>}
       </>
@@ -119,7 +121,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
         <button type="button" disabled={busy} onClick={back}>Back</button>
         {wide && !last && <button type="button" onClick={() => go(STEPS.length - 1)}>Skip to review</button>}
-        {last ? <button type="button" className="primary" disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
+        {last ? <button type="button" className={x.ends ? "destructive" : "primary"} disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : x.ends ? SAVE_ENDS : "Save rule"}</button>
           : <button type="button" className="primary" onClick={() => go(at + 1)}>Next: {STEPS[at + 1].name}</button>}
       </div>}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} busy={busy} onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />

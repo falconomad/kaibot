@@ -54,6 +54,25 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     # only added to: the plan's words while everything is to be sold, and a held buy's reason (R23-APP-1)
     ("0131", "kaibot.notify_handle"): (0, "every line of 0128's body is there"),
     ("0131", "kaibot.notify_held_words"): (0, "every line of 0124's body is there"),
+    # each of these lines is back, reading `pos` and `ev` (the rows under the name a stock has now) in place of the
+    # two tables (R28-APP-1); tests/test_audit_loop_28_0132_sql.py runs both bodies beside each other
+    # and since round 29 which of two holdings of one name a row is of
+    ("0132", "public.kb_book_closed"): (44, "a holding's rows and events under the name it has now"),
+    ("0132", "public.kb_results"): (33, "a holding's rows and events under the name it has now"),
+    ("0132", "public.kb_results_orders"): (3, "the stock under the name it has now"),
+    ("0132", "public.kb_book"): (7, "the stock under the name it has now; what a spin-off moved"),
+    ("0132", "public.kb_statement"): (2, "the event list goes on after its last name and value (R29-APP-1)"),
+    # each of these lines is back: the buys that a limit holds back are taken out and said on their own (R30-APP-1)
+    ("0133", "kaibot.notify_due"): (9, "the buys that no limit holds back; what size changes make room for"),
+    ("0133", "kaibot.notify_handle"): (3, "size changes; the title and the life of a late plan (R37-APP-2)"),
+    ("0133", "kaibot.plan_left_out"): (1, "the statement goes on after its last sentence"),
+    ("0133", "public.kb_multiday_plan"): (1, "the event's id is read too"),
+    # each of these lines is back around the same cost, less what a spin-off took of it (the review of 0132)
+    ("0133", "public.kb_book_closed"): (5, "a share's cost after a spin-off; what is why it closed (R31-APP-2)"),
+    ("0133", "public.kb_results"): (2, "a share's cost after a spin-off booked before the sale"),
+    ("0133", "public.kb_tape"): (1, "the event's id is read too (R31-APP-2)"),
+    # each of these lines is back around the same cost, with the shares bought earlier in the session (R47-WEB-1)
+    ("0135", "public.kb_results"): (3, "a share's cost with what was bought earlier in the session"),
 }
 
 

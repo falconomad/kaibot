@@ -14,7 +14,7 @@ import type { Daily, LedgerPos, Overview, Run } from "./api";
 import { type Told, parseTold } from "./accountread";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
-import { dateWord } from "./fmt";
+import { dateWord, etDay } from "./fmt";
 import { addDays, tradingDayFrom } from "./nyse";
 
 export interface BookPosition {
@@ -40,6 +40,8 @@ export interface Book {
   gross: number | null; overnight: number | null;
   byRule: { rule: string; value: number; share: number }[];
   positions: BookPosition[];
+  /** R29-APP-2 (kb_book 0132, only of a run that has one): what spin-offs up to this close took of the parent's cost; read by lib/results */
+  spinOffs?: unknown;
   /** R5-APP-1 (heldBook): what changed after this close, from the engine's row of `ts`. `open`: orders were under way then;
    *  `close`: the pot at the booked close, which the day's change is against */
   now?: { ts: string; open: boolean; close: number | null; sold: string[]; bought: BookPosition[]; resized: string[] };
@@ -86,7 +88,7 @@ export function parseBook(raw: unknown, runId = 0): Book {
       const o = obj(b), rule = str(o?.rule, 80), value = num(o?.value);
       return o && rule && value !== null ? [{ rule, value, share: num(o.share) ?? 0 }] : [];
     }),
-    positions,
+    positions, spinOffs: r.spin_offs,
     reconciled: rec && typeof rec.ok === "boolean"
       ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker), ...(rec.difference ? { told: parseTold(rec.difference) } : {}) } : null,
   };
@@ -263,7 +265,6 @@ export function bookTotals(b: Book) {
 
 // ---------------------------------------------------------------- the pot now (Home hero, header meters, chart's end)
 
-const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 const sessionDay = (s: string) => dateWord(s); // #1328
 
 export interface PotNow {

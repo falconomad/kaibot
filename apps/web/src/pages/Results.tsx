@@ -184,7 +184,7 @@ function WeekDetail({ w }: { w: Week }) {
           return <li key={d.session}><span>{wdm(d.session)}</span> <b className={`num ${tp(ch)}`}>{sp(ch)}</b></li>;
         })}
       </ul>
-      <p><Link to="/activity">See these orders in Activity</Link></p>
+      <p><Link to="/activity?symbol=">See these orders in Activity</Link></p>
     </div>
   );
 }

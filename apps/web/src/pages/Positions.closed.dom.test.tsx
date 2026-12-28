@@ -37,4 +37,13 @@ describe("W6-24: Closed pages through every sold holding", () => {
     expect(rows()).toBe(70);
     expect(button(/Show 50 more/)).toBeUndefined();
   });
+  it("a read of the sold stocks that fails is said, with a way to try again; never \"Nothing sold yet\" (R43-PHONE-1)", async () => {
+    rec.closed.mockRejectedValueOnce(new Error("Failed to fetch"));
+    await mount(<Positions />, { path: "/positions?show=closed", route: "/positions", ctx: ctxFor(run, { overview: emptyOverview(run) }) });
+    await settle();
+    expect(document.body.textContent).not.toContain("Nothing sold yet");
+    await activate(button(/Try again/)!);
+    await settle();
+    expect(rows()).toBe(SOLD_PAGE);
+  });
 });

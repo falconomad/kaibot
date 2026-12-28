@@ -30,7 +30,8 @@ dashboard (`apps/web`) can now enrol an authenticator app and asks for its code 
    **Enter your code** before showing anything.
 
 **Lost the phone?** Supabase > Authentication > Users > your account > delete the MFA factor. The next sign-in is
-email-only again; enrol a new app as above.
+email-only again; enrol a new app as above. A device that already shows "Enter your code" looks at the account's
+apps when it opens: with none left it renews its session once and goes on without a code (R28-APP-2).
 
 ## Make the database require aal2 (#998, migration 0061)
 

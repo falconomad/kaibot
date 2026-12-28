@@ -1611,8 +1611,9 @@ def test_a_stop_ends_the_assertion_with_the_engine(awake):
     # #869 (audit 3 T-15): wait for the engine's "up", which it writes AFTER its INT trap, not for engine.pid (its
     # first line, before the trap) plus a fixed half second: under load the stop could land before the trap, the
     # engine then died of the default SIGINT without writing "got-int", and the last assert failed
+    # and for caffeinate's line, not only its file: the shell makes the file before the line is in it (27 Dec, CI)
     for _ in range(300):
-        if (tmp / "caffeinate.calls").exists() and "up" in _read(tmp / "ran"):
+        if _read(tmp / "caffeinate.calls").strip() and "up" in _read(tmp / "ran"):
             break
         time.sleep(0.1)
     assert "up" in _read(tmp / "ran"), "the stand-in engine never started"

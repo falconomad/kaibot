@@ -17,7 +17,7 @@ jest.mock("../webapi", () => ({ api: { runs: jest.fn(), book: jest.fn(async () =
 const rpc = optionalRpc as jest.Mock, side = { id: 2, status: "active", profile: { id: 12 } };
 let answers: Record<string, unknown>;
 beforeEach(() => {
-  router.replace.mockClear(); rpc.mockReset(); __route.focused = true; (api.runs as jest.Mock).mockResolvedValue([RUN]);
+  router.dismissTo.mockClear(); rpc.mockReset(); __route.focused = true; (api.runs as jest.Mock).mockResolvedValue([RUN]);
   answers = { kb_profile_capabilities: caps, kb_profile_list: [{ id: 40, kind: "default", name: "kaibo default", version: 1, settings: {}, effective: {}, nets_off: [], market_filter_off: false, active_run_id: null }], kb_side_run_list: [], kb_side_run_start: side };
   rpc.mockImplementation(async (fn: string) => { const v = answers[fn]; if (v instanceof Error) throw v; return v ?? null; });
 });
@@ -30,7 +30,7 @@ test.each([["the start page", async () => { await draw(<StartScreen />); await f
   await open(); await waitFor(() => expect(go()).toBeEnabled());
   await fireEvent.press(go()); await waitFor(() => expect(sent()).toHaveLength(1)); await wait();
   expect(go()).toBeEnabled(); answers.kb_side_run_start = side;
-  await fireEvent.press(go()); await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/")); await wait();
+  await fireEvent.press(go()); await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/")); await wait();
   expect(sent()).toHaveLength(2); expect(sent()[1][1]).toEqual(sent()[0][1]);
   expect(go()).toBeDisabled(); await fireEvent.press(go()); await wait(); expect(sent()).toHaveLength(2);
   await away(); expect(go()).toBeDisabled(); // still in sight while the next page slides in
@@ -41,7 +41,7 @@ test("answered while another page covers it: back here it goes Home, and takes n
   let answer: (v: unknown) => void = () => {}; answers.kb_side_run_start = new Promise((r) => { answer = r; });
   await draw(<StartSheet id={40} open onClose={() => {}} />); await waitFor(() => expect(go()).toBeEnabled()); await fireEvent.press(go());
   await waitFor(() => expect(sent()).toHaveLength(1)); await away(); await act(async () => { answer(side); }); await wait();
-  expect(router.replace).not.toHaveBeenCalled(); await back(); expect(router.replace).toHaveBeenCalledWith("/");
+  expect(router.dismissTo).not.toHaveBeenCalled(); await back(); expect(router.dismissTo).toHaveBeenCalledWith("/");
   await fireEvent.press(go()); await wait(); expect(sent()).toHaveLength(1);
 });
 test("a sheet that is closing takes no press: its command was answered", async () => {

@@ -61,7 +61,7 @@ export const runTile = (r: Run) => { const live = LIVE.includes(r.status); retur
   dates: `${r.started_on ? day(r.started_on) : "not started"}${r.ended_on ? ` to ${day(r.ended_on)}` : ""} · ${money(r.amount_usd)}` }; };
 export const RUNS_WORDS = {
   /** only of a run that goes on */
-  change: "A level change never applies mid-session: it applies from the next open, and the results since your last change are shown on their own. Pause buying or sell everything on",
+  change: "A level change never applies mid-session: it applies from the next open. Pause buying or sell everything on",
   old: (n: number) => `${n > 1 ? "Tap a run to look at it. " : ""}Every old run stays read-only, so its record can't change.`,
   start: "Start a new paper run",
   startSub: (inProgress: boolean) => (inProgress ? "Pick a profile. As your main run it sells every stock of the run in progress and ends it" : `Pick a profile: ${NAME} default, Guided, Flexible or Custom`),

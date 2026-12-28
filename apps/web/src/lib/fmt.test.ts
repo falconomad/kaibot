@@ -1,6 +1,6 @@
 // #1328 (UI-10, audit 5 section 5.14): one date form, one clock form, shares spelled out, on every page.
-import { describe, expect, it } from "vitest";
-import { clock, dateWord, day, dateEt, shares, timeBoth } from "./fmt";
+import { describe, expect, it, vi } from "vitest";
+import { atClock, clock, dateWord, day, dateEt, shares, timeBoth } from "./fmt";
 
 const now = new Date("2026-12-12T12:00:00Z");
 describe("dates", () => {
@@ -35,6 +35,21 @@ describe("clock times", () => {
     expect(timeBoth("2026-12-09T20:50:00Z")).toBe("21:50 (15:50 ET)");
   });
   it("not a time: empty", () => { expect(clock("x", "Europe/Berlin")).toBe(""); });
+});
+
+describe("the header's clock", () => {
+  it("R26-APP-1: follows the device when its time zone changes with the page open", () => {
+    const at = Date.parse("2026-12-15T17:35:00Z"), real = Intl.DateTimeFormat.prototype.resolvedOptions;
+    let zone = "Europe/Berlin";
+    const spy = vi.spyOn(Intl.DateTimeFormat.prototype, "resolvedOptions").mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...real.call(this), timeZone: zone };
+    });
+    try {
+      expect(atClock(at)).toBe("18:35");
+      zone = "America/New_York";
+      expect(atClock(at)).toBe("12:35");
+    } finally { spy.mockRestore(); }
+  });
 });
 
 describe("shares", () => {

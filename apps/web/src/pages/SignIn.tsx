@@ -3,7 +3,7 @@ import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { LOST_AUTHENTICATOR, cleanCode, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, aalOf, isCode, isGone, needsCode, tryCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
@@ -125,23 +125,30 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
 export function MfaCode({ session }: { session: Session }) {
   useGlow("signin"); // still the way in
   const fromSession = (session.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified");
-  const [factorId, setFactorId] = useState<string | undefined>(fromSession[0]?.id);
+  const [ids, setIds] = useState(fromSession.map((f) => f.id));
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const [err, setErr] = useState("");
-  // The account's factors as the server has them now (the session's copy is from when its token was issued).
-  useEffect(() => {
-    let live = true;
-    supa.auth.mfa.listFactors().then(({ data }) => { if (live && data?.totp[0]) setFactorId(data.totp[0].id); }, () => {});
-    return () => { live = false; };
-  }, []);
+  // The account's factors as the server has them now (the session's copy is from when its token was issued). R28-APP-2: none is
+  // left (removed elsewhere, or after a lost phone): a renewed session says so and the gate asks for no code. Once for each look;
+  // that no app was found is said only when it did not let this device in. True: it did, and the gate takes this card away.
+  const [looking, setLooking] = useState(true);
+  const look = async () => {
+    const { data } = await supa.auth.mfa.listFactors().catch(() => ({ data: null }));
+    if (data) setIds(data.totp.map((f) => f.id));
+    const s = data && !data.totp.length ? (await supa.auth.refreshSession().catch(() => null))?.data.session : null;
+    if (s && !needsCode(aalOf(s))) return true;
+    setLooking(false);
+    return false;
+  };
+  useEffect(() => { void look(); }, []);
 
   async function check(e: React.FormEvent) {
     e.preventDefault();
-    if (!factorId || !isCode(code)) return;
+    if (!ids.length || !isCode(code)) return;
     setState("checking");
-    const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
+    const { error } = await tryCode(supa.auth.mfa, ids, code);
+    if (error) { if (isGone(error)) { setLooking(true); if (await look()) return; } setErr(codeError(error)); setState("error"); setCode(""); }
     // right: the button keeps "Checking…" until the gate takes this card away
   }
 
@@ -154,9 +161,9 @@ export function MfaCode({ session }: { session: Session }) {
         <label className="cap" htmlFor="mfa-code">6-digit code</label>
         <input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
           value={code} onChange={(e) => setCode(e.target.value)} aria-describedby={state === "error" ? "mfa-err" : undefined} />
-        {state === "error" && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
-        {!factorId && <p className="loss" style={{ margin: 0 }} role="alert">{NO_FACTOR}</p>}
-        <button className="primary" disabled={state === "checking" || !factorId || !isCode(code)}>
+        {state === "error" && ids.length > 0 && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
+        {!ids.length && !looking && <p className="loss" style={{ margin: 0 }} role="alert">{NO_FACTOR}</p>}
+        <button className="primary" disabled={state === "checking" || !ids.length || !isCode(code)}>
           {state === "checking" ? "Checking…" : "Continue"}</button>
         <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
         {/* W4-13 (#1227): the written way back in without the app */}

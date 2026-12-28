@@ -80,12 +80,15 @@ def test_0050_is_additive_and_keeps_the_grants():
     assert not any(re.match(r"^--\s*(NOT )?APPLIED\b", ln) for ln in M50.read_text().splitlines())
 
 
-def test_only_0056_and_0121_define_kb_tape_again():
+def test_only_0056_0121_0132_and_0133_define_kb_tape_again():
     """0056 (#884) re-creates kb_tape on 0050's body (tests/test_tape_broker_time_sql.py diffs the two); 0121 only takes
-    the day of the reason from the broker's time."""
+    the day of the reason from the broker's time; 0132 adds a stock taken over for cash
+    (tests/test_audit_loop_28_0132_sql.py); 0133 the reason of a trim and of a price exit
+    (tests/test_audit_loop_31_0133_sql.py)."""
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M50.name and "function public.kb_tape(" in p.read_text())
-    assert later == ["0056_tape_every_sale_broker_time.sql", "0121_levels_fills_promotions.sql"]
+    assert later == ["0056_tape_every_sale_broker_time.sql", "0121_levels_fills_promotions.sql",
+                     "0132_a_new_ticker_is_no_sale.sql", "0133_a_limit_that_holds_a_buy_is_said.sql"]
 
 
 # ---------------------------------------------------------------- on a scratch Postgres

@@ -3,20 +3,23 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NAME } from "../../brand/brand";
+import { api } from "../../lib/api";
+import { bookLine } from "../../lib/bookline";
+import { engineDetail, multiDayFrom } from "../../lib/experiment";
 import type { Capabilities, ProfileDetail, SaveResult, Settings } from "../custom/contract";
 import { changed, effective } from "../custom/model";
 import type { RowCtx } from "../custom/rowstate";
-import type { ListRef } from "../custom/universe";
 import { testOn, trialsKey } from "../custom/usePastTest";
 import { profileKey, useCaps } from "../custom/useCaps";
 import { NO_ANSWER_SAVE, takeNewer, useCustom, type Sent } from "../custom/useCustom";
+import { base as stocksOf, fromSettings, outside, outsideWords, type ListRef } from "../custom/universe";
 import { useLists } from "../custom/useUniverse";
 import { PK, profilesRpc as profiles } from "../rpc";
 import { freeName, useWhileOpen } from "../useStart";
 import { draftNow, draftOf, dropDraft, finishDraft, keepDraft, useDrafts, type Draft, type ListDraft } from "./drafts";
 import { withBuilder } from "./fields";
-import { STEPS, autoName, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
-import { NEW_RUN, notUsed, wholeIndex } from "./words";
+import { STEPS, autoName, isBand, lines, ownRuleLive, stepIndex, stepOfKey, withRule } from "./model";
+import { NEW_RUN, endsRun, inForce, notUsed, wholeIndex, type Running } from "./words";
 
 /** What every step gets. `wide`: two columns and the rail (a computer). */
 export interface B { caps: Capabilities; c: ReturnType<typeof useCustom>; ctx: RowCtx; busy: boolean; lists: ListRef[]; listsState: "loading" | "failed" | "ready"; wide: boolean; /** the stock list that is not saved yet */ list: ListDraft | null; keepList: (l: ListDraft | null) => void }
@@ -66,9 +69,12 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     gone.current = true; dropDraft(draftKey); if (!saved) finishDraft(draftKey, r.id);
     qc.setQueryData(profileKey(r.id), (o: ProfileDetail | undefined) => ({ ...(o ?? saved ?? {}), ...r, versions: o?.versions ?? saved?.versions ?? [] } as ProfileDetail));
     void qc.invalidateQueries({ queryKey: profileKey(r.id) }); void qc.invalidateQueries({ queryKey: trialsKey(r.id) }); void qc.invalidateQueries({ queryKey: PK.list });
+    // the pages of the run that plays this rule name its version, its nets and its limits (R32-APP-2)
+    void qc.invalidateQueries({ queryKey: ["runProfile"] }); void qc.invalidateQueries({ queryKey: ["overview"] });
+    void qc.invalidateQueries({ queryKey: PK.sides }); void qc.invalidateQueries({ queryKey: ["sideRun"] });
     leave(r, mine);
   };
-  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [];
+  const sent = useRef<Sent | null>(old?.sent ?? null), keep = useRef((_answered?: string) => {}), missed = old?.missed ?? [], left = old?.left ?? [], card = old?.card ?? false;
   const [list1, setList1] = useState<ListDraft | null>(old?.list ?? null);
   // the save is kept with the draft before it leaves: after a reload, or in another tab, Save sends that same save again. The
   // name that leaves is the rule's name from then on (a list read again must not make it another save), until it is refused
@@ -87,6 +93,16 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
   useEffect(() => { if (c.state.kind === "saved" && now && !gone.current) onSaved({ ...now, saved: true, level_change_queued: false } as SaveResult, true); }, [c.state]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = c.title, busy = c.state.kind === "saving";
   const base = useMemo(() => (saved ? effective(caps, saved.settings) : null), [caps, saved]);
+  // R32-APP-1: a run end that the pot's fall has already passed ends the running paper run and sells everything, as the Rule page's
+  // level sheet says of a level; here it is said before Save, and Save says it too
+  const runId = saved?.active_run_id ?? null, ov = useQuery({ queryKey: ["overview", runId ?? 0], queryFn: () => api.overview(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 });
+  const rp = useQuery({ queryKey: PK.run(runId ?? 0), queryFn: () => profiles.runProfile(runId!), enabled: runId !== null, retry: false, staleTime: 60_000 }),
+    md = multiDayFrom(engineDetail(ov.data?.heartbeat)), book = runId === null ? null : bookLine(md?.raw, runId),
+    plays = saved && runId !== null ? inForce(caps, saved, rp.data?.profile?.started_version ?? null, book && md?.rules.length === 1 ? md.rules[0].rule : null) : null;
+  const over = book?.ended === true, other = !!plays && c.eff.rule !== effective(caps, plays).rule,
+    // another rule is refused while the run owns stocks (engine/core.py _judge_profile): the saved run end holds then, or the new level's
+    end = !other ? c.eff.run_end_pct : plays!.run_end_pct !== undefined ? plays!.run_end_pct : effective(caps, { level: c.eff.level }).run_end_pct,
+    ends = book && !over ? endsRun(book.drawdownPct, end) : null;
   const change = (vals: Settings) => { setTouched(true); c.setMany(withRule(caps, c.eff, vals, base?.rule)); };
   const ctx: RowCtx = { caps, eff: c.eff, base, busy, errors: c.errors, set: (k, v) => change({ [k]: v }), invalid: c.invalid };
   const b: B = { caps, ctx, busy, wide, list: list1, keepList: (l) => { if (l) setTouched(true); setList1(l); }, lists: lists.data ?? [], listsState: lists.isPending ? "loading" : lists.isError ? "failed" : "ready",
@@ -124,7 +140,7 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
     // a save that another tab is waiting for stays with the draft; only its own answer takes it away
     const out = sent.current ?? draftNow(draftKey)?.sent ?? null, wait = out && out.key !== answered ? out : null;
     if (saved && !wait && !list1 && typed === saved.name && changed(caps, c.eff, effective(caps, saved.settings)).length === 0) { dropDraft(draftKey); return; }
-    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed, left, list: list1 });
+    keepDraft({ key: draftKey, id: saved?.id ?? null, base: saved?.version ?? null, name: typed ?? wait?.name ?? null, settings: c.draft, step: step.id, seen, from, sent: wait, missed, left, card, list: list1 });
   };
   useEffect(() => { if (touched) keep.current(); }, [touched, c.draft, typed, step.id, seen, from, list1]); // eslint-disable-line react-hooks/exhaustive-deps
   const theirs = written(useDrafts().find((d) => d.key === draftKey)), idle = c.state.kind !== "confirm" && c.state.kind !== "saving" && !sent.current;
@@ -134,17 +150,20 @@ export function useBuilder({ caps, draftKey, now, s, add, wide, move, done }: Bu
 
   const builtIn = !!base && base.rule !== "own_rule" && ownRuleLive(caps); // its run needs a new start for other signals or checks
   const unused = at === 0 || last ? notUsed(caps, c.draft, true) : null;
+  const u = fromSettings(c.eff), never = outside(stocksOf(u, b.lists) ?? []).filter((x) => !u.exclude.includes(x)); // the server refuses them at Save (0119)
   const notes = [
+    ...(never.length && (at === 0 || last) ? [outsideWords(never)] : []),
     ...(unused ? [unused] : []),
-    ...(builtIn && (at === 1 || at === 2 || last) && !adding ? [NEW_RUN] : []),
+    ...(((builtIn && (at === 1 || at === 2 || last)) || (other && !over && last)) && !adding ? [NEW_RUN] : []),
     ...(missed.length && (at === 0 || last) ? [`Not in this rule yet: ${missed.join(", ")}. ${missed.length > 1 ? "They arrive" : "It arrives"} with the next ${NAME} release.${wholeIndex(missed)}`] : []),
+    ...(card && !isBand(c.eff) && c.eff.trend_exit !== false && (at === 0 || last) ? ["Your old card sold a stock by its place only. This rule also sells one whose trend breaks, and does not buy it: switch Trend breaks off on the step Take profit to go by place only."] : []),
     ...(left.length && (at === 0 || last) ? [`Not taken from your words: ${left.join(", ")}. Set ${left.length > 1 ? "them" : "it"} on the steps, or leave the safe values.`] : []),
     ...(list1?.open && last ? [`Your stock list${list1.name.trim() ? ` “${list1.name.trim()}”` : ""} is not used yet: go to Stocks and press “Save list and use it”.`] : []),
     ...(!saved && touched && had.current && !here && !gone.current ? ["This draft was saved or deleted in another tab. Saving it here makes another rule."] : []),
   ];
 
   return {
-    b, c, saved, /** what the page says above the step */ notes,
+    b, c, saved, /** saving this ends the running paper run: the words for it */ ends, /** what the paper run that plays this rule does with the change */ running: (runId === null ? "none" : over ? "over" : other ? "other" : "takes") as Running, /** what the page says above the step */ notes,
     /** the changes were made to an older version than the saved one: said, with the way to drop them */
     older: theirs && (own.current || !idle) ? { text: "This rule was changed in another tab. Changing or saving it here puts what you see in its place.", label: "Use the other tab's changes", drop: () => take(theirs) }
       : from !== null && saved ? { text: `These changes were made to version ${from}. Version ${saved.version} was saved after that: saving here puts what you see in its place.`, label: `Use version ${saved.version} instead`,

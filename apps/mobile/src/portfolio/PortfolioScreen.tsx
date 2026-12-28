@@ -44,17 +44,21 @@ export function PortfolioScreen() {
 
 function Portfolio() {
   const t = useTheme(), { run, overview, stops } = useRunCtx(), { show } = useLocalSearchParams<{ show?: string }>(), tab = show === "closed" ? "closed" : "open";
-  const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [only, setOnly] = useState<string | null>(null);
+  const [page, setPage] = useState(0), [order, setOrder] = useState<PhoneSort>("value"), [picked, setOnly] = useState<string | null>(null);
   // the sheet keeps what it shows while it slides away
   const [sheet, setSheet] = useState<Open | Trade | null>(null), [up, setUp] = useState(false), [sorting, setSorting] = useState(false);
   const v = usePortfolio(run, overview, tab, page), { open, b, pot, invested, from, exps } = v, held = open.some((o) => o.kind === "book");
   const show1 = useCallback((o: Open | Trade) => { setSheet(o); setUp(true); }, []), close = useCallback(() => setUp(false), []);
   const go = useCallback((to: string) => { setUp(false); router.push(to as never); }, []);
+  const only = picked === null || picked === "cash" || open.some((o) => inFilter(picked, secOf(o))) || v.bought.some((o) => inFilter(picked, o.sector)) ? picked : null; // a sector that left the book filters nothing
   // the rows are memoised, so their handler reads the newest list from here
   const openRef = useRef(open);
   useEffect(() => { openRef.current = open; }, [open]);
   const onOpen = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) show1(o); }, [show1]);
   const rows = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o))), at = sheet && !("id" in sheet) ? rows.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
+  // the sheet shows the holding as it is now; once it is gone from the book there is nothing left to show
+  const key = sheet && !("id" in sheet) ? openKey(sheet) : null, fresh = key === null ? undefined : open.find((o) => openKey(o) === key), now = fresh ?? sheet;
+  if (up && key !== null && !fresh && b) setUp(false);
   const prev = rows[at - 1], next = rows[at + 1];
   const nav = at < 0 || rows.length < 2 ? undefined : { prev: at > 0 ? () => setSheet(prev) : null, next: next ? () => setSheet(next) : null, prevLabel: at > 0 ? `Previous: ${prev.symbol}` : "Previous", nextLabel: next ? `Next: ${next.symbol}` : "Next" };
   return (
@@ -94,10 +98,10 @@ function Portfolio() {
           {(v.orders.length > 0 || v.unmatched.length > 0) && <NextClose orders={v.orders} extra={v.unmatched} today={v.today} />}
         </>
       )}
-      <Sheet hold="tall" open={up && sheet !== null} onClose={close} label={sheet ? stockName(sheet.symbol) : ""} title={sheet ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(sheet.symbol)}</T><T size="cap" tone="text2">{`${sheet.symbol} · ${"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}`}</T></View> : ""} start={sheet ? <CompanyTile symbol={sheet.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
-        {!sheet ? null : "id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} go={go} />
-          : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} go={go} />
-          : b ? <BookSheet key={sheet.symbol} o={sheet} b={b} exp={findExperiment(sheet.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(sheet.symbol)} go={go} /> : null}
+      <Sheet hold="tall" open={up && now !== null} onClose={close} label={now ? stockName(now.symbol) : ""} title={now ? <View accessible accessibilityRole="header"><T size="lg" weight="600">{stockName(now.symbol)}</T><T size="cap" tone="text2">{`${now.symbol} · ${"id" in now ? ruleName(now.strategy) : now.kind === "book" ? ruleName(now.p.rule) : shares(now.p.qty)}`}</T></View> : ""} start={now ? <CompanyTile symbol={now.symbol} size={44} /> : null} nav={nav} testID="stock-sheet">
+        {!now ? null : "id" in now ? <ClosedSheet key={now.id} t={now} exp={findExperiment(now.strategy, exps)} go={go} />
+          : now.kind === "day" ? <DaySheet key={now.symbol} o={now} exps={exps} go={go} />
+          : b ? <BookSheet key={now.symbol} o={now} b={b} exp={findExperiment(now.p.rule, exps)} exits={v.exits} prices={stops?.prices} live={v.markNow(now.symbol)} go={go} /> : null}
       </Sheet>
     </>
   );
@@ -127,6 +131,8 @@ function Closed({ run, v, page, setPage, onOpen }: { run: Run; v: ReturnType<typ
   const { total, rows } = closed.data;
   return (
     <>
+      {/* what the rule sold has its own read: while it fails, "nothing sold" is not known */}
+      {soldQ.isError && !sold.length && <ErrorState compact what="The sold stocks" error={soldQ.error} retry={() => { void soldQ.refetch(); }} />}
       {sold.length > 0 && <SoldList sold={sold} exps={v.exps} more={sold.length >= v.soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData} failed={soldQ.isError} onMore={v.moreSold} />}
       {dayListHidden(closedRows.length, total - (rows.length - closedRows.length), page, sold.length) ? null : (
         <>
@@ -137,7 +143,7 @@ function Closed({ run, v, page, setPage, onOpen }: { run: Run; v: ReturnType<typ
                   label={`${stockName(x.symbol)}, ${signedMoney(x.pnl_usd)}, ${R(x.pnl_usd, x.risk_usd)}, ${ruleName(x.strategy)}, ${exitText(x.exit_reason)}${e ? `, ${experimentTag(e)}` : ""}`}
                   end={<><Change v={x.pnl_usd}>{signedMoney(x.pnl_usd)}</Change><T size="cap" tone="text2">{R(x.pnl_usd, x.risk_usd)}</T></>} />); })}</ListCard></View>))}
             <ExpNotes notes={experimentNotes(closedRows.map((x) => x.strategy), v.exps)} /></>
-            : v.soldNote ? null : <EmptyState>{noTrades(run)}</EmptyState>}
+            : v.paper && soldQ.isPending ? <ListLoading rows={6} label="Loading Trades" /> : v.soldNote || (soldQ.isError && !sold.length) ? null : <EmptyState>{noTrades(run)}</EmptyState>}
           {(page > 0 || total > TRADES_PAGE) && <View accessibilityLabel="Pages" style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: t.space[3] }}>
             <Button small label="Newer" disabled={page === 0} onPress={() => setPage(page - 1)} />
             <T size="sm" tone="text2" accessibilityLiveRegion="polite">{pagerText(closedRows.length === rows.length, total, page)}</T>

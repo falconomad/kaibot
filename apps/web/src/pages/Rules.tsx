@@ -10,7 +10,8 @@ import { experimentsOf } from "../components/Experiment";
 import { ListCard, ListLoading, ListRow, SectionHead, StateCard } from "../components/Cards";
 import { RulesHead } from "../components/RulesHead";
 import { Sheet } from "../components/Sheet";
-import { engineDetail, experimentView, findExperiment, multiDayFrom, noneActive } from "../lib/experiment";
+import { engineDetail, findExperiment, multiDayFrom, noneActive } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { library } from "../lib/rulesApi";
 import { discarded } from "../lib/rules";
 import { NAME } from "../brand/brand";
@@ -31,7 +32,7 @@ export const ruleHref = (id: string) => `${RULES}/${encodeURIComponent(id)}`;
 export function Rules() {
   const { run, overview } = useRunCtx();
   const lib = useQuery({ queryKey: ["rules"], queryFn: library, staleTime: 30_000 });
-  const { list, sides, q } = useProfileList();
+  const { list, besides, q } = useProfileList();
   const kept = useDrafts();
   const exp = findExperiment("trend_momentum", experimentsOf(overview?.heartbeat));
   const nav = useNavigate();
@@ -64,7 +65,7 @@ export function Rules() {
           : <ListCard label="My rules">
             {fresh.map((d) => <ListRow key={d.key} icon={VIEW_ICON.pen} tone="blue" title={d.name ?? "Unnamed rule"} sub={notFinished(d.seen)} to={goOn(d)} end={<span className="rh-go">Go on</span>}
               extra={<button type="button" className="rules-rowmore" aria-label={`More for ${d.name ?? "the unnamed rule"}`} aria-haspopup="dialog" onClick={() => setDrop(d)}>…</button>} />)}
-            {mine.map((p) => { const side = sides.some((s) => s.status === "active" && s.profile.id === p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
+            {mine.map((p) => { const side = besides(p.id), edit = kept.some((d) => d.key === editKey(p.id) && d.base === p.version); return (
               <ListRow key={p.id} icon={VIEW_ICON.trend} tone="violet" title={p.name} to={own(p.id)}
                 sub={`${ownRuleNow(p.active_run_id !== null, side, over)} · version ${p.version}${edit ? " · changes not saved" : ""}`} />); })}
           </ListCard>}
@@ -72,7 +73,7 @@ export function Rules() {
 
       {/* after useRulesShape's wait each group still comes after the ones above it */}
       {q.isPending ? null : lib.isPending ? <ListLoading rows={2} label="Loading your old rule cards" />
-        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
+        : lib.isError && !lib.data ? <StateCard icon="warn" tone="amber" title="Couldn't load your old rule cards and stock lists" action={<button type="button" onClick={() => { void lib.refetch(); }}>Try again</button>}>{NAME} keeps trading.</StateCard>
         : cards.length > 0 && <section aria-labelledby="g-old" className="rv-group">
           <SectionHead id="g-old" count={cards.length}>My old rule cards</SectionHead>
           <ListCard label="My old rule cards">{cards.map((r) => { const v = ruleRow(r); return (
@@ -80,7 +81,7 @@ export function Rules() {
               extra={<button type="button" className="btn rh-use" aria-label={`Use ${r.name} for a new rule`} onClick={() => nav(asNewRule(r.id))}>Use</button>} />); })}</ListCard>
         </section>}
 
-      {!q.isPending && !lib.isPending && <section aria-labelledby="g-lists" className="rv-group">
+      {!q.isPending && !lib.isPending && !(lib.isError && !lib.data) && <section aria-labelledby="g-lists" className="rv-group">
         <SectionHead id="g-lists" count={lists.length || undefined}>My stock lists</SectionHead>
         <ListCard label="My stock lists">
           {lists.map((l) => <ListRow key={l.id} to={`/rule/lists?list=${encodeURIComponent(l.name)}`} title={l.name} sub={`${l.size} stock${l.size === 1 ? "" : "s"}`} />)}

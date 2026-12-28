@@ -75,9 +75,11 @@ export interface Plan { rule: string; decidedAfter: string | null; fillsAt: stri
   /** when the decision was taken (kb_multiday_plan `decided_at`, the engine's clock); read by lib/planlate.ts */ decidedAt?: string | null;
   /** from 0126: the rule's own limit that held its buys, and the stocks of which one share is too dear (lib/planwords.ts leftOut) */ paused?: PauseLimit; unaffordable?: string[];
   /** from 0127: the stocks whose buy the rule's "orders at most" limit left out (the plan event's `over_orders_max`, Monday's engine) */ overOrders?: string[];
+  /** from 0133: the buys a limit left no room for; before the plan is sized, what is known in the evening (lib/planwords.ts limitText) */ limits?: Limit[];
   /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
    *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
 export type BuyStop = "sale" | "new_run" | "ended" | "paused";
+/** `why`: 0133 kaibot.limit_kind; `add`: a stock it holds and would have bought more of */ export interface Limit { why: string; symbols: string[]; pct?: number; max?: number; add?: boolean; /** before the orders, in a week that adjusts sizes: the trims can make room for it */ resize?: boolean }
 export type PauseLimit = "week_loss" | "month_loss" | "losing_sales";
 export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {
@@ -96,8 +98,10 @@ export function parsePlan(raw: unknown): Plan[] {
     // without a plan of the send day the note says so (kb_multiday_plan)
     const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
     const paused = (["week_loss", "month_loss", "losing_sales"] as const).find((x) => x === o.paused), unaffordable = arr(o.unaffordable, 100).flatMap((x) => str(x, 12) ?? []), overOrders = arr(o.over_orders_max, 100).flatMap((x) => str(x, 12) ?? []);
+    const limits = arr(o.limits, 20).flatMap((x): Limit[] => { const l = obj(x), why = str(l?.why, 20), symbols = arr(l?.symbols, 100).flatMap((s) => str(s, 12) ?? []), pct = num(l?.pct), max = num(l?.max);
+      return why && symbols.length ? [{ why, symbols, ...(max !== null ? { max, ...(pct !== null ? { pct } : {}) } : {}), ...(l!.add === true ? { add: true } : {}), ...(l!.resize === true ? { resize: true } : {}) }] : []; });
     return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
-      decidedAt: str(o.decided_at, 40), ...(paused ? { paused } : {}), ...(unaffordable.length ? { unaffordable } : {}), ...(overOrders.length ? { overOrders } : {}), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
+      decidedAt: str(o.decided_at, 40), ...(paused ? { paused } : {}), ...(unaffordable.length ? { unaffordable } : {}), ...(overOrders.length ? { overOrders } : {}), ...(limits.length ? { limits } : {}), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
   });
 }
 /** The database says "filled" from the first share on (R11-APP-1). `got`: the shares filled that day; null: not known. */
@@ -142,9 +146,10 @@ function parts(raw: unknown, qty: number, pnl: number, dividends: number): Part[
   return ps.map((p, i) => { const v = i < ps.length - 1 ? cents(p.pnl + dividends * p.qty / qty) : cents(left); left -= v; return { ...p, pnl: v }; });
 }
 /** One sale's result, the same on Activity and on Results: its own part of the holding, by the order's id, else by its day;
- *  before 0122 the row's, on the day it closed. Null when no closed holding says it. */
+ *  before 0122 the row's, on the day it closed. Null when no closed holding says it.
+ *  R28-APP-1: Activity names a sale as the stock was called that day, a closed holding has the name of now: the order's id tells. */
 export function saleResult(sold: readonly Sold[], o: { symbol: string; rule?: string; session: string; coid?: string | null }): number | null {
-  const own = sold.filter((s) => s.symbol === o.symbol && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
+  const own = sold.filter((s) => (s.symbol === o.symbol || !!o.coid && !!s.parts?.some((p) => p.coid === o.coid)) && (o.rule === undefined || s.rule === o.rule) && s.pnl !== null), split = own.flatMap((s) => s.parts ?? []);
   const mine = split.filter((p) => o.coid && p.coid === o.coid), use = mine.length ? mine : split.filter((p) => p.session === o.session && !(o.coid && p.coid));
   return use.length ? cents(use.reduce((a, p) => a + p.pnl, 0)) : own.find((s) => !s.parts && s.closed === o.session)?.pnl ?? null;
 }
@@ -165,10 +170,10 @@ export const soldPct = (x: Pick<Sold, "pnl" | "qty" | "avgCost">) => (x.pnl !== 
 export const soldQtyText = (qty: number) => (qty > 0 ? shares(qty) : "shares not booked"); // #1328: spelled out
 const REASON: Record<string, string> = { rank: "fell out of the top ranks", rank_below_cutoff: "fell out of the top ranks", trend: "fell below its average",
   below_average: "fell below its average", gap: "a big daily move", stop: "safety stop", book_drawdown: "the pot reached its stop line",
-  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything",
+  run_drawdown: "the run reached its stop line", flatten_and_stop: "you sold everything and ended the run", flatten: "sold everything", cash_merger: "taken over for cash",
   // a Custom rule's own exits (engine/daily.py PRICE_EXITS, engine/ledger.py PART_SALES), by the builder's names
   stop_loss: "stop loss", stop_swings: "stop by its own swings", break_even: "no loss after a gain: back at what you paid", trailing_stop: "trailing stop",
-  take_profit: "take profit", max_hold: "longest time held", weak_market: "sell everything when the market is weak",
+  take_profit: "take profit", resize: "trimmed to its size", max_hold: "longest time held", weak_market: "sell everything when the market is weak",
   half_stop: "stop loss: half sold", half_profit: "take profit: half sold", third_profit: "take profit: a third sold",
   // #884 (W-7): the two sales a fail-safe makes while the engine is down (lib/tapesales.ts)
   watchdog_close: `closed by the backup guard while ${NAME} was down`, failsafe_stop: `last-resort stop filled while ${NAME} was down` };

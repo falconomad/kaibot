@@ -84,8 +84,8 @@ function readKey(k: DraftKey, v: unknown, lists: { id: number; name: string }[])
       if (!only(c, ["every", "day"])) fail();
       if (c.every === "month") return c.day === undefined || c.day === null ? { cadence: "monthly" } : fail();
       if (c.every !== "week") fail();
-      const d = typeof c.day === "string" ? DAYS.indexOf(c.day) + 1 : 0;
-      return d > 0 ? { cadence: "weekly", weekday: d as Weekday } : fail();
+      const i = typeof c.day === "string" ? DAYS.indexOf(c.day) : -1, d = i || 5; // the card names the day the orders go out, `weekday` the close before it
+      return i >= 0 ? { cadence: "weekly", weekday: d as Weekday } : fail();
     }
     case "filter":
       return v === "none" || v === "index_trend" ? { filter: v } : fail();
@@ -134,9 +134,8 @@ export function draftError(e: unknown): string {
   return why(e);
 }
 
-/** The refusal as one sentence that always names what is missing as "something kaibo does not have". */
+/** The refusal: what the sentence filler cannot set. The twelve steps have more signals and settings than it knows (R40-WEB-1). */
 export function refusalWords(text: string): string {
-  const t = text.trim().replace(/\s+/g, " ");
-  const s = /[.!?]$/.test(t) ? t : `${t}.`;
-  return s.toLowerCase().startsWith(NEEDS_PREFIX.toLowerCase()) ? s : `${NEEDS_PREFIX}: ${s.charAt(0).toLowerCase()}${s.slice(1)}`;
+  const t = text.trim().replace(/\s+/g, " ").replace(/[.!?]+$/, ""), what = t.toLowerCase().startsWith(NEEDS_PREFIX.toLowerCase()) ? t.slice(NEEDS_PREFIX.length).replace(/^\s*:\s*/, "") : t;
+  return `This cannot be filled in from a sentence: ${/^[A-Z][a-z]/.test(what) ? what.charAt(0).toLowerCase() + what.slice(1) : what}. If the 12 steps have it, set it there: start from an empty rule. Or leave it out of the sentence.`;
 }

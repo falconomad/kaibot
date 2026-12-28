@@ -29,7 +29,7 @@ const rec = vi.hoisted(() => ({
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
   const never = () => new Promise<never>(() => {});
-  return { ...kit, optionalRpc: never, api: new Proxy({}, { get: (_t, k) => (k === "newRun" ? rec.newRun : never) }) };
+  return { ...kit, optionalRpc: never, api: new Proxy({}, { get: (_t, k) => (k === "newRun" ? rec.newRun : k === "commandResult" ? async () => null : never) }) };
 });
 vi.mock("../profiles/rpc", async (orig) => {
   const real = await orig<typeof import("../profiles/rpc")>();

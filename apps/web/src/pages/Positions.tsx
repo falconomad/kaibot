@@ -15,7 +15,7 @@ import { Change, FLASK, Flask, FoldRow, PaidNow, StockRow } from "../components/
 import "./positions.css";
 import { RULE_WHAT } from "../lib/rulewhat";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, memo, useCallback, useRef, useState } from "react";
+import { type ReactNode, memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { BookChecks } from "../components/Book";
 import { PortfolioSeg } from "../components/SegLinks";
@@ -31,7 +31,8 @@ import { PriceChartBlock } from "../components/PriceChart";
 import { api, type Trade } from "../lib/api";
 import { type Book, type LiveMark, holdingView } from "../lib/book";
 import { exitText, ruleName } from "../lib/explain";
-import { type Experiment, experimentTag, experimentView, findExperiment } from "../lib/experiment";
+import { type Experiment, experimentTag, findExperiment } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { clock, dateEt, money, pct, px, R, shares, signedMoney, day } from "../lib/fmt";
 import { type Sold, lineText, readingsAsOf, soldPct, sellWhen } from "../lib/multiday";
 import { type Unfilled} from "../lib/engineevents";
@@ -57,9 +58,10 @@ export function Positions() {
   const [sheet, setSheet] = useState<Open | Trade | null>(null);
   // S7-19 (#1659): the phone rows' order (the desktop table sorts by its own column headers)
   const [order, setOrder] = useState<PhoneSort>("value");
-  const [only, setOnly] = useState<string | null>(null);
+  const [picked, setOnly] = useState<string | null>(null);
   const { book, b, mk, ext, closed, exps, current, soldQ, sold, soldLimit, moreSold, line, today, unmatched, hold, notes, orders, exits, booksAgree, open, from,
     invested, pot, multiRule, expHeld, closedRows, showClosed, countKnown, count, held, bought, more, soldNote, none, fresh, markNow, sectorLimit, limits } = usePortfolio(run, overview, tab, page);
+  const only = picked === null || picked === "cash" || open.some((o) => inFilter(picked, secOf(o))) || bought.some((o) => inFilter(picked, o.sector)) ? picked : null; // a sector that left the book filters nothing (R41-PHONE-1)
   const openRef = useRef(open);
   openRef.current = open;
   const openSheet = useCallback((key: string) => { const o = openRef.current.find((x) => openKey(x) === key); if (o) setSheet(o); }, []);
@@ -74,6 +76,9 @@ export function Positions() {
   // colour v6 (#1947): the ring's filter: one sector (or cash) at a time, the list follows
   const shownOpen = phoneOrder(open, order).filter((o) => inFilter(only, secOf(o)));
   const at = sheet && !("id" in sheet) ? shownOpen.findIndex((o) => openKey(o) === openKey(sheet)) : -1;
+  // R40-PHONE-2: the sheet shows the holding as it is now; once it is gone from the book there is nothing left to show
+  const fresh1 = sheet && !("id" in sheet) ? open.find((o) => openKey(o) === openKey(sheet)) : null, shown = sheet && !("id" in sheet) ? fresh1 ?? (b ? null : sheet) : sheet;
+  useEffect(() => { if (sheet && !shown) setSheet(null); }, [sheet, shown]);
   const sheetNav = at < 0 || shownOpen.length < 2 ? undefined : {
     prev: at > 0 ? () => setSheet(shownOpen[at - 1]) : null, next: at < shownOpen.length - 1 ? () => setSheet(shownOpen[at + 1]) : null,
     prevLabel: at > 0 ? `Previous: ${shownOpen[at - 1].symbol}` : "Previous", nextLabel: at < shownOpen.length - 1 ? `Next: ${shownOpen[at + 1].symbol}` : "Next" };
@@ -143,6 +148,7 @@ export function Positions() {
 
       {showClosed && (closed.isPending ? <ListLoading rows={6} label="Loading the trades" /> : closed.isError ? <ErrorState compact what="Trades" error={closed.error} retry={() => closed.refetch()} /> : (
         <>
+          {soldQ.isError && !sold.length && <ErrorState compact what="The sold stocks" error={soldQ.error} retry={() => soldQ.refetch()} />}
           {sold.length > 0 && <SoldList sold={sold} exps={exps} more={sold.length >= soldLimit} loading={soldQ.isFetching && soldQ.isPlaceholderData}
             failed={soldQ.isError} onMore={moreSold} />}
           {/* W4-07 (#1221): the multi-day rule books no trade rows; with closed positions above and no trade rows, the
@@ -156,7 +162,7 @@ export function Positions() {
                   <StockRow key={t.id} symbol={t.symbol} name={stockName(t.symbol)} onPress={() => setSheet(t)} sub={<>{ruleName(t.strategy)}{x && <Flask text={experimentTag(x)} />} · {closedWhy(t)}</>}
                     end={<><Change v={t.pnl_usd}>{signedMoney(t.pnl_usd)}</Change><small>{R(t.pnl_usd, t.risk_usd)}</small></>} />); })}</ListCard></section>))}
             <ExpNotes notes={experimentNotes(closedRows.map((t) => t.strategy), exps)} /></>
-          ) : soldNote ? null : <Empty>{noTrades(run)}</Empty>}
+          ) : run.kind === "paper" && soldQ.isPending ? <ListLoading rows={6} label="Loading the trades" /> : soldNote || (soldQ.isError && !sold.length) ? null : <Empty>{noTrades(run)}</Empty>}
           {(page > 0 || closed.data.total > TRADES_PAGE) && <nav aria-label="Pages" className="pager">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}>Newer</button>
             <span className="num muted" aria-live="polite">{pagerText(closedRows.length === closed.data.rows.length, closed.data.total, page)}</span>
@@ -166,11 +172,11 @@ export function Positions() {
         </>
       ))}
 
-      <Sheet side hold="tall" open={sheet !== null} onClose={() => setSheet(null)} title={sheet ? <span className="sheet-stock"><StockBadge symbol={sheet.symbol} size={44} /><span>{stockName(sheet.symbol)}<small>{sheet.symbol} · {"id" in sheet ? ruleName(sheet.strategy) : sheet.kind === "book" ? ruleName(sheet.p.rule) : shares(sheet.p.qty)}</small></span></span> : ""} nav={sheetNav}>
+      <Sheet side hold="tall" open={shown !== null} onClose={() => setSheet(null)} title={shown ? <span className="sheet-stock"><StockBadge symbol={shown.symbol} size={44} /><span>{stockName(shown.symbol)}<small>{shown.symbol} · {"id" in shown ? ruleName(shown.strategy) : shown.kind === "book" ? ruleName(shown.p.rule) : shares(shown.p.qty)}</small></span></span> : ""} nav={sheetNav}>
         {/* a key each: the next stock's price is not this one's price moving (Tick would mark it as up or down) */}
-        {sheet && ("id" in sheet ? <ClosedSheet key={sheet.id} t={sheet} exp={findExperiment(sheet.strategy, exps)} />
-          : sheet.kind === "day" ? <DaySheet key={sheet.symbol} o={sheet} exps={exps} />
-          : <BookSheet key={sheet.symbol} o={sheet} b={b!} exp={findExperiment(sheet.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(sheet.symbol)} />)}
+        {shown && ("id" in shown ? <ClosedSheet key={shown.id} t={shown} exp={findExperiment(shown.strategy, exps)} />
+          : shown.kind === "day" ? <DaySheet key={shown.symbol} o={shown} exps={exps} />
+          : <BookSheet key={shown.symbol} o={shown} b={b!} exp={findExperiment(shown.p.rule, exps)} exits={exits} prices={stops?.prices} live={markNow(shown.symbol)} />)}
       </Sheet>
     </>
   );

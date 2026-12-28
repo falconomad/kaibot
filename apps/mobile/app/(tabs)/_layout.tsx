@@ -3,6 +3,8 @@
 // nothing and is not drawn again until it is back. Five of them are tabs; the tab bar (ui/TabBar.tsx) shows which tab a page belongs to.
 import { Tabs } from "expo-router";
 import { useMemo } from "react";
+import type { ReactNode } from "react";
+import { Held } from "@/Held";
 import { useFrame } from "@/run";
 import { Warm } from "@/warm";
 import { TabBar } from "@/ui/TabBar";
@@ -12,6 +14,7 @@ import { useStill } from "@/ui/motion";
 /** SDK 58 draws only the screens declared here: a page missing from this list is a blank screen (routes.test.ts). */
 const PAGES = ["index", "positions", "activity", "rule/rules/index", "rule/lists", "rule/index", "safety", "more", "results", "settings", "how"];
 
+const held = ({ children, route }: { children: ReactNode; route: { name: string } }) => <Held at={`/${route.name.replace(/(^|\/)index$/, "")}`}>{children}</Held>;
 const bar = () => <TabBar />;
 export default function TabsLayout() {
   const still = useStill(), ready = !!useFrame()?.ctx.overview;
@@ -19,7 +22,7 @@ export default function TabsLayout() {
   return (
     <InTabs.Provider value>
     <Warm ready={ready} />
-    <Tabs activityEnabled backBehavior="history" tabBar={bar} screenOptions={options}>
+    <Tabs screenLayout={held} activityEnabled backBehavior="history" tabBar={bar} screenOptions={options}>
       {/* Safety never rests: a command on its way must find its page listening when the answer comes */}
       {PAGES.map((n) => <Tabs.Screen key={n} name={n} activityEnabled={n === "safety" ? false : undefined} />)}
     </Tabs>

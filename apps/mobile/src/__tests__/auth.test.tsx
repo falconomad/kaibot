@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-
 import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import { NO_ACCOUNT } from "@kaibot/shared/attempts";
 import { WRONG_CODE } from "@kaibot/shared/errorwords";
-import { ABOUT, BAD_EMAIL_CODE, EMAIL_NEEDED, NOT_OPEN, NOT_USABLE, REFUSED } from "@kaibot/shared/signinwords";
+import { ABOUT, BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, NOT_OPEN, NOT_USABLE, REFUSED } from "@kaibot/shared/signinwords";
 import { SNAP_KEY } from "@kaibot/shared/snapshot";
 import { AuthProvider, NO_NET, useAuth } from "../auth";
 import { CHUNK, secureStorage } from "../secureStorage";
@@ -142,6 +142,45 @@ describe("the e-mail and its code", () => {
 });
 
 describe("the second factor", () => {
+  test("R27-APP-1: with two apps on the account, the code of either one gets in", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } }), asked: string[] = [];
+    const two = [{ id: "f-old", factor_type: "totp", status: "verified" }, { id: "f-new", factor_type: "totp", status: "verified" }];
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: two, totp: two }, error: null } as never);
+    const right = o.auth.mfa.challengeAndVerify.getMockImplementation() as unknown as (a: unknown) => Promise<unknown>;
+    o.auth.mfa.challengeAndVerify.mockImplementation((async (a: { factorId: string }) => { asked.push(a.factorId); return a.factorId === "f-new" ? right(a) : { error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } }; }) as never);
+    await show(o.client);
+    await screen.findByText(/^Two-factor sign-in is on/);
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(asked).toEqual(["f-old", "f-new"]);
+    expect(screen.queryByText("inside")).toBeTruthy();
+  });
+  test("R28-APP-2: the last app was removed elsewhere: the session is renewed and the app opens, no code asked", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null } as never);
+    o.auth.refreshSession.mockImplementation(async () => { const s = sessionOf(); o.emit("TOKEN_REFRESHED", s); return { data: { session: s }, error: null }; });
+    await show(o.client);
+    expect(await screen.findByText("inside")).toBeTruthy();
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(o.auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
+  });
+  test("R28-APP-2: that renewal fails: the form stays and is not renewed again by itself; the next code tries once more", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null } as never);
+    o.auth.refreshSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError("Network request failed", 0) });
+    await show(o.client);
+    await screen.findByText(/^Two-factor sign-in is on/);
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(o.calls).toEqual([]);
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(2);
+    expect(alert()).toHaveTextContent(/offline|connection|reach/i);
+    o.auth.refreshSession.mockImplementation(async () => ({ data: { session: sessionOf({ factor: true }) }, error: null }));
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(alert()).toHaveTextContent(NO_FACTOR);
+    o.auth.refreshSession.mockImplementation(async () => ({ data: { session: sessionOf() }, error: null }));
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(await screen.findByText("inside")).toBeTruthy();
+  });
   test("asked for before anything of the dashboard; a wrong code is said, a right one opens the app", async () => {
     const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
     await show(o.client);

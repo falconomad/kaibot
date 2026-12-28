@@ -6,7 +6,7 @@
 // Go / no-go's content lives here now (UI-15): the ten-year verdict in Evidence, the other rules and the closed-trade
 // report under "Other rules tested". The retired day rules' pages (Strategy, Fine-tune, their My lists) were removed
 // (#1602, owner 17 Dec 2026).
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Suspense, lazy, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Back } from "../components/Back";
@@ -22,9 +22,10 @@ import { runFacts, useRunProfile } from "../profiles/runs";
 import { bpPct, verdictText } from "../lib/tracking";
 import { Accordion } from "../components/Accordion";
 import { useBook } from "../components/useBook";
-import { type Level, type Overview, type Run } from "../lib/api";
+import { type Level, type Overview, type Run, api } from "../lib/api";
 import { levelPlan } from "../lib/derive";
-import { engineDetail as beatDetail, experimentView, findExperiment, multiDayFrom, noneActive, type Experiment } from "../lib/experiment";
+import { engineDetail as beatDetail, findExperiment, multiDayFrom, noneActive, type Experiment } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { RETIRED_RULE, THEN_NEW } from "../lib/retired";
 import { busyBeat } from "../lib/safetychecks";
 import { bookLine } from "../lib/multiday";
@@ -37,7 +38,7 @@ import { tenYearVerdict, whyItRuns } from "../lib/ruleEvidence";
 import { paperRecord } from "../lib/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "../lib/rulecard";
 import {
-  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
+  HOLDINGS_EFFECT, LEVEL_ORDER, endsRule, holdingsEffect, LOCKED_ROWS, LOCKED_WHY, NOT_YET, OWN_EFFECT, SAYS_DAY, endLineNote, backWord, decideWord, levelCardLines, levelFrom, levelName, levelOptionLines,
   nextOrders, ownLimits, pct1, sendClock, type OwnLimits,
   lostLine,
 } from "../lib/rule";
@@ -62,7 +63,8 @@ export function Rule() {
   const md = multiDayFrom(detail);
   const line = bookLine(obj(detail)?.multi_day, run.id);
   const exp = findExperiment(RULE, experimentsOf(overview?.heartbeat));
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: () => import("../lib/notices").then((m) => m.fetchNotices()), enabled: false });
   const sessions = sessionsFrom(etAt(now).day, calendar.data?.sessions, obj(detail)?.next_open);
   const paper = run.kind === "paper";
   // whose rule this run follows: nothing is said of the standard one until that is known
@@ -116,7 +118,7 @@ export function Rule() {
             <section className="card" aria-labelledby="nx-h">
               <h2 id="nx-h">What happens next</h2>
               <NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false}
-                journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} />
+                journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} events={health.data?.events} />
             </section>
           )}
           {standard && <section className="card" aria-labelledby="lk-h">
@@ -270,18 +272,18 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
 
 // ---------------------------------------------------------------- 4. what happens next
 
-function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined;
+function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { run: Run; overview: Overview | undefined; events?: Parameters<typeof nextAction>[0]["events"];
   next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   if (!overview) return <span className="sk sk-line" role="status" aria-label="Loading" />;
   const beat = overview.heartbeat.find((h) => h.process === "engine");
-  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
+  const sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
   const off = !live && !asleep && !lost, next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
   // a hold or a block in force is said beside the two rows; the plain "weekly orders" sentence would repeat them
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
   if (!next) return <p className="muted" style={{ margin: 0 }}>{extra ? `${extra.charAt(0).toUpperCase() + extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</p>;
   return (
     <>
-      {off && <p style={{ marginTop: 0 }}>When {NAME} is back: next decision {dateWord(next.decide)}.</p>}
+      {off && <p style={{ marginTop: 0 }}>{backWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</p>}
       <dl className="rule-next">
         <div><dt>{dateWord(next.decide)} after the close</dt><dd>{decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</dd></div>
         <div><dt>{dateWord(next.send)} {sendClock(next.send)}</dt><dd>any orders go out</dd></div>

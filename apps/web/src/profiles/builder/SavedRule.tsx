@@ -51,7 +51,7 @@ export function SavedRule() {
   if (prof.isError && !prof.data) return <ErrorState what="The rule" error={prof.error} retry={() => void prof.refetch()} />;
   if (!prof.data) return <Missing />;
   if (prof.data.kind !== "custom") return <section className="card" role="status">{prof.data.name} is not a rule of your own: its settings are set on its own page.</section>;
-  return <Saved key={id} caps={caps.data} p={prof.data} />;
+  return <Saved key={id} caps={caps.data} p={prof.data} gone={ruleGone(prof.error)} />;
 }
 
 function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; version: number }) {
@@ -59,13 +59,13 @@ function TestCurve({ caps, id, version }: { caps: Capabilities; id: number; vers
   return c && <Card title={CURVE_TITLE}><ResultChart series={c} /></Card>;
 }
 
-function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
+function Saved({ caps, p, gone }: { caps: Capabilities; p: ProfileDetail; /** the server says it was deleted, here or elsewhere: what was read before is not shown as a rule to start */ gone: boolean }) {
   const nav = useNavigate(), wide = useLayout() !== "phone", all = useLists().data, l = useProfileList();
   usePageName(savedPath(p.id), p.name);
   const just = (useLocation().state as { saved?: number } | null)?.saved, [start, setStart] = useState(false), [ask, setAsk] = useState<ProfileDetail["versions"][number] | null>(null);
-  useDrafts();
+  useDrafts(); const [left, setLeft] = useState(false);
   const eff = effective(caps, p.settings), lists = asSaved(eff, all ?? [], !!all), words = lines(caps, eff, lists), off = netsOff(caps, eff).length, unused = notUsed(caps, p.settings);
-  const mine = l.list.find((x) => x.id === p.id), side = l.sides.some((s) => s.status === "active" && s.profile.id === p.id), main = p.active_run_id !== null, over = runOver(useRunCtx()?.overview, p.active_run_id);
+  const mine = l.list.find((x) => x.id === p.id), side = l.besides(p.id), main = p.active_run_id !== null, over = runOver(useRunCtx()?.overview, p.active_run_id);
   const earlier = [...p.versions].sort((a, b) => b.version - a.version), draft = unfinished(caps, p);
   const open = (settings: ProfileDetail["settings"], step: "stocks" | "review", copy: boolean) => nav(openSettings(p, settings, step, copy));
   const versions = (
@@ -75,9 +75,11 @@ function Saved({ caps, p }: { caps: Capabilities; p: ProfileDetail }) {
           {v.version !== p.version && <button type="button" aria-label={`Go back to version ${v.version}`} onClick={() => (draft ? setAsk(v) : open(v.settings, "review", false))}>Go back</button>}</li>))}</ul>
         : <p className="muted">Version {p.version} is the only one.</p>}
     </Card>);
-  const remove = <><button type="button" className="danger" disabled={!mine || !!(l.p ? l.why : null) || main || side} onClick={() => { if (mine) { l.open(mine); l.ask(); } }}>Delete rule</button>
+  const remove = <><button type="button" className="danger" disabled={!mine || !!(l.p ? l.why : null) || main || side !== false} onClick={() => { if (mine) { l.open(mine); l.ask(); } }}>Delete rule</button>
     {(main || side) && <p className="muted bld-cap">{main ? "Your main run uses it. You can delete it once that run has ended." : "A side run uses it. Stop that side run first."}</p>}</>;
   if (l.done) return <><Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back><p className="cp-status" role="status">{l.done}</p></>;
+  if (gone && !left) setLeft(true); // a read that fails later does not bring it back
+  if (gone || left) return <section className="card" role="alert">{RULE_GONE}</section>;
   return (
     <div className="bld bld-page">
       <Back to={RULES_HOME} label="Rules"><h1 className="page-title">{p.name}</h1></Back>

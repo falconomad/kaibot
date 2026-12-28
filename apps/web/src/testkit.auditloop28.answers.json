@@ -1,0 +1,350 @@
+{
+ "old": {
+  "book": {
+   "mtm": {
+    "ts": "2026-08-05T20:00:07+00:00",
+    "cash": 47649.24,
+    "equity": 50049.27,
+    "at_close": true,
+    "invested": 2400.03,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 50049.27,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50006.81
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-05",
+   "exposure": {
+    "cap": null,
+    "gross": 0.047953,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.04795340071893157,
+      "value": 2400.0327
+     }
+    ],
+    "overnight": 0.047953,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.5393,
+     "mark": 61.5393,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-05T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "start": {
+   "mtm": {
+    "ts": "2026-08-03T20:00:07+00:00",
+    "cash": 45364.25,
+    "equity": 49999.92,
+    "at_close": true,
+    "invested": 4635.67,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 49999.92,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50000.0
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-03",
+   "exposure": {
+    "cap": null,
+    "gross": 0.092714,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.09271366034185655,
+      "value": 4635.6756
+     }
+    ],
+    "overnight": 0.092714,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 23.0,
+     "exit": "target_list",
+     "last": 98.058,
+     "mark": 98.058,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "B",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 98.1124,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    },
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.0344,
+     "mark": 61.0344,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "orders": [
+   {
+    "key": "c:kb638316751041-trend_momentum-B-20260803-buy-1",
+    "qty": 23.0,
+    "side": "buy",
+    "avg_px": 98.112357,
+    "reason": null,
+    "symbol": "B",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "c:kb638316751041-trend_momentum-C-20260803-buy-1",
+    "qty": 39.0,
+    "side": "buy",
+    "avg_px": 61.004298,
+    "reason": null,
+    "symbol": "C",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "c:kb638316751041-trend_momentum-BN-20260805-sell-1",
+    "qty": 23.0,
+    "side": "sell",
+    "avg_px": 99.350195,
+    "reason": "not_in_daily_view",
+    "symbol": "BN",
+    "pnl_usd": null,
+    "session": "2026-08-05"
+   }
+  ],
+  "closed": [
+   {
+    "qty": 23,
+    "rule": "trend_momentum",
+    "sales": [
+     {
+      "qty": 23,
+      "coid": "kb638316751041-trend_momentum-BN-20260805-sell-1",
+      "pnl_usd": 28.47,
+      "session": "2026-08-05"
+     }
+    ],
+    "reason": "not_in_daily_view",
+    "symbol": "BN",
+    "exit_px": 99.35019450230935,
+    "pnl_usd": 28.47,
+    "avg_cost": 98.1124,
+    "days_held": 2,
+    "dividends": 0.0,
+    "closed_session": "2026-08-05",
+    "opened_session": "2026-08-03"
+   },
+   {
+    "qty": 23,
+    "rule": "trend_momentum",
+    "sales": [],
+    "reason": null,
+    "symbol": "B",
+    "exit_px": null,
+    "pnl_usd": null,
+    "avg_cost": 98.1124,
+    "days_held": 1,
+    "dividends": 0.0,
+    "closed_session": "2026-08-04",
+    "opened_session": "2026-08-03"
+   }
+  ]
+ },
+ "new": {
+  "book": {
+   "mtm": {
+    "ts": "2026-08-05T20:00:07+00:00",
+    "cash": 47649.24,
+    "equity": 50049.27,
+    "at_close": true,
+    "invested": 2400.03,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 50049.27,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50006.81
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-05",
+   "exposure": {
+    "cap": null,
+    "gross": 0.047953,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.04795340071893157,
+      "value": 2400.0327
+     }
+    ],
+    "overnight": 0.047953,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.5393,
+     "mark": 61.5393,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-05T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "start": {
+   "mtm": {
+    "ts": "2026-08-03T20:00:07+00:00",
+    "cash": 45364.25,
+    "equity": 49999.92,
+    "at_close": true,
+    "invested": 4635.67,
+    "open_equity": null,
+    "start_equity": 50000.0,
+    "equity_reported": 49999.92,
+    "dividends_to_date": 0.0,
+    "prev_close_equity": 50000.0
+   },
+   "run_id": 6383167510413314,
+   "session": "2026-08-03",
+   "exposure": {
+    "cap": null,
+    "gross": 0.092714,
+    "by_rule": [
+     {
+      "rule": "trend_momentum",
+      "share": 0.09271366034185655,
+      "value": 4635.6756
+     }
+    ],
+    "overnight": 0.092714,
+    "market_filter": []
+   },
+   "positions": [
+    {
+     "qty": 23.0,
+     "exit": "target_list",
+     "last": 98.058,
+     "mark": 98.058,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "BN",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 98.1124,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    },
+    {
+     "qty": 39.0,
+     "exit": "target_list",
+     "last": 61.0344,
+     "mark": 61.0344,
+     "rule": "trend_momentum",
+     "stop": null,
+     "sector": null,
+     "symbol": "C",
+     "last_ts": "2026-08-03T20:00:07+00:00",
+     "avg_cost": 61.0043,
+     "dividends": 0.0,
+     "sell_when": null,
+     "stop_state": "none_by_design",
+     "opened_session": "2026-08-03"
+    }
+   ]
+  },
+  "orders": [
+   {
+    "key": "c:kb638316751041-trend_momentum-B-20260803-buy-1",
+    "qty": 23.0,
+    "side": "buy",
+    "avg_px": 98.112357,
+    "reason": null,
+    "symbol": "BN",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "c:kb638316751041-trend_momentum-C-20260803-buy-1",
+    "qty": 39.0,
+    "side": "buy",
+    "avg_px": 61.004298,
+    "reason": null,
+    "symbol": "C",
+    "pnl_usd": null,
+    "session": "2026-08-03"
+   },
+   {
+    "key": "c:kb638316751041-trend_momentum-BN-20260805-sell-1",
+    "qty": 23.0,
+    "side": "sell",
+    "avg_px": 99.350195,
+    "reason": "not_in_daily_view",
+    "symbol": "BN",
+    "pnl_usd": null,
+    "session": "2026-08-05"
+   }
+  ],
+  "closed": [
+   {
+    "qty": 23,
+    "rule": "trend_momentum",
+    "sales": [
+     {
+      "qty": 23,
+      "coid": "kb638316751041-trend_momentum-BN-20260805-sell-1",
+      "pnl_usd": 28.47,
+      "session": "2026-08-05"
+     }
+    ],
+    "reason": "not_in_daily_view",
+    "symbol": "BN",
+    "exit_px": 99.35019450230935,
+    "pnl_usd": 28.47,
+    "avg_cost": 98.1124,
+    "days_held": 2,
+    "dividends": 0.0,
+    "closed_session": "2026-08-05",
+    "opened_session": "2026-08-03"
+   }
+  ]
+ }
+}

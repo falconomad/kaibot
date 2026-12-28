@@ -16,6 +16,13 @@ import { draftPath, editPath } from "./paths";
 
 /** What an idea in words may set: never a count, a size, a stop or an exit from the drafter. */
 const FROM_WORDS = ["rule", "own_signal", "own_signal_2", "own_signal_3", "own_weight", "own_weight_2", "own_weight_3", "universe", "universe_list_id", "schedule", "trade_day", "market_filter"];
+/** The list the address asks for is not here (R44-WEB-4): on its way, not readable, or gone. Nothing starts without it and without a word. */
+export const noListYet = (asked: string | null | undefined, from: unknown, lib: { fetchStatus: string; isError: boolean }) => (!asked || from ? null : lib.fetchStatus === "fetching" ? "wait" : lib.isError || lib.fetchStatus === "paused" ? "failed" : "gone");
+export const NO_LIST = {
+  wait: (l: string) => `Reading your list ${l}…`,
+  failed: (l: string) => `Your list ${l} could not be read, so no rule is started from it.`,
+  gone: (l: string) => `Your list ${l} is not saved here any more.`,
+} as const;
 export const IDEA = { label: "Say your idea in a sentence", hint: "Calm stocks near their high, sell if one drops 8%", go: "Fill in the steps for me", busy: "Filling in the steps…",
   note: `You check and change every step before anything is saved. ${NAME} takes a stop or a gain only from the numbers you type.`,
   start: "Every step starts filled in with safe numbers. Change what you like, skip the rest." } as const;
@@ -41,11 +48,11 @@ export const cardOn = (f: RuleFields, list?: number): Settings => fromCard(list 
 export const ideaError = (e: unknown) => said(e, `The steps could not be filled in: ${draftError(e)}. Nothing was saved.`);
 
 /** A draft on this device from a start; returns its address. Nothing is saved or started. */
-export function startDraft(caps: Capabilities, settings: Settings, name: string | null, left: string[] = []): string {
+export function startDraft(caps: Capabilities, settings: Settings, name: string | null, left: string[] = [], card = false): string {
   const key = newKey(), s = readable(caps, settings), missed = dropped(caps, settings);
   if (s.universe === "list" && !waysOpen(caps).list) { delete s.universe; delete s.universe_list_id; missed.push(LIST_WORD); }
   // a name that promises signals or a list the rule does not have is not kept: it gets one from what it does
-  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)], left });
+  keepDraft({ key, id: null, base: null, name: (settings.rule === "own_rule" && s.rule !== "own_rule" && missed.length) || missed.includes(LIST_WORD) ? null : name, settings: s, step: "stocks", seen: 1, missed: [...new Set(missed)], left, card });
   return draftPath(key, "stocks");
 }
 /** The change to a saved rule that is not saved yet: a draft that says what is stored anyway is none. */

@@ -1,5 +1,6 @@
 // The builder's own sentences, for both apps.
 import { NAME } from "../../brand/brand";
+import { pct1 } from "../../lib/rule";
 import type { Capabilities, ProfileDetail, Settings } from "../custom/contract";
 import { changed, effective, fieldMap, label, same, show } from "../custom/model";
 import { fromSettings, sectorName, stocksWord, type ListRef } from "../custom/universe";
@@ -9,6 +10,20 @@ export const DAILY = "Checked every trading day on the closing price, sold near 
 export const SWINGS = { on: "In normal days' moves of that stock: a jumpy one gets more room, a calm one less.", off: "“By its own swings” gives a jumpy stock more room and a calm one less." } as const;
 export const ALWAYS = ["Paper money only", `One ${NAME} at a time`, "No AI sets a price, a size, a stop or an exit", "No borrowing, no betting on falls", "Your Stop and sell button"];
 export const NEW_RUN = "If you change the signals or the checks, a run that owns stocks still sells by the rule it has, stop loss included, but buys nothing more. Start a new run to use the change.";
+/** The settings a run plays: of the newest version with the rule the engine runs (`now`), else of the version it began with (`began`). A version with another rule is
+ *  refused while the run owns stocks (engine/core.py _judge_profile), so the one saved last may not be in force. */
+export function inForce(caps: Capabilities, saved: ProfileDetail, began: number | null, /** the rule the engine says it runs now: changed while the run owned nothing, it is a newer one */ now: string | null): Settings {
+  const ruleOf = (s: Settings) => effective(caps, s).rule, first = saved.versions.find((v) => v.version === began);
+  const newest = (rule: unknown) => saved.versions.filter((v) => v.version >= (began ?? 0) && ruleOf(v.settings) === rule).sort((a, b) => b.version - a.version)[0]?.settings;
+  return (now ? newest(now) : undefined) ?? (first && newest(ruleOf(first.settings))) ?? saved.settings;
+}
+/** What stands under the review's list: what comes after Save. */
+export type Running = "none" | "takes" | /** another rule: NEW_RUN says it */ "other" | /** its run end was reached */ "over";
+export const afterSave = (run: Running) => ({ none: "You pick the pot and start it on the next page.", takes: "Its paper run takes the change from the next session.", other: "", over: "Its paper run has ended: start a new run to use the change." })[run];
+/** The pot has already fallen past this run end: the engine ends the run in the next session and sells every stock. Else null. */
+export const endsRun = (fallPct: number, end: unknown): string | null => (typeof end === "number" && fallPct > 0 && fallPct >= end
+  ? `The pot is ${pct1(fallPct)} below its peak: with a run end of ${end}% ${NAME} ends the paper run in the next session and sells every stock.` : null);
+export const SAVE_ENDS = "Save and end the run";
 /** The checks step while the 12-month band is chosen: the engine has no checks for it. */
 export const BAND_CHECKS = "Checks do not work with this ranking. It uses three trends at once. Choose another signal on the step Signals, then set your checks here.";
 export const netWord = (off: number) => (off ? `${off} safety net${off === 1 ? "" : "s"} off` : "All safety nets on");

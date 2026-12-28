@@ -19,9 +19,9 @@ import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
-import { OFFLINE } from "../lib/writes";
+import { OFFLINE, figuresStand } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
-import { type Experiment, engineDetail, experimentTag, experimentView, experimentsFrom, multiDayFrom } from "../lib/experiment";
+import { type Experiment, engineDetail, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
@@ -232,7 +232,7 @@ function useTick(ms: number): void {
 }
 
 /** The words of the PAPER pill's sheet: not in the first load. If they cannot be fetched, the one sentence stands there. */
-const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentView(e).tip}</p> })));
+const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentTag(e)}</p> })));
 
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads
@@ -263,6 +263,9 @@ const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer:
 /** S7-7: the pages with pull to refresh. */
 export const PULL_PAGES = ["/", "/positions", "/activity"];
 
+/** The logo and the PAPER pill while no run is known. */
+const Lockup = () => <div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill" title="Paper trading only">PAPER</span></div>;
+
 /** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
  *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
  *  nothing moves when it arrives. */
@@ -270,10 +273,7 @@ function PendingShell({ path, search, children }: { path: string; search: string
   return (
     <div className="shell shell-pending">
       <header className="top">
-        <div className="brand-lockup">
-          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title="Paper trading only">PAPER</span>
-        </div>
+        <Lockup />
         <TopNav dot={null} />
         <div className="spacer" />
         {/* the run switcher's place: on a phone the status then stands under the bar from the start */}
@@ -339,7 +339,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown,
-    placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
+    placeholderData: shown?.id === snapshot?.runId ? snapshot?.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname) });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: !!shown && shown.kind === "paper",
@@ -353,6 +353,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData), o = stored ? undefined : told;
+  // while they stand in, a read without a connection is asked again and again; NewClose asks once more for what failed all the same
+  useEffect(() => { figuresStand(stored); return () => figuresStand(false); }, [stored]);
   const [list, run] = useLiveRun(all, shown, o, overview.dataUpdatedAt);
   const online = useOnline();
   useTick(15_000);
@@ -382,7 +384,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // The Custom set-up is on the way to that run (R22-APP-1): the start page's plain header and no run behind the page.
   if (!run) return !pathname.startsWith("/profiles/") ? <Navigate to="/start" replace /> : (
     <div className="shell">
-      <header className="top"><div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill">PAPER</span></div></header>
+      <header className="top"><Lockup /></header>
       <div className="body"><main id="main" ref={mainRef} tabIndex={-1}><Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}><KeptPages context={null} /></Suspense></main></div>
       <TabBar dot={null} />
       <footer className="site-foot"><LogoCredit /></footer>
@@ -393,7 +395,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
-  const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
+  const gone = dbDown ? overview.error : runs.error;
   const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
   const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
   const { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
@@ -469,7 +471,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* W8-6: Safety is drawn without the overview: its controls need no figures */}
       {(pathname === "/safety" ? unread : overview.isPending || (stored && pathname !== "/")) ? (
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
-          {stored && !online ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
+          {stored && (!online || runs.failureCount > 1 || overview.failureCount > 1) ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {atClock(snapshot.at)}.</span></div>
             : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>

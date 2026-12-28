@@ -2,6 +2,8 @@
 // nothing blocks or unblocks a freeze by accident, and a result screen never shows a figure the server did not send.
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FIELDS, ENTER_MAX, ENTER_MIN, LIST_MIN, STAY_MAX, listFit, whyNoExperiment, autoName, budgetFrom, factsLine, fieldsFrom, addMonths, experimentRefusal, expectedBy, noteLine, mayExperiment, nextMonday, normalise, readBack, ruleFrom, tiles, toWire, usedByLine, verdict, type RuleFields } from "./rules";
+import { fromCard } from "../profiles/builder/model";
+import { draftFrom } from "./ruleDraft";
 import { ruleRow } from "./rulesview";
 
 /** the one line under a rule's name in the library */
@@ -35,7 +37,7 @@ describe("migration 0073's shapes (#1341)", () => {
     readback: [{ key: "picks_from", label: "Picks from", text: "the list Five" }] };
   it("reads the nested fields, the plan hash and what blocks a freeze", () => {
     const r = ruleFrom(rule)!;
-    expect(r.fields).toEqual({ universe: "list", list: "Five", listId: 3, signals: ["mom_12_1", "calm"], enterN: 10, stayM: 20, cadence: "weekly", weekday: 3, filter: "index_trend" });
+    expect(r.fields).toEqual({ universe: "list", list: "Five", listId: 3, signals: ["mom_12_1", "calm"], enterN: 10, stayM: 20, cadence: "weekly", weekday: 2, filter: "index_trend" });
     expect([r.id, r.why, r.planSha?.length, r.canFreeze]).toEqual(["7", "Calm leaders.", 64, false]);
     expect(r.blockedBy).toEqual(["Write one line on why this should work.", "Not accepted by the ticker check: ZZZ. Remove them in My lists first."]);
     expect(r.readback).toEqual([{ label: "Picks from", text: "the list Five" }]);
@@ -250,5 +252,17 @@ describe("W6-35 (#1599): small leftovers", () => {
     const { discarded } = await import("./rules");
     expect(discarded(ruleFrom({ id: 1, name: "x", state: "retired", fields: {} })!)).toBe(true);
     expect(discarded(ruleFrom({ id: 1, name: "x", state: "retired", frozen_at: "2026-12-10T10:00:00Z", fields: {} })!)).toBe(false);
+  });
+});
+
+describe("R39-APP-1: the day a card names is the day its orders go out", () => {
+  it.each([["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"]])("%s stays %s, from a stored card and from an idea, and is written back", (day, name) => {
+    const wire = { universe: { kind: "sp500" }, signals: ["mom_12_1"], holds: { top: 30, keep_until_rank: 60 }, cadence: { every: "week", day }, filter: "none", why: null };
+    const card = ruleFrom({ id: 1, name: "A", state: "draft", fields: wire })!.fields, idea = draftFrom({ draft: { signals: ["mom_12_1"], cadence: wire.cadence }, suggested: ["signals", "cadence"], refused: null, logged_id: 1 }, "x");
+    if (idea.kind !== "draft") throw new Error(idea.kind);
+    expect(fromCard(card).trade_day).toBe(day);
+    expect(readBack(card).find((r) => r.text.startsWith("once a week"))!.text).toContain(`(${name})`);
+    expect((toWire("A", card, "").cadence as { day: string }).day).toBe(day);
+    expect(fromCard(normalise({ ...DEFAULT_FIELDS, ...idea.draft.fields })).trade_day).toBe(day);
   });
 });

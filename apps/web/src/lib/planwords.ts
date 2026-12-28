@@ -2,8 +2,9 @@
 // (kb_multiday_plan's `held`, from 0124; an older database sends none).
 import { etParts } from "../../api/_extsession";
 import { NAME } from "../brand/brand";
-import type { Run } from "./api";
-import { type BuyStop, type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
+import type { Overview, Run } from "./api";
+import { runOver } from "./endline";
+import { type BuyStop, type Limit, type Plan, type PlanOrder, STATE_TEXT, partText } from "./multiday";
 import { saleAsked } from "./nextaction";
 import { closeMin } from "./nyse";
 
@@ -48,6 +49,9 @@ export function stateText(o: PlanOrder, fillsAt: string | null | undefined, now:
   if (o.got !== undefined) return `${partText(o.got, Math.abs(o.sharesTarget - o.sharesNow), o.sharesTarget > o.sharesNow)}${over ? "" : " so far"}`;
   return STATE_TEXT[o.state];
 }
+/** R46-WEB-1: the run as withStop is to read it. At its own end line the engine sells everything and takes no trade any more, but the
+ *  run's row stays "running" (the push: 0134 kaibot.notify_run_state). */
+export const planRun = (run: Run, overview: Pick<Overview, "heartbeat"> | null | undefined): Pick<Run, "status" | "unsure"> => (runOver(overview, run.id) ? { status: "ended" } : run);
 /** R23-APP-1: the plans with why no buy of theirs goes out as things stand: everything is to be sold (asked, not carried out yet: the
  *  command can still be refused), the run has ended, or it is paused. The push says the same (0131 kaibot.notify_handle). An order
  *  that is not at the broker says so too. A plan whose close is over is not explained by what was asked since. */
@@ -63,13 +67,31 @@ export function withStop(plans: Plan[], run: Pick<Run, "status" | "unsure">, pen
 export const STOP_ROW = { sale: "everything is to be sold, as you asked", new_run: "everything is to be sold, for the new run", ended: "the run has ended" };
 const WAITS = "While that waits, this run buys nothing.";
 export const STOP_TEXT = { sale: `You asked ${NAME} to sell everything. ${WAITS}`, new_run: `You asked for a new run: ${NAME} is to sell everything first. ${WAITS}`, ended: "The run has ended: nothing of this decision is sent." };
+const some = (xs: string[]) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? ` +${xs.length - 6}` : ""}`;
+/** R30-APP-1: a limit's row words and sentence; the push says the same (0133 kaibot.limit_words). */
+const LIMIT: Record<string, [string, string]> = {
+  stocks: ["the limit for stocks was reached", "The limit for money in stocks was reached."], cash: ["the cash was used up", "The cash was used up, apart from the reserve the rule keeps."],
+  sector: ["its sector was at the limit", "The limit for one sector was reached."], places: ["all places were taken", "All places for stocks were taken."],
+  market: ["the market was weak", "The rule buys nothing while the market is weak."], loss: ["a limit was reached", "The limit for a loss overnight was reached."],
+  one: ["a limit was reached", "The limit for one stock was reached."], trade: ["too little is traded", "Too little is traded for an order of this size."], data: ["price data was missing", "The price data was not complete."] };
+const limitText = (l: Limit) => `Not ${l.add ? "added to" : "bought"}: ${some(l.symbols)}. ${l.pct ? `Stocks were ${l.pct}% of the pot, the limit is ${l.max}%.` : LIMIT[l.why]?.[1] ?? "A limit of the rule left no room."}`;
+/** Before the orders: the names it may still buy, and why the others are not bought as things stand. `room`: a limit is passed, but in a week
+ *  that adjusts sizes the trims go first and can make room, so no buy is called off (the push: 0133 kaibot.limit_words). */
+export function mayBuy(p: Pick<Plan, "buySoon" | "limits">): { names: string[]; text: string[]; room?: string } {
+  const ls = p.limits ?? [], all = ls.some((l) => l.why !== "sector");
+  if (ls[0]?.resize) return { names: p.buySoon ?? [], text: [], room: "the size changes make room" };
+  return { names: all ? [] : (p.buySoon ?? []).filter((s) => !ls.some((l) => l.symbols.includes(s))),
+    text: ls.map(({ why, symbols: { length: n }, symbols, pct, max }) => `${some(symbols)} ${n > 1 ? "are" : "is"} not bought while ${why === "stocks" ? `stocks are ${pct}% of the pot and the limit is ${max}%.`
+      : why === "cash" ? "the cash is used up, apart from the reserve the rule keeps." : `${n > 1 ? "their sector is" : "its sector is"} over the limit of ${max}%.`}`) };
+}
 /** R15-APP-4, R15-APP-6, round 16: why buys that were decided have no order in the plan, from 0126 and 0127; an older database says
- *  nothing. The push says the same (0127 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out. */
-export function leftOut(p: Pick<Plan, "paused" | "unaffordable" | "overOrders">): { short: string; text: string[] } | null {
+ *  nothing. The push says the same (0127 kaibot.plan_left_out). `short`: the row's few words. Null: nothing was left out.
+ *  R30-APP-1: and the limits, from 0133, once the plan is sized (before that: mayBuy). */
+export function leftOut(p: Pick<Plan, "paused" | "unaffordable" | "overOrders" | "limits" | "sized">): { short: string; text: string[] } | null {
   const few = p.unaffordable ?? [], over = p.overOrders ?? [], limit = p.paused && { week_loss: "for a week's loss", month_loss: "for a month's loss", losing_sales: "of losing sales in a row" }[p.paused];
-  const some = (xs: string[]) => `${xs.slice(0, 6).join(", ")}${xs.length > 6 ? ` +${xs.length - 6}` : ""}`;
+  const limits = p.sized ? p.limits ?? [] : [];
   const text = [...(limit ? [`Your rule had paused buying: its limit ${limit} was reached.`] : []),
     ...(over.length ? [`Not bought: ${over.join(", ")}: your rule's limit of orders a day.`] : []),
-    ...(few.length ? [`Not bought: ${few.join(", ")}. One share costs more than the rule puts in a stock with this pot.`] : [])];
-  return text.length ? { short: [limit ? "your rule had paused buying" : "", over.length ? `over your rule's limit of orders: ${some(over)}` : "", few.length ? `too dear for this pot: ${some(few)}` : ""].filter(Boolean).join(" · "), text } : null;
+    ...(few.length ? [`Not bought: ${few.join(", ")}. One share costs more than the rule puts in a stock with this pot.`] : []), ...limits.map(limitText)];
+  return text.length ? { short: [limit ? "your rule had paused buying" : "", over.length ? `over your rule's limit of orders: ${some(over)}` : "", few.length ? `too dear for this pot: ${some(few)}` : "", ...limits.map((l) => (l.add ? "" : `${LIMIT[l.why]?.[0] ?? "a limit was reached"}: ${some(l.symbols)}`))].filter(Boolean).join(" · "), text } : null;
 }

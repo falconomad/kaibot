@@ -2,15 +2,15 @@
 // app passes its own signed-in auth client. Nothing here makes it compulsory for anyone.
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { codeError, plainError } from "./errorwords";
+import { codeError, mayHaveArrived, plainError } from "./errorwords";
 import { dateWord } from "./fmt";
-import { cleanCode, isCode } from "./mfa";
+import { cleanCode, isCode, isGone } from "./mfa";
 
 /** What of Supabase's auth client this uses. */
 export interface MfaAuth { refreshSession: () => Promise<unknown>; mfa: {
   listFactors: () => Promise<{ data: { all: Factor[] } | null; error: Error | null }>;
   enroll: (o: { factorType: "totp"; friendlyName: string }) => Promise<{ data: { id: string; totp: { qr_code: string; secret: string; uri: string } } | null; error: Error | null }>;
-  unenroll: (o: { factorId: string }) => Promise<{ error: Error | null }>;
+  unenroll: (o: { factorId: string }) => Promise<{ error: (Error & { code?: string }) | null }>;
   challengeAndVerify: (o: { factorId: string; code: string }) => Promise<{ error: (Error & { code?: string }) | null }> } }
 
 export type Factor = { id: string; friendly_name?: string; factor_type: string; status: string; created_at: string };
@@ -33,12 +33,18 @@ export const factorName = (f: Factor) => f.friendly_name || "Authenticator app";
 /** Remove one app; the words for how it went. */
 export async function removeFactor(auth: MfaAuth, f: Factor, last: boolean): Promise<{ msg: string; ok: boolean }> {
   const { error } = await auth.mfa.unenroll({ factorId: f.id });
-  if (error) return { msg: plainError(error), ok: false };
+  if (error && !isGone(error)) return { msg: plainError(error), ok: false }; // gone: an earlier press removed it, its answer was lost
   // The session still says aal2 until its token is renewed; renew it so it matches the account (best effort).
   await auth.refreshSession().catch(() => {});
   return { ok: true, msg: last && f.status === "verified" ? `${factorName(f)} removed. Sign-in no longer asks for a code.` : `${factorName(f)} removed.` };
 }
 
+async function isOn(auth: MfaAuth, id: string) {
+  const l = await listFactors(auth).catch(() => []);
+  if (!l.some((f) => f.id === id && f.status === "verified")) return false;
+  await auth.refreshSession().catch(() => {});
+  return true;
+}
 export function useMfa(auth: MfaAuth) {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: FACTORS_KEY, queryFn: () => listFactors(auth), staleTime: 30_000 });
@@ -72,13 +78,14 @@ export function useMfa(auth: MfaAuth) {
     if (!enrolling || !isCode(code)) return;
     setState("busy");
     const { error } = await auth.mfa.challengeAndVerify({ factorId: enrolling.id, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); return; }
+    // no answer: it may be on all the same. The account's own list says so, and this session must learn that it gave a code.
+    if (error && !(mayHaveArrived(error) && await isOn(auth, enrolling.id))) { setErr(codeError(error)); setState("error"); setCode(""); return; }
     setEnrolling(null); setCode(""); setState("idle");
     setNote({ msg: "Two-factor sign-in is on. Every new sign-in now asks for a code from your app.", ok: true });
     void refresh();
   }
 
-  function afterRemove(msg: string, ok: boolean) { setNote({ msg, ok }); if (ok) void refresh(); }
+  function afterRemove(msg: string, ok: boolean) { setNote({ msg, ok }); void refresh(); } // a no may be a lost answer: the list says what is there
 
   return { list, enrolling, code, setCode, state, err, note, factors, verified, start, cancel, confirm, afterRemove,
     lead: list.isPending ? "Sign-in can also ask for the 6-digit code from an authenticator app."

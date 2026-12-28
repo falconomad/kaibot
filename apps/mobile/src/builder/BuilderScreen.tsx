@@ -5,14 +5,15 @@
 // Next is always allowed: every value starts at a safe figure. Android's back goes one step back, as the Back button does.
 import { useQuery } from "@tanstack/react-query";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { type ScrollViewInstance, View } from "react-native";
 import { newKey } from "@kaibot/shared/intentkey";
-import { editKey } from "@kaibot/shared/profiles/builder/drafts";
+import { editKey, finishedAs } from "@kaibot/shared/profiles/builder/drafts";
 import { RULE_GONE, ruleGone } from "@kaibot/shared/profiles/errors";
 import { ICONS, STEPS } from "@kaibot/shared/profiles/builder/model";
 import { RULES_HOME, draftPath, savedPath } from "@kaibot/shared/profiles/builder/paths";
 import { useBuilder, useBuilderCapsQuery } from "@kaibot/shared/profiles/builder/useBuilder";
+import { SAVE_ENDS, afterSave } from "@kaibot/shared/profiles/builder/words";
 import type { Capabilities, ProfileDetail } from "@kaibot/shared/profiles/custom/contract";
 import { profilesRpc } from "@kaibot/shared/profiles/custom/profilesRpc";
 import { profileKey, testedWords } from "@kaibot/shared/profiles/custom/useCaps";
@@ -45,7 +46,7 @@ export function useBuilderCaps(): { wait: ReactNode; data: null } | { wait: null
 }
 /** A saved rule by the address's number: read, or what to show instead of it. `keep`: a read that fails again keeps what is
  *  on the screen (a save without an answer would lose its key with it, W10-2). */
-export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id: number; wait: null; p: ProfileDetail } {
+export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id: number; wait: null; p: ProfileDetail; /** the server says it was deleted: what was read before is not a rule to start */ gone: boolean } {
   const id = Number(useLocalSearchParams<{ id: string }>().id), ok = Number.isInteger(id) && id > 0;
   const q = useQuery({ queryKey: profileKey(id), queryFn: () => profilesRpc.profile(id), enabled: ok });
   const none = (wait: ReactNode) => ({ id, wait, p: null });
@@ -55,12 +56,13 @@ export function useSavedRule(): { id: number; wait: ReactNode; p: null } | { id:
   if (q.isError && !q.data) return none(<ErrorState what="The rule" error={q.error} retry={() => { void q.refetch(); }} />);
   if (!q.data) return none(<Missing />);
   if (q.data.kind !== "custom") return none(<Plain><T>{`${q.data.name} is not a rule of your own: its settings are set on its own page.`}</T></Plain>);
-  return { id, wait: null, p: q.data };
+  return { id, wait: null, p: q.data, gone: ruleGone(q.error) };
 }
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilderScreen() {
-  const { d } = useLocalSearchParams<{ d?: string }>(), caps = useBuilderCaps(), [fresh] = useState(newKey);
+  const { d } = useLocalSearchParams<{ d?: string }>(), caps = useBuilderCaps(), [fresh] = useState(newKey), rule = useMemo(() => (d ? finishedAs(d) : null), [d]); // looked up when it opens
+  if (rule !== null) return <Redirect href={savedPath(rule) as never} />;
   if (!d) return <Redirect href={draftPath(fresh) as never} />;
   if (caps.wait) return <Waits>{caps.wait}</Waits>;
   return caps.data && <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;
@@ -93,14 +95,15 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         <Card><StepRows words={x.words} edit={go} /></Card>
         <Would eff={c.eff} lists={b.lists} />
         <Card><Rows b={b} keys={["notify_trades"]} /></Card>
-        <Cap>{`${testedWords(x.tests)} You pick the pot and start it on the next page.`}</Cap>
+        <Cap>{`${testedWords(x.tests)} ${afterSave(x.running)}`}</Cap>
+        {x.ends && <T size="sm" tone="down" accessibilityRole="alert">{x.ends}</T>}
         {!x.nameBad && <SaveLine state={c.state} />}
         {x.fix && <T size="sm" tone="down" accessibilityRole="alert">{x.fix}</T>}
       </>);
   const foot = all ? undefined : (
     <View style={{ flexDirection: "row", gap: t.space[3] }}>
       <Button label="Back" disabled={busy} onPress={back} style={{ flex: 1, paddingHorizontal: t.space[2] }} />
-      {last ? <Button primary label={busy ? "Saving…" : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
+      {last ? <Button kind={x.ends ? "destructive" : "primary"} label={busy ? "Saving…" : x.ends ? SAVE_ENDS : "Save rule"} busy={busy} disabled={x.cannotSave} onPress={c.save} testID="save" style={{ flex: 2, paddingHorizontal: t.space[2] }} />
         : <Button primary label={`Next: ${STEPS[at + 1].name}`} onPress={() => go(at + 1)} style={{ flex: 2, paddingHorizontal: t.space[2] }} />}
     </View>
   );

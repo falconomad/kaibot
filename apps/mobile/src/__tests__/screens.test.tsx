@@ -34,7 +34,7 @@ test("an unread book is never 'no holdings': the Holdings line leads to Portfoli
   await draw(<HomeScreen />, { frame: makeFrame(), seeds: [{ key: ["equity_series", RUN.id], data: parseSeries(seriesRaw) }] });
   expect(screen.queryByText(/holds no stocks/i)).toBeNull();
   await fireEvent.press(screen.getByRole("link", { name: /^Portfolio/ }));
-  expect(router.navigate).toHaveBeenCalledWith("/positions");
+  expect(router.dismissTo).toHaveBeenCalledWith("/positions");
 });
 test("waiting for the first answer: a skeleton, never a zero", async () => {
   const f = makeFrame(); f.ctx.overview = undefined;

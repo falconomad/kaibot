@@ -1,6 +1,7 @@
 // Pure helpers for the M2 screens. No React, no network: unit-tested in derive.test.ts.
 // Home and the shell load this module in the first chunk, so it stays small: the agent room (roomview.ts), the
 // go/no-go rows (gateview.ts) and the M5 estimator (estimator.ts) live in their own modules, loaded with their pages.
+import { etDay } from "./fmt";
 import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
@@ -10,7 +11,7 @@ import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
 import { accountHolds, accountUnread } from "./accountread";
 
-export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
+export const etToday = (d = new Date()) => etDay(d);
 
 /** S29: how far along the evidence is, and what the confidence interval says. Never overstates. */
 export function evidenceVerdict(e: Evidence | undefined): { frac: number; text: string; tone: "flat" | "gain" | "loss" } {

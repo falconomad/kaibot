@@ -7,6 +7,7 @@
 // - A multi-day sale carries no result on its fills (0050); the closed holding does (kb_book_closed, lib/multiday
 //   parseSold): it is matched by rule, stock and the session the holding closed, a part of it by its order (saleResult).
 // - A send day gets one summary: how many sold and bought, and whether every order of that day's plan filled.
+import type { Book } from "./book";
 import { type Plan, type Sold, saleResult } from "./multiday";
 import { type Fill, fillTime } from "./tapesales";
 import { shares } from "./fmt";
@@ -21,6 +22,7 @@ export interface Order {
   why: string | null; coid: string | null; tradeId: number | null;
   /** the result: a day trade's from its fills, a multi-day sale's from the closed holding; null when not known */
   pnl: number | null;
+  /** R31-APP-2: after this sale shares of the stock are still held (sharesLeft), so it is not under Closed */ left?: boolean;
 }
 
 const nyDay = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -62,6 +64,10 @@ export function groupOrders(fills: readonly Fill[], sold: readonly Sold[] = []):
   }
   return out.sort((a, b) => b.ts.localeCompare(a.ts));
 }
+
+/** Whether shares of the stock were left after this sale: what the newest book holds, less the sale when that book is from before it. */
+export const sharesLeft = (o: Order, b: Book | null | undefined) =>
+  (b?.positions.find((p) => p.rule === o.strategy && p.symbol === o.symbol)?.qty ?? 0) > (new Date(b?.now?.ts ?? b?.ts ?? 0) < new Date(o.ts) ? o.qty : 0);
 
 /** "9 shares", "1 share" (lib/fmt `shares`, #1328). */
 export const sharesText = shares;

@@ -2,7 +2,8 @@
 // and the flask, never a brand colour.
 import { View } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { type Experiment, experimentView, type multiDayFrom, noDecisionText, parseRetired, retiredText } from "@kaibot/shared/experiment";
+import { type Experiment, type multiDayFrom, parseRetired, retiredText } from "@kaibot/shared/experiment";
+import { experimentView, noDecisionText } from "@kaibot/shared/experimentwords";
 import { ruleName } from "@kaibot/shared/explain";
 import { useTheme } from "../theme";
 import { Icon } from "./Icon";

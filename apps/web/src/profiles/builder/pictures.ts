@@ -69,9 +69,9 @@ export function band(eff: Settings, of: number) {
 }
 
 export interface BarRow { name: string; value: string; share: number; tone: string }
-/** The pot at most: in stocks, one sector, one stock, cash. Cash aside carries the 3% reserve for costs. */
+/** The pot at most: in stocks, one sector, one stock, cash. Cash aside: the owner's share, and never under the 3% reserve for costs (risk/portfolio.py place_share, _guards). */
 export function potRows(eff: Settings): BarRow[] {
-  const cash = n(eff.min_cash_pct) === null ? 3 : n(eff.min_cash_pct)! + 3, inv = Math.min(n(eff.max_exposure_pct) ?? 60, 100 - cash);
+  const cash = Math.max(3, n(eff.min_cash_pct) ?? 0), inv = Math.min(n(eff.max_exposure_pct) ?? 60, 100 - cash);
   const cap = (v: unknown) => Math.min(n(v) ?? inv, inv), w = (v: number) => `${Math.round(v * 10) / 10}%`;
   return [{ name: "In stocks", value: w(inv), share: inv, tone: "a" }, { name: "One sector", value: w(cap(eff.max_sector_pct)), share: cap(eff.max_sector_pct), tone: "b" },
     { name: "One stock", value: w(cap(eff.max_name_pct)), share: cap(eff.max_name_pct), tone: "c" }, { name: "Cash aside", value: w(cash), share: cash, tone: "d" }];

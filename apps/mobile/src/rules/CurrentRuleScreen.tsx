@@ -1,7 +1,8 @@
 // R1, the current rule's page (the web's pages/Rule.tsx): what kaibo follows, its evidence, what the owner can change (the
 // level, with the web's own confirmation, one key per intent), what happens next, and what kaibo decides. There is no
 // live-trading control anywhere.
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { openPage } from "@/openPage";
+import { useQuery } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
@@ -10,7 +11,8 @@ import { mtmCurve } from "@kaibot/shared/book";
 import { NAME, REPO_DIR } from "@kaibot/shared/brand";
 import { runEnd } from "@kaibot/shared/endline";
 import { busyBeat } from "@kaibot/shared/safetychecks";
-import { type Experiment, engineDetail, experimentView, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { type Experiment, engineDetail, experimentsFrom, findExperiment, multiDayFrom, noneActive } from "@kaibot/shared/experiment";
+import { experimentView } from "@kaibot/shared/experimentwords";
 import { RETIRED_RULE, THEN_NEW } from "@kaibot/shared/retired";
 import { levelPlan } from "@kaibot/shared/derive";
 import { commandText } from "@kaibot/shared/explain";
@@ -18,7 +20,7 @@ import { dateWord } from "@kaibot/shared/fmt";
 import { etAt, nextAction, saleAsked, sessionsFrom } from "@kaibot/shared/nextaction";
 import { STALE, poll } from "@kaibot/shared/poll";
 import { resultsRpc } from "@kaibot/shared/resultsRpc";
-import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, lostLine, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
+import { HOLDINGS_EFFECT, LEVEL_ORDER, LOCKED_ROWS, LOCKED_WHY, NOT_YET, backWord, decideWord, endLineNote, endsRule, holdingsEffect, levelCardLines, levelFrom, levelName, levelOptionLines, lostLine, nextOrders, OWN_EFFECT, type OwnLimits, ownLimits, pct1, SAYS_DAY, sendClock } from "@kaibot/shared/rule";
 import { paperRecord } from "@kaibot/shared/paperrecord";
 import { ideasTestedFrom, ideasTestedLine, ruleCard } from "@kaibot/shared/rulecard";
 import { tenYearVerdict, whyItRuns } from "@kaibot/shared/ruleEvidence";
@@ -45,6 +47,7 @@ import { Bar } from "../ui/Skeleton";
 import { ErrorState } from "../ui/States";
 import { T } from "../ui/Text";
 import { buzz } from "../ui/platform";
+import { fetchNotices } from "@kaibot/shared/notices";
 import { api } from "../webapi";
 import { OtherRules } from "./OtherRules";
 import { Btn, Alert, H2, HueIcon, Label, Note, useSaid } from "./parts";
@@ -58,7 +61,8 @@ const useSeries = (run: Run) => useQuery({ queryKey: ["equity_series", run.id], 
 export function CurrentRuleScreen() {
   const t = useTheme(), { run, overview, red, link, retryOverview } = useRunCtx(), now = serverNow();
   const detail = engineDetail(overview?.heartbeat), md = multiDayFrom(detail), line = bookLine(obj(detail)?.multi_day, run.id), exp = findExperiment("trend_momentum", experimentsFrom(detail));
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const health = useQuery<{ events?: Parameters<typeof nextAction>[0]["events"] }>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: fetchNotices, enabled: false });
   const paper = run.kind === "paper";
   // whose rule this run follows: nothing is said of the standard one until that is known
   const rp = useRunProfile(run.id, paper), wait = paper && rp.isPending, unknown = paper && rp.isError && rp.data === undefined, known = !wait && !unknown;
@@ -79,7 +83,7 @@ export function CurrentRuleScreen() {
       {paper && !ended && !unknown && <Card><H2>What you can change</H2>{overview && known ? <LevelCard run={run} overview={overview} fall={line?.drawdownPct ?? null} endPct={(end?.source === "book" ? null : limits?.endPct) ?? end?.pct ?? null} own={limits} halted={halted} offline={chip ? !chip.live : false} lost={chip?.lost ? chip.text : null} nextOpen={obj(detail)?.next_open} />
         : <View accessible accessibilityRole="progressbar" accessibilityLabel="Loading the level"><Bar h={160} s="card" /></View>}</Card>}
       {paper && runEnded && <Card><H2>What you can change</H2><T tone="text2">This run has ended. Start a new paper run in Settings, under Runs and profiles.</T><Button kind="link" label="Settings" onPress={() => router.push("/settings" as never)} /></Card>}
-      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} /></Card>}
+      {paper && !ended && <Card><H2>What happens next</H2><NextBlock run={run} overview={overview} next={next} live={chip?.live ?? false} asleep={chip?.asleep ?? false} journal={chip?.journal === true} lost={chip?.lost === true} now={now} calendar={calendar.data?.sessions} events={health.data?.events} /></Card>}
       {standard && <Card>
         <H2>{`What ${NAME} decides, not you`}</H2>
         {LOCKED_ROWS.map((r) => <View key={r.label} accessible style={{ flexDirection: "row", gap: t.space[3], paddingVertical: t.space[2], borderBottomWidth: 1, borderBottomColor: t.c.line }}><HueIcon name="lock" size={16} color={t.c.text3} /><View style={{ flex: 1 }}><T>{r.label}</T><T tone="text2">{r.value}</T></View></View>)}
@@ -103,7 +107,7 @@ function RuleCard({ rule, word, tag: label, ended, over, retired, runEnded, leve
         <View style={{ flex: 1, minWidth: 0 }}><T size="cap" tone="text2">{word}</T><T size="lg" weight="600" accessibilityRole="header">{rule.name}</T><T size="cap" style={{ color: t.tone("violet").c }}>{tag}</T></View></View>
       <FactStrip facts={[{ label: "Holds", value: rule.holds }, { label: "Decides", value: rule.decides }, { label: "Level", value: level ? levelName(level) : "Not known" }]} />
     </View>
-    {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => router.navigate("/safety" as never)} /></ListCard></View>}
+    {halted && <View accessibilityLiveRegion="assertive"><ListCard label="Level"><ListRow icon={VIEW_ICON.lock} tone="red" title="No level change until this is cleared" sub={`${halted}. Open Safety`} onPress={() => openPage("/safety" as never)} /></ListCard></View>}
     <SectionHead>What it does</SectionHead>
     <ListCard label="What it does">{rule.rows.map((r) => <ListRow key={r.title} icon={r.icon} tone={r.tone} title={r.title} label={`${r.title}: ${r.sub}`} sub={<T size="sm">{r.sub}</T>} />)}</ListCard>
     {retired ? <T tone="text2">{`${RETIRED_RULE} Safety has the line to add.${over ? ` ${THEN_NEW}` : ""}`}</T> : over && <T tone="text2">Start a new paper run in Settings, under Runs and profiles.</T>}
@@ -177,16 +181,16 @@ export function LevelSheet({ open, onClose, current, scheduled = false, pot, fal
   );
 }
 
-function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar }: { run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
+function NextBlock({ run, overview, next: due, live, asleep, journal, lost, now, calendar, events }: { events?: Parameters<typeof nextAction>[0]["events"]; run: Run; overview: Overview | undefined; next: { decide: string; send: string } | null; live: boolean; asleep: boolean; journal: boolean; lost: boolean; now: number; calendar?: string[] }) {
   const t = useTheme();
   if (!overview) return <Bar w="60%" h={16} />;
   const next = saleAsked(overview.pending_commands) ? null : due; // R23-APP-1: everything is to be sold first
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar });
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), sentence = nextAction({ run, detail: beat?.detail, engine: { live, asleep, journal, lost }, pending: overview.pending_commands, now, calendar, events });
   const extra = sentence && !(next && SAYS_DAY.test(sentence)) ? sentence.replace(/^Next: /, "") : null;
   if (!next) return <T tone="text2">{extra ? `${extra.charAt(0).toUpperCase()}${extra.slice(1)}.` : `The next decision day is ${NOT_YET}.`}</T>;
   const row = (when: string, what: string) => <View accessible style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", columnGap: t.space[4] }}><T>{when}</T><T tone="text2">{what}</T></View>;
   return <>
-    {!live && !asleep && !lost && <T>{`When ${NAME} is back: next decision ${dateWord(next.decide)}.`}</T>}
+    {!live && !asleep && !lost && <T>{backWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day)}</T>}
     {row(`${dateWord(next.decide)} after the close`, decideWord(next, now, (beat?.detail as { multi_day?: unknown } | null)?.multi_day))}{row(`${dateWord(next.send)} ${sendClock(next.send)}`, "any orders go out")}
     {extra && <Note>{`${extra.charAt(0).toUpperCase()}${extra.slice(1)}.`}</Note>}
   </>;

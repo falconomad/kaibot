@@ -34,10 +34,12 @@ export function PushCard() {
   const support = pushSupport();
   const [mine, setMine] = useState<string | null | undefined>(undefined);  // this device's endpoint; null: not subscribed
   const status = useQuery({ queryKey: ["notify-status", mine ?? null], queryFn: () => api.notifyStatus(mine ?? null), enabled: support !== "add-to-home-screen", retry: false });
-  const [cats, setCats] = useState<string[]>(DEFAULT_CATEGORIES);
-  const [quiet, setQuiet] = useState(false);
-  const [from, setFrom] = useState("22:00");
-  const [until, setUntil] = useState("07:00");
+  // turned on again by hand after the subscription was lost: what was chosen on this device stands (APP34-1)
+  const [was] = useState(remembered);
+  const [cats, setCats] = useState<string[]>(was?.categories ?? DEFAULT_CATEGORIES);
+  const [quiet, setQuiet] = useState(!!(was?.quietFrom && was.quietUntil));
+  const [from, setFrom] = useState(was?.quietFrom ?? "22:00");
+  const [until, setUntil] = useState(was?.quietUntil ?? "07:00");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
   const [just, setJust] = useState(false); // turned on a moment ago: the list may not have it yet

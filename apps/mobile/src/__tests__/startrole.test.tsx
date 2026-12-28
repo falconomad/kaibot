@@ -86,14 +86,14 @@ test.each(["default", "custom"] as const)("%s: the owner is on another tab when 
   await waitFor(() => expect(radio("Side run")).toBeEnabled());
   await fireEvent.press(radio("Side run"));
   await waitFor(() => expect(go()).toBeEnabled());
-  router.replace.mockClear();
+  router.dismissTo.mockClear();
   await fireEvent.press(go());
   await waitFor(() => expect(sent("kb_side_run_start")).toHaveLength(1));
   __route.focused = false;
   try {
     await act(async () => { answer(); await new Promise((r) => setTimeout(r, 20)); });
-    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.dismissTo).not.toHaveBeenCalled();
     await act(async () => { __route.focus(); });
-    expect(router.replace).toHaveBeenCalledWith("/");
+    expect(router.dismissTo).toHaveBeenCalledWith("/");
   } finally { __route.focused = true; }
 });

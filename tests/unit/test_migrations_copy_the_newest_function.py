@@ -72,6 +72,23 @@ COPIED = {
     "0130": {"kaibot.notify_due(timestamptz)": ("0127", "779fea44e709")},
     "0131": {"kaibot.notify_handle(bigint, timestamptz)": ("0128", "cf8f9a824774"),
              "kaibot.notify_held_words(text, text)": ("0124", "54e0f3322c1e")},
+    "0132": {"public.kb_book(bigint, date)": ("0129", "ad24dc9f56d3"),
+             "public.kb_book_closed(bigint, int)": ("0125", "338551eafc46"),
+             "public.kb_results(bigint, date, date)": ("0125", "b9b01309a837"),
+             "public.kb_results_orders(bigint)": ("0121", "dfdc91f2aeda"),
+             "public.kb_statement(bigint, date)": ("0121", "dd3fd2b98712"),
+             "public.kb_tape(bigint, int, timestamptz)": ("0121", "66d785516362")},
+    "0133": {"kaibot.notify_due(timestamptz)": ("0130", "bfc0a285a11c"),
+             "kaibot.notify_handle(bigint, timestamptz)": ("0131", "66def89e589b"),
+             "kaibot.plan_left_out(bigint, text, date)": ("0127", "c5f9ef541f51"),
+             "public.kb_book_closed(bigint, int)": ("0132", "afce22cc72fb"),
+             "public.kb_multiday_plan(bigint)": ("0127", "ca625fa6d270"),
+             "public.kb_results(bigint, date, date)": ("0132", "7ecbbd1d6e86"),
+             "public.kb_results_orders(bigint)": ("0132", "4687d36f8d4f"),
+             "public.kb_tape(bigint, int, timestamptz)": ("0132", "d594fe186b91")},
+    "0134": {"kaibot.notify_run_state(bigint, run_id bigint, state text)": ("0124", "87647522eeb0")},
+    "0135": {"kaibot.notify_order_text(kaibot.notify_order, text, title text, body text)": ("0124", "a3031bbe0ca2"),
+             "public.kb_results(bigint, date, date)": ("0133", "58c4704da2a4")},
 }
 
 

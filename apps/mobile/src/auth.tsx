@@ -14,13 +14,14 @@ import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from 
 import type { agreementMeta } from "@kaibot/shared/agreement";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
 import { meOrCode } from "@kaibot/shared/meorcode";
-import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
+import { aalOf, needsCode, tryCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
 import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
+import { again, holding } from "@kaibot/shared/writes";
 import { type Ended, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
-import { again, noReply } from "./patient";
+import { noReply } from "./patient";
 import { stopRealtime } from "./webapi";
 import { codeDone, codeSent } from "./signin/step";
 import { WEB_URL } from "./env";
@@ -108,11 +109,15 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   }, [client]);
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
+  // R28-APP-2: the account's last app may have been removed elsewhere: the server's copy of the session says so. Once each time it is asked.
+  useEffect(() => {
+    if (code) client?.auth.mfa.listFactors().then(({ data }) => (data && !data.totp.length ? client.auth.refreshSession() : null)).catch(() => {});
+  }, [client, code]);
   const snap = useMemo(() => readSnapshot(uid), [uid]);
   // an answer from before the code is not the answer after it (lib/meorcode.ts)
   const [asked, setAsked] = useState(code);
   if (code && !asked) setAsked(true);
-  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again, ...(snap && holding),
     placeholderData: snap ? true : undefined,
     refetchInterval: deadSpot });
   const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession(),
@@ -179,9 +184,14 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!client) return NOT_SET_UP;
     const { data, error: none } = await client.auth.mfa.listFactors();
     if (none) return words(none);
-    const factor = data?.totp[0];
-    if (!factor) return NO_FACTOR;
-    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(typed) });
+    const ids = (data?.totp ?? []).map((f) => f.id);
+    if (!ids.length) { // R28-APP-2: removed since; the renewed session needs no code
+      const { data: { session: s }, error } = await client.auth.refreshSession();
+      if (!s || needsCode(aalOf(s))) return error && noConnection(error) ? words(error) : NO_FACTOR;
+      setSession(s);
+      return null;
+    }
+    const { error } = await tryCode(client.auth.mfa, ids, typed);
     if (error) return noReply(error) ? NO_REPLY : codeError(error, "phone");
     setSession((await client.auth.getSession()).data.session);
     return null;

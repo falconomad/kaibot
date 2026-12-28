@@ -1,7 +1,7 @@
 // Accepting a difference between the books and the broker (M9 1.14, #439; #529): what is sent, when it may be sent and
 // what the sheet says about it. No DOM: the web's ReconcileAccept and the phone app's run this one hook.
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NAME } from "../brand/brand";
 import { api } from "./api";
 import { mayHaveArrived } from "./errorwords";
@@ -25,11 +25,14 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
   const cmd = useMutation({
     mutationFn: (payload: { reason: string; shown: unknown }) => {
       refusedAtSend.current = state.refused?.ts ?? null;
-      return api.command("accept_reconcile", payload, keys.key("accept_reconcile", payload));
+      return api.command("accept_reconcile", payload, keys.key("accept_reconcile", { payload, after: refusedAtSend.current })); // the engine's no since is an answer: the next press is a new one
     },
-    onSuccess: (_r, payload) => { keys.done("accept_reconcile", payload); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
+    onSuccess: (_r, payload) => { keys.clear(); setTickedFor(null); void qc.invalidateQueries({ queryKey: ["health"] }); },
     onError: (e) => { if (mayHaveArrived(e)) void qc.invalidateQueries({ queryKey: ["health"] }); }, // it may be waiting already: show what is true now
   });
+  const over = state.ok && cmd.isSuccess;
+  useEffect(() => { if (state.ok) keys.clear(); }, [state.ok]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (over) cmd.reset(); }, [over]); // eslint-disable-line react-hooks/exhaustive-deps -- the books agree again: the same difference later is a new one
   const can = acceptable(state);
   const unbooked = unbookedOf(state);
   const views = state.diffs.map(diffView);
@@ -37,7 +40,7 @@ export function useReconcile(state: ReconState, engineLive: boolean, waiting: bo
   // The engine answered this send with a refusal (a newer one than was on the screen when it was sent): the sheet
   // stops saying "Sent", says why, and the owner can look again and accept the new numbers.
   const answered = cmd.isSuccess && !waiting && !!state.refused && state.refused.ts !== refusedAtSend.current;
-  const sent = waiting || (cmd.isSuccess && !answered);
+  const sent = waiting || (cmd.isSuccess && !answered && JSON.stringify(cmd.variables.shown) === numbers);
   const ready = can && engineLive && checked && reason.trim().length >= REASON_MIN && !cmd.isPending && !sent;
   const book = unbooked.length > 0;
   return { reason, setReason, choice, setChoice, checked, tick: (on: boolean) => setTickedFor(on ? numbers : null), can, unbooked, views, sent, ready, busy: cmd.isPending,

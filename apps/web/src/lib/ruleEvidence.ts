@@ -1,6 +1,7 @@
 // The Rule page's Evidence in words (R1): what the ten-year test said and why the rule runs anyway. For both apps.
 import { NAME } from "../brand/brand";
-import { experimentView, retesting, type Experiment } from "./experiment";
+import { retesting, type Experiment } from "./experiment";
+import { experimentView } from "./experimentwords";
 import { dateWord } from "./fmt";
 import { NOT_YET } from "./rule";
 

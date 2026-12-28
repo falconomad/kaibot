@@ -20,5 +20,7 @@ export async function meOrCode<T extends { member?: boolean } | null>(me: () => 
   const { data, error } = await renew();
   if (error && !refused(error)) throw error;
   if (error) await ended();
-  return error || needsCode(aalOf(data.session)) ? new Promise<T>(() => undefined) : m;
+  if (error || needsCode(aalOf(data.session))) return new Promise<T>(() => undefined);
+  // the renewed session may carry a code this device's token did not know of (the answer to the code was lost): ask again
+  return aalOf(data.session).currentLevel === "aal2" ? me() : m;
 }

@@ -65,7 +65,7 @@ describe("Home: one 'Next' line under the pot", () => {
     expect(home(hb)).not.toContain("home-next");
   });
   it("Home reads the calendar from the notices' cache and never asks for it", () => {
-    expect(liveSrc).toMatch(/queryKey: \["market-notices"\], queryFn: skipToken/);
+    expect(liveSrc).toMatch(/queryKey: \["market-notices"\], queryFn: .*, enabled: false/); // with its question, or "ask again" would fail for the card too
   });
 });
 

@@ -48,7 +48,7 @@ describe("Back at the builder's first step", () => {
   test("without a run: the start page it came from, not a second one over the builder, which Back would leave for the builder again", async () => {
     runs.mockResolvedValue([]); await back(); expect(router.dismissTo).toHaveBeenCalledWith("/start"); expect(router.navigate).not.toHaveBeenCalled();
   });
-  test("the list of runs could not be read: Rules, as with a run", async () => { runs.mockRejectedValue(new Error("boom")); await back(); expect(router.navigate).toHaveBeenCalledWith("/rule/rules"); });
+  test("the list of runs could not be read: Rules, as with a run", async () => { runs.mockRejectedValue(new Error("boom")); await back(); expect(router.dismissTo).toHaveBeenCalledWith("/rule/rules"); });
 });
 describe("a sheet's two arrows and its title", () => {
   afterEach(() => jest.restoreAllMocks());

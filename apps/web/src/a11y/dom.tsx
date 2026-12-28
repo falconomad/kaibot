@@ -24,12 +24,12 @@ export function reducedMotionOn() {
 
 /** `lazyFolds`: closed folds stay empty, as in the app (S7-9); by default their bodies are rendered so a test can read
  *  them. */
-export async function mount(ui: ReactElement, opts: { seeds?: Seed[]; ctx?: RunCtx; path?: string; route?: string; children?: ReactNode; lazyFolds?: boolean } = {}) {
+export async function mount(ui: ReactElement, opts: { seeds?: Seed[]; ctx?: RunCtx; path?: string; route?: string; children?: ReactNode; lazyFolds?: boolean; /** the app's own query client, with its waits and retries */ qc?: QueryClient } = {}) {
   const { seeds = [], ctx = ctxFor(paperRun()), path = "/", route = "/", children, lazyFolds = false } = opts;
   await unmount();
   document.body.innerHTML = '<main id="app"></main>';
   root = createRoot(document.getElementById("app")!);
-  client = seededClient(seeds);
+  client = opts.qc ?? seededClient(seeds);
   await act(async () => {
     root!.render(
       <QueryClientProvider client={client}>

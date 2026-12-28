@@ -22,7 +22,7 @@ test("the header: logo, PAPER, the run and one status line, which opens Safety",
   expect(screen.getByText("PAPER")).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Run: .*Change run$/ })).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: /^Trading: / }));
-  expect(router.navigate).toHaveBeenCalledWith("/safety");
+  expect(router.dismissTo).toHaveBeenCalledWith("/safety");
 });
 test("offline: the figures' time, and that nothing below is live", async () => {
   await draw(<AppHeader />, { frame: makeFrame(overview(), undefined, { online: false, readAt: Date.UTC(2026, 11, 12, 15) }) });
