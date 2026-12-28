@@ -98,7 +98,7 @@ export function parsePlan(raw: unknown): Plan[] {
     const l = obj(o.last);
     const sellSoon = arr(o.sell, 100).flatMap((s) => { const sym = str(obj(s)?.symbol, 12); return sym ? [sym] : []; });
     // without a plan of the send day the note says so (kb_multiday_plan)
-    const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
+    const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00") || note === "no decision"); // R65-WEB-1: the empty plan of the day the decision was late
     const paused = (["week_loss", "month_loss", "losing_sales"] as const).find((x) => x === o.paused), unaffordable = arr(o.unaffordable, 100).flatMap((x) => str(x, 12) ?? []), overOrders = arr(o.over_orders_max, 100).flatMap((x) => str(x, 12) ?? []);
     const limits = arr(o.limits, 20).flatMap((x): Limit[] => { const l = obj(x), why = str(l?.why, 20), symbols = arr(l?.symbols, 100).flatMap((s) => str(s, 12) ?? []), pct = num(l?.pct), max = num(l?.max);
       const text = why === "rule" ? str(l?.text, 120) : null;

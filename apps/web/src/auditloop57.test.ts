@@ -2,6 +2,7 @@
 // beside its label (R57-PHONE-2).
 import { describe, expect, it } from "vitest";
 import { experimentsFrom, runExperiments } from "./lib/experiment";
+import { parsePlan } from "./lib/multiday";
 import { runEnd } from "./lib/endline";
 import { nextAction, shortNext } from "./lib/nextaction";
 import { nextDecisionShort } from "./lib/nextdecision";
@@ -51,14 +52,25 @@ describe("round 57", () => {
 });
 
 describe("round 64", () => {
-  const says = (last: string, iso: string) => nextAction({ run: { kind: "paper", status: "running" }, detail: { state: "trading", multi_day: { book: "open", rules: { trend_momentum:
-    { last_decision: last, next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30", short: [] } } } } }, engine: { live: true, asleep: false }, calendar: null, held: 0, now: Date.parse(iso), tz: "America/New_York" });
+  const says = (last: string, iso: string, over: object = {}) => nextAction({ run: { kind: "paper", status: "running" }, detail: { state: "trading", multi_day: { book: "open", rules: { trend_momentum:
+    { last_decision: last, next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30", short: [] }, ...over } } } }, engine: { live: true, asleep: false }, calendar: null, held: 0, now: Date.parse(iso), tz: "America/New_York" });
   it("R64-WEB-1: a decision day whose prices were late is made up at the next session, not 'not reported'", () => {
     const line = "Next: the decision missed for Wed 6 Jan is made up once its prices are in; any orders go out late, ", bare = (x: string | null) => x?.replace(/ 2027/g, "");
     expect(bare(says("2027-01-06", "2027-01-07T00:30:00Z"))).toBe(`${line}on Thu 7 Jan at 15:50 ET`);
     expect(bare(says("2027-01-06", "2027-01-07T13:30:00Z"))).toBe(`${line}today at 15:50 ET`);
     expect(shortNext(says("2027-01-06", "2027-01-07T00:30:00Z")!)).toBe("Next: missed decision, made up late");
     expect(says("2027-01-05", "2027-01-07T00:30:00Z")).toContain("the engine has not reported them yet");
+  });
+  it("nothing is promised of a day that comes from a changed rule, or that is too long ago (qa_64 B1, B2)", () => {
+    const sent = (fill: string) => ({ standing: { state: "sent", fill_session: fill, short: [] } });
+    expect(says("2027-01-07", "2027-01-08T00:30:00Z", { next_fill: "2027-01-07", ...sent("2027-01-06") })).toContain("not reported them yet"); // Wednesday's orders went out, then the day became Thursday
+    for (const at of ["2027-01-15T00:30:00Z", "2027-01-15T17:00:00Z", "2027-01-21T00:30:00Z"])
+      expect(says("2027-01-14", at, { rhythm: "monthly", next_fill: "2027-01-04", ...sent("2026-12-01") })).toContain("not reported them yet");
+    expect(says("2027-01-11", "2027-01-12T00:30:00Z")).toContain("made up"); expect(says("2027-01-12", "2027-01-13T00:30:00Z")).toContain("not reported them yet");
+  });
+  it("R65-WEB-1: a late decision that only buys lists its buys, not the empty plan of the missed day", () => {
+    const [p] = parsePlan({ rules: [{ rule: "trend_momentum", decides: true, decided_after_close_of: "2027-01-05", fills_at_close_of: "2027-01-06", orders: [], sell: [], buy_candidates: ["KO", "PG"], note: "no decision" }] });
+    expect([p.sized, p.buySoon, p.note]).toEqual([false, ["KO", "PG"], null]);
   });
   it("R64-PHONE-1: the next decision's day is the viewer's, as its clock", () => {
     const of = (iso: string, tz: string) => nextDecisionShort({ multi_day: { book: "open", rules: { trend_momentum: { next_fill: "2027-01-06", standing: { state: "sent", fill_session: "2026-12-30" } } } } }, Date.parse(iso), tz);

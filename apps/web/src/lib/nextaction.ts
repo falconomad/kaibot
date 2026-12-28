@@ -237,8 +237,11 @@ export function nextAction(x: NextInput): string | null {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past, nor
       // (an old report) a day already past
-      // R64-WEB-1: the engine's record of that day's close says it had no decision to send: it makes that one up at the next session
-      if (nextFill && !open(nextFill) && sendDay && (date(r.last_decision) ?? "") >= nextFill)
+      // R64-WEB-1: the engine's record of that day's close says it had no decision to send: it makes that one up at the next session, unless that is
+      // more than its five sessions away (DECISION_LOOKBACK). A day in the week of the orders already sent comes from a changed rule
+      let back = sendDay ?? ""; for (let i = 0; i < 4 && back; i++) back = sessionBefore(back, sessions);
+      const week = (d: string) => addDays(d, -((wd(d) + 6) % 7));
+      if (nextFill && !open(nextFill) && !marketOpen && sendDay && nextFill >= back && (!fill || week(nextFill) > week(fill)) && (date(r.last_decision) ?? "") >= nextFill)
         return `Next: the decision missed for ${dayText(nextFill)} is made up once its prices are in; any orders go out late, ${at(sendDay)}`;
       if (nextFill && !open(nextFill))
         return `Next: ${nextFill === today ? `${rhythm ? ORDERS[rhythm][1] : "the"} orders were due today` : `orders were due on ${dayText(nextFill)}`} at ${hm(sendFromMin(nextFill))} ET; the engine has not reported them yet`;
