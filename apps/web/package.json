@@ -18,14 +18,14 @@
     "check:shift": "VITE_SUPABASE_URL=http://localhost:54321 VITE_SUPABASE_PUBLISHABLE_KEY=mock vite build --outDir /tmp/kb-dist-shift --emptyOutDir && python3 scripts/shift_check.py --dist /tmp/kb-dist-shift"
   },
   "dependencies": {
-    "@supabase/auth-js": "2.120.0",
-    "@supabase/functions-js": "2.120.0",
-    "@supabase/postgrest-js": "2.120.0",
-    "@supabase/realtime-js": "2.120.0",
-    "@tanstack/react-query": "^5.108.6",
+    "@supabase/auth-js": "2.120.1",
+    "@supabase/functions-js": "2.120.1",
+    "@supabase/postgrest-js": "2.120.1",
+    "@supabase/realtime-js": "2.120.1",
+    "@tanstack/react-query": "^5.108.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
-    "react-router-dom": "^7.18.7"
+    "react-router-dom": "^7.18.8"
   },
   "devDependencies": {
     "@supabase/supabase-js": "2.120.0",
