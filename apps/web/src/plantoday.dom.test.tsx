@@ -41,12 +41,12 @@ const seeds = (fills: string, h: HealthResp = health) => [{ key: ["runs"], data:
   { key: ["book", 7], data: null }, { key: ["equity_series", 7], data: [] }];
 
 describe("24 Nov: the 18 Nov plan is over", () => {
-  it("Home: no plan, and 'the market is weak' once (the trading-state line)", () => {
+  it("Home: no plan, and 'the market was weak at the last check' once (the trading-state line)", () => {
     vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
     const t = text(render(<Shell />, { seeds: seeds("2026-11-18"), children: <Route index element={<Live />} /> }));
     expect(t).toContain("Paper pot"); // Home itself rendered, inside the shell
-    expect(t).toContain("Holding — the market is weak");
-    expect(t.match(/the market is weak/g)).toHaveLength(1);
+    expect(t).toContain("Holding — the market was weak at the last check");
+    expect(t.match(/the market was weak at the last check/g)).toHaveLength(1);
     expect(t).not.toMatch(/Planned buys|planned|close of|Last plan|18 Nov|Nov 18/);
     for (const s of SYMS) expect(t).not.toContain(s);
   });
@@ -85,7 +85,7 @@ describe("24 Nov: the 18 Nov plan is over", () => {
     const off = { type: "multi_day_carry", ts: "2026-11-23T20:50:19Z", run_id: 7, payload: { strategy: "trend_momentum", session: "2026-11-23",
       of: "2026-11-18", carried: [], skipped: Object.fromEntries(SYMS.slice(7).map((s) => [s, "market filter off"])), risk_off: true } };
     const t = text(render(<Positions />, { ctx: ctxFor(run, { overview }), seeds: seeds("2026-11-18", { ...health, events: [...health.events, off] }) }));
-    expect(t.match(/Carried buys on hold — the market is weak/g)).toHaveLength(1);
+    expect(t.match(/Carried buys on hold — the market was weak at the last check/g)).toHaveLength(1);
     expect(t).not.toMatch(/sent again|At the close of|Last plan/);
     for (const s of SYMS) expect(t).not.toContain(s);
   });

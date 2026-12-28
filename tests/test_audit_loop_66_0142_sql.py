@@ -10,6 +10,9 @@ from pathlib import Path
 
 import pytest
 from test_audit_loop_23_0131_sql import DONE, NEW, NONE, SALE, ask
+from test_audit_loop_30_0133_sql import custom, rules, words
+from test_audit_loop_50_0137_sql import NOW as USUAL_WEAK
+from test_audit_loop_50_0137_sql import weak
 from test_notifications_run_0124_sql import AFTER, DAY, decided, ev, fill, of, sent, status, tick, told
 from test_push_notifications_sql import RULE, needs_pg, owner  # noqa: F401  (the fixture that seeds the owner)
 
@@ -93,8 +96,22 @@ def test_the_summary_of_every_other_send_is_as_before():
     assert say(sent(("PFE",), "sell"), fill("PFE", "sell"), ask("flatten_and_stop")) == ["Orders done: 1 sold, all filled"]
 
 
-def test_the_file_changes_two_functions_and_no_rights():
+@needs_pg
+def test_hold_half_says_that_every_stock_is_held_at_half_its_size():
+    """R70-PHONE-1: "nothing to sell" and "may still adjust the sizes" stood on the evening before half of every stock was sold."""
+    text = "The market is weak: your rule holds every stock at half its size and buys nothing new"
+    half = custom(market_action="hold_half", market_filter=True)
+    said = lambda *s: words(*s, f"select kaibot.notify_tick('{NIGHT}');")[0][2]  # noqa: E731
+    assert said(half, weak()) == f"{text}. It may still adjust the sizes of its stocks at the close."
+    assert said(half, weak(["PFE"])) == f"Sell 1 (PFE). {text}."
+    assert rules(half, weak())["limits"] == [{"why": "rule", "symbols": [], "text": text}]
+    assert said(half, weak(held={})) == said(custom(market_action="stop_buying"), weak(held={})) == USUAL_WEAK
+    assert said(custom(market_action="stop_buying"), weak()).startswith(USUAL_WEAK)
+    assert "is weak" not in said(half, decided())
+
+
+def test_the_file_changes_three_functions_and_no_rights():
     text = FILE.read_text().lower()
     assert "if lvl > 142 then" in text and "0142 needs 0141" in text and text.rstrip().endswith("commit;")
     assert not any(w in text for w in ("drop ", "truncate", "alter ", "grant ", "revoke "))
-    assert text.count("create or replace function") == 2 and text.count("delete from") == 2
+    assert text.count("create or replace function") == 3 and text.count("delete from") == 2

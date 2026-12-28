@@ -224,7 +224,7 @@ export function nextAction(x: NextInput): string | null {
       .filter((s) => !carries.some((e) => !e.payload?.late_of && /^sold/.test(String(obj(e.payload?.skipped)?.[s]))));
     if (state === "sent" && missing.length) {
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
-        ? "the market is weak" : null);
+        ? "the market was weak at the last check" : null); // R69-PHONE-1: the filter is read again only at the next send
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
       // what the engine left out at today's send is not sent again today
@@ -274,7 +274,7 @@ function words(head: string): string {
     .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
     .replace("no new buys while the run is paused", "sales only, run paused").replace(/th[ei][^:]* orders were due today at .*/, "today's orders not reported yet")
     .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "").replace(/the decision missed for .* is made up once.*/, "missed decision, made up late")
-    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again")
+    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again").replace("the market was weak at the last check", "market was weak")
     .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
 

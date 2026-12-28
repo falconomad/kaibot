@@ -108,10 +108,10 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     // before today's near-close window the last carry-over (23 Nov) holds; today's, once it is there, too
     for (const evs of [[ev("2026-11-20", true), ev("2026-11-23", true)], [ev("2026-11-23", true), ev(TODAY, true)]]) {
       const c = carriesFrom(evs, 7);
-      expect(carryHold([p], c, TODAY)).toBe("the market is weak");
+      expect(carryHold([p], c, TODAY)).toBe("the market was weak at the last check");
       expect(carriedToday([p], c, TODAY)).toEqual([]);
     }
-    expect(carryHoldText("the market is weak")).toBe("Carried buys on hold — the market is weak");
+    expect(carryHoldText("the market was weak at the last check")).toBe("Carried buys on hold — the market was weak at the last check");
   });
   it("filter on: no hold, and today's carried buys are sent again at today's close", () => {
     const c = carriesFrom([ev("2026-11-23", true), ev(TODAY, false, [["APA", 10, 0]])], 7);
@@ -131,8 +131,8 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     const on = carriesFrom([late, ev("2026-11-20", false, [["APA", 10, 0]], "2026-11-19")], 7);
     expect(carryHold([p], on, "2026-11-23")).toBeNull();
     const off = carriesFrom([late, ev("2026-11-20", true, [], "2026-11-19")], 7);
-    expect(carryHold([p], off, "2026-11-23")).toBe("the market is weak");
-    expect(carryHold([p], carriesFrom([late], 7), "2026-11-20")).toBe("the market is weak"); // before 20 Nov's window
+    expect(carryHold([p], off, "2026-11-23")).toBe("the market was weak at the last check");
+    expect(carryHold([p], carriesFrom([late], 7), "2026-11-20")).toBe("the market was weak at the last check"); // before 20 Nov's window
   });
   it("#627: after a late send, today's carry-over (of: the late send's session) is sent again at today's close", () => {
     const late = { ...ev("2026-11-19", true, [], "2026-11-18"), payload: { ...ev("2026-11-19", true, [], "2026-11-18").payload, late_of: "2026-11-18" } };
@@ -144,15 +144,15 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
   });
   it("QA on #626: a weekend or a holiday reads the last session's carry-over; a new decision ends the hold", () => {
     const fri = carriesFrom([ev("2026-11-27", true)], 7);
-    expect(carryHold([p], fri, "2026-11-28")).toBe("the market is weak"); // Saturday
-    expect(carryHold([p], carriesFrom([ev("2026-11-25", true)], 7), "2026-11-26")).toBe("the market is weak"); // Thanksgiving
+    expect(carryHold([p], fri, "2026-11-28")).toBe("the market was weak at the last check"); // Saturday
+    expect(carryHold([p], carriesFrom([ev("2026-11-25", true)], 7), "2026-11-26")).toBe("the market was weak at the last check"); // Thanksgiving
     expect(carryHold([p], carriesFrom([ev("2026-11-27", false)], 7), "2026-11-28")).toBeNull();
     // the next decision (kb_multiday_plan returns only the latest): on its fill session and the session after,
     // before that session's carry-over, the old plan's carry events say nothing
     const next = plan("2026-11-25", [buy("APA"), buy("XOM")]);
     expect(carryHold([next], fri, "2026-11-25")).toBeNull();
     expect(carryHold([next], carriesFrom([ev("2026-11-24", true)], 7), "2026-11-26")).toBeNull();
-    expect(carryHold([next], carriesFrom([ev("2026-11-24", true), ev("2026-11-27", true, [], "2026-11-25")], 7), "2026-11-27")).toBe("the market is weak");
+    expect(carryHold([next], carriesFrom([ev("2026-11-24", true), ev("2026-11-27", true, [], "2026-11-25")], 7), "2026-11-27")).toBe("the market was weak at the last check");
   });
 });
 

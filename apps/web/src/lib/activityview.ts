@@ -78,7 +78,7 @@ export function planView(p: Plan): View {
   // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
   // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
   if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
-    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : may.why && !p.sellSoon.length ? `nothing to sell · no buys: ${may.why} · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}`
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : may.why && !p.sellSoon.length ? `${/ half /.test(may.why) ? "" : "nothing to sell · no buys: "}${may.why} · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}`
       : p.sellSoon.length || p.buySoon?.length || may.text.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}${may.room ? ` as far as ${may.room}` : ""}` : may.text.length ? `no buys${may.why ? `: ${may.why}` : " as it stands"}` : "buy none"}${at}`
       : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
