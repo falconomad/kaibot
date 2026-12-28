@@ -46,6 +46,8 @@ function one(code: string, met: boolean, o: Record<string, unknown>): Reading[] 
   if (code === "rank") {
     const at = num(o.reading), cut = num(o.threshold), of = num(o.of);
     if (cut === null) return [];
+    const least = num(o.min_hold); // R54-WEB-1: out of the top, and kept by the rule's shortest time held (the engine since 28 Dec)
+    if (least !== null) return [{ code, met, text: `${at === null ? "Not ranked today" : `Ranked ${at}${of ? ` of ${of}` : ""}`}, outside the top ${cut}: kept until held ${least} trading days` }];
     return [{ code, met, text: at === null ? `Not ranked today: sells when outside the top ${cut}`
       : `Ranked ${at}${of ? ` of ${of}` : ""}: sells when outside the top ${cut}` }];
   }
@@ -79,7 +81,7 @@ export interface Plan { rule: string; decidedAfter: string | null; fillsAt: stri
   /** R10-APP-1: the latest day its buys were tried, its own or a later one, what was sent then (stock -> the order's state), what
    *  was held back and why, and what was bought since its own day. From 0124; an older database sends none */ last?: LastTry }
 export type BuyStop = "sale" | "new_run" | "ended" | "paused";
-/** `why`: 0133 kaibot.limit_kind, or from 0137 "weak": the market is weak, so the decision names no buy (`symbols` is empty); `add`: a stock it holds and would have bought more of */ export interface Limit { why: string; symbols: string[]; pct?: number; max?: number; add?: boolean; /** before the orders, in a week that adjusts sizes: the trims can make room for it */ resize?: boolean }
+/** `why`: 0133 kaibot.limit_kind, or from 0137 "weak": the market is weak, so the decision names no buy (`symbols` is empty), or from 0139 "rule": the rule buys nothing for a reason of its own (`text`: its limit's pause, or all places are taken); `add`: a stock it holds and would have bought more of */ export interface Limit { why: string; symbols: string[]; text?: string; pct?: number; max?: number; add?: boolean; /** before the orders, in a week that adjusts sizes: the trims can make room for it */ resize?: boolean }
 export type PauseLimit = "week_loss" | "month_loss" | "losing_sales";
 export interface LastTry { session: string | null; sent: Record<string, unknown>; held: Record<string, unknown>; bought: Record<string, unknown> }
 export function parsePlan(raw: unknown): Plan[] {
@@ -99,7 +101,8 @@ export function parsePlan(raw: unknown): Plan[] {
     const sized = !!orders.length || !(sellSoon.length || note?.startsWith("sized at 09:00"));
     const paused = (["week_loss", "month_loss", "losing_sales"] as const).find((x) => x === o.paused), unaffordable = arr(o.unaffordable, 100).flatMap((x) => str(x, 12) ?? []), overOrders = arr(o.over_orders_max, 100).flatMap((x) => str(x, 12) ?? []);
     const limits = arr(o.limits, 20).flatMap((x): Limit[] => { const l = obj(x), why = str(l?.why, 20), symbols = arr(l?.symbols, 100).flatMap((s) => str(s, 12) ?? []), pct = num(l?.pct), max = num(l?.max);
-      return why && (symbols.length || why === "weak") ? [{ why, symbols, ...(max !== null ? { max, ...(pct !== null ? { pct } : {}) } : {}), ...(l!.add === true ? { add: true } : {}), ...(l!.resize === true ? { resize: true } : {}) }] : []; });
+      const text = why === "rule" ? str(l?.text, 120) : null;
+      return why && (symbols.length || why === "weak" || text) ? [{ why, symbols, ...(text ? { text } : {}), ...(max !== null ? { max, ...(pct !== null ? { pct } : {}) } : {}), ...(l!.add === true ? { add: true } : {}), ...(l!.resize === true ? { resize: true } : {}) }] : []; });
     return [{ rule, decidedAfter: str(o.decided_after_close_of, 10), fillsAt: str(o.fills_at_close_of, 10), orders, sellSoon, buySoon, sized, decides: o.decides !== false, note: sized ? note : null,
       decidedAt: str(o.decided_at, 40), ...(paused ? { paused } : {}), ...(unaffordable.length ? { unaffordable } : {}), ...(overOrders.length ? { overOrders } : {}), ...(limits.length ? { limits } : {}), ...(l ? { last: { session: str(l.session, 10), sent: obj(l.sent) ?? {}, held: obj(l.held) ?? {}, bought: obj(l.bought) ?? {} } } : {}) }];
   });

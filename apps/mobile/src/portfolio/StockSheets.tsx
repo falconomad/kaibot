@@ -10,7 +10,7 @@ import { exitText, ruleName } from "@kaibot/shared/explain";
 import { R, clock, dateEt, money, pct, px, shares, signedMoney } from "@kaibot/shared/fmt";
 import { readingsAsOf, sellWhen } from "@kaibot/shared/multiday";
 import { PRICE_SOURCE } from "@kaibot/shared/ownernotes";
-import { nearestSell, sellShort } from "@kaibot/shared/holdings";
+import { OWN_EXITS_MORE, nearestSell, sellsLine } from "@kaibot/shared/holdings";
 import { DAY_STOPS, type Open, holdingFacts, paidAndNow, pctOf, ruleAndPrices, stopWords, worthWords } from "@kaibot/shared/portfolioview";
 import { RULE_WHAT } from "@kaibot/shared/rulewhat";
 import { HOLDING_STOP } from "@kaibot/shared/stopfacts";
@@ -59,9 +59,10 @@ export function BookSheet({ o, b, exp, exits, prices, live, go }: { o: Extract<O
         {live && v.day !== null && v.dayPct !== null && <FactRow icon="gauge" tone="blue" k="Today"><Tick end value={v.day}><Figure v={v.day} size="sm">{`${signedMoney(v.day)} · ${pct(v.dayPct)}`}</Figure></Tick></FactRow>}
         {/* a stop that is not in place is never folded away */}
         {!stop.folded && <ListRow icon="warn" tone={stop.bad ? "red" : "amber"} title={HOLDING_STOP} sub={<T size="cap" tone={stop.bad ? "down" : "text2"}>{stop.text}</T>} />}
-        {sells.length > 0 && <FoldRow icon="out" tone="amber" title="Sells when" sub={near ? `${near.met ? "Met: " : ""}${sellShort(near)}` : undefined}>
+        {(sells.length > 0 || prices) && <FoldRow icon="out" tone="amber" title="Sells when" sub={sellsLine(near, prices)}>
           {asOf && small(asOf)}
           {sells.map((r) => <View key={r.code} accessible style={{ flexDirection: "row", gap: 8 }}><T size="sm" tone={r.met ? "amber" : "text2"}>{"\u2022"}</T><T size="sm" tone={r.met ? "amber" : "text2"} style={{ flex: 1 }}>{r.met && <T size="sm" weight="600" tone="amber">{"Met: sells at the next close. "}</T>}{r.text}</T></View>)}
+          {prices && <View accessible style={{ flexDirection: "row", gap: 8 }}><T size="sm" tone="text2">{"\u2022"}</T><T size="sm" tone="text2" style={{ flex: 1 }}>{OWN_EXITS_MORE}</T></View>}
         </FoldRow>}
         {exp && <ExperimentRow e={exp} />}
         <FoldRow icon="list" tone="blue" title="More about the holding" sub="Sector, weight, how it leaves">

@@ -5,7 +5,7 @@ import type { Trade, Level, Run } from "./api";
 import { type Book, type BookPosition, bookChecks } from "./book";
 import { type BuyState, buyStateText } from "./carry";
 import { shortName } from "./companies";
-import { type Unfilled, unfilledLine } from "./engineevents";
+import { type Unfilled, unfilledLine } from "./unfilled";
 import { exitOf } from "./exits";
 import { type Experiment, experimentTag, findExperiment } from "./experiment";
 import { exitText, ruleName } from "./explain";
