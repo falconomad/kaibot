@@ -2,8 +2,9 @@
 
 Every call: acquires the source's budget (common.ratelimit), refuses non-HTTPS URLs, has a timeout, reads at
 most `max_bytes` (streamed in chunks, so a hostile or broken server cannot exhaust memory), and retries 429 /
-5xx / network errors with capped exponential backoff. A 429 also holds every other caller of the same source
-(`Budget.backoff`), honouring Retry-After up to 60 s. Treat the returned body as untrusted.
+5xx / network errors (R5-ENGINE-2: a body cut in the middle too) with capped exponential backoff. A 429 also holds
+every other caller of the same source (`Budget.backoff`), honouring Retry-After up to 60 s. Treat the returned
+body as untrusted.
 
 Certificates: python.org's macOS Python ships without root certificates, so urllib's default context fails every
 request with CERTIFICATE_VERIFY_FAILED. The default opener therefore verifies against certifi's bundle when certifi
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import email.utils
 import functools
+import http.client
 import json
 import logging
 import os
@@ -156,6 +158,9 @@ def _read_bounded(r, max_bytes: int, url: str) -> bytes:
     while True:
         chunk = r.read(_CHUNK)
         if not chunk:
+            # R5-ENGINE-2: http.client gives a body cut short as if it were whole when it is read in chunks
+            if declared and declared.isdigit() and len(buf) < int(declared) and not r.headers.get("Content-Encoding"):
+                raise http.client.IncompleteRead(bytes(buf), int(declared) - len(buf))
             return bytes(buf)
         buf += chunk
         if len(buf) > max_bytes:
@@ -216,7 +221,7 @@ def get(
             raise HttpError(e.code, url, e.reason if isinstance(e.reason, str) else "") from None
         except (ResponseTooLarge, HttpError):
             raise
-        except (urllib.error.URLError, ssl.SSLCertVerificationError, TimeoutError, ConnectionError) as e:
+        except (OSError, http.client.HTTPException) as e:  # URLError, timeouts, resets, TLS errors, a cut body
             if _is_cert_error(e):
                 raise CertificateError(url, getattr(e, "reason", e)) from None
             last = type(e).__name__

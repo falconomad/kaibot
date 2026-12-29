@@ -4,7 +4,7 @@
 // amount in the S&P 500 with dividends", with no allowance for luck, so the words here never say "passed" and the look
 // is never a tested rule's badge.
 import { useId } from "react";
-import type { Capabilities } from "./contract";
+import type { Capabilities, Settings } from "./contract";
 import { Icon, ICON } from "./icons";
 import { Toggle } from "./inputs";
 import { TEST_SWITCH, usePastTest } from "./usePastTest";
@@ -21,14 +21,15 @@ export function PastTestSwitch({ on, onChange, busy }: { on: boolean; onChange: 
   );
 }
 
-export function PastTest({ caps, id, version }: { caps: Capabilities; id: number; version: number }) {
-  const w = usePastTest(caps, id, version);
+export function PastTest({ caps, id, version, eff }: { caps: Capabilities; id: number; version: number; eff: Settings }) {
+  const w = usePastTest(caps, id, version, eff);
   if (!w) return null;
   return (
     <section className="cp-test-res" aria-label="Test on past prices" data-state={w.state}>
       <span className="cp-test-ic" aria-hidden="true"><Icon d={ICON.trend} size={19} /></span>
       <div className="cp-row-name">
         <div role="status"><b>{w.head}</b>{w.lines.map((l) => <p key={l} className="muted cp-sent">{l}</p>)}</div>
+        {w.sectors && <p className="muted cp-sent">{w.sectors}</p>}
         {w.left && <p className="muted cp-sent">{w.left}</p>}
         {w.error && <p className="cp-err" role="alert">{w.error}</p>}
         {w.canAsk && <button type="button" disabled={w.busy} onClick={w.ask}>{w.busy ? TEST_SWITCH.busy : TEST_SWITCH.ask}</button>}

@@ -49,7 +49,9 @@ export function RuleExperiment() {
   const level = run.level ?? "balanced";
   const lim = levelLimits(level);
   if (q.isPending) return <span className="sk sk-card" role="status" aria-label="Loading the rule" />;
-  const r = q.data ?? null;
+  if (q.data === undefined) return <><Back to={RULES} label="Rules"><h1 className="page-title">Start a paper experiment</h1></Back>
+    <p className="banner" role="alert">Couldn't load this rule. {NAME} keeps trading.{" "}<button type="button" className="linkbtn" onClick={() => { void q.refetch(); }}>Try again</button></p></>;
+  const r = q.data;
   const allowed = !!r && mayExperiment(r);
   return (
     <>

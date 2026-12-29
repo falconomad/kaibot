@@ -72,7 +72,7 @@ export function bookFreshness(src: Source, watching: boolean, pricesAt: number |
   return src && pricesAt !== null ? freshness(pricesAt, EVERY.prices, now) : null;
 }
 
-const etParts = (t: number) => {
+export const etParts = (t: number) => {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(t).map((x) => [x.type, x.value]));
   return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute), hm: `${p.hour}:${p.minute}` };

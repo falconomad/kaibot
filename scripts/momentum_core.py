@@ -81,6 +81,7 @@ import walk_forward_multiday as wfm  # noqa: E402
 from walk_forward import peak_rss_mb  # noqa: E402
 
 from kaibot.broker.costs_v2 import MODELS, get_model  # noqa: E402
+from kaibot.engine.daily_report import active_sharpe_of  # noqa: E402
 from kaibot.evaluation import holdout  # noqa: E402
 from kaibot.evaluation import prereg as prereg_mod  # noqa: E402
 from kaibot.evaluation import trials as trials_mod  # noqa: E402
@@ -410,6 +411,8 @@ def run_version(a: argparse.Namespace) -> None:
     prior = find_report(out, a.level, a.version, a.costs, mode, bars_src, start=a.start, end=a.end,
                         universe=Path(uni_file).name)
     prior_rep = prior[1] if prior else None
+    spy_tr = m.spy_total_return(i0, i1)
+    spy_ret = spy_tr if spy_tr is not None else m.spy_price_only(i0, i1)  # for the rows' active Sharpe (S4)
 
     def one(sp: mc.CoreSpec, kind: str, fill: str, cost: float, exposure_pct: float, earnings: str) -> dict:
         exposure, earn_mode = exposure_pct, earnings
@@ -449,7 +452,9 @@ def run_version(a: argparse.Namespace) -> None:
                        "earnings": earn_mode, "kind": kind},
             "window": [str(bars.dates[i0]), str(bars.dates[i1])],
             "metrics": {"trades": st["trades"], "net_return_pct": st["return_pct"], "cagr_pct": st["cagr_pct"],
-                        "daily_sharpe_ann": st["sharpe"], "max_drawdown_pct": st["max_drawdown_pct"]}})
+                        "daily_sharpe_ann": st["sharpe"],
+                        trials_mod.ACTIVE_SHARPE: active_sharpe_of(book, sp.rule, spy_ret),
+                        "max_drawdown_pct": st["max_drawdown_pct"]}})
         return row
 
     n_grid = len(earn_modes) * len(mc.FILLS) * len(mc.EXPOSURES) * (len(mc.COSTS) + 1)
@@ -473,7 +478,6 @@ def run_version(a: argparse.Namespace) -> None:
 
     dates = bars.dates[i0:i1 + 1]
     spy_r = m.spy_price_only(i0, i1)
-    spy_tr = m.spy_total_return(i0, i1)
     bench = {"spy": mc.series_stats(dates, spy_r),
              "spy_scaled": {**mc.series_stats(dates, spy_r * base["avg_exposure_pct"] / 100),
                             "scale_pct": base["avg_exposure_pct"]},
@@ -504,7 +508,8 @@ def run_version(a: argparse.Namespace) -> None:
             safe = label.replace("|", "_")
             (out / tag / f"control_{safe}.json").write_text(json.dumps(c["control_result"], indent=1, default=str))
         by_label[label]["control"] = {k: c.get(k) for k in ("kind", "runs", "sharpe_percentile", "cagr_percentile",
-                                                            "median", "matched", "committed_exposure_gap_pts")}
+                                                            "median", "matched", "committed_exposure_gap_pts",
+                                                            "sharpe_percentile_copied_weights", "own_volatility")}
     for exposure in mc.EXPOSURES if a.entries_control_runs > 0 else ():
         label = run_label(spec.name, "base", 1.0, exposure, "hold")
         book, rule = books[label]

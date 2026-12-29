@@ -2,7 +2,7 @@ import "./settings.css";
 import { Back } from "../components/Back";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, RUNS_WORDS, SECTIONS, type SectionId, levelsView, runSentence, runStateSentence, runTile } from "../lib/settingsview";
 import { Suspense, lazy, useEffect, type ReactNode } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ListCard, ListRow, SectionHead } from "../components/Cards";
 import { useRunCtx } from "../components/Shell";
 import type { Run } from "../lib/api";
@@ -17,7 +17,9 @@ import { CardHead } from "../components/Tiles";
 import { Ill } from "../profiles/Picker";
 import { ProfileList } from "../profiles/ProfileList";
 import { RunBadge } from "../profiles/Badge";
-import { runFacts, useRunProfile } from "../profiles/runs";
+import { SideRow } from "../profiles/SideRow";
+import { SIDE_HEAD, SIDES_UNREAD, useSideList } from "../profiles/side";
+import { chipLine, runFacts, useRunProfile } from "../profiles/runs";
 import "../profiles/profiles.css";
 import { SignOutRow } from "./More";
 const PushCard = lazy(() => import("../components/PushCard").then((m) => ({ default: m.PushCard })));
@@ -68,7 +70,7 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   const f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), t = runTile(r);
   return (
     <ListRow lead={<span className={`pf-k-${f.kind}`}><Ill kind={f.kind} /></span>} title={t.name} onAct={pick && (() => pick(r.id))} selected={pick ? on : undefined}
-      sub={<>{r.kind === "paper" ? `${f.chip} · ` : ""}{t.state}<br /><span className="num">{t.dates}</span>{f.netsOff.length > 0 && <><br /><RunBadge kind="nets" count={f.netsOff.length} /></>}</>}
+      sub={<>{chipLine(r.kind === "paper" ? f.chip : null, t.state)}<br /><span className="num">{t.dates}</span>{f.netsOff.length > 0 && <><br /><RunBadge kind="nets" count={f.netsOff.length} /></>}</>}
       state={on ? { tone: "green", word: "Shown" } : undefined} />
   );
 }
@@ -101,11 +103,19 @@ function RunsSection({ levels }: { levels?: boolean }) {
         <ListRow to="/start" icon="refresh" tone={inProgress ? "red" : "blue"} title={RUNS_WORDS.start} sub={RUNS_WORDS.startSub(inProgress)} />
       </ListCard>
       {/* #1335 a: the run in two sentences, not a record card */}
-      <p className="lc-note">{runSentence(run, plan.current)} {runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} {RUNS_WORDS.old(runs.length)}</p>
-      <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>
+      <p className="lc-note">{runSentence(run, plan.current, overview?.segments)} {runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} {RUNS_WORDS.old(runs.length)}</p>
+      {LIVE.includes(run.status) && <p className="lc-note">{RUNS_WORDS.change} <Link to="/safety">Safety</Link>.</p>}
       <ProfileList />
+      <SideRuns />
     </>
   );
+}
+
+/** R8-APP-4: the side runs, the ones that are over too, each with why it ended. */
+function SideRuns() {
+  const nav = useNavigate(), all = useSideList();
+  if (all.unread) return <p className="muted" role="status">{SIDES_UNREAD}</p>;
+  return all.length > 0 && <><SectionHead>{`Side runs · ${SIDE_HEAD}`}</SectionHead><ListCard label="Side runs">{all.map((r) => <SideRow key={r.id} r={r} open={() => nav(`/side/${r.id}`)} />)}</ListCard></>;
 }
 
 /** W4-05 (#1188): the limits that govern the book that trades now (the multi-day rule), from config/profiles.yaml and,
@@ -113,7 +123,7 @@ function RunsSection({ levels }: { levels?: boolean }) {
 function LevelsSection() {
   const { run, overview } = useRunCtx();
   const plan = levelPlan(run, overview?.segments);
-  const v = levelsView(run, overview, plan.current, overview?.heartbeat);
+  const v = levelsView(run, plan.current, overview?.heartbeat);
   return (
     <section className="card ti-card tn-blue" aria-labelledby="lv-h">
       <CardHead icon="gauge" id="lv-h">The levels</CardHead>

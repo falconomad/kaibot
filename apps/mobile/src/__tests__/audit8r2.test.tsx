@@ -31,7 +31,7 @@ test("held prices: Safety's card and the header are amber, and today's orders ar
   await draw(<SafetyScreen />, { frame: makeFrame(o) });
   expect(await screen.findByRole("button", { name: /^Heads up\. The daily prices wait for your check\./ })).toBeTruthy();
   expect(screen.getByLabelText(/^Trading: Heads up — the daily prices wait for your check/)).toBeTruthy();
-  expect(all()).toContain("Next: orders go out today at 15:50 ET");
+  expect(all()).toContain("Next: any orders go out today at 15:50 ET");
   expect(all()).toContain("wait for your check; the next decision is on Tue 29 Dec");
   expect(all()).not.toMatch(/All good|nothing blocks/);
 });

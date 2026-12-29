@@ -95,7 +95,7 @@ export function MfaCard() {
         <>
           {state === "error" && <p className="loss" role="alert">{err}</p>}
           <button type="button" className={verified.length ? undefined : "primary"} disabled={state === "busy" || list.isPending}
-            onClick={() => { void start(); }}>{state === "busy" ? MFA_WORDS.starting : verified.length ? MFA_WORDS.another : MFA_WORDS.add}</button>
+            onClick={() => { setCopied(""); void start(); }}>{state === "busy" ? MFA_WORDS.starting : verified.length ? MFA_WORDS.another : MFA_WORDS.add}</button>
         </>
       )}
     </Sheet>

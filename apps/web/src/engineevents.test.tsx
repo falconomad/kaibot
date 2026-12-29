@@ -15,7 +15,9 @@ import { DailyNoteCard } from "./components/DailyNote";
 import { bookChecks, parseBook } from "./lib/book";
 import { exitOf } from "./lib/exits";
 import { multiDayFrom } from "./lib/experiment";
-import { dailyNote, exitKinds, noteLabel, shadowLine, shadowReviews, showNote, unfilledFrom, unfilledText } from "./lib/engineevents";
+import { dailyNote, exitKinds, noteLabel, showNote } from "./lib/engineevents";
+import { unfilledFrom, unfilledText } from "./lib/unfilled";
+import { shadowLine, shadowReviews } from "./lib/shadowreview";
 import type { Health as HealthResp, Heartbeat, LlmBudget, Overview } from "./lib/api";
 import { Health } from "./pages/Safety";
 import { Tape } from "./pages/Activity";
@@ -129,7 +131,7 @@ describe("2. orders not filled at the close", () => {
     try {
       const html = render(<Positions />, { ctx: ctxFor(run), seeds: [{ key: ["health"], data: health }, { key: ["md-plan", 7], data: { rules: [] } },
         { key: ["book", 7], data: parseBook(RAW([]), 7) }] });
-      expect(text(html)).toContain("MPC 4 shares not filled · expired at the close not filled");
+      expect(text(html)).toContain("MPC 4 shares not filled · expired at the close 6 of 10 bought");
     } finally { vi.useRealTimers(); }
   });
 });

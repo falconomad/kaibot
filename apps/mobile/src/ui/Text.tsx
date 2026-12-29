@@ -1,5 +1,6 @@
 // Text on the type scale (type_shape_scale.md): hero 44, xl 28, lg 20, md 17 (body), sm 15, cap 13, in Outfit. Figures
 // are tabular everywhere, so money lines up. A gain or a loss is never colour alone: `Figure` adds the web's arrow.
+import type { ComponentRef, Ref } from "react";
 import { Text, type TextProps, type TextStyle } from "react-native";
 import { useTheme } from "../theme";
 import { type Weight, face, fontBox } from "./platform";
@@ -15,7 +16,7 @@ export const MAX_SCALE = 1.3;
 /** The height of one line of text of size `px`. */
 export const lineOf = (size: Size, px: number) => Math.round(px * LINE[size]);
 
-export interface TProps extends TextProps { size?: Size; tone?: TextTone; weight?: Weight; caps?: boolean }
+export interface TProps extends TextProps { size?: Size; tone?: TextTone; weight?: Weight; caps?: boolean; ref?: Ref<ComponentRef<typeof Text>> }
 export function T({ size = "md", tone = "text", weight, caps = false, style, ...rest }: TProps) {
   const t = useTheme();
   const c = { text: t.c.text, text2: t.c.text2, text3: t.c.text3, up: t.c.up, down: t.c.down, accent: t.c.accentText, amber: t.c.warnText, fail: t.c.fail, ai: t.c.ai }[tone];

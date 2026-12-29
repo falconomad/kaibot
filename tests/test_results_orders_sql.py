@@ -51,7 +51,10 @@ def test_0100_reads_the_fills_kb_tape_lists():
         assert want in s and want in tape_sql, want
     later = sorted(p.name for p in (ROOT / "migrations").glob("*.sql")
                    if p.name > M56.name and "function public.kb_tape(" in p.read_text())
-    assert later == [], "kb_tape changed after 0056: check kb_results_orders reads the same fills"
+    # 0121 took the reason's day from the broker's time in both functions (tests/test_audit_loop_1_0121_sql.py)
+    # 0132 gave both a stock taken over for cash, from one helper (tests/test_audit_loop_28_0132_sql.py)
+    # 0133 gave both the reason of a trim and of a price exit, from one helper (tests/test_audit_loop_31_0133_sql.py)
+    assert later == ["0121_levels_fills_promotions.sql", "0132_a_new_ticker_is_no_sale.sql", "0133_a_limit_that_holds_a_buy_is_said.sql"], "kb_tape changed after 0133: check kb_results_orders reads the same fills"
 
 
 def test_the_page_groups_the_way_the_function_does():

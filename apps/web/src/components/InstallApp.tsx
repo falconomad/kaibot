@@ -27,7 +27,7 @@ export function InstallApp() {
           {asked === "accepted" && <p role="status">Added. Look for the {NAME} icon on your home screen.</p>}
           {!offer && asked !== "accepted" && <ol className="sheet-list">{steps.map((s) => <li key={s}>{s}</li>)}</ol>}
           <p className="muted" style={{ fontSize: "var(--t-cap)", marginBottom: 0 }}>You sign in once more inside the installed app, with the 6-digit code from the sign-in email.
-            The app shows live data only: without a connection it opens and says so, and never shows old prices.</p>
+            Opened without a connection, it shows the last visit's figures with their time, if they are less than a day old, and says that it is offline.</p>
         </>
       )}
     </section>

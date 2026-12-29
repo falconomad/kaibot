@@ -156,7 +156,7 @@ describe("vsSpyText", () => {
   it("says ahead or behind, the amount, and 'at last close' only when a live pot meets SPY's last close", () => {
     expect(vsSpyText(1234.5, "live")).toBe("Ahead of the S&P 500 by $1,234.50");
     expect(vsSpyText(-1234.5, "none")).toBe("Behind the S&P 500 by $1,234.50");
-    expect(vsSpyText(0, "live")).toBe("Ahead of the S&P 500 by $0.00");
+    expect(vsSpyText(0, "live")).toBe("Level with the S&P 500"); // R4-APP-8: under a dollar, as the same amount in SPY
     expect(vsSpyText(-10, "close")).toBe("Behind the S&P 500 at last close by $10.00");
     expect(vsSpyText(10, "close", false)).toBe("Ahead of the S&P 500 at last close");
   });

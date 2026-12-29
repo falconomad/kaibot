@@ -1,0 +1,14 @@
+[
+{"stocks": 21, "enter_top_pct": 20, "exit_top_pct": 20, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 5, "hold": 5},
+{"stocks": 6, "enter_top_pct": 20, "exit_top_pct": 20, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 2, "hold": 2},
+{"stocks": 500, "enter_top_pct": 20, "exit_top_pct": 20, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 30, "hold": 30},
+{"stocks": 100, "enter_top_pct": 7, "exit_top_pct": 7, "max_names": 50, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 8, "hold": 8},
+{"stocks": 29, "enter_top_pct": 10, "exit_top_pct": 40, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 3, "hold": 12},
+{"stocks": 82, "enter_top_pct": 20, "exit_top_pct": 50, "max_names": 30, "new_names_max": 3, "min_hold_days": null, "checks": false, "pick": 3, "hold": 30},
+{"stocks": 21, "enter_top_pct": 20, "exit_top_pct": 20, "max_names": 30, "new_names_max": null, "min_hold_days": 10, "checks": false, "pick": 5, "hold": 21},
+{"stocks": 21, "enter_top_pct": 20, "exit_top_pct": 20, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": true, "pick": 5, "hold": 9},
+{"stocks": 60, "enter_top_pct": 15, "exit_top_pct": 30, "max_names": 50, "new_names_max": null, "min_hold_days": null, "checks": true, "pick": 9, "hold": 25},
+{"stocks": 5, "enter_top_pct": 5, "exit_top_pct": 5, "max_names": 30, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 1, "hold": 1},
+{"stocks": 50, "enter_top_pct": 50, "exit_top_pct": 100, "max_names": 1, "new_names_max": null, "min_hold_days": null, "checks": false, "pick": 1, "hold": 1},
+{"stocks": 20, "enter_top_pct": 14, "exit_top_pct": 28, "max_names": 50, "new_names_max": 2, "min_hold_days": null, "checks": true, "pick": 2, "hold": 8}
+]

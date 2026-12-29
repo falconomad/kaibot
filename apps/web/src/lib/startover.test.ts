@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { holding, noHoldings, runInProgress, startLabel, stocksWord, tradedSince } from "./startover";
+import { holding, noHoldings } from "./startover";
+import { runInProgress, startLabel, stocksWord, tradedSince } from "./startrun";
 import { parseBook } from "./book";
 import { paperRun, replayRun } from "../pages/testkit";
 import { RAW_BOOK, RAW_EMPTY_BOOK } from "../pages/testkit-book";

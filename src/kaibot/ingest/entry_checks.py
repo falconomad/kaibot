@@ -54,12 +54,16 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
 
 from kaibot.ingest.alpaca_history import ET
 from kaibot.ingest.daily_bars import SHARE_TYPES, actions_path, bars_path
+
+if TYPE_CHECKING:
+    from kaibot.ingest.daily_store import DailyStore
 
 # ---------------------------------------------------------------- the registry of reasons
 
@@ -358,6 +362,7 @@ class DailyEntryChecks:
     universe_file: Path | None = None
     _market: tuple | None = field(default=None, repr=False)
     _stock: dict = field(default_factory=dict, repr=False)
+    _store: DailyStore | None = field(default=None, repr=False, compare=False)
     last_market: list[Block] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -375,19 +380,24 @@ class DailyEntryChecks:
         if unknown:
             raise ValueError(f"unknown daily checks {sorted(unknown)}")
 
-    def _bars(self, key: str) -> pd.DataFrame | None:
+    def _daily(self) -> DailyStore:
+        """One reader for every check (engine audit A4): it keeps the corporate actions it adjusts by until that file
+        changes, instead of reading the table again for every stock. Bars are read from disk at every call."""
         from kaibot.ingest.daily_store import DailyStore
 
+        if self._store is None or self._store.root != self.root:
+            self._store = DailyStore(self.root)
+        return self._store
+
+    def _bars(self, key: str) -> pd.DataFrame | None:
         if not bars_path(self.root, key).exists():
             return None
-        return DailyStore(self.root).bars(key)
+        return self._daily().bars(key)
 
     def _actions(self, key: str) -> pd.DataFrame | None:
-        from kaibot.ingest.daily_store import DailyStore
-
         if not actions_path(self.root).exists():
             return None
-        return DailyStore(self.root).actions(key)
+        return self._daily().actions(key)
 
     def market_findings(self, now: datetime, expected: date) -> list[Block]:
         today = now.astimezone(ET).date()

@@ -118,10 +118,10 @@ describe("each ticker's history status", () => {
 });
 
 describe("in the My lists card", () => {
-  it("a saved list shows the history of its tickers outside the catalogue", async () => {
-    rec.status.mockResolvedValue([item("NBIS", "queued")]);
-    const cur = { name: "AI", updated_at: null, symbols: [{ symbol: "NBIS", status: "accepted" as const }, { symbol: "AAPL", status: "accepted" as const, in_catalogue: true }] };
-    expect(historySymbols(cur)).toEqual(["NBIS"]);
+  it("a saved list shows the history of its tickers outside the catalogue, of those a rule can take (R39-APP-4)", async () => {
+    rec.status.mockResolvedValue([item("MSFT", "queued")]);
+    const cur = { name: "AI", updated_at: null, symbols: [{ symbol: "NBIS", status: "accepted" as const }, { symbol: "MSFT", status: "accepted" as const }, { symbol: "AAPL", status: "accepted" as const, in_catalogue: true }] };
+    expect(historySymbols(cur)).toEqual(["NBIS", "MSFT"]);
     const items: Item[] = [{ symbol: "NBIS", state: "accepted", etf: "XLK" }];
     const ed = { lists: { isPending: false, isError: false, data: { lists: [cur] } }, saved: [cur], sel: "AI", cur, name: "AI", items, draft: "",
       msg: null, save: { kind: "saved" }, del: { kind: "idle" }, same: true, isNew: false, deleteMissing: () => false, asked: null,
@@ -130,8 +130,9 @@ describe("in the My lists card", () => {
     } as unknown as ListEditor;
     await mount(<ListEditorPage ed={ed} name={null} onGone={() => {}} />);
     await settle(10);
-    expect(rec.status).toHaveBeenCalledWith(["NBIS"]);
-    expect(row("NBIS")?.getAttribute("aria-label")).toBe("NBIS: Queued, downloads tonight");
+    expect(rec.status).toHaveBeenCalledWith(["MSFT"]);
+    expect(row("MSFT")?.getAttribute("aria-label")).toBe("MSFT: Queued, downloads tonight");
+    expect(row("NBIS")).toBeUndefined();
     expect(renderToStaticMarkup(<ListHistory symbols={[]} asked={null} />)).toBe("");
   });
 });

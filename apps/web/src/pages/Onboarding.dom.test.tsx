@@ -5,6 +5,8 @@
 // picker is read-only and kaibo default starts with the 3-argument kb_new_run at Balanced, as before.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { all, client, doing, mount, press, q, reducedMotionOn, settle, type, unmount } from "../a11y/dom";
+import { useEffect } from "react";
+import { Route, Routes, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import { Onboarding } from "./Onboarding";
 import { paperRun } from "./testkit";
 import { RAW_BOOK as BOOK } from "./testkit-book";
@@ -27,7 +29,7 @@ const rec = vi.hoisted(() => ({
 vi.mock("../lib/api", async () => {
   const kit = await import("./testkit-api");
   const never = () => new Promise<never>(() => {});
-  return { ...kit, optionalRpc: never, api: new Proxy({}, { get: (_t, k) => (k === "newRun" ? rec.newRun : never) }) };
+  return { ...kit, optionalRpc: never, api: new Proxy({}, { get: (_t, k) => (k === "newRun" ? rec.newRun : k === "commandResult" ? async () => null : never) }) };
 });
 vi.mock("../profiles/rpc", async (orig) => {
   const real = await orig<typeof import("../profiles/rpc")>();
@@ -258,11 +260,11 @@ describe("the kaibo default sheet", () => {
   });
 
   it("a new run already waiting: the sheet says so and does not send a second", async () => {
-    await mount(<Onboarding />, { ...at, seeds: seeds({ health: { heartbeat: [], pending_commands: [{ kind: "new_run", ts: "2026-12-12T02:00:00Z" }] } }) });
+    await mount(<Onboarding />, { ...at, seeds: seeds({ runs: [running], book: true, health: { heartbeat: [], pending_commands: [{ kind: "new_run", ts: "2026-12-12T02:00:00Z" }] } }) });
     await settle();
     await click("Next");
     expect(page()).toContain("A new run is already waiting for kaibo");
-    expect(button("Start as the main run")!.disabled).toBe(true);
+    expect(button(/and start the new/)!.disabled).toBe(true);
   });
 
   it("side runs live: Side run is chosen first, says simulated, and starts kb_side_run_start; the main run is left alone", async () => {
@@ -288,4 +290,81 @@ describe("the kaibo default sheet", () => {
     expect(rec.save.mock.calls[0][0]).toMatchObject({ id: null, name: "kaibo default 2" });
     expect(rec.sideStart.mock.calls[0][0]).toBe(7); // the new profile, not the main run's 3
   });
+});
+
+// Audit loop round 3 (R3-APP-6): Home sends an account without a run back here, so this page says what became of the start
+const beatNow = () => ({ process: "engine", ts: new Date().toISOString(), detail: { state: "idle" } });
+const queued = (heartbeat: unknown[], ts = new Date(Date.now() - 5_000).toISOString()) => ({ heartbeat, pending_commands: [{ kind: "new_run", ts }] });
+describe("the first run, started", () => {
+  const Homes = () => <Routes><Route path="/start" element={<Onboarding />} /><Route path="/" element={<p>HOME</p>} /></Routes>;
+  const any = { path: "/start", route: "*" };
+  it("it is queued: said in place of the cards, with what the engine does about it", async () => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ health: queued([beatNow()]) }) });
+    expect(q("h1")?.textContent).toBe("Your first run is queued");
+    expect(all('[role="radio"]')).toHaveLength(0); expect(button("Next")).toBeUndefined();
+    expect(page()).toContain("The engine is running and picks it up in a moment."); expect(page()).toContain("You sent it on");
+    await mount(<Onboarding />, { ...at, seeds: seeds({ health: queued([]) }) });
+    expect(page()).toContain("The engine is not running now"); expect(page()).not.toContain("in a moment");
+  });
+  it("Start, and back here: queued at once, before the server was asked again", async () => {
+    await mount(<Homes />, { ...any, seeds: seeds({ list: [DEFAULT_PROFILE] }) });
+    await click("Next"); await type("#pf-pot", "5000"); await click("Start as the main run");
+    expect(rec.pNewRun).toHaveBeenCalledTimes(1); expect(page()).toContain("HOME");
+    const c = client; await unmount(); await mount(<Homes />, { ...any, seeds: [...seeds(), { key: ["newRunSent"], data: c.getQueryData(["newRunSent"]) }] });
+    // (the cache of the first page, with the answer from before the start)
+    await doing(() => { client.setQueryData(["health"], { heartbeat: [], pending_commands: [] }, { updatedAt: 1 }); }); await settle();
+    expect(q("h1")?.textContent).toBe("Your first run is queued");
+  });
+  it("the run is there: Home opens", async () => {
+    await mount(<Homes />, { ...any, seeds: seeds({ health: queued([beatNow()]) }) });
+    await doing(() => { client.setQueryData(["runs"], [running]); client.setQueryData(["health"], { heartbeat: [], pending_commands: [] }); });
+    await settle();
+    expect(page()).toBe("HOME");
+  });
+  it("the page opened again with that run in progress: the cards, never thrown back to Home", async () => {
+    await mount(<Homes />, { ...any, seeds: [...seeds({ runs: [running], book: true }), { key: ["newRunSent"], data: { ts: new Date().toISOString(), at: Date.now() } }] }); await settle();
+    expect(page()).not.toContain("HOME"); expect(all('[role="radio"]')).toHaveLength(4);
+  });
+  it("no longer waiting: still queued until the runs were asked after it, then said, with the cards again", async () => {
+    await mount(<Homes />, { ...any, seeds: seeds({ health: queued([beatNow()]) }) });
+    const t = Date.now();
+    await doing(() => { client.setQueryData(["health"], { heartbeat: [], pending_commands: [] }, { updatedAt: t }); client.setQueryData(["runs"], [], { updatedAt: t + 100 }); }); await settle();
+    expect(q("h1")?.textContent).toBe("Your first run is queued");
+    await doing(() => { client.setQueryData(["runs"], [], { updatedAt: t + 15_000 }); }); await settle();
+    expect(q("h1")?.textContent).toBe("Start your first paper run");
+    expect(page()).toContain("is no longer waiting, and there is no run"); expect(all('[role="radio"]')).toHaveLength(4);
+  });
+  const no = (payload: object, ts = "2026-12-21T14:31:00Z") => ({ heartbeat: [], pending_commands: [], events: [{ type: "command_rejected", ts: "2026-12-14T14:31:00Z", run_id: null, payload: { kind: "new_run", code: "run_changed" } }, { type: "command_rejected", ts, run_id: null, payload: { kind: "new_run", ...payload } }, { type: "command_rejected", ts: "2026-12-22T14:31:00Z", run_id: null, payload: { kind: "pause", code: "too_old" } }] });
+  it.each([["too old", { code: "too_old", reason: "expired after 24 h" }, /^Your run was not started\. kaibo refused it on .*21 Dec.*: it waited too long before kaibo could take it\. Press again if you still want this\.$/],
+    ["no code: the engine's own words", { reason: "amount_usd 5 is outside the limits (100 to 100,000 dollars)" }, /refused it on .*21 Dec.*: amount_usd 5 is outside the limits \(100 to 100,000 dollars\)\.$/],
+    ["an error", { failed: true, reason: "the command failed: KeyError: x" }, /^Your run was not started: kaibo had a problem with it on .*21 Dec.*\. You can start it again\.$/]])("R5-APP-4: the engine refused it, and the page is opened afresh: that and why, over the cards (%s)", async (_n, payload, words) => {
+    await mount(<Onboarding />, { ...at, seeds: seeds({ health: no(payload) }) }); await settle();
+    expect(q('p[role="status"]')?.textContent).toMatch(words); expect(all('[role="radio"]')).toHaveLength(4);
+  });
+  it("R5-APP-4: refused while the page was open; an older refusal says nothing of a start sent after it", async () => {
+    await mount(<Homes />, { ...any, seeds: seeds({ health: { ...no({ code: "too_old" }), ...queued([beatNow()]) } }) });
+    expect(q("h1")?.textContent).toBe("Your first run is queued");
+    const t = Date.now(), gone = async (health: object) => { await doing(() => { client.setQueryData(["health"], health, { updatedAt: t }); client.setQueryData(["runs"], [], { updatedAt: t + 15_000 }); }); await settle(); };
+    await gone(no({ code: "too_old" }));
+    expect(page()).toContain("is no longer waiting, and there is no run"); expect(page()).not.toContain("refused it on");
+    await gone(no({ code: "too_old" }, new Date().toISOString()));
+    expect(page()).toContain("it waited too long before kaibo could take it"); expect(page()).not.toContain("is no longer waiting");
+  });
+  it("only a side run: the page says that it is there", async () => {
+    rec.sides.now = [{ id: 3, status: "active", profile: { kind: "guided", name: "Guided" } }];
+    await mount(<Onboarding />, { ...at, seeds: seeds({ caps: { ...CAPS, side_runs: true } }) }); await settle();
+    expect(page()).toContain("Your side run Guided is started. You can open it once you have a main run.");
+  });
+});
+
+it("two clicks on Next in the same moment put the page in the history once, and Next works again after Back (audit loop 3)", async () => {
+  let depth = 0;
+  const Home = () => { const l = useLocation(), nav = useNavigate(), t = useNavigationType(); useEffect(() => { if (t === "PUSH") depth++; }, [l.key]); return <><button type="button" onClick={() => nav(-1)}>back one</button><Onboarding /></>; }; // eslint-disable-line react-hooks/exhaustive-deps
+  await mount(<Home />, { ...at, seeds: seeds() });
+  const pick = (name: string) => doing(() => { all<HTMLElement>('[role="radio"]').find((r) => r.textContent?.includes(name))!.click(); });
+  await pick("Guided");
+  await doing(() => { const b = button("Next")!; b.click(); b.click(); });
+  expect(depth).toBe(1); expect(q("h1")?.textContent).toBe("How bold?");
+  await click("back one"); expect(q("h1")?.textContent).toBe("Start your first paper run");
+  await click("Next"); expect(depth).toBe(2); expect(q("h1")?.textContent).toBe("How bold?");
 });

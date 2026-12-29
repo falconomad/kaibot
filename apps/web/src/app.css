@@ -472,13 +472,15 @@ button.more-row { width: 100%; border: 0; border-top: 1px solid var(--line); bor
 .sheet-root[data-dragging] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .sheet-head { position: relative; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-5) var(--sp-3) var(--sp-2) var(--sp-5); touch-action: none; cursor: grab; }
 .sheet-grab { position: absolute; top: var(--sp-2); left: 50%; width: 40px; height: 4px; margin-left: calc(var(--sp-5) * -1); border-radius: var(--r-pill); background: var(--line-strong); }
-.sheet-title { flex: 1; margin: 0; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
+.sheet-title { flex: 1; margin: 0; overflow-wrap: anywhere; font-size: var(--t-lg); font-weight: 600; letter-spacing: -0.01em; }
 .sheet-x { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 /* overflow-wrap: a sheet is one narrow column, and text from the engine (a link in a note's reason, a list of tickers
    with no spaces) may have nowhere to break: it wraps inside the sheet and never makes it scroll sideways. */
 /* S7-20 (#1656): previous and next in the stock sheet's title bar */
 .sheet-nav { display: inline-flex; gap: var(--sp-1); flex: none; }
+/* R21-APP-1: on a phone the two arrows take a line of their own (as in the phone app's sheet): a long name keeps its words, Close its place */
+@media (max-width: 420px) { .sheet-head { flex-wrap: wrap; } .sheet-nav { order: 1; width: 100%; justify-content: flex-end; } }
 .sheet-step { flex: none; width: var(--tap); min-height: var(--tap); height: var(--tap); padding: 0; border: 0; border-radius: var(--r-pill); background: var(--surface-2);
   color: var(--text-2); display: inline-flex; align-items: center; justify-content: center; }
 .sheet-step:disabled { opacity: .35; }
@@ -882,6 +884,8 @@ p[data-ghost] > span, p[data-ghost]::before { grid-area: 1 / 1; } p[data-ghost]:
   header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* the link to kaibo-intel: up to 1,280 px its Beta tag stands under the word, so a run's name of 14 characters keeps its room */
+@media (max-width: 1280px) { .navmenu-btn.intel { flex: none; flex-direction: column; justify-content: center; gap: 0; padding: 0; line-height: 1.3; } }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }

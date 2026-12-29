@@ -391,7 +391,7 @@ def test_a_level_change_while_a_new_run_waits_is_for_that_run(db):
     j(f"public.kb_new_run(5000, null, 'newrun-wait-b', {b['id']})")
     # no run of b yet: the change follows its waiting new run
     assert level("wait-b", b["id"], "conservative", "lvl-wait-b1") is True
-    assert queued("lvl-wait-b1") == '{"level": "conservative"}'
+    assert queued("lvl-wait-b1") == '{"level": "conservative", "after_new_run": "newrun-wait-b"}'  # named since 0121
     order = psql("select kind from kaibot.command where applied_at is null order by id desc limit 2;", role=None)
     assert order.stdout.split() == ["set_level", "new_run"]
     # a's run is about to end: its change must not reach b's, so it names a's run and the engine refuses it on another

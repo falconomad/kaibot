@@ -5,6 +5,7 @@
 //   step  one card becomes the next (email, code, authenticator code).
 // The change itself never waits for the motion: it is made on the next frame, or at once with reduced motion and in a
 // browser without view transitions.
+import { useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
 
 export type Way = "in" | "out" | "step";
@@ -19,4 +20,11 @@ export function through(way: Way, change: () => void): void {
   const done = () => { if (mine === running) delete root.dataset.door; };
   t.ready.catch(() => undefined); // skipped (a hidden tab, a newer transition): the change is made all the same
   t.finished.then(done, done);
+}
+
+/** The title of a card that changes in place: it gets the focus when `card` changes, so a screen reader hears the new one. */
+export function useCardTitle(card: unknown) {
+  const title = useRef<HTMLHeadingElement>(null), was = useRef(card);
+  useEffect(() => { if (was.current !== card) { was.current = card; title.current?.focus({ preventScroll: true }); } }, [card]);
+  return { ref: title, tabIndex: -1 };
 }

@@ -175,6 +175,8 @@ describe("the service worker", () => {
       ["https://cdn.tickerlogos.com/apple.com", { method: "POST" }],
       ["https://financialmodelingprep.com/image-stock/AAPL.png", {}],
       ["https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png", {}],
+      ["/intel", { mode: "navigate" }],
+      ["/intel/", { mode: "navigate" }],
       ["/api/marks", {}],
       ["/api/summary?symbol=AAPL", {}],
       ["/api/check-ticker", { method: "POST" }],
@@ -185,7 +187,7 @@ describe("the service worker", () => {
       ["/manifest.webmanifest?v=k2", {}],
       ["/icons/icon-192.png", {}],
       ["/favicon.ico?v=k1", {}],
-    ] as [string, { method?: string }][]) expect(await w.get(url, o), url).toBeNull();
+    ] as [string, { method?: string; mode?: string }][]) expect(await w.get(url, o), url).toBeNull();
     expect(w.asked.length).toBe(before); // the worker made no request of its own for them
     expect([...w.stores.get(NAME)!.keys()]).toEqual(FILES); // and stored nothing new
   });
@@ -388,14 +390,16 @@ describe("push and notificationclick", () => {
   it("a tap opens the page in the open app, or opens the app on it", async () => {
     const w = pushScope();
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "/activity" } } });
-    expect(w.opened).toEqual(["/activity"]);
+    expect(w.opened).toEqual(["/activity?run=live"]); // R8-APP-2: it names no run, so the one in progress
     const went: string[] = [];
     w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => { went.push("focus"); }, navigate: async (u) => { went.push(u); } });
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "/safety" } } });
     expect(went).toEqual(["/safety", "focus"]);
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "https://evil.example/" } } });
     expect(went.slice(2)).toEqual(["/", "focus"]);
-    expect(w.opened).toEqual(["/activity"]);
+    expect(w.opened).toEqual(["/activity?run=live"]);
+    await w.fire("notificationclick", { notification: { close() {}, data: { url: "/activity?run=57" } } });
+    expect(went.slice(4)).toEqual(["/activity?run=57", "focus"]);
   });
   it("W6-32: an address that browsers read as another host ('/\\host') is never opened", async () => {
     const w = pushScope();
@@ -419,6 +423,6 @@ describe("push and notificationclick", () => {
     const w = pushScope();
     w.clientsList.push({ url: `${ORIGIN}/`, focus: async () => {}, navigate: async () => { throw new TypeError("not controlled"); } });
     await w.fire("notificationclick", { notification: { close() {}, data: { url: "/activity" } } });
-    expect(w.opened).toEqual(["/activity"]);
+    expect(w.opened).toEqual(["/activity?run=live"]);
   });
 });

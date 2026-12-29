@@ -15,10 +15,9 @@ import { PageSkeleton } from "../components/PageSkeleton";
 import { StockBadge } from "../components/StockBadge";
 import { releaseTile, tradeQuery, useSharedName } from "../lib/sharedTile";
 import { StockSummary } from "../components/StockSummary";
-import { experimentsOf } from "../components/Experiment";
 import { usePageName, useRunCtx } from "../components/Shell";
 import { useDrawOnView } from "../lib/motion";
-import { findExperiment } from "../lib/experiment";
+import { findExperiment, runExperiments } from "../lib/experiment";
 import { TONE_ICON } from "../components/Tone";
 import { runFacts, useRunProfile } from "../profiles/runs";
 import { KIND_COLOUR, KIND_ICON } from "../profiles/colour";
@@ -117,7 +116,7 @@ export function TradeDetailPage() {
   if (q.isError) return <ErrorState what="This trade" error={q.error} retry={() => q.refetch()} />;
   if (!q.data) return <section className="card"><p style={{ marginTop: 0 }}>{TRADE_NOT_FOUND}</p><Link to="/positions">Portfolio</Link></section>;
   const d = q.data, t = d.trade;
-  const exp = findExperiment(t.strategy, experimentsOf(beats));
+  const exp = findExperiment(t.strategy, runExperiments(d.run, beats));
   return (
     <>
       <Back to="/positions" label="Portfolio" />

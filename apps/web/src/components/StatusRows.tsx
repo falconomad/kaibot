@@ -58,11 +58,12 @@ function Said({ b }: { b: Say }) {
 
 /** The rows of "What to know" (lib/statusrows.ts homeFacts). Never hidden; only their explanations are.
  *  Memoised: a streamed price re-renders Home about once a second and none of these rows depends on it. Of the engine
- *  chip only `asleep` and `note` are read here (its `sub` counts seconds). */
+ *  chip only what is compared here is read (its `sub` counts seconds). */
 export const HomeStatus = memo(function HomeStatus(p: HomeFactsInput) {
   return <>{homeFacts(p).map((f) => <FactRow key={f.key} f={f} />)}</>;
 }, (a, b) => a.run === b.run && a.overview === b.overview && a.risk === b.risk && a.engineLive === b.engineLive && a.book === b.book
-  && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note && a.engine?.late === b.engine?.late);
+  && a.events === b.events && a.engine?.asleep === b.engine?.asleep && a.engine?.note === b.engine?.note && a.engine?.late === b.engine?.late
+  && a.engine?.checking === b.engine?.checking && a.engine?.lost === b.engine?.lost);
 
 /** A fact's explanation, for a page that draws the row itself (Safety). */
 export const FactBody = ({ f }: { f: StatusFact }) => <>{f.body.map((b, i) => <Said key={i} b={b} />)}</>;

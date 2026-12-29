@@ -16,7 +16,6 @@ import { UNKNOWN_STOPS } from "./lib/stopfacts";
 import { More } from "./pages/More";
 import { Live, loadLow } from "./pages/Home";
 import { Tape } from "./pages/Activity";
-import SinceLastLook from "./components/SinceLastLook";
 import { ROUTE_LOADERS } from "./routes";
 import { ctxFor, paperRun, render, text } from "./pages/testkit";
 import type { Overview, TapeItem } from "./lib/api";
@@ -125,7 +124,7 @@ describe("N9: the database out of reach is its own state", () => {
   it("the shell shows a strip when the overview fails at the connection with older figures on screen", () => {
     // the overview at the connection, or (audit 8, W8-1) the list of runs that could not be read again
     expect(shellSrc).toContain("const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);");
-    expect(shellSrc).toContain("const gone = dbDown ? overview.error : runs.isError ? runs.error : null;");
+    expect(shellSrc).toContain("const gone = dbDown ? overview.error : runs.error;");
     expect(shellSrc).toContain('<div className="riskstrip warn db-down" role="status">');
   });
 });
@@ -185,34 +184,16 @@ describe("N10: since you last looked", () => {
     expect(d.lines.map((l) => l.text)).toEqual(["Passed on 2 setups (CAT, AMD)", "Decided to buy COST", "kaibo carried 1 unfilled buy to the next session"]);
     expect(d.lines[0].to).toBe(`/activity?show=decisions&at=${encodeURIComponent(at(45))}`);
   });
+  it("R67-PHONE-1: orders sent a day late are no unfilled buys tried again", () => {
+    expect(digest(T0, [ev(33, "multi_day_carry", { late_of: "2026-12-29", carried: [], skipped: {} })], [], 1).lines).toEqual([]);
+  });
   it("nothing since: no lines", () => {
     expect(digest(T0, [ev(-1, "halt", { kind: "daily_stop" })], [fill(-2, "buy", "X")], 1)).toEqual({ lines: [], more: 0 });
     expect(digest(T0, undefined, undefined, 1)).toEqual({ lines: [], more: 0 });
   });
 
   describe("the card", () => {
-    const store = new Map<string, string>();
-    beforeEach(() => {
-      store.clear();
-      vi.stubGlobal("localStorage", { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); } });
-    });
-    afterEach(() => { vi.unstubAllGlobals(); });
-    const seeds = [{ key: ["health"], data: { now: at(60), heartbeat: [], halts: [], events: [ev(10, "halt", { kind: "daily_stop", reason: "r" })], deadman: { armed: true, jobs: [], runs: [] }, pending_commands: [] } },
-      { key: ["tape-since", 1], data: [fill(40, "sell", "NVDA")] }];
-    it("with an earlier visit: the heading, the time and the lines, each a link", () => {
-      store.set(`${KEY}.1`, JSON.stringify({ at: T0 - 2 * VISIT_MS }));
-      const html = render(<SinceLastLook run={run} />, { seeds });
-      const t = text(html);
-      expect(t).toContain("Since you last looked");
-      expect(t).toContain("Halt: Daily stop: buying halted for today; the stop itself sells nothing");
-      expect(t).toContain("Sold NVDA");
-      expect(html).toContain('href="/activity?show=orders&amp;at=');
-      expect(html).toContain('class="since-row red"');
-    });
-    it("the first visit ever records it and shows nothing", () => {
-      expect(render(<SinceLastLook run={run} />, { seeds })).toBe("");
-      expect(JSON.parse(store.get(`${KEY}.1`)!).prev).toBeNull();
-    });
+    // its own tests are in auditloop40.dom.test.tsx and auditloop41.dom.test.tsx: the look is taken in an effect
     it("Home loads it lazily, in a boundary of its own, for a live paper run", async () => {
       const src = (await import("./pages/Home.tsx?raw")).default;
       expect(src).toContain('const SinceLastLook = lazy(() => import("../components/SinceLastLook"));');

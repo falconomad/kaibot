@@ -4,6 +4,7 @@ import type { Capabilities, Settings } from "../custom/contract";
 import { effective, fieldMap, inUse, label, netsOff, same, show } from "../custom/model";
 import { count, fromSettings, sectorName, SECTOR_WORDS, stocksWord, type ListRef } from "../custom/universe";
 import type { RuleFields } from "../../lib/rules";
+import { capBeside } from "../../lib/experiment";
 import { SIGNAL_IDS, type SignalKey } from "./fields";
 
 export type StepId = "stocks" | "signals" | "checks" | "market" | "buying" | "size" | "stop" | "profit" | "loss" | "nets" | "test" | "review";
@@ -155,7 +156,7 @@ const WEAK_SHORT: Record<string, string> = { stop_buying: "Stop buying when weak
 export interface Line { short: string; long: string }
 /** Each step's setting in a few words (`short`, the rail) and in one sentence (`long`, the review and a saved rule). */
 export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []): Record<StepId, Line> {
-  const m = fieldMap(caps), v = (k: string) => { const f = m.get(k); return f ? show(f, eff[k]) : ""; };
+  const m = fieldMap(caps), v = (k: string, x = eff[k]) => { const f = m.get(k); return f ? show(f, x) : ""; };
   const live = (k: string) => !!m.get(k)?.live;
   const u = fromSettings(eff), n = count(u, lists), out = SECTOR_WORDS.filter(([c]) => !u.sectors.includes(c)).map(([, w]) => w);
   const list = lists.find((l) => l.id === u.listId);
@@ -174,7 +175,7 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
   const stopsShort = [eff.stop_loss_pct != null && `${v("stop_loss_pct")} below`, eff.stop_swings != null && `${v("stop_swings")} swings`, eff.trailing_stop_pct != null && `${v("trailing_stop_pct")} trailing`, eff.break_even_pct != null && `no loss after ${v("break_even_pct")} up`].filter(Boolean).join(", ");
   const halfStop = eff.stop_sell_part === "half";
   const part = eff.profit_sell_part === "half" ? "half " : eff.profit_sell_part === "third" ? "a third " : "";
-  const sells = [eff.take_profit_pct != null && `${part}at ${v("take_profit_pct")} up`, `when it leaves the best ${v("exit_top_pct")}`, ...(eff.trend_exit !== false && !isBand(eff) ? [`when it falls below its ${eff.trend_exit_days}-day average`, `when it moves more than ${TREND_JUMP}% in one day`] : []),
+  const sells = [eff.take_profit_pct != null && `${part}at ${v("take_profit_pct")} up`, `when it leaves the best ${v("exit_top_pct")}${eff.min_hold_days != null ? `, not before ${plural(Number(eff.min_hold_days), "trading day")}` : ""}`, ...(eff.trend_exit !== false && !isBand(eff) ? [`when it falls below its ${eff.trend_exit_days}-day average`, `when it moves more than ${TREND_JUMP}% in one day`] : []),
     eff.max_hold_days != null && `after ${plural(Number(eff.max_hold_days), "trading day")}`].filter((x): x is string => !!x);
   const pauses = [eff.daily_loss_pct != null && `${v("daily_loss_pct")} lost in a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} in a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} in a month`, eff.losing_sales_max != null && `${v("losing_sales_max")} losing sales in a row`].filter((x): x is string => !!x);
   const gone = netsOff(caps, eff), off = gone.filter((k) => STEPS[9].keys.includes(k)).length, far = gone.filter((k) => !STEPS[9].keys.includes(k)).map((k) => { const f = m.get(k); return f ? label(f) : k; });
@@ -188,7 +189,7 @@ export function lines(caps: Capabilities, eff: Settings, lists: ListRef[] = []):
     checks: { short: on ? `${on} on${on === 1 ? "" : `, ${need}`}` : "None of your own", long: on ? `${plural(on, "check")} on, ${on === 1 ? "it must pass" : need}` : "None of your own. The safety filters always stay on" },
     market: { short: weak ? WEAK_SHORT[String(eff.market_action)] ?? WEAK_SHORT.stop_buying : "Buys whatever happens", long: weak ? `${then[String(eff.market_action)] ?? then.stop_buying} when ${weak}${wait > 1 ? ` for ${wait} days` : ""}` : "Buys whatever the market does" },
     buying: { short: `Best ${v("enter_top_pct")}, ${whenWords(eff)}`, long: `From the best ${v("enter_top_pct")}, ${whenWords(eff)}${newN}` },
-    size: { short: `Up to ${plural(Number(eff.max_names) || 0, "stock")}`, long: `${level ? `${level}: up` : "Up"} to ${plural(Number(eff.max_names) || 0, "stock")}, ${by}, ${v("max_exposure_pct")} in stocks at most` },
+    size: { short: `Up to ${plural(Number(eff.max_names) || 0, "stock")}`, long: `${level ? `${level}: up` : "Up"} to ${plural(Number(eff.max_names) || 0, "stock")}, ${by}, ${v("max_exposure_pct", capBeside(Number(eff.max_exposure_pct ?? 100), eff.min_cash_pct))} in stocks at most` },
     stop: { short: stopsShort ? cut(`${stopsShort}${halfStop ? ", sells half" : ""}`) : "Off", long: !stops.length ? "No stop loss" : halfStop ? `Half of it ${or(stops)}. The rest at the next stop` : cut(or(stops)) },
     profit: { short: eff.take_profit_pct != null ? `${cut(`${part}at`)} ${v("take_profit_pct")} up` : "By the ranking", long: cut(or(sells)) },
     loss: { short: [eff.daily_loss_pct != null && `${v("daily_loss_pct")} a day`, eff.week_loss_pct != null && `${v("week_loss_pct")} a week`, eff.month_loss_pct != null && `${v("month_loss_pct")} a month`,
@@ -220,7 +221,9 @@ export function fromCard(f: RuleFields): Settings {
 export function exitsFromWords(text: string): Settings {
   return Object.assign({}, ...clauses(text).map((x) => exitsOf(x).set)) as Settings;
 }
-const clauses = (text: string) => text.split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
+/** "8 percent" and "8 per cent" are 8%. */
+const signs = (text: string) => text.replace(/(\d)\s*(?:per\s?cents?|pct)\b/gi, "$1%");
+const clauses = (text: string) => signs(text).split(/[,;.]\s+|\s+and\s+(?=sell|take profit|stop|a trailing|trailing)/i);
 /** Words that make a figure mean something else than "sell this stock when it moved this far": then it is not read. */
 const OTHER = /\b(never|not|no|without|top|best|bottom|rank\w*|list|sector|rsi|average|less than|buy|volume|volatility|score|earnings|sales|under|don['’]?t|won['’]?t|unless|half|third|quarter|part|some of|market|index|s&p|spy|pot|portfolio|everything|all of|day|days|week|weeks|month|months|year|years)\b/i;
 /** `rest`: the clause without the words that were read. */
@@ -246,14 +249,18 @@ function around(text: string, from: number, to: number): string {
 }
 /** The idea without the owner's own stops and gains: the drafter knows no such field and would refuse the whole sentence. */
 export const withoutExits = (text: string): string => clauses(text).map((x) => exitsOf(x).rest).filter((x) => /[a-z0-9]/i.test(x)).join(", ").replace(/[\s,.;]+$/, "").trim();
-/** The owner's figures that an idea does not set: how many stocks, and a share that was not read as a stop or a gain. A size is
- *  never taken from a sentence, so the page says which figure is still to be set by hand. `card`: the drafter's
+/** The periods that name a signal or the market filter: the drafter reads those. */
+const PERIOD = /^(?:(?:90|100|200)[\s-]*days?|(?:12|6)[\s-]*months?|52[\s-]*weeks?)$/i;
+/** The owner's figures that an idea does not set: how many stocks, and every other number that was not read as a stop or a gain.
+ *  A size is never taken from a sentence, so the page says which figure is still to be set by hand. `card`: the drafter's
  *  count, for a number written as a word. */
 export function figuresLeft(rest: string, card?: number): string[] {
-  const said = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/i.test(rest);
-  const count = /\b(?:top|best|hold|holds|keep|own|buy|up to|at most)\s+(?:only\s+)?(?:the\s+)?(?:top\s+|best\s+)?(\d{1,3})\b(?!\s*%|[.,]\d|[- ]*(?:day|week|month|year|percent))/i.exec(rest)?.[1]
-    ?? /\b(\d{1,3})\s+(?:[a-z-]+\s+){0,3}?(?:stocks|names|companies|shares|holdings|positions)\b/i.exec(rest)?.[1] ?? (said ? card : undefined);
-  return [...(count !== undefined ? [`how many stocks (${count})`] : []), ...(rest.match(/\d+(?:[.,]\d+)?\s*%/g) ?? []).map((x) => x.replace(/\s/g, ""))];
+  const said = /\b(?:one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|twenty|thirty|forty|fifty)\b/i.test(rest), text = signs(rest).replace(/\bs\s*&?\s*p\s*500\b/gi, "");
+  const hit = /\b(?:top|best|hold|holds|keep|own|buy|up to|at most)\s+(?:only\s+)?(?:the\s+)?(?:top\s+|best\s+)?(\d{1,3})\b(?!\s*%|[.,]\d|[- ]*(?:day|week|month|year))/i.exec(text)
+    ?? /\b(\d{1,3})\s+(?:[a-z-]+\s+){0,3}?(?:stocks|names|companies|shares|holdings|positions)\b/i.exec(text);
+  const count = hit?.[1] ?? (said ? card : undefined), others = hit ? text.replace(hit[0], hit[0].replace(hit[1], "")) : text;
+  const left = [...others.matchAll(/(\b(?:after|every|within|at least|at most|(?:hold|keep)\w*(?:\s+\w+)?\s+for)\s+)?((?:\$\s?)?\b\d+(?:[.,]\d+)*(?:\s*%|[\s-]*(?:trading\s+)?(?:day|week|month|year)s?\b)?)/gi)].filter((m) => m[1] || !PERIOD.test(m[2])).map((m) => m[2].replace(/\s*%/, "%"));
+  return [...new Set([...(count !== undefined ? [`how many stocks (${count})`] : []), ...left])];
 }
 /** Only what this server's engine reads: a start never carries a setting that a save would drop in silence. */
 export function readable(caps: Capabilities, s: Settings): Settings {

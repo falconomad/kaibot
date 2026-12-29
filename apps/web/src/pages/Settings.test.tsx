@@ -2,13 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { Settings, runSentence } from "./Settings";
 import { boom, ctxFor, emptyOverview, glitches, hasStatus, paperRun, render, replayRun, text } from "./testkit";
 import type { RunCtx } from "../components/Shell";
+import type { Seed } from "./testkit";
 
 vi.mock("../lib/api", () => import("./testkit-api"));
 
 // Settings has no query of its own: the run list comes from the shell, and the run controls need the shell's overview.
 const run = paperRun();
 /** S7-26 (#1659): Settings is a list; each section is its own short page at /settings?s=<id>. */
-const at = (s: string | null, ctx: RunCtx = ctxFor(run)) => render(<Settings />, { ctx, path: s ? `/settings?s=${s}` : "/settings", route: "/settings" });
+const at = (s: string | null, ctx: RunCtx = ctxFor(run), seeds: Seed[] = []) => render(<Settings />, { ctx, seeds, path: s ? `/settings?s=${s}` : "/settings", route: "/settings" });
 
 describe("Settings: one page of groups, and each group at its own address (S7-26 #1659)", () => {
   it("one page of groups (approved 22 Dec): each with its cards, the devices and the levels as rows to their own page; no table", () => {
@@ -80,9 +81,10 @@ describe("Settings › Runs states", () => {
 
   it("S7-26: all runs are stacked rows (name, kind and status, dates, amount), the run shown marked", () => {
     const a = paperRun({ id: 1, label: "Paper · Hunter", started_on: "2026-11-16" }), b = paperRun({ id: 2, label: "Old", status: "ended", started_on: "2026-11-02", ended_on: "2026-11-13" });
-    const html = at("runs", { ...ctxFor(a, { runs: [a, b] }), pickRun: () => {} });
+    const html = at("runs", { ...ctxFor(a, { runs: [a, b] }), pickRun: () => {} }, [{ key: ["runProfile", 2], data: null }, { key: ["runProfile", 1], error: new Error("timeout") }]);
     expect(html).toMatch(/<ul class="lc" aria-label="All runs">/);
     const t = text(html);
+    expect(t).toMatch(/Paper · Hunter running/); // its profile could not be read: none is named (R1-WEBSITE-5)
     expect(t).toMatch(/Old kaibo default · ended · read-only Mon 2 Nov to Fri 13 Nov · \$10,000\.00/);
     expect(html.match(/aria-pressed="(true|false)"/g)).toEqual(['aria-pressed="true"', 'aria-pressed="false"']); // a tap shows a run
     expect(t.match(/Shown/g)).toHaveLength(1);

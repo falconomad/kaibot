@@ -18,6 +18,8 @@ export function fakeClient({ session = null, stored = session, getError = null, 
     signInWithOtp: jest.fn(async (_: unknown): Promise<{ error: unknown }> => ({ error: null })),
     verifyOtp: jest.fn(async (_: unknown): Promise<{ error: unknown }> => { emit("SIGNED_IN", sessionOf()); return { error: null }; }),
     exchangeCodeForSession: jest.fn(async (_: string): Promise<{ error: unknown }> => { emit("SIGNED_IN", sessionOf()); return { error: null }; }),
+    /** the server's own copy of the session: what it knows of the account now (a test says what that is) */
+    refreshSession: jest.fn(async (): Promise<{ data: { session: unknown }; error: unknown }> => { emit("TOKEN_REFRESHED", now); return { data: { session: now }, error: null }; }),
     signOut: jest.fn(async (_: unknown) => { emit("SIGNED_OUT", null); return { error: null }; }),
     mfa: {
       listFactors: jest.fn(async () => ({ data: { totp: [{ id: "f1" }] }, error: null })),

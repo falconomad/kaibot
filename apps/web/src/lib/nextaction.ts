@@ -15,7 +15,7 @@
 //   when cached, else the heartbeat's `next_open`, else NYSE days from lib/nyse.ts (weekdays without the holidays).
 // Orders go out in the 15:50-15:57 ET window of their session (engine/live_daily.py SEND_FROM / SEND_UNTIL). On an
 // early-close day (lib/nyse.ts EARLY_CLOSES) the window is the close minus 10 to minus 3 minutes: 12:50-12:57 ET.
-import { NAME } from "../brand/brand";
+import { refusedSales } from "./refusedsales";
 import { needsStop } from "./exits";
 import { blockWords, engineBlock } from "./entryblock";
 import { MAYBE_PAUSED } from "./pausewords";
@@ -90,14 +90,10 @@ export function dataLate(md: unknown, events?: Ev[] | null): Late[] {
 /** "The prices for Tue 24 Nov haven't arrived; kaibo is waiting" */
 /** What is wrong with them, apart from what waits for it. */
 export const pricesWait = (l: Late) => `the prices for ${dayText(l.session)} ${l.held ? "wait for your check" : "haven't arrived"}`;
-/** `day`: the next decision's day when none waits for these prices now (decisionAhead). */
-export const lateText = (l: Late, day: string | null = null) => !l.held ? `The prices for ${dayText(l.session)} haven't arrived; ${NAME} is waiting`
-  : `The prices for ${dayText(l.session)} are in${day ? ` and wait for your check; the next decision is ${day}` : `; ${NAME} decides once you have checked them`}`;
-
 // ---------------------------------------------------------------- the next action
 
 export interface NextInput {
-  run: { kind: string; status: string; unsure?: boolean };
+  run: { id?: number; kind: string; status: string; unsure?: boolean; standard?: boolean };
   /** the engine heartbeat's `detail` */
   detail: unknown;
   /** the engine chip (Shell.engineChip) */
@@ -109,6 +105,8 @@ export interface NextInput {
   calendar?: string[] | null;
   /** how many stocks the book holds */
   held?: number;
+  /** which, as held now; not given or null: not known (R50-PHONE-1: a refused sale that has gone through since is not tried again) */
+  holds?: readonly string[] | null;
   now?: number;
   /** the viewer's time zone (default: this device's); a viewer outside New York also sees the time in theirs (#887) */
   tz?: string;
@@ -207,29 +205,44 @@ export function nextAction(x: NextInput): string | null {
     const state = str(st?.state, 20), fill = date(st?.fill_session), told = date(r.next_fill);
     if (!late && (str(r.waiting, 200) || state === "undecided")) return "Next: decision once the daily prices are in";
     // `told`: the engine's own word for the next orders' day; an older engine sends none, and the rule's name decides
-    const nextFill = told ?? (fill ? nextDecisionFill(name, fill, sessions) : null), rhythm = rhythmOf(name, r);
-    if (!state && !(told && !late)) continue;
+    const nextFill = told ?? (fill ? nextDecisionFill(name, fill, sessions) : run.standard ? firstFill(name, et, sessions) : null), rhythm = rhythmOf(name, r);
+    if (!state && !(nextFill && !late)) continue;
     if (state === "due" && fill) {
       const day = open(fill) ? fill : sendDay;
       if (!day) continue;
-      const head = `Next: orders go out ${fill === day ? "" : "late, "}${at(day)}`;
+      // R6-APP-1: a decision is due, but which orders come of it is only known at the send: it can be none
+      const head = `Next: any orders go out ${fill === day ? "" : "late, "}${at(day)}`;
       return `${head}${block ? `; buys on hold, ${block}` : ""}${afterIt("the decision after that")}`;
     }
-    const short = Array.isArray(st?.short) ? st.short.length : 0;
-    if (state === "sent" && short > 0) {
-      const carry = [...(x.events ?? [])].filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
-        && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts))[0];
+    const again = refusedSales(x.events, run.id, x.holds, name); // R49-WEB-1: a refused sale goes out at the next session, whatever comes after it
+    if (again && sendDay && sendDay > again.session && (!fill || again.session >= fill)) return `Next: the sale of ${again.names.join(", ")} is tried again ${at(sendDay)}`;
+    const carries = (x.events ?? []).filter((e) => e.type === "multi_day_carry" && str(e.payload?.strategy, 80) === name
+      && (!fill || (date(e.payload?.session) ?? "") > fill)).sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts)), carry = carries[0];
+    // R52-WEB-1: what a price exit sold after the decision ("sold since the decision", engine/daily.py carry_targets) is not bought back before
+    // the next one. R53-PHONE-1: a day on which more of it is sold leaves it out of the list, so an earlier day's word counts too
+    const missing = (Array.isArray(st?.short) ? st.short : []).map((s) => String(Array.isArray(s) ? s[0] : s))
+      .filter((s) => !carries.some((e) => !e.payload?.late_of && /^sold/.test(String(obj(e.payload?.skipped)?.[s]))));
+    if (state === "sent" && missing.length) {
       const hold = block ?? (filterOff || carry?.payload?.risk_off === true || [r.note, r.waiting].some((s) => typeof s === "string" && FILTER.test(s))
-        ? "market filter off" : null);
+        ? "the market was weak at the last check" : null); // R69-PHONE-1: the filter is read again only at the next send
       if (hold && late) continue; // nothing of this rule goes out: what waits is said below
       if (hold) return `Next: carried buys on hold, ${hold}`;
-      if (sendDay) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
-      continue;
+      // what the engine left out at today's send is not sent again today
+      const skipped = sendDay === today && date(carry?.payload?.session) === today ? obj(carry?.payload?.skipped) ?? {} : {};
+      const short = missing.filter((s) => !(s in skipped)).length;
+      if (sendDay && short) return `Next: ${short} short buy${short === 1 ? "" : "s"} sent again ${at(sendDay)}${late && ahead ? `; ${pricesWait(late)}` : afterIt("the next decision")}`;
+      if (!sendDay) continue; // all of them left out today: the orders after them come next
     }
     if (!late && (!state || ((state === "sent" || state === "met") && fill))) {
       if (!marketOpen) { const s = stopsLine(); if (s) return s; }
       // W-14 (#887): today's window is over and the standing decision is still last week's: never a time already past, nor
       // (an old report) a day already past
+      // R64-WEB-1: the engine's record of that day's close says it had no decision to send: it makes that one up at the next session, unless that is
+      // more than its five sessions away (DECISION_LOOKBACK). A day in the week of the orders already sent comes from a changed rule
+      let back = sendDay ?? ""; for (let i = 0; i < 4 && back; i++) back = sessionBefore(back, sessions);
+      const week = (d: string) => addDays(d, -((wd(d) + 6) % 7));
+      if (nextFill && !open(nextFill) && !marketOpen && sendDay && nextFill >= back && (!fill || week(nextFill) > week(fill)) && (date(r.last_decision) ?? "") >= nextFill)
+        return `Next: the decision missed for ${dayText(nextFill)} is made up once its prices are in; any orders go out late, ${at(sendDay)}`;
       if (nextFill && !open(nextFill))
         return `Next: ${nextFill === today ? `${rhythm ? ORDERS[rhythm][1] : "the"} orders were due today` : `orders were due on ${dayText(nextFill)}`} at ${hm(sendFromMin(nextFill))} ET; the engine has not reported them yet`;
       // W-14: one event, said with the rule's rhythm ("weekly orders"), not "next decision, orders" (two events merged)
@@ -260,8 +273,8 @@ function words(head: string): string {
     .replace(/\d\d:\d\d ET \((\d\d:\d\d) your time\)/, "$1").replace(/ \([A-Z][a-z]{2} \d\d:\d\d your time\)/, "")
     .replace(/ once the prices for .* are checked$/, " after your price check").replace(/ once the prices for .* arrive$/, " once prices arrive").replace("the daily prices", "prices")
     .replace("no new buys while the run is paused", "sales only, run paused").replace(/th[ei][^:]* orders were due today at .*/, "today's orders not reported yet")
-    .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "")
-    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again")
+    .replace(/orders were due on (.*) at .*/, "orders of $1 not reported yet").replace("every two weeks, ", "").replace(/the decision missed for .* is made up once.*/, "missed decision, made up late")
+    .replace(/^(Next: no new buys for now), .*/, "$1").replace("the next decision's orders", "orders").replace("late, on", "late,").replace("sent again", "again").replace("the market was weak at the last check", "market was weak")
     .replace("checked at the open,", "checked").replace(" after the close", ", after close").replace(/ on (?=[A-Z][a-z]{2} \d)/, " ").replace(" at ", ", ");
 }
 
@@ -297,6 +310,13 @@ export function decisionAhead(multiDay: unknown, now: number, sessions?: string[
   return !first ? null : first === today ? "today" : `on ${dayText(first)}`;
 }
 
+/** R3-APP-3: the first orders of a run on the standard rule that has decided nothing yet (the engine names no day then), as the
+ *  Rule page has them (lib/rule.ts nextWeekly). */
+export function firstFill(rule: string, { day, min }: { day: string; min: number }, sessions: string[]): string | null {
+  const d = rule === "trend_momentum" ? nextDecisionFill(rule, addDays(day, -7), sessions) : null, was = d && wd(sessionBefore(d, sessions));
+  // this week's day is past: its window today is over, or an earlier session of the week was the one
+  return d && was && ((d === day && min >= sendUntilMin(d)) || (was >= 3 && was < wd(d))) ? nextDecisionFill(rule, d, sessions) : d;
+}
 /** The fill session of a rule's next decision after the one that filled on `fill`: trend_momentum decides weekly and
  *  fills on the first session of a week on Wednesday or later (strategies/momentum.py is_weekly_decision);
  *  mom_12_1_band on the first session of a month. Null for another rule, or past the sessions the page knows. */

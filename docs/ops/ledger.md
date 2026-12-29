@@ -32,8 +32,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
   Fix: keep `$KAIBOT_DATA_DIR` on a local disk (APFS on the Mac, ext4 or xfs on a server, a Docker volume and not
   a network share). Under the service (`scripts/service_run.sh`) launchd starts the engine again every minute and
   it is refused each time until the cause is fixed: the service log and the alarm say "refused its journal (exit
-  code 4)", nothing is sent to the broker meanwhile, and the broker-held stops, the watchdog and the dead-man keep
-  working. In Docker on a Mac the engine is a Linux process on a bind mount of `data/live`: write-ahead mode is
+  code 4)", nothing is sent to the broker meanwhile. The watchdog and the dead-man keep working, but nothing sells
+  the held shares, and today's rule has no stop at the broker. In Docker on a Mac the engine is a Linux process on a bind mount of `data/live`: write-ahead mode is
   asserted there too, but `fullfsync` is a macOS setting and does not apply (the Python mode gets it).
 - **Size and speed** (M10 1.24, #449; measured with `scripts/bench_journal.py` on a synthetic year: 252 sessions,
   15 positions, 110,828 entries, 412 MB). Before: a start took 7.3 s and held 1.56 GB, nearly all of it the 98,280
@@ -70,8 +70,8 @@ yet; a position is only held over a close when the engine was off at 15:55.
   engine and by the watchdog's read-only reader. An entry that fails, or one that has none where it must, is never
   folded: the error names the entry (`journal entry 4711 fails its checksum`).
   - At start: the engine logs the line and exits with **code 4** before it takes the lease or reads the broker.
-  - While running: the engine writes an `engine_error` event with the line, stops (broker-held stops stay; the
-    watchdog takes over as for any stop) and exits with code 4; every later start refuses the file the same way.
+  - While running: the engine writes an `engine_error` event with the line, stops (the watchdog
+    takes over as for any stop: it sells no multi-day share, and today's rule has no stop at the broker) and exits with code 4; every later start refuses the file the same way.
     The watchdog, on a journal it cannot trust, reads the ledger rows in Supabase instead.
   - What to do: the file is damaged (disk, or a bad copy). Move it aside and restore last night's backup, or start
     a fresh journal from Supabase ("Taking over" below). Do not edit the file.
@@ -105,8 +105,19 @@ yet; a position is only held over a close when the engine was off at 15:55.
   the last durable entry left it.
 - The first start of a new journal copies the active run from Supabase (run, segments, trades, daily results,
   halts, the random baseline, the last 200 live signals with their gate runs and orders, and, E26-2 (#1534), the
-  run's `ledger_day` and `ledger_position` rows with the old engine's last book line). If Supabase cannot be
-  read then, the engine exits with **code 4** and trades nothing: it would not know its own open positions.
+  run's `ledger_day` rows, its `ledger_position` rows from the last closed session on and its fills, with the old
+  engine's last book line). Supabase answers at most 1,000 rows a request, so each of these reads goes page by page
+  in a fixed order to the end (`store.read_all`, R2-ENGINE-1). If Supabase cannot be read then, or a read cannot be
+  shown to be complete, the engine exits with **code 4** and trades nothing: it would not know its own open
+  positions. Start it again. The same when Supabase has the last close (`ledger_day`) but not a row for each of its
+  holdings (`ledger_position`): `the close of <session> has <n> holdings and Supabase has <m> of their rows`. The old
+  engine had not sent them all. Let its replica drain (step 1 of "Taking over"). If the old journal file is lost, the
+  rows are too: do not force the start. The stocks stay in the Alpaca paper account until you sell them there.
+- **The last session of a run that ended** (R3-ENGINE-1). A run that is replaced during a session, or stopped with a
+  restart or a new run before that day's close, gets that day's close after the bell all the same: `daily_result`,
+  the journal's `mark`, `ledger_position`, `ledger_day`, one `session_finalized_late` event (`only: ended_run`), then
+  its official close. It is written from the run's own fills, and `reconciled` says `not compared` (the account may
+  hold the new run's stocks). Runs that ended this way before are closed once, at the first closed tick.
 - **The multi-day book at a takeover** (E26-2, `engine/takeover.py`). The book lives in the journal; a new journal
   rebuilds it at its start from what Supabase holds, as of the run's **last closed session**: the closes
   (`ledger_day`), the cash, every sleeve at its shares, average cost and close mark (`ledger_position` of that
@@ -115,6 +126,17 @@ yet; a position is only held over a close when the engine was off at 15:55.
   `differences`). From the first tick the rule exits, the book's drawdown stop and "Flatten and stop" act on those
   sleeves. The imported shares are compared with the broker's: any difference keeps **buys blocked** (the start-up
   reconciliation, `reconcile_difference`) until it is resolved or accepted; nothing that sells waits for it.
+  **Part sales, past sales, spin-offs** (R2-ENGINE-2). Every close also writes one `multi_day_close_state` event:
+  for each holding which part was already sold (a stop, take profit), whether it came from a spin-off, the prices a
+  stock merger carries, and every finished sale of the run. The import takes them over, so a half stop does not sell
+  a second half, "wait before buying back" and the pause after losing sales count the earlier sales, and a
+  spin-off's shares are still sold at the next closing auction. A part sold after the last close is read from the
+  booked fills. When the last close has **no** such record (an older release made it), the preview and the log say
+  so (`state_source: fills`), and part sales and past sales are rebuilt from the run's `multi_day_fill` events. Then
+  these do not come over: the spin-off mark (sell those shares yourself), a merger's carried prices, and past sales
+  the fills alone do not show (after a split, a ticker change or a "Flatten and stop"). A holding whose shares the
+  fills do not explain, of a rule that has sold in part in this run, is listed in `not_known`: its part sales count
+  as already done, so no second part is sold. Its stop is measured from the last close, and sells the rest.
   Not imported: fills after the last close (a takeover during a session the old engine traded in shows them as a
   difference), the order manager's records (the decision is taken again from the daily bars; the venue's orders on
   held stocks are the engine's own), accepted reconcile differences (accept again), an unconfirmed book breach
@@ -146,8 +168,11 @@ yet; a position is only held over a close when the engine was off at 15:55.
      With differences, find their cause first (a fill after the last close, a fail-safe stop that filled): after
      the start buys stay blocked until the book matches or you accept the difference (`accept_reconcile`), while
      exits, the book's stop and "Flatten and stop" sell what the imported book holds;
+   - `state_source: close`, `not_known` and `notes` empty: what was sold in part and the past sales came over whole.
+     Otherwise `notes` says what did not; check those holdings after the start;
    - `peak_source: heartbeat` (the old engine's own peak). `closes` means the heartbeat had no book line: the
-     peak is the highest close, which may be below the true one; `book_ended: true` if the book had ended.
+     peak is the highest close, which may be below the true one, or above it after a wrong official close or a
+     reverse split listed late; `book_ended: true` if the book had ended.
 3. On the new machine, start with **no** `journal.sqlite` (move an old one aside, never delete it): the new
    journal copies the active run from Supabase, records the journal it takes over from, imports the book and
    starts. In its log: `takeover: run <id> imported as of <session> (<n> sleeves); broker matches`; in the journal
@@ -212,7 +237,7 @@ yet; a position is only held over a close when the engine was off at 15:55.
 - At every close the ledger compares itself with the broker: shares per symbol (all rules), and cash as the change
   since the run began (the paper account holds more than the pot). Tolerance: $1 or 0.05% of the pot, whichever is
   more. A difference is the event `ledger_mismatch` and is kept in `ledger_day.reconciled`; the in-session drift
-  check still stops entries on a share difference.
+  check still stops entries on a share difference the owner did not accept.
 
 ## The official close (third audit, W-1 and W-5)
 
@@ -279,10 +304,24 @@ return can always be read back.
   entries, and writes nothing.
 - **Not here.** Supabase keeps `spy_ret` to six decimals (`numeric(10,6)`), so the dashboard's compounding can
   differ from the engine's by a few cents (3 cents on the nine sessions above). The provisional return of a
-  session's first half hour is the price's alone (no dividend). The multi-day book's peak is taken
-  at the provisional close marks (`_book_line_marked`) and again at the official ones; a peak never comes down, so
-  it can stand above the official close by the size of the correction. An engine without the source (replays,
+  session's first half hour is the price's alone (no dividend). An engine without the source (replays,
   SimBroker research, tests: `official_closes=None`) books what it always did.
+- **The multi-day book's peak** never comes down. Within a session it moves on two readings at least a minute apart
+  (the lower one), after the close only at the official closes. One official close alone does not carry it far
+  (R22-ENGINE-1): a holding's close up to 10% above the prices known without it (the last one the session saw, the
+  close before) counts in full; one further above counts at the higher of those prices until the second reading of
+  the next session. It is a step: a close 9.9% above counts whole, one 10.1% above not at all. So a true jump of
+  more than 10% that only the closing auction showed and that is gone the next morning never enters the peak. The
+  book's equity and every loss count at once. Not covered: a reverse split that is not listed yet while the broker
+  shows the old share count. Bars and broker then agree on the new price, two readings confirm it, and the peak is
+  too high from then on: with a large holding the book is sold and the run ends once the split is booked (a true
+  doubling looks the same, and a limit must not wait for it).
+
+- **A split booked a night or more late** leaves closes that counted the old shares at the new price. They stay as they
+  were booked: the close, the next session's start equity, the statement and the pages. Only what compares with
+  them is put right, from the ledger, so a restart finds the same: the book's stop and the daily stop that morning
+  (R22-ENGINE-1), and Custom's week and month limits (R23-ENGINE-1, `Book.true_closes`; only once the split is
+  booked, and not for a book taken over from Supabase's rows after it).
 
 ## Drill: Supabase unreachable for 10 minutes
 
@@ -299,7 +338,8 @@ enough outage still lets them act on their own rules.
 - Research: `python -m kaibot.engine.research --strategy <rule> --corporate-actions data/daily` books the daily
   store's splits and cash dividends on their ex-date (`kaibot.replay.corporate_actions`).
 - Live: at the open, when the run holds a position, the engine reads Alpaca's non-trade activities (`DIV*` with
-  `net_amount`; `SPLIT` splits). Alpaca does not document the fields of a split row, so the ratio is the broker's
+  `net_amount`; `SPLIT` splits; `DIV` with the sub-type `SDIV`, a stock dividend, booked as shares at the announced
+  ratio like a split and never as cash, R18-ENGINE-2). Alpaca does not document the fields of a split row, so the ratio is the broker's
   share count over the ledger's; without both the split is not booked and the drift check stops entries.
   The codes asked for must be in the API reference's `ActivityType` enum (a test pins them): one unknown code makes
   Alpaca refuse the whole request (#392: `SSP`, the older guide's name for a split, gave 422 "invalid activity type"
@@ -317,6 +357,48 @@ enough outage still lets them act on their own rules.
   at the ex-date for the holders at the previous close, settle it against the `DIV` activity on the pay date).
 - A split rescales the engine's position (shares, fill, stop, target) and says `split_booked`; re-creating the
   protective orders around the split is the order manager's job (S78).
+- **A stock dividend that is not booked (R17-QA-1): what to do.** Its shares arrive up to four weeks after the ex-date
+  and are booked that day, for the shares held over the ex-date. When a rule **added shares of the stock between the
+  ex-date and that day**, the engine does not book it: the event `corporate_action_not_adopted` says "shares of X were
+  bought on or after the ex-date", the broker holds the new shares and the books do not, and the drift check holds
+  **every buy**, again each session, until someone acts. Sales and stops go on.
+  1. Check it on the Engine page ("Books and broker"): the broker has more shares of X, and the extra ones are the
+     shares held over the ex-date times the dividend (5% of 40 is 2). When that is no whole number (5% of 45 is 2.25),
+     the broker adds the whole shares and pays the rest in cash (2 shares), or adds the fraction too (2.25 shares).
+     A number that is neither is something else: look for it.
+  2. Sell exactly the extra shares by hand in Alpaca's paper account. The drift halt of that day then ends at the next
+     session start. (Or accept the share difference on the page: buys start again at once, in every stock but X, whose
+     buys wait while the dividend is not booked. The extra shares then stay: the engine never sells them, and once the
+     rule has sold its own shares of X the account guard holds every buy from the next session start, because the run
+     does not hold X any more: "account not clean", until you sell them by hand.)
+  3. What is left after the sale by hand: its cash, and the fill on an order the engine does not know (it holds the
+     buys of X only). If the page shows a cash difference, accept it with a reason; the fill is accepted with it. If
+     the cash is within the tolerance ($1 or 0.05% of the pot, whichever is more), only the unknown fill is left, and
+     the page has no button for that alone: use the command line (`python -m kaibot.engine.reconcile --accept
+     "reason"`), or leave it: it clears by itself after 3 days.
+
+- **Spin-offs, mergers and ticker changes (R18-ENGINE-1).** Alpaca's record has two dates: the ex-date and the process
+  date, when the shares arrive. The second can be weeks later (J to AMTM: 16 and 30 May 2025). The engine says "not
+  applied, ask Alpaca support" from two weekdays after the later one, not before. It adopts a spin-off's shares on the day
+  they arrive, for the parent's shares held now or over the ex-date. When support applies an action the engine had
+  reported, it is adopted up to 60 days after its date; any other action up to 10 days after it.
+  New shares are never adopted when the run's fills say it held no share of the parent over the ex-date, and they go to
+  the rules that held it then, not to a rule that bought the parent afterwards.
+- **Two records of one day (R18-ENGINE-4).** A split and a spin-off on one day (HON, 29 Jun 2026): the spin-off's count
+  may also be the ratio on the shares held before that split. A cash merger and a merger in shares for one stock (PARA,
+  2025): the engine books the one the broker shows, new shares or the record's cash. While it shows neither, or both,
+  nothing is booked, `corporate_action_not_adopted` says so and buys wait.
+- **A cash merger on record and a sale at market (round 18).** Alpaca can leave a merger undone while the stock is sold at
+  the broker, by a fail-safe or by hand. A sale the books do not have explains the missing shares: it is booked as that
+  sale (a fail-safe's) or left to you (one by hand), never at the merger's price. A merger the engine reported as not
+  applied is booked only when Alpaca's payment rows (`MA`) show it; until then `corporate_action_not_adopted` says it
+  waits, buys are held, and "Flatten and stop" waits one full session at most. If support applied it without such rows,
+  accept the difference on the Engine page: buys go on, but the stock stays in the run's books and its cash stays missing
+  from them.
+- **A fail-safe's sale while the engine runs (round 19).** When the broker holds fewer shares than the books, with or
+  without an action on record, the engine reads the broker's fills at once, then every 5 minutes while they differ, and
+  books a fail-safe's sale, all or a part, at its own price. If it cannot yet, `corporate_action_not_adopted` says so and
+  "Flatten and stop" waits one full session at most. A sale by hand is named there and stays yours.
 
 ## Reconciliation with the broker (S78, #118)
 
@@ -325,6 +407,9 @@ with the broker (`engine/reconcile.py`):
 
 - **What is checked:** shares per symbol, and the cash change since the run began. The cash change is net of
   dividends accrued at the ex-date that are not paid yet.
+  Alpaca's paper account pays no dividends at all, so there an unpaid one stays in that sum for good and is said once
+  as information (`dividend_unpaid`, R8-ENGINE-1). At a venue that pays them, one still missing 10 days after its pay
+  date becomes a cash difference.
 - **Tolerance (cash):** the larger of **$1 and 0.05% of the run's pot** ($50 at $100k). It covers what the ledger
   does not model to the cent:
   - a regulatory fee the venue has taken but not posted yet. Alpaca puts no fee on a fill; it posts its fees
@@ -392,6 +477,17 @@ with the broker (`engine/reconcile.py`):
 
   The accepted difference is journalled as an offset (`reconcile_resolved`) and survives restarts. The same
   difference stays accepted; a difference that changes by more than the tolerance blocks again.
+  **The drift check goes by the same accept** (R17-QA-4): an accepted share difference is no drift while the accept is in
+  force, for that stock and exactly that amount. Another amount, another stock, or an accept that has ended is drift as
+  before. The drift halt raised before the accept ends with it (one `halt_cleared` event, "the owner accepted the share
+  difference"): at once for the dashboard and the engine command, at the next check (15 minutes at most) for the command
+  line. It stays when anything else differs, when the account is not clean, or when it was raised after the accept;
+  another halt asked for meanwhile (refused orders, loop errors) then holds on its own.
+  A drift halt that ends because a late corporate action was adopted puts such a halt back in the same way.
+  The accept speaks for the
+  difference only: shares of a stock the run does not hold still make the account "not clean", which holds every buy.
+  An accept whose difference is gone or changed at a start or a session start ends there: one `reconcile_expired` event
+  names what ended (`offsets`: kind, stock, amount as accepted), the journal's entry of the same name says the same.
 
 ## Migrations to apply
 

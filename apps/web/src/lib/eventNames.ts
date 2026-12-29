@@ -85,6 +85,10 @@ export const EVENT_LABELS: Record<string, string> = {
   preopen_shadow_failing: "Shadow pre-open review failing several sessions in a row (observer only: no effect on orders)",
   mac_alarms_off: "Alarms of the Mac are off: a failure there may reach nobody",
   daily_job_failed: "The Mac's nightly job failed (backup, daily prices)",
+  run_ended_unchecked: "The run ended before a merger or spin-off could be checked: its books may differ from the broker",
+  stop_not_judged: "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it",
+  dividend_unpaid: "The paper account did not pay a dividend (it never does): nothing to do",
+  reconcile_expired: "A difference you accepted is gone or has changed: what you accepted no longer counts",
 };
 
 /** The event types kb_health() returns, in its order. */
@@ -181,6 +185,10 @@ export const HEALTH_EVENTS: readonly string[] = [
   "preopen_shadow_failing",
   "mac_alarms_off",
   "daily_job_failed",
+  "run_ended_unchecked",
+  "stop_not_judged",
+  "dividend_unpaid",
+  "reconcile_expired",
 ];
 
 /** info: routine, nothing to do. warn: degraded, skipped or waiting; the engine carries on safely.
@@ -283,6 +291,8 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   daily_job_failed: "warn",
   run_ended_unchecked: "critical",
   stop_not_judged: "critical",
+  dividend_unpaid: "info",
+  reconcile_expired: "info",
   cash_merger_booked: "info",
   config_applied: "info",
   custom_tickers: "info",
@@ -295,6 +305,7 @@ export const EVENT_SEVERITY: Record<string, EventSeverity> = {
   market_alarm: "info",
   market_alarm_error: "warn",
   multi_day_canceled: "info",
+  multi_day_close_state: "info",
   multi_day_decision: "info",
   multi_day_fill: "info",
   multi_day_orders: "info",

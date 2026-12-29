@@ -4,10 +4,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { View } from "react-native";
+import { stateDetail } from "@kaibot/shared/blockdetail";
 import { haltText } from "@kaibot/shared/derive";
-import { MAYBE_LIVE_RUN, NO_LIVE_RUN, UNREAD_RUN, controlsFor } from "@kaibot/shared/controlwords";
+import { MAYBE_LIVE_RUN, NO_LIVE_RUN, controlsFor, goneRun, unreadRun } from "@kaibot/shared/controlwords";
 import { readDeadmanState } from "@kaibot/shared/deadman";
-import { shadowLine } from "@kaibot/shared/engineevents";
+import { shadowLine } from "@kaibot/shared/shadowreview";
 import { engineDetail, experimentsFrom, findExperiment } from "@kaibot/shared/experiment";
 import { engineWords } from "@kaibot/shared/enginewords";
 import { ruleName } from "@kaibot/shared/explain";
@@ -18,12 +19,13 @@ import { KEEP_MS, WHY_BEHIND, behindText, parseRunning, releaseBehind } from "@k
 import { NEWS, NO_RECON, PROC, budgetView, eventDetail, eventText, failingLine, failingText, procView, profileLine, type safetyView, usd, versionView } from "@kaibot/shared/safetyview";
 import { refusedPayloadText } from "@kaibot/shared/healthwords";
 import { macNotes } from "@kaibot/shared/macreport";
-import { noDecisionFacts } from "@kaibot/shared/statusrows";
+import { noDecisionFacts, retiredFacts } from "@kaibot/shared/statusrows";
 import { LEVELS } from "@kaibot/shared/model";
 import { LOADING_FIGURES, NET_OFF, UNKNOWN_HOLDINGS, UNREAD, checkTally, pauseCaption } from "@kaibot/shared/safetycards";
 import { newestBeats } from "@kaibot/shared/engineseen";
 import { healthLink, pageFacts, unsureItems } from "@kaibot/shared/safetypage";
 import { usePauseUnsure } from "@kaibot/shared/commandstore";
+import { useRunGone } from "@kaibot/shared/rungone";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { UNKNOWN_STOPS, holdingsLine } from "@kaibot/shared/stopfacts";
 import { NAME } from "@kaibot/shared/brand";
@@ -71,8 +73,8 @@ const WAITING = ["Run started", "Next decision", "Last check-in"].map((label) =>
 /** The owner's page of 22 Dec 2026 (work/ios/cleanup.md 2): the status card, what needs a look, the two controls, the
  *  checks, this run. The words of the card and the rows: the web's lib/safetycards.ts. */
 export function SafetyScreen() {
-  const { run, viewed, runsUnread, overview: told, asOf, risk: found, red, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
-  const qc = useQueryClient(), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
+  const { run, viewed, runsUnread, overview: told, asOf, risk: found, red, close, link, stops = UNKNOWN_STOPS, overviewError, retryOverview } = useRunCtx(), t = useTheme();
+  const qc = useQueryClient(), gone = useRunGone(run), [asking, setAsking] = useState(false); // a question is open in what stands in for the controls
   const overview = asOf ? undefined : told; // the last visit's figures are never Safety's
   const unsure = usePauseUnsure(run, overview ?? null, qc.getQueryState(["overview", run.id])?.dataUpdatedAt ?? 0), risk = found && unsure ? { ...found, items: unsureItems(found.items) } : found;
   const q = useQuery({ queryKey: ["health"], queryFn: api.health, ...poll(15_000) });
@@ -83,7 +85,7 @@ export function SafetyScreen() {
   const live = paper && ["scheduled", "running", "paused"].includes(run.status), refresh = () => Promise.all([q.refetch(), dm.refetch(), retryOverview?.()]);
   const seen = healthLink(link, q.isError, q.error, !!overview);
   const h = q.data && { ...q.data, heartbeat: Array.isArray(q.data.heartbeat) ? newestBeats(q.data.heartbeat, overview?.heartbeat) : q.data.heartbeat };
-  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, overview, risk, red, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
+  const p = h ? pageFacts({ unsure, h, chipOf: () => engineChip({ ...(overview ?? {}), heartbeat: h.heartbeat } as never, run, h.events), run, viewed, overview, risk, red, close, link: seen, stops, dm: dm.data, dmFailed: dm.isError, netsOff: !paper || rp.isSuccess ? profile.netsOff : null, netsFailed: rp.isError, unread: q.isError }) : null;
   const part = p && h ? { h, p, run, risk, stops } : null, loading = !q.data && !q.isError;
   // Three parts, each on its own feet, in places that never change: an answer that lands, fails or breaks a part leaves the
   // controls where they are, with the command they are sending, its question and its error.
@@ -95,9 +97,9 @@ export function SafetyScreen() {
         {part && <Notes {...part} />}
       </ErrorBoundary></View>
       <View style={{ gap: t.space[4] }}>
-        {asking || (!live && runsUnread) ? <StandIn run={null} title={MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
+        {asking || gone || (!live && runsUnread) ? <StandIn run={null} title={gone ? goneRun(run) : MAYBE_LIVE_RUN} retry={() => { void qc.invalidateQueries({ queryKey: ["runs"] }); }} onHeld={setAsking} />
           : !live ? <T size="cap" tone="text2" style={{ textAlign: "center" }} testID="no-live-run">{NO_LIVE_RUN}</T> : <ErrorBoundary name="Safety controls" fallback={(retry) => <StandIn run={run} retry={retry} />}>
-          <T size="cap" tone="text2" style={{ textAlign: "center" }} testID="controls-for">{controlsFor(run, viewed)}{runsUnread ? <T size="cap" tone="amber">{` ${UNREAD_RUN}`}</T> : null}</T>
+          <T size="cap" tone="text2" style={{ textAlign: "center" }} testID="controls-for">{controlsFor(run, viewed)}{runsUnread ? <T size="cap" tone="amber">{` ${unreadRun(run)}`}</T> : null}</T>
           <Controls unread={runsUnread} run={run} overview={overview} dbDown={link?.dbDown} caption={pauseCaption(!!p?.hero.sells, !p || p.chip.live, seen, p?.lost)} />
           {!overview && (overviewError ? <ErrorState compact what="The run's figures" error={overviewError} retry={retryOverview} /> : <T size="cap" tone="text2" style={{ textAlign: "center" }}>{LOADING_FIGURES}</T>)}
           {!overview && overviewError ? <T size="sm" tone="text2">{UNKNOWN_HOLDINGS}</T> : null}
@@ -122,7 +124,7 @@ function Status({ p }: PartProps) {
       <StatusCard tone={hero.tone} icon={hero.icon} title={hero.title} line={hero.line} facts={p.facts} onPress={() => setOpen(true)} testID="status" />
       <Sheet open={open} onClose={() => setOpen(false)} title={NAME}>
         {line && <T weight="600">{`${line.label} — ${engineWords(line.reason)}`}</T>}
-        {ts?.detail ? <T tone="text2">{ts.detail}</T> : null}
+        {stateDetail(ts) ? <T tone="text2">{stateDetail(ts)}</T> : null}
         {self?.text.map((x) => <T key={x.t}>{x.t}</T>)}
         {self && <KvRows rows={self.rows} />}
         {!chip.live && chip.host ? <T size="sm" tone="text2">{`Last seen on ${chip.host}${v.beatTs ? `, ${timeBoth(v.beatTs)}` : ""}`}</T> : null}
@@ -131,7 +133,7 @@ function Status({ p }: PartProps) {
   );
 }
 /** What needs a look, as rows of one card between the status and the controls. */
-function Notes({ h, p, risk, stops }: PartProps) {
+function Notes({ h, p, run, risk, stops }: PartProps) {
   const { view: v, chip, ts } = p, [open, setOpen] = useState(false), [which, setWhich] = useState(""), breach = risk?.severity === "breach" || !!risk?.red?.length, lag = lagFreshness(v.engine?.detail), close = () => setOpen(false);
   // the red halt bar above the page already says a red one, as on the web's phone layout
   const note = !!risk && risk.severity !== "ok" && !(risk.items.length > 0 && risk.items.every((x) => risk.red?.includes(x)));
@@ -140,7 +142,7 @@ function Notes({ h, p, risk, stops }: PartProps) {
     ...(ts?.halt ? [{ key: "halt", tone: "red" as const, title: "Why it halted", sub: haltText(ts.halt), head: "Halt", body: <HaltBody h={ts.halt} /> }] : []),
     ...(note && risk ? [{ key: "risk", tone: breach ? "red" as const : "amber" as const, title: risk.items[0], sub: risk.items.length > 1 ? `${risk.items.length - 1} more` : undefined, head: breach ? "Limit or safety halt in force" : "Heads up",
       body: <>{risk.items.map((x) => <T key={x}>{`• ${x}`}</T>)}<T tone="text2">{`${NAME} applies its limits by itself. ${holdingsLine(stops)}`}</T></> }] : []),
-    ...noDecisionFacts(v.md, chip.live ? null : h.events, stops).map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} close={close} /> })),
+    ...[...p.alarms, ...(["scheduled", "running", "paused"].includes(run.status) ? retiredFacts(v.md) : []), ...noDecisionFacts(v.md, chip.live ? null : h.events, stops)].map((f) => ({ key: f.key, tone: f.tone === "breach" ? "red" as const : f.tone === "warn" ? "amber" as const : "blue" as const, title: f.head ?? f.title, sub: [f.text, f.more ?? f.review].filter(Boolean).join(" · "), head: f.title, body: <FactBody f={f} close={close} /> })),
     // O8-4 (#2042): the Mac's alarms are off, or its nightly job failed
     ...macNotes(v.engine?.detail).map((n) => ({ key: n.key, tone: "amber" as const, title: n.title, sub: n.sub, head: n.head,
       body: <>{n.text.map((x) => <T key={x}>{x}</T>)}{n.steps.length > 0 && <><Head>What to do</Head>{n.steps.map((x, i) => <T key={x} selectable>{`${i + 1}. ${x}`}</T>)}</>}</> })),
@@ -164,7 +166,7 @@ function Checks({ h, p }: PartProps) {
         {filling && !rows.some((x) => x.key === "stops") && <RowWait />}</ListCard>
       <Sheet open={open && !!r} onClose={() => setOpen(false)} title={r?.name ?? ""}>
         {r?.state.word === "Switched off" && <T tone="amber">{NET_OFF}</T>}
-        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
+        {r?.key === "books" ? v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={chip.live} lost={p.lost} waiting={h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>
           : c && <>{c.text.map((x) => <T key={x.t} tone={x.muted ? "text2" : "text"}>{x.t}</T>)}{c.rows.length > 0 && <KvRows rows={c.rows} />}</>}
       </Sheet>
     </>
@@ -200,7 +202,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
       </Sheet>}
       {tech && part && v && <Technical h={part.h} v={v} openBooks={() => setSheet("books")} />}
       {part && v && <Sheet open={sheet === "books"} onClose={close} title="Records and broker">
-        {v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={part.p.chip.live} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
+        {v.recon ? <Reconcile state={v.recon} unread={v.unread} engineLive={part.p.chip.live} lost={part.p.lost} waiting={part.h.pending_commands.some((x) => x.kind === "accept_reconcile")} /> : <T>{NO_RECON}</T>}</Sheet>}
     </>
   );
 }
@@ -208,7 +210,7 @@ function ThisRun({ loading, part, run, live, profile, failed, overview }: { load
 const Head = ({ children }: { children: string }) => <T weight="600" accessibilityRole="header">{children}</T>;
 /** What is behind "Technical details": asked for only once it is opened. */
 function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safetyView>; openBooks: () => void }) {
-  const t = useTheme(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
+  const t = useTheme(), { close } = useRunCtx(), ver = versionView(h), exps = experimentsFrom(engineDetail(h.heartbeat)), run = parseRunning(ver.running), ref = run?.sha ?? run?.label ?? null;
   const behind = useQuery({ queryKey: ["release-behind", ref], queryFn: () => releaseBehind(ref!), enabled: !!ref, staleTime: KEEP_MS, gcTime: KEEP_MS, retry: false });
   const llm = useQuery({ queryKey: ["llm_budget"], queryFn: api.llmBudget, ...poll(30_000) }), spend = useQuery({ queryKey: ["summary_spend"], queryFn: api.summarySpend, retry: false, ...poll(60_000) });
   const b = llm.data ? budgetView(llm.data, spend.data) : null, procs = h.heartbeat.filter((x) => x.process in PROC);
@@ -222,7 +224,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
         {ver.mismatch && <T size="sm" tone="text2">{ver.mismatch}</T>}
         <T size="cap" tone="text2">{ver.foot}</T></Card>
       <Card><Head>Processes</Head>
-        {procs.length ? procs.map((x) => { const p = procView(x); return (
+        {procs.length ? procs.map((x) => { const p = procView(x, h.events); return (
           <View key={x.process} accessible accessibilityLabel={`${p.name}, ${p.ok ? "healthy" : "not healthy"}, ${p.state}, ${p.age}. ${p.what}`} style={{ gap: 2, paddingVertical: t.space[2] }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.ok ? t.c.sea : p.stale ? t.c.stale : t.c.warnText }} /><T weight="600" style={{ flex: 1 }}>{p.name}</T><T size="sm">{`${p.state} · ${p.age}`}</T></View>
             <T size="cap" tone="text2">{p.what}</T>{p.detail ? <T size="cap" tone="text2">{p.detail}</T> : null}
@@ -239,7 +241,7 @@ function Technical({ h, v, openBooks }: { h: Health; v: ReturnType<typeof safety
       <Card><Head>Operations log</Head>
         {h.events.length ? (all ? h.events : h.events.slice(0, 12)).map((e, i) => (
           <View key={i} style={{ gap: 2, paddingVertical: t.space[1] }}>
-            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e)}</T>
+            <T size="cap" tone="text2">{`${dateEt(e.ts)} ${clock(e.ts)}`}</T><T size="sm">{eventText(e, undefined, { events: h.events, detail: engineDetail(h.heartbeat), told: close?.rec.told })}</T>
             {refusedPayloadText(e.type, e.payload) ? <Button kind="link" label="Check the records" onPress={openBooks} /> : null}
             {eventDetail(e.payload) ? <T size="cap" tone="text2" numberOfLines={2}>{eventDetail(e.payload)}</T> : null}
           </View>)) : <T tone="text2">Nothing logged yet.</T>}

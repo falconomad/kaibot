@@ -1,6 +1,6 @@
 // The kit's behaviour that a screenshot cannot show, once as an iPhone and once as an Android phone.
 import { act, fireEvent, screen } from "@testing-library/react-native";
-import { BackHandler, Platform, StyleSheet } from "react-native";
+import { BackHandler, Linking, Platform, StyleSheet } from "react-native";
 import { router } from "expo-router";
 import { overview } from "../testkit/fixtures";
 import { draw, makeFrame } from "../testkit/render";
@@ -22,7 +22,16 @@ test("the header: logo, PAPER, the run and one status line, which opens Safety",
   expect(screen.getByText("PAPER")).toBeTruthy();
   expect(screen.getByRole("button", { name: /^Run: .*Change run$/ })).toBeTruthy();
   await fireEvent.press(screen.getByRole("link", { name: /^Trading: / }));
-  expect(router.navigate).toHaveBeenCalledWith("/safety");
+  expect(router.dismissTo).toHaveBeenCalledWith("/safety");
+});
+test("the header leads to kaibo-intel, marked Beta, in the browser; the start screens leave it out", async () => {
+  const open = jest.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  const r = await draw(<AppHeader />, { frame: makeFrame() });
+  expect(screen.getByText("Beta")).toBeTruthy();
+  await fireEvent.press(screen.getByRole("link", { name: "Intel Beta. Opens in the browser" }));
+  expect(open).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/[^/]+(\/intel\/)?$/));
+  await r.again(<AppHeader run={false} />);
+  expect(screen.queryByText("Beta")).toBeNull();
 });
 test("offline: the figures' time, and that nothing below is live", async () => {
   await draw(<AppHeader />, { frame: makeFrame(overview(), undefined, { online: false, readAt: Date.UTC(2026, 11, 12, 15) }) });

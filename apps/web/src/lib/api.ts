@@ -19,6 +19,7 @@ export interface Run {
   peak_equity: number | null; kind: "paper" | "replay"; label: string | null; level: Level | null;
   started_on: string | null; ended_on: string | null;
   /** Only this device adds it (lib/commandstore useLiveRun): last read as paused, and a resume may have ended that. */ unsure?: boolean;
+  /** Only this device adds it (useLiveRun): the run's profile was read and is not a rule of the owner's own, so it decides on the standard days. */ standard?: boolean;
 }
 export interface Daily { session: string; pnl: number; pnl_venue: number; pnl_shadow: number; spy_ret: number | null; cash_ret?: number | null; trades: number }
 export interface GateCriterion { value: number | null; limit: number | null; met: boolean | null }
@@ -141,6 +142,8 @@ export interface LlmBudget {
   lifetime_usd?: number; lifetime_summaries_usd?: number;
 }
 /** `accept_reconcile` (M9 1.14, migration 0037): payload {reason, shown}, see lib/reconcile.ts. */
+/** kb_command_result (0110). `reason`: why the engine refused it (lib/runrefusal.ts has the words). */
+export interface CommandResult { state: "unknown" | "waiting" | "done" | "refused" | "failed"; kind?: CommandKind | "new_run"; reason?: string | null; run_changed?: boolean; /** the run the command named */ expected_run?: number | string | null }
 export type CommandKind = "pause" | "resume" | "flatten_and_stop" | "set_level" | "accept_reconcile";
 export interface Trade {
   id: number; run_id: number; signal_id: number | null; strategy: string; symbol: string;

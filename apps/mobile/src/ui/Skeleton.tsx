@@ -9,27 +9,27 @@ import { useStill } from "./motion";
 
 /** A placeholder in the shape of what is loading: a line of text, a row (box), a card, a chip. A soft band of light passes
  *  over it, as on the web (owner, 24 Dec 2026); with Reduce Motion it is a still grey block. */
-export function Bar({ w = "100%", h = 14, s = "line" }: { w?: DimensionValue; h?: DimensionValue; s?: "line" | "box" | "card" | "chip" }) {
-  const t = useTheme(), still = useStill(), at = useSharedValue(-1), wide = useSharedValue(0);
+export function Bar({ w = "100%", h = 14, s = "line", raised = false }: { /** on a card that is surface2 itself, where a bar in that colour is not seen */ raised?: boolean; w?: DimensionValue; h?: DimensionValue; s?: "line" | "box" | "card" | "chip" }) {
+  const t = useTheme(), still = useStill(), at = useSharedValue(-1), wide = useSharedValue(0), band = raised ? t.c.surface2 : t.c.line;
   useGrey();
   useEffect(() => { if (!still) at.set(withRepeat(withTiming(1, { duration: t.duration.breathe, easing: Easing.inOut(Easing.ease) }), -1)); }, [at, still, t.duration.breathe]);
   const wave = useAnimatedStyle(() => ({ transform: [{ translateX: at.get() * wide.get() }], opacity: wide.get() ? 1 : 0 })); // unseen until its width is known
   return (
-    <View onLayout={(e) => wide.set(e.nativeEvent.layout.width)} style={{ width: w, height: h, overflow: "hidden", borderRadius: { line: t.radius.tag, box: t.radius.row, card: t.radius.card, chip: t.radius.pill }[s], backgroundColor: t.c.surface2 }}>
-      {!still && <Animated.View testID="wave" style={[StyleSheet.absoluteFill, wave]}><LinearGradient colors={[`${t.c.line}00`, t.c.line, `${t.c.line}00`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} /></Animated.View>}
+    <View onLayout={(e) => wide.set(e.nativeEvent.layout.width)} style={{ width: w, height: h, overflow: "hidden", borderRadius: { line: t.radius.tag, box: t.radius.row, card: t.radius.card, chip: t.radius.pill }[s], backgroundColor: raised ? t.c.line : t.c.surface2 }}>
+      {!still && <Animated.View testID="wave" style={[StyleSheet.absoluteFill, wave]}><LinearGradient colors={[`${band}00`, band, `${band}00`]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} style={{ flex: 1 }} /></Animated.View>}
     </View>
   );
 }
 /** Words on their way: one grey bar per line they take, .72 of the text's height in the middle of its line, so two lines
  *  never touch. The words hold the height and are not read or seen. */
-export function Ghost({ children, ...rest }: TProps & { children: string }) {
+export function Ghost({ children, raised, ...rest }: TProps & { children: string; raised?: boolean }) {
   const t = useTheme(), step = rest.size ?? "md", px = t.type[step];
   // until the phone has said where its lines are (a frame), one bar on the first
   const [lines, setLines] = useState<{ y: number; width: number | "100%"; height: number }[]>([{ y: 0, width: "100%", height: lineOf(step, px) }]);
   return (
     <View style={{ alignSelf: "flex-start", maxWidth: "100%" }} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       <T {...rest} style={{ opacity: 0 }} onTextLayout={(e) => setLines(e.nativeEvent.lines.map(({ y, width, height }) => ({ y, width, height })))}>{children}</T>
-      {lines.map((l, i) => <View key={i} testID="ghost-line" style={{ position: "absolute", left: 0, top: l.y, width: l.width, height: l.height, justifyContent: "center" }}><Bar h={Math.min(l.height, px * 0.72)} /></View>)}
+      {lines.map((l, i) => <View key={i} testID="ghost-line" style={{ position: "absolute", left: 0, top: l.y, width: l.width, height: l.height, justifyContent: "center" }}><Bar h={Math.min(l.height, px * 0.72)} raised={raised} /></View>)}
     </View>
   );
 }

@@ -167,7 +167,8 @@ def test_live_code_never_imports_v2_and_v1_constants_are_unchanged():
         if f.relative_to(ROOT / "src" / "kaibot").as_posix() == "broker/sim.py":
             continue
         assert "costs_v2" not in f.read_text(), f
-    for live in ("engine/core.py", "engine/live_daily.py", "broker/alpaca.py"):
+    for live in ("engine/core.py", "engine/live_daily.py", "engine/daily_engine.py", "engine/daily_view.py",
+                 "broker/alpaca.py"):
         assert "AuctionCostsV2" not in (ROOT / "src" / "kaibot" / live).read_text(), live
     assert shadow_costs.SEC_FEE_PER_DOLLAR_SOLD == 0.0000278 and shadow_costs.TAF_PER_SHARE_SOLD == 0.000166
     q = shadow_costs.QuoteCtx(99.99, 100.01, 0.001, 1000.0)

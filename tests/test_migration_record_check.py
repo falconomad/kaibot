@@ -101,7 +101,41 @@ APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time"),
                 ("20261223233204", "0106_run_profile_net_switches_live"),
                 ("20261223233205", "0107_run_profile_custom_rule"),
                 ("20261223233206", "0108_side_runs"),
-                ("20261223233207", "0109_main_run_nets")]
+                ("20261223233207", "0109_main_run_nets"),
+                ("20261225074647", "0110_command_expected_run"),
+                ("20261225074804", "0111_new_run_names_what_it_replaces"),
+                ("20261225074956", "0112_owner_alarms_push"),
+                ("20261225075055", "0113_run_profile_own_rule"),
+                ("20261225075146", "0114_run_profile_price_exits"),
+                ("20261225075148", "0115_run_profile_own_signals"),
+                ("20261225075150", "0116_run_profile_more_exits"),
+                ("20261225075152", "0117_run_profile_market_weak"),
+                ("20261225075153", "0118_run_profile_sell_parts_limits"),
+                ("20261225075327", "0119_run_profile_sizes_lists"),
+                ("20261225154317", "0121_levels_fills_promotions"),  # before 0120, which waited for the owner
+                ("20261225235000", "0120_run_profile_test_options"),
+                ("20261225235859", "0122_sales_in_parts_and_splits"),
+                ("20261226051932", "0124_notifications_know_their_run"),  # before 0123, which waited for the owner
+                ("20261226051957", "0125_dividend_of_the_sale_day"),
+                ("20261226081800", "0123_agreements"),
+                ("20261226171132", "0126_why_nothing_was_bought"),
+                ("20261226171227", "0127_what_the_owner_is_told"),
+                ("20261226223811", "0128_said_once_and_never_empty"),
+                ("20261227005706", "0129_what_is_left_of_a_close"),
+                ("20261227031122", "0130_every_outage_is_said"),
+                ("20261227093132", "0131_the_plan_knows_what_you_asked"),
+                ("20261227150419", "0132_a_new_ticker_is_no_sale"),
+                ("20261227220801", "0133_a_limit_that_holds_a_buy_is_said"),
+                ("20261228034825", "0134_no_reminder_after_the_end_line"),
+                ("20261228034905", "0135_bought_and_sold_the_same_day"),
+                ("20261228044741", "0136_the_closed_list_keeps_its_sales"),
+                ("20261228070814", "0137_a_weak_market_is_said"),
+                ("20261228080452", "0138_a_weak_market_may_still_change_sizes"),
+                ("20261228130220", "0139_a_held_trim_is_a_sale"),
+                ("20261228140124", "0140_two_sales_in_one_session"),
+                ("20261228211157", "0141_a_new_ticker_keeps_its_sector"),
+                ("20261228211300", "0142_a_held_plan_says_what_holds"),
+                ("20261228222221", "0143_a_late_plan_knows_its_day")]
 
 
 def test_every_production_row_has_a_number():
@@ -224,8 +258,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    # 34 as before, plus two each for 0060, 0065, 0067-0109 (applied in the record since 14-23 Dec 2026)
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 124 differences")
+    # 34 as before, plus two each for 0060, 0065, 0067-0143 (applied in the record since 14-28 Dec 2026)
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 192 differences")
     f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out

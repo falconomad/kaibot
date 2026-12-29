@@ -9,7 +9,7 @@
 // (the shares held at the last booked close). Pure: unit-tested in carry.test.ts.
 import type { Book } from "./book";
 import type { Plan, PlanOrder } from "./multiday";
-import { reasonText } from "./multiday";
+import { partText, reasonText } from "./multiday";
 import { brandText } from "../brand/brand";
 import { NAME } from "../brand/brand";
 import { dateWord } from "./fmt";
@@ -59,13 +59,14 @@ export function carriesFrom(events: Ev[] | undefined, runId: number): Carry[] {
 const NEXT = "the rule's next decision"; // no day: each rule has its own
 
 /** A skip reason (engine/daily.py carry_targets, engine/live_daily.py _carry, _carry_room) in plain words, and whether
- *  the next session tries again (`again`) or the buy waits for the next decision. */
-export function skipText(reason: string): { text: string; again: boolean } {
+ *  the next session tries again (`again`) or the buy waits for the next decision. `late`: left out of a late send, which
+ *  the engine keeps due whatever the reason (R67-WEB-2; Amendment 20 item 3). */
+export function skipText(reason: string, late = false): { text: string; again: boolean } {
   const until = `it will try again next session until ${NEXT}`;
   const never = `it is not bought before ${NEXT}`;
   const r = reason.trim();
   const fixed: Record<string, [string, boolean]> = {
-    "market filter off": ["the market check is off: the rule doesn't buy while the market trend is down", true],
+    "market filter off": ["the market is weak: the rule doesn't buy while the market trend is down", true],
     "daily prices failed the check": ["its daily prices failed the data check", true],
     "split today": ["it splits today, so the planned share count no longer fits", false],
     "split since the decision": ["it split since the decision, so the planned share count no longer fits", false],
@@ -83,7 +84,7 @@ export function skipText(reason: string): { text: string; again: boolean } {
     "the book's equity or cash cannot be read": [`${NAME} could not read the pot's value or cash`, true],
   };
   const f = fixed[r];
-  if (f) return { text: `${f[0]}; ${f[1] ? until : never}`, again: f[1] };
+  if (f) return { text: `${f[0]}; ${f[1] || late ? until : never}`, again: f[1] || late };
   if (/^order (canceled|rejected)$/.test(r)) {
     return { text: `its order was ${r.endsWith("rejected") ? "refused by the broker" : "canceled"}; ${never}`, again: false };
   }
@@ -100,6 +101,8 @@ export function skipText(reason: string): { text: string; again: boolean } {
 export type BuyState =
   /** bought on the plan's own fill session */
   | { kind: "filled"; day: string | null }
+  /** R11-APP-1: some of its shares on that day; `over`: that close is booked, no more come */
+  | { kind: "part"; got: number; of: number; over: boolean }
   /** bought by a carry-over on `day` */
   | { kind: "carried_filled"; day: string }
   /** sent again at the close of `day` (today, or a session whose close is not booked yet) */
@@ -122,7 +125,12 @@ export function buyState(plan: Plan, o: PlanOrder, carries: Carry[], book: Book 
     return lastCarried && booked !== null && lastCarried.session <= booked ? { kind: "carried_filled", day: lastCarried.session }
       : { kind: "filled", day: plan.fillsAt };
   }
-  if (!plan.fillsAt || today <= plan.fillsAt) return o.state === "filled" ? { kind: "filled", day: plan.fillsAt } : { kind: "order" };
+  if (!plan.fillsAt || today <= plan.fillsAt) {
+    const over = !!plan.fillsAt && booked !== null && booked >= plan.fillsAt;
+    // the book of that close holds fewer than planned: it knows better than an order that only says "filled"
+    const got = o.got ?? (o.state === "filled" && over && held > o.sharesNow ? held - o.sharesNow : null);
+    return got !== null ? { kind: "part", got, of: o.sharesTarget - o.sharesNow, over } : o.state === "filled" ? { kind: "filled", day: plan.fillsAt } : { kind: "order" };
+  }
   const c = mine[0]; // the latest try
   if (c) {
     const isToday = c.session === today;
@@ -145,6 +153,7 @@ const shares = (n: number) => `${Number.isInteger(n) ? n : Number(n.toFixed(4))}
 export function buyStateText(s: BuyState): { tag: string; line: string | null; tone: "filled" | "canceled" | "" } {
   switch (s.kind) {
     case "filled": return { tag: "filled", line: s.day ? `bought at the close of ${short(s.day)}` : null, tone: "filled" };
+    case "part": return { tag: `${partText(s.got, s.of, true)}${s.over ? "" : " so far"}`, line: null, tone: "" };
     case "carried_filled": return { tag: `carried and filled on ${short(s.day)}`, line: null, tone: "filled" };
     case "carried": return { tag: "carried", line: `sent again at ${s.today ? "today's close" : `the close of ${short(s.day)}`}`, tone: "" };
     case "waiting": return { tag: "waiting to be carried", line: `${s.held ? `${shares(s.held)} of ${s.target} held; ` : "not filled; "}the next session's close tries again`, tone: "" };

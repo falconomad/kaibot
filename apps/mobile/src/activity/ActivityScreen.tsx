@@ -1,14 +1,15 @@
 // Activity (the web's pages/Activity.tsx; rows and words: lib/useActivity.ts, lib/activityview.ts): what kaibo did and
 // passed on, newest first, a card per day. The filter is in the address, as on the web. Older entries load at the end.
+import { openPage } from "@/openPage";
 import { useQueryClient } from "@tanstack/react-query";
 import { router, useLocalSearchParams } from "expo-router";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { FlatList, RefreshControl, ScrollView, TextInput, View } from "react-native";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "@kaibot/shared/activityview";
-import { type Experiment, experimentView, findExperiment } from "@kaibot/shared/experiment";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, rowKey, sheetOf, showParam } from "@kaibot/shared/activityview";
+import { type Experiment, findExperiment } from "@kaibot/shared/experiment";
+import { experimentView } from "@kaibot/shared/experimentwords";
 import { engineChip } from "@kaibot/shared/shellstate";
 import { money } from "@kaibot/shared/fmt";
-import { countWords } from "@kaibot/shared/portfolioview";
 import { usePortfolio } from "@kaibot/shared/usePortfolio";
 import { useActivity } from "@kaibot/shared/useActivity";
 import { useRunCtx } from "../run";
@@ -43,16 +44,17 @@ export function ActivityScreen() {
   const [symbol, setSymbol] = useState<string | null>(cleanSymbol(p.symbol)), [askedSym, setAskedSym] = useState(p.symbol);
   // the page stays mounted under its tab: a new link to it ("Orders for PG", "Since you last looked") counts again
   if (p.at !== askedAt) { setAskedAt(p.at); if (p.at) { setAt(p.at); setSymbol(cleanSymbol(p.symbol)); } } // the row it names may be of another stock
-  if (p.symbol !== askedSym) { setAskedSym(p.symbol); if (p.symbol) setSymbol(cleanSymbol(p.symbol)); }
+  if (p.symbol !== askedSym) { setAskedSym(p.symbol); if (p.symbol !== undefined) setSymbol(cleanSymbol(p.symbol)); } // "?symbol=" asks for every stock
   const [testOnly, setTestOnly] = useState(false), [open, setOpen] = useState<Row | null>(null), [pulling, setPulling] = useState(false);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) }), { q, rows, loading } = a;
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => same(x.ts, at) || (x.kind === "item" && same(x.it.ts, at)));
+    if (!r && q.isFetching) return; // the rows of an earlier visit: the one it names may be on its way
     if (r) setOpen(r); // eslint-disable-line react-hooks/set-state-in-effect -- the row a link names, once the rows are there
     setAt(null);
     if (p.at) router.setParams({ at: undefined }); // the same link works a second time (audit 8, round 13)
-  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [at, loading, q.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
   const refresh = () => { setPulling(true); void qc.refetchQueries({ type: "active" }).finally(() => setPulling(false)); };
   const head = (
     <View style={{ gap: t.space[4], paddingBottom: t.space[4] }}>
@@ -60,23 +62,25 @@ export function ActivityScreen() {
       {/* one row, to the screen's edge */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={{ marginHorizontal: -t.space[4], marginVertical: -t.space[3], flexGrow: 0 }} contentContainerStyle={{ alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingVertical: t.space[3] /* room for the shadows */ }}>
         {a.filters.map(([k, l]) => <Chip key={k} label={l} on={filter === k} onPress={() => setFilter(k)} style={{ paddingHorizontal: t.space[4] }} />)}
-        <Find value={symbol} set={(v) => { setSymbol(cleanSymbol(v)); if (p.symbol) router.setParams({ symbol: undefined }); }} />
+        <Find value={symbol} set={(v) => { setSymbol(cleanSymbol(v)); if (p.symbol !== undefined) router.setParams({ symbol: undefined }); }} />
         {(a.testOnlyN > 0 || testOnly) && <Chip label={`Test only${a.testOnlyN ? ` · ${a.testOnlyN}` : ""}`} on={testOnly} accessibilityLabel="Test only: rules that are only measured, never traded" onPress={() => setTestOnly(!testOnly)} />}
       </ScrollView>
       {a.lastPlan && <T tone="text2">{a.lastPlan}</T>}
     </View>
   );
   const empty = q.isPending ? <ListLoading rows={7} label="Loading the activity" /> : q.isError ? <ErrorState compact what="The activity" error={q.error} retry={() => void q.refetch()} />
-    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} go label="What the rule does" onPress={() => router.navigate("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
+    : <EmptyState next={a.emptyNext} action={!a.any && run.kind === "paper" ? <Button kind="link" style={{ alignSelf: "center" }} go label="What the rule does" onPress={() => openPage("/rule")} /> : undefined}>{emptyText({ replay: run.kind === "replay", symbol, any: a.any })}</EmptyState>;
   const shown = q.isPending || (q.isError && !q.data) ? [] : a.shown;
   return (
     <Screen anchor="activity" fixed flush testID="activity">
       <FlatList data={shown} keyExtractor={(x, i) => `${x.r.kind}-${x.r.ts}-${i}`} renderItem={({ item }) => <Line s={item} open={setOpen} />} ListHeaderComponent={head} ListEmptyComponent={empty} accessibilityLabel={a.label}
-        ListFooterComponent={<View style={{ gap: t.space[4] }}>{shown.length > 0 && <T size="cap" tone="text2" style={{ marginHorizontal: 2 }}>Times are yours. Tap a row for New York time.</T>}{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
+        ListFooterComponent={<View style={{ gap: t.space[4] }}>
+          {a.stale && shown.length > 0 && <View accessibilityLiveRegion="polite" style={{ gap: t.space[2] }}><T tone="text2">{"The activity can't be read again right now. These are the rows read before."}</T><Button label="Try again" onPress={a.reread} /></View>}
+          {shown.length > 0 && <T size="cap" tone="text2" style={{ marginHorizontal: 2 }}>Times are yours. Tap a row for New York time.</T>}{q.hasNextPage && shown.length > 0 && <Button label={q.isFetchingNextPage ? "Loading…" : "Older"} busy={q.isFetchingNextPage} onPress={() => void q.fetchNextPage()} />}<Credit /></View>}
         onEndReachedThreshold={0.6} onEndReached={() => { if (filter === "all" && !symbol && q.hasNextPage && !q.isFetchingNextPage && !q.isFetchNextPageError) void q.fetchNextPage(); }}
         initialNumToRender={14} windowSize={9} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: t.space[4], paddingBottom: t.space[2] }}
         refreshControl={<RefreshControl refreshing={pulling} onRefresh={refresh} tintColor={t.c.text3} colors={[t.c.accent]} progressBackgroundColor={t.c.surface} />} />
-      <DetailSheet row={open} exps={a.exps} close={() => setOpen(null)} />
+      <DetailSheet row={open && (rows.find((r) => rowKey(r) === rowKey(open)) ?? open)} exps={a.exps} close={() => setOpen(null)} />
     </Screen>
   );
 }
@@ -94,7 +98,7 @@ function Find({ value, set }: { value: string | null; set: (v: string | null) =>
 /** "20 open · $75,676.90 invested", as on the other two segments. */
 function PortfolioCount() {
   const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
-  return <T tone="text2">{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
+  return <T tone="text2">{v.countKnown ? `${v.count}${v.held ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</T>;
 }
 /** One row of its day's card: the day's heading stands above the first, the card closes under the last. */
 const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void }) {
@@ -113,7 +117,7 @@ const Line = memo(function Line({ s, open }: { s: Shown; open: (r: Row) => void 
 function DetailSheet({ row, exps, close }: { row: Row | null; exps: Experiment[]; close: () => void }) {
   const [last, setLast] = useState(row), r = row ?? last; // the words stay while the sheet leaves
   if (row && row !== last) setLast(row);
-  const s = useMemo(() => (r ? sheetOf(r) : null), [r]);
+  const s = r ? sheetOf(r) : null;
   return (
     <Sheet open={row !== null} onClose={close} title={s?.title ?? ""} testID="activity-sheet">
       {r && s && (r.kind === "halt" ? <HaltBody h={r.h} /> : <Details s={s} exp={s.rule ? findExperiment(s.rule, exps) : null} close={close} />)}

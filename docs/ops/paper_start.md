@@ -65,7 +65,8 @@ The sections below explain each step, for reference or to do it by hand.
 - Started by hand: press Ctrl-C in its window.
 - Always-on service: `cd ~/Projects/kaibot && ./scripts/service.sh stop`.
 
-Open positions keep their stops at Alpaca while it is stopped.
+**Nothing sells or stops the held shares until the engine is back**: today's rule has no stop, so none rests at Alpaca
+([failsafe.md](failsafe.md)).
 
 ## 2. Get the latest code
 
@@ -238,7 +239,8 @@ Start at least 30 minutes before the open.
   The engine reads it once at start-up and records it (`multi_day_reenabled` event). Any other value, the date
   alone included, is refused (`multi_day_reenable_refused` event) and the rule stays retired. Remove the line again
   afterwards. Left in place it does nothing, because it names that one retirement only. A later retirement, even
-  on the same day, gets a new id.
+  on the same day, gets a new id. Then start a new paper run: the run whose book reached its end stays ended (`multi_day.book`),
+  so it buys nothing more, also with the rule switched back on.
 - **One bad price does not retire the rule:** the book's drawdown must be past its end on two checks at least a
   minute apart.
   A price that is old (a bar more than 5 minutes back) or far from the last close (more than 10%) counts only when

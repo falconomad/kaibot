@@ -2,13 +2,14 @@
 // client) and the phone app's (apps/mobile/src/webapi.ts, its own signed-in client) are both made here, so a command or
 // an answer is asked for with the same name, arguments and fix-ups on both. No client, no env, no DOM. The answers that
 // come from the web's own server (/api/marks, /api/extended, /api/summary, /api/check-ticker) stay in lib/api.ts.
-import type { Attribution, CommandKind, Evidence, GateResp, Health, InviteCheck, InviteList, InviteMade, InviteRevoked, Level, LlmBudget, Me, NotifyStatus, NotifySubscribe, Overview,
+import type { Attribution, CommandKind, Evidence, GateResp, Health, InviteCheck, InviteList, InviteMade, InviteRevoked, Level, CommandResult, LlmBudget, Me, NotifyStatus, NotifySubscribe, Overview,
   Report, Room, RoomAB, Run, TapeItem, Trade, TradeDetail } from "./api";
 import { parseBook, parseSeries } from "./book";
 import { coerce } from "./coerce";
 import type { Chapter, ConfigBody, ConfigResp } from "./config";
 import type { DeadmanState } from "./deadman";
-import { newKey } from "./intentkey";
+import { newKey } from "./newkey";
+import { isRunId, unreadableRun, type Replaces } from "./runname";
 import { noteServerTime } from "./serverclock";
 import type { TickerCheck, TickerLists } from "./tickers";
 import { WRITES, readInTime, sendNow } from "./writes";
@@ -106,9 +107,15 @@ export const makeApi = (call: RpcCall) => {
       return r ? { ...r, trade: fixTrade(r.trade), run: fixRun(r.run), room: r.room ? coerce(r.room) : null } : null;
     },
     /** W4-09 (#1189): `idem` is the intent's key (lib/intentkey.ts): a retry or a second click of one intent sends the
-     *  same key, so kb_command queues it once. */
-    command: (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) =>
-      rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload }),
+     *  same key, so kb_command queues it once.
+     *  Pause, resume, "Sell everything" and the level change name the run on the screen (`expected_run`, lib/runname
+     *  forRun). Pause and the sale also go without a name, where no run could be read; the other two never do. */
+    command: async (kind: CommandKind, payload: Record<string, unknown> = {}, idem: string = newKey()) => {
+      if ((kind === "resume" || kind === "set_level") && !isRunId(payload.expected_run)) throw unreadableRun();
+      return rpc<{ queued: boolean }>("kb_command", { p_kind: kind, p_idem: idem, p_payload: payload });
+    },
+    /** 0110: what became of the command with this key; null while the function is not in the database. */
+    commandResult: (idem: string) => optional(() => rpc<CommandResult>("kb_command_result", { p_idem: idem })),
     evidence: async (run: number) => coerce(await rpc<Evidence>("kb_evidence", { p_run: run })),
     report: async (run: number, session?: string) =>
       coerce(await rpc<Report>("kb_report", { p_run: run, p_session: session ?? null })),
@@ -188,8 +195,8 @@ export const makeApi = (call: RpcCall) => {
         lifetime_usd: optNum(r.lifetime_usd), lifetime_cap: optNum(r.lifetime_cap), over_reservation_calls: optNum(r.over_reservation_calls) } : null;
     },
     /** W6-2 (#1576): `idem` is the wizard's key for this amount and level (lib/intentkey): a retry after a lost answer
-     *  sends the same key, and kb_new_run queues one command. */
-    newRun: (amount: number, level: Level, idem: string = newKey()) =>
-      rpc<{ queued: boolean }>("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem }),
+     *  sends the same key, and kb_new_run queues one command. `replaces` (0111): the run the page shows as current. */
+    newRun: (amount: number, level: Level, idem: string, replaces: Replaces) =>
+      rpc<{ queued: boolean }>("kb_new_run", { p_amount: amount, p_level: level, p_idem: idem, p_profile: null, p_replaces: replaces }),
   };
 };

@@ -72,4 +72,6 @@ The hash below is the file's current one: #1247 (15 Dec 2026) later added B2's d
 section 8.3), and decision 24 section 6 names this record's hash, `9f4d5957…`, as its previous one. A re-score run on
 main scores under the current gate, so the job above brings the table onto it as well.
 
-config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`
+Decision 33 (24 Dec 2026) then added S3's second random control.
+
+config/gate_v3.yaml sha256: `9f7c46c8c2a2606e0eb819d40adc96a807f25cc36a623c57679453af03148978`

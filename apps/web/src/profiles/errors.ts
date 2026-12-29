@@ -1,6 +1,7 @@
 // The profiles API's refusals in words (contract "Error codes"): the server refuses, never clamps.
 import { NAME } from "../brand/brand";
 import { mayHaveArrived, refusal, why } from "../lib/errorwords";
+import { whyRefused } from "../lib/runrefusal";
 import { rowOf } from "../lib/safetynets";
 import { NOT_SENT } from "../lib/writes";
 
@@ -20,6 +21,7 @@ export function profileErrorWords(e: unknown): string {
     case "P0002": return "this profile or run no longer exists";
     case "22023": return hint === "level" ? "the level does not match the profile" : hint === "amount" ? "the pot must be $1,000 to $100,000"
       : hint === "name" ? "the name must be 1 to 40 characters" : rowOf(hint) ? `this value is not allowed (${rowOf(hint)!.name})` : said;
+    case "KB412": return whyRefused(hint); // 0111: the run it was to replace
     case "KB428": return hint === "replace main run" ? "type replace main run to confirm" : "a safety net is off: confirm with the two words turn off";
     case "KB409": return `the profile was saved somewhere else in the meantime (now version ${hint || "newer"}); look again and retry`;
     case "55000": return hint === "side_runs" ? `side runs start once ${NAME}'s evening simulation is running`

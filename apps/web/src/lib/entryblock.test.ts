@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import stateSrc from "../../../../src/kaibot/engine/state.py?raw";
 import checksSrc from "../../../../src/kaibot/ingest/entry_checks.py?raw";
-import { BLOCK_CODES, blockDetail, blockWords, engineBlock } from "./entryblock";
+import { blockDetail } from "./blockdetail";
+import { BLOCK_CODES, blockWords, engineBlock } from "./entryblock";
 
 const hb = (code: string | null, why: string | null = null, state = code === null || code === "market_filter_off" ? "active" : "reducing_only") =>
   ({ state: "trading", trading_state: state, entry_block: code, entry_block_why: why });
@@ -35,8 +36,8 @@ describe("reading the heartbeat", () => {
   it("the market filter is reported while the engine itself is active", () => {
     const b = engineBlock(hb("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold"));
     expect([b.state, b.code]).toEqual(["active", "market_filter_off"]);
-    expect(blockWords(b)).toBe("market filter off");
-    expect(blockDetail(b)).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
+    expect(blockWords(b)).toBe("the market was weak at the last check");
+    expect(blockDetail(b)).toBe("The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the rule buys again. Sales still go out.");
   });
   it("an unknown code, 'reducing only' or 'halted' with no code, and the older shapes: blocked, reason not known here", () => {
     for (const d of [hb("solar_flare", "solar_flare: x"), { trading_state: "reducing_only" }, { trading_state: "halted" }, { entry_block: "lease unverified" },

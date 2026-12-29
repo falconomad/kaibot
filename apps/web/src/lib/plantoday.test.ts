@@ -2,9 +2,10 @@
 // session date; a past plan is one line on Activity (lib/plantoday.ts).
 import { describe, expect, it } from "vitest";
 import { parseBook } from "./book";
-import type { Unfilled } from "./engineevents";
+import type { Unfilled } from "./unfilled";
 import { type Plan, type PlanOrder } from "./multiday";
 import { carriesFrom } from "./carry";
+import { planNotes } from "./planlate";
 import { carriedText, carriedToday, carryHold, carryHoldText, currentPlans, isCurrentPlan, lastPlan, sessionDate } from "./plantoday";
 
 const buy = (symbol: string, state: PlanOrder["state"] = "canceled", now = 0): PlanOrder =>
@@ -107,10 +108,10 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     // before today's near-close window the last carry-over (23 Nov) holds; today's, once it is there, too
     for (const evs of [[ev("2026-11-20", true), ev("2026-11-23", true)], [ev("2026-11-23", true), ev(TODAY, true)]]) {
       const c = carriesFrom(evs, 7);
-      expect(carryHold([p], c, TODAY)).toBe("market filter off");
+      expect(carryHold([p], c, TODAY)).toBe("the market was weak at the last check");
       expect(carriedToday([p], c, TODAY)).toEqual([]);
     }
-    expect(carryHoldText("market filter off")).toBe("Carried buys on hold — market filter off");
+    expect(carryHoldText("the market was weak at the last check")).toBe("Carried buys on hold — the market was weak at the last check");
   });
   it("filter on: no hold, and today's carried buys are sent again at today's close", () => {
     const c = carriesFrom([ev("2026-11-23", true), ev(TODAY, false, [["APA", 10, 0]])], 7);
@@ -130,8 +131,8 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
     const on = carriesFrom([late, ev("2026-11-20", false, [["APA", 10, 0]], "2026-11-19")], 7);
     expect(carryHold([p], on, "2026-11-23")).toBeNull();
     const off = carriesFrom([late, ev("2026-11-20", true, [], "2026-11-19")], 7);
-    expect(carryHold([p], off, "2026-11-23")).toBe("market filter off");
-    expect(carryHold([p], carriesFrom([late], 7), "2026-11-20")).toBe("market filter off"); // before 20 Nov's window
+    expect(carryHold([p], off, "2026-11-23")).toBe("the market was weak at the last check");
+    expect(carryHold([p], carriesFrom([late], 7), "2026-11-20")).toBe("the market was weak at the last check"); // before 20 Nov's window
   });
   it("#627: after a late send, today's carry-over (of: the late send's session) is sent again at today's close", () => {
     const late = { ...ev("2026-11-19", true, [], "2026-11-18"), payload: { ...ev("2026-11-19", true, [], "2026-11-18").payload, late_of: "2026-11-18" } };
@@ -143,14 +144,27 @@ describe("carried buys on hold while the market filter is off (#621)", () => {
   });
   it("QA on #626: a weekend or a holiday reads the last session's carry-over; a new decision ends the hold", () => {
     const fri = carriesFrom([ev("2026-11-27", true)], 7);
-    expect(carryHold([p], fri, "2026-11-28")).toBe("market filter off"); // Saturday
-    expect(carryHold([p], carriesFrom([ev("2026-11-25", true)], 7), "2026-11-26")).toBe("market filter off"); // Thanksgiving
+    expect(carryHold([p], fri, "2026-11-28")).toBe("the market was weak at the last check"); // Saturday
+    expect(carryHold([p], carriesFrom([ev("2026-11-25", true)], 7), "2026-11-26")).toBe("the market was weak at the last check"); // Thanksgiving
     expect(carryHold([p], carriesFrom([ev("2026-11-27", false)], 7), "2026-11-28")).toBeNull();
     // the next decision (kb_multiday_plan returns only the latest): on its fill session and the session after,
     // before that session's carry-over, the old plan's carry events say nothing
     const next = plan("2026-11-25", [buy("APA"), buy("XOM")]);
     expect(carryHold([next], fri, "2026-11-25")).toBeNull();
     expect(carryHold([next], carriesFrom([ev("2026-11-24", true)], 7), "2026-11-26")).toBeNull();
-    expect(carryHold([next], carriesFrom([ev("2026-11-24", true), ev("2026-11-27", true, [], "2026-11-25")], 7), "2026-11-27")).toBe("market filter off");
+    expect(carryHold([next], carriesFrom([ev("2026-11-24", true), ev("2026-11-27", true, [], "2026-11-25")], 7), "2026-11-27")).toBe("the market was weak at the last check");
+  });
+});
+
+describe("R10-APP-1: a late send whose buys were held back is not called sent", () => {
+  const late = { type: "multi_day_carry", ts: "2026-11-19T20:50:07Z", run_id: 7, payload: { strategy: "trend_momentum", session: "2026-11-19", late_of: "2026-11-18", of: "2026-11-18", carried: [], skipped: {}, risk_off: false } };
+  const at = (last?: Plan["last"], today = "2026-11-20") => planNotes([{ ...plan("2026-11-18", [buy("APA", "planned")]), ...(last ? { last } : {}) }], carriesFrom([late], 7), today).map((n) => `${n.title}: ${n.text}`);
+  const SENT = "Sent late, at the close of Thu 19 Nov: The orders were due at the close of Wed 18 Nov and were not sent then. They went out once, at the close of Thu 19 Nov, sized at that day's prices.";
+  it("held back by a pause", () => {
+    expect(at({ session: "2026-11-19", sent: {}, held: { APA: "entries blocked: the run is paused" }, bought: {} }))
+      .toEqual(["Sent late: no buy yet: The orders were due at the close of Wed 18 Nov and were not sent then. Its buys were tried at the close of Thu 19 Nov and not sent: buying was paused."]);
+  });
+  it("sent, or an older database that does not say", () => {
+    for (const l of [undefined, { session: "2026-11-19", sent: { APA: "accepted" }, held: {}, bought: {} }, { session: "2026-11-20", sent: {}, held: { XOM: "entries blocked: daily stop" }, bought: { APA: 10 } }]) expect(at(l)).toEqual([SENT]);
   });
 });

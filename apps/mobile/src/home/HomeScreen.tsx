@@ -1,7 +1,8 @@
 // Home, the web's page (pages/Home.tsx) on a phone, in the same order: the pot and its changes, what comes next, the
 // chart, the holdings, then the quiet notes and Details. Every figure and sentence comes from lib/homeview.ts, which the
 // web's Home draws too; this file only lays them out.
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { openPage } from "@/openPage";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
@@ -18,13 +19,15 @@ import { DEST } from "@kaibot/shared/navmap";
 import { PRICE_SOURCE, lagFreshness } from "@kaibot/shared/ownernotes";
 import { STALE } from "@kaibot/shared/poll";
 import { asOfLine } from "@kaibot/shared/snapshot";
-import { noHoldings } from "@kaibot/shared/startover";
+import { noHoldings, soldSince } from "@kaibot/shared/startover";
 import { startState, startWords } from "@kaibot/shared/startstate";
 import { homeFacts, newRunFact } from "@kaibot/shared/statusrows";
 import { useBook } from "@kaibot/shared/useBook";
+import { heldBook } from "@kaibot/shared/book";
 import { useExtended } from "@kaibot/shared/useExtended";
 import { useMarks } from "@kaibot/shared/useMarks";
 import { RunBadges } from "../profiles/RunBadges";
+import { runOver } from "@kaibot/shared/endline";
 import { useFrame, useRunCtx } from "../run";
 import { useTheme } from "../theme";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../ui/Cards";
@@ -47,6 +50,7 @@ import { Segmented } from "../ui/Segmented";
 import { EmptyState, ErrorState, Loading } from "../ui/States";
 import { Figure, T } from "../ui/Text";
 import { Tick } from "../ui/Tick";
+import { fetchNotices } from "@kaibot/shared/notices";
 import { api } from "../webapi";
 import { Banner, DailyNoteCard, FactRow, Headlines, MarketNotices, SinceLastLook, UpcomingEarnings } from "./Notes";
 
@@ -74,14 +78,14 @@ function Live({ online }: { online: boolean }) {
   const asOf = stored ?? (lines ? last : null), soon = mk.waiting || (!!asOf && !!mk.marks);
   const [first, setFirst] = useState(true);
   useEffect(() => { const id = setTimeout(() => setFirst(false), FIRST_MS); return () => clearTimeout(id); }, []);
-  const book0 = bookQ.data ?? asOf?.book ?? undefined, ext = useExtended(run, book0);
-  const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: skipToken });
-  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: skipToken });
+  const book0 = heldBook(bookQ.data ?? asOf?.book ?? undefined, overview?.ledger), ext = useExtended(run, book0);
+  const health = useQuery<Awaited<ReturnType<typeof api.health>>>({ queryKey: ["health"], queryFn: api.health, enabled: false });
+  const calendar = useQuery<{ sessions?: string[] } | null>({ queryKey: ["market-notices"], queryFn: fetchNotices, enabled: false });
   const [range, setRange] = useState<RangeKey>("ALL");
   const v = homeView({ run, runs: runs ?? [], overview, book: book0, series: series.data ?? asOf?.series ?? undefined, marks: asOf ? null : mk.marks, events: health.data?.events, calendar: calendar.data?.sessions,
     link, stored: !!asOf, range, watching: mk.watching, pricesAt: mk.pricesAt });
   const narrow = useWindowDimensions().width <= 360; // as on the web: the line's time needs the calendar's room
-  const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview)), quiet = paper && !v.ended && !asOf;
+  const beat = overview.heartbeat.find((h) => h.process === "engine"), start = startWords(startState(run, overview, undefined, !!(v.chip.lost || v.chip.checking))), quiet = paper && !v.ended && !asOf;
   // asked for at the same moment, so drawn once, whole; what is later than FIRST_MS comes in on its own
   if (first && !asOf && filling !== undefined && (filling || lines)) return <PageShape path="/" />;
   return (
@@ -101,7 +105,7 @@ function Live({ online }: { online: boolean }) {
         {paper && !v.ended && <ExtendedPot v={ext} waiting={!!asOf} />}
         {paper && !v.ended && <FreshNote f={lagFreshness(beat?.detail)} what="Figures" />}
         {v.next && (
-          <Card onPress={() => router.navigate(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
+          <Card onPress={() => openPage(DEST.rule)} accessibilityLabel={v.next.text} style={{ flexDirection: "row", alignItems: "center", gap: t.space[3], borderRadius: t.radius.row, paddingVertical: t.space[3], marginTop: t.space[2] }}>
             {!narrow && <Icon d="calendar" size={19} color={t.c.seaInk} />}<T size="sm" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={{ flex: 1 }}>{v.next.short}</T><Icon d="chevron" size={18} color={t.c.seaInk} />
           </Card>)}
       </Arrive>
@@ -116,7 +120,7 @@ function Live({ online }: { online: boolean }) {
           <Segmented dense label="Chart range" items={RANGES.filter(([k]) => v.ranges.includes(k)).map(([k, , label]) => [k, label] as const)} value={v.range} onChange={setRange} />
           {v.rangeChange && <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants"><Figure v={v.rangeChange.usd} size="sm">{`${signedMoney(v.rangeChange.usd)} (${v.rangeChange.pct})`}</Figure></View>}</View> : null} /></Card></ErrorBoundary>
 
-      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
+      {paper && <ErrorBoundary name="Holdings"><TopHoldings waiting={soon} loading={!v.book && !bookQ.isError} rows={v.rows} max={v.book?.positions.length ? null : run.level ? LEVELS[run.level].maxPositions : null} none={noHoldings(v.book, bookQ.isError, !v.ended && !runOver(overview, run.id))} more={v.book?.now?.bought.length ?? 0} note={soldSince(v.book)} fresh={v.rowsFresh} from={v.live?.live ? "live" : v.live?.engine ? "engine" : "close"} /></ErrorBoundary>}
 
       <SectionHead>What to know</SectionHead>
       <ListCard label="What to know">
@@ -128,7 +132,7 @@ function Live({ online }: { online: boolean }) {
       quiet && <ErrorBoundary key="since" name="SinceLastLook"><SinceLastLook run={run} /></ErrorBoundary>,
       start && <Banner key="start" warn={start.warn} lead={start.lead}>{start.text}</Banner>,
       paper && <ErrorBoundary key="notices" name="MarketNotices"><MarketNotices /></ErrorBoundary>,
-      paper && !v.ended && <ErrorBoundary key="earnings" name="UpcomingEarnings"><UpcomingEarnings held={v.book?.positions.map((p) => p.symbol)} /></ErrorBoundary>,
+      paper && !v.ended && <ErrorBoundary key="earnings" name="UpcomingEarnings"><UpcomingEarnings held={v.book && [...v.book.positions, ...v.book.now?.bought ?? []].map((p) => p.symbol)} /></ErrorBoundary>,
       v.note && <ErrorBoundary key="note" name="DailyNoteCard"><DailyNoteCard note={v.note} /></ErrorBoundary>,
       ]} />
       {run.kind === "replay" && (trades.isError ? <ErrorState what="Trades" error={trades.error} retry={() => { void trades.refetch(); }} /> : trades.isPending ? <Loading what="Trades" />
@@ -145,21 +149,22 @@ export function ExtendedPot({ v, waiting = false }: { v: ExtView; waiting?: bool
   if (hidden || wait) return <View testID="ext-wait"><Ghost size="sm">{EXT_GHOST[0]}</Ghost><Ghost size="cap">{EXT_GHOST[1]}</Ghost></View>;
   return <View testID="ext-pot">{extLines(v).map((x, i) => <Kept key={i} size={i ? "cap" : "sm"} room={EXT_GHOST[i]}>{x}</Kept>)}</View>;
 }
-function TopHoldings({ waiting, loading, rows, max, none, fresh, from }: { /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
+function TopHoldings({ waiting, loading, rows, max, none, more, note, fresh, from }: { /** R5-APP-1: how many stocks were bought since the last close, which have no row yet, and what was traded since then */ more: number; note: string | null; /** live prices are on their way: the "today" lines keep their place */ waiting: boolean; loading: boolean; rows: HoldingRowData[]; max: number | null; none?: { title: string; line: string }; fresh: HomeView["rowsFresh"]; from: string }) {
   const t = useTheme(), moved = movers(rows);
   return (
     <View style={{ gap: t.space[3] }}>
-      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
+      <SectionHead action={{ label: rows.length > 3 ? `See all ${rows.length + more}` : "Portfolio", to: "/positions", go: true }}>{rows.length ? `Holding ${rows.length + more}${max ? ` of ${max}` : ""}` : none?.title ?? "Holdings"}</SectionHead>
       {rows.length > 0 && <FreshNote f={fresh} what="Holdings" />}
       {rows.length > 0 && (moved || waiting) && <T size="sm" tone="text2">{moved ? "Today's biggest moves" : " "}</T>}
-      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r, i) => <HoldRow key={i} r={r} from={from} waiting={waiting && !!r.book} />)}</ListCard> : loading ? <ListLoading rows={3} label={none?.line ?? "Loading the holdings"} /> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
+      {rows.length > 0 ? <ListCard label="Holdings">{(moved ?? rows.slice(0, 3)).map((r, i) => <HoldRow key={i} r={r} from={from} waiting={waiting && !!r.book} />)}</ListCard> : null}
+      {rows.length ? note && <T size="sm" tone="text2">{note}</T> : loading ? <ListLoading rows={3} label={none?.line ?? "Loading the holdings"} /> : none?.line ? <T size="sm" tone="text2">{none.line}</T> : null}
     </View>
   );
 }
 function HoldRow({ r, from, waiting }: { r: HoldingRowData; from: string; waiting: boolean }) {
   const t = useTheme(), p = r.day === null || r.day === undefined ? null : Math.round(r.day * 100) / 100, line = holdLine(r, shortName(r.symbol));
   return (
-    <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => router.navigate(r.to as never)}
+    <ListRow lead={<CompanyTile symbol={r.symbol} size={40} />} title={r.symbol} chevron={false} onPress={() => openPage(r.to as never)}
       label={`${r.symbol}, ${money(r.value)}${r.gain !== null ? `, ${signedMoney(r.gain)}` : ""}${p !== null ? `, ${pct(p)} today` : ""}${line ? `, ${line}` : ""}${r.note ? `, ${r.note}` : ""}`}
       sub={<View>{line ? <T size="cap" tone="text2" numberOfLines={1}>{line}</T> : null}{r.bar && <PriceBar {...r.bar} />}</View>}
       end={<View style={{ alignItems: "flex-end", gap: 2, marginLeft: t.space[1] }}><Tick end value={r.value} from={from}><T size="sm" weight="600">{money(r.value)}</T></Tick>
@@ -187,7 +192,7 @@ function LastDay({ rows, daily }: { rows: Awaited<ReturnType<typeof api.trades>>
 }
 
 function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunCtx>["meters"] }) {
-  const { run } = useRunCtx(), paper = run.kind === "paper", l = meters?.limits, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => pct(n), t = useTheme(), [open, setOpen] = useState(false);
+  const { run } = useRunCtx(), paper = run.kind === "paper", on = paper && !v.ended, l = on ? meters?.limits : undefined, c = v.spyAt === "close" ? " (last close)" : "", sign = (n: number) => pct(n), t = useTheme(), [open, setOpen] = useState(false);
   const limits = [v.runRule?.capPct != null ? `up to ${v.runRule.capPct}% invested` : null, v.endL ? `ends at ${Number(v.endL.pct.toFixed(1))}% below its peak` : null].filter(Boolean).join(" · ") || `what ${NAME} follows, and what you can change`;
   return (
     <View>
@@ -199,14 +204,14 @@ function Details({ v, meters }: { v: HomeView; meters: ReturnType<typeof useRunC
         {v.vsSame !== null && v.samePct !== null && <><KV k={`The same amount in SPY (at the pot's invested share)${c}`}>{sign(v.samePct)}</KV><KV k={vsSameText(v.vsSame, v.spyAt, false, v.end?.spyGap)}>{money(Math.abs(v.vsSame))}</KV></>}
       </View>
       {v.vsSame !== null && <T size="cap" tone="text2">{`The same amount in SPY: ${SAME_AMOUNT_NOTE.split(": ")[0]}.`}</T>}
-      {l && paper && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak (ends at ${Number(l.runDd.toFixed(1))}%)`} frac={l.dd / l.runDd} />}
+      {l && <Meter label="Below peak" value={`${l.dd.toFixed(1)}% below peak${l.runDd < 100 ? ` (ends at ${Number(l.runDd.toFixed(1))}%)` : ""}`} frac={l.dd / l.runDd} />}
       <T weight="600" accessibilityRole="header">Good enough for real money?</T>
       <T size="sm">{"No rule trades real money unless it passes its pass mark. The test counts closed trades on the current version; the rule that trades now books none, so it can neither pass nor fail there, and real money stays barred for it. Its paper run is judged by how closely it tracks its replay instead."}</T>
-      <Button kind="link" label="Details: Rule › Evidence" onPress={() => router.navigate(DEST.rule)} />
+      <Button kind="link" label="Details: Rule › Evidence" onPress={() => openPage(DEST.rule)} />
       {paper && <T size="sm" tone="text2">{PRICE_SOURCE}</T>}
       {paper && <T size="sm" tone="text2">{`The pot is the ${money(run.amount_usd).replace(/\.00$/, "")} this run started with, and what became of it. It sits inside a larger paper account at the broker, so the broker's own total is higher.`}</T>}
-      <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${paper ? " Pause buying or sell everything on Safety." : ""}`}</T>
-      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => router.navigate(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => router.navigate("/how")} />{paper ? <Row title="Safety" sub="Pause buying, or sell everything and end the run" chevron onPress={() => router.navigate("/safety")} /> : null}</Rows>
+      <T size="sm" tone="text2">{`Reported P&L is the worse of broker fills and the stricter cost model.${on ? " Pause buying or sell everything on Safety." : ""}`}</T>
+      <Rows><Row title="Rule and its limits" sub={limits} chevron onPress={() => openPage(DEST.rule)} /><Row title={`How ${NAME} decides`} sub="Seven steps, in plain words" chevron onPress={() => openPage("/how")} />{paper ? <Row title="Safety" sub={on ? "Pause buying, or sell everything and end the run" : "Its safety checks"} chevron onPress={() => openPage("/safety")} /> : null}</Rows>
       </View>}
     </View>
   );

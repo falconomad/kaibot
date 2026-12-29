@@ -125,3 +125,83 @@ left open to interpretation. Nothing else changes.
    decisions to the next. A stock leaves a tranche only at that tranche's decision (row 6, or row 3's conditions on
    that day). A stock that the builder could not buy stays in the tranche's list and is listed again for purchase
    at every decision until the tranche drops it.
+
+## Amendment 2 (24 Dec 2026, backend-quant, before any run on real prices): how the first run is priced and judged
+
+Written before the rule's first run. No run on real prices exists, and none was made to write this. It brings the file
+in line with gate v3 as it stands today (`config/gate_v3.yaml`: `cost_model: v2`, `fill: at_1550`, decision 33) and
+settles points a reading of the code against rows 1 to 13 and Amendment 1 left open. The signal, the entry line, the
+exit line, the tranches, the sizing formula and the five neighbours do not change. No mark is loosened.
+
+- **design_saw_holdout:** true (the authors knew `trend_momentum`'s ten-year result to November 2026 and the audit's
+  sums over 2017 to 2026, see "Hindsight, stated"; the final check is therefore a consistency check)
+- **Primary hypothesis:** false
+
+1. **Cost model (replaces the model named in row 11).** Cost model v2 (`cost_model="v2"`) for every run: the rule at 1x,
+   2x, 3x and 0x, its neighbours and the reference. 0x only gives the break-even cost.
+2. **Fill (replaces "filled at the closing print" in row 11 and in "Fill model").** `execution="at_1550"`: the same
+   near-close DAY market orders of T + 1, filled at the 15:50 price of docs/prereg/trend_momentum.md Amendment 31
+   (the open of the first minute at or after 15:50 ET) at v2's continuous venue. A stock without a 15:50 minute that
+   session fills at the closing print, at the continuous venue's cost, and is counted. The report gives the share of
+   fills and of dollars at a real 15:50 price.
+3. **Stress fill (reported, not judged).** The opening print of T + 1 at v2's opening venue, which already charges twice
+   the midday half-spread (`fill="stress"`, factor 1). This is what "at twice the cost" means under v2.
+4. **Without minute history.** The verdict needs item 2. Where the store holds no 15:50 minutes, the script stops,
+   unless it is told `--fill close`: every run then fills at the closing print, its source says so, and the gate calls
+   the result provisional. It is no verdict. It counts its six configurations like any run, and the later run at 15:50
+   counts its six again. Nothing in this file may be changed after a provisional run: only the fill differs.
+5. **Turnover mark: the reference, on the same basis.** `trend_momentum` (frozen base version, Balanced, 100% exposure
+   cap) in the same script run, on the same data, window, cost model, fill and code. Turnover is the dollars bought and
+   sold (both sides) a year of 252 sessions over the mean equity at the close. The one-way figure is half of it, so the
+   ratio is the same. The sale of what is left on the last session is in both. The reference counts n_trials 0 (this
+   configuration was counted with Amendment 31's re-run).
+6. **Turnover mark, made stricter.** Row 8 sizes a tranche's stock at a quarter of the risk and allows 8 stocks a
+   tranche, so the book holds at most 8 full units of risk where `trend_momentum` holds up to 30. By arithmetic, at an
+   ATR(20) of 2% of the price that is 8 x 0.1% / 2% = 40% invested, about half of what the parent holds. A book half
+   the size trades about half as much over its equity without any band. So the mark now has two parts, and **both** must
+   be at most two thirds of the parent's: (a) turnover over the mean equity, as written; (b) dollars traded a year over
+   the mean dollars **invested** at the close. The report prints both and the average exposure of both rules. For the
+   same reason Amendment 1's "the three versions differ only in the number of tranches" is not exact: with 15 stocks a
+   tranche `twotranches` holds up to 15 units, and with 30 `onetranche` holds up to 30. S1 is not affected (its
+   benchmark is SPY at the rule's own exposure). The design stays as registered: changing it now would be a new rule.
+7. **A waiting stock and row 3.** Amendment 1 item 3 lists a stock the builder could not buy "at every decision until
+   the tranche drops it". Row 3 says a stock below its 100-day average, or with a 15% day, is not buyable, and row 1
+   that a stock must be in the day's universe. Rows 1 and 3 come first: on a day when a waiting stock fails one of them
+   it is not listed for purchase. It stays in its tranche's list until that tranche's own decision.
+8. **Random controls (row 13 and decision 33).** 2,000 portfolios, seed 460, at cost model v2. Each is played twice:
+   with the rule's own amounts, and with amounts that fit the drawn stocks' own ATR. Both percentiles are printed and
+   the lower one is S3's. The control replays fill at the closing print and pay the closing auction's cost, which is
+   cheaper than the rule's 15:50 fill, so the comparison leans against the rule.
+9. **Rejected when** the turnover mark (either part of item 6) is missed, or S1, S2 or S6 fails. S3 and S4 are printed.
+   A rule that meets all of these is at best "evidence-based, not proven here".
+10. **Trials.** Six (n_trials 1): the rule and its five neighbours. Cost, fill and reference runs count 0.
+11. **What 7.7 years can show.** 1,931 sessions give an information ratio a standard error of 0.36. If the active return
+    swings about 5% a year (a guess: half the parent's, as the book is about half as large), its yearly mean has a
+    standard error of about 1.8 points, and only an edge of about 2.3 points a year or more would clear even an
+    uncorrected one-sided 10%. S1 above zero is met about half the time by a rule without skill. Turnover is measured
+    almost without error, so that is the question this run can answer.
+12. **Also in the report, judged by nothing:** `evaluation/diagnostics.py` for every run, and a table by calendar year.
+
+## Amendment 3 (24 Dec 2026, backend-quant, before any run on real prices): after the independent check
+
+An independent validator read the file and the code on made-up data. No run of this rule on real prices exists. The rule, its neighbours and every mark stay.
+
+1. **Nothing is shown early.** The script prints no return, drawdown or turnover before the trial rows are in the
+   registry, so a crash cannot leave a result seen but not counted.
+2. **The verdict of Amendment 2 item 9 is computed by the script** and stands first in the report, with its reasons.
+3. **S4's spread.** Runs that count 0 configurations (costs, fills, reference) no longer log an active-return Sharpe, so
+   the spread S4 measures comes from counted configurations only. Near copies of one run would have made that spread
+   smaller and S4 easier.
+
+## Amendment 4 (24 Dec 2026, backend-quant, after the first run, before the repeat): one repeat on a corrected store
+
+Written with the first run's result known (`docs/research/engine_audit/2026_12_strategy_tests/`).
+
+1. **Why.** The store's split check had read a late volume correction of 22 December 2026 as a split dispute. Five keys
+   (NFLX, AMT, XLU, AKAM@2026-11-05, BRK.B@2026-11-05) were therefore never bought in any year of the first run. The
+   fault is in the data check, not in the rule. The corrected check is commit 19fad526; it changes `split_basis_days`
+   of these five to 0 and removes the newest sessions from three older disputes, and nothing else in the store.
+2. **What is repeated.** The same command, code, window (to 2024-12-31), costs, neighbours and marks, once.
+3. **How it counts.** Every run is logged again in the same trial registry.
+4. **It cannot rescue the rule.** The rule goes on only if it passes in **both** runs. A rejection or a failed gate in the
+   first run stands, whatever the repeat shows. Both results are reported.

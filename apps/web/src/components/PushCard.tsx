@@ -10,7 +10,7 @@ import { api } from "../lib/api";
 import type { NotifyDevice } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { clock, dateWord } from "../lib/fmt";
-import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
+import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, OFF_REMOVED, PUSH_DRY_RUN, PUSH_NOTE, PUSH_NOT_SET_UP, QUIET_NOTE, SENT_WORDS, deviceName, deviceZone, iosVersion, keyBytes, pickKey, pushService, pushSupport, quietLabel, quietProblem, savedWords, subscriptionParts, APP_VAPID_KEY } from "../lib/push";
 import { installSteps } from "../pwa/install";
 import { forget, offReason, remember, remembered } from "../lib/pushcheck";
 import { couldNot } from "../lib/errorwords";
@@ -34,12 +34,15 @@ export function PushCard() {
   const support = pushSupport();
   const [mine, setMine] = useState<string | null | undefined>(undefined);  // this device's endpoint; null: not subscribed
   const status = useQuery({ queryKey: ["notify-status", mine ?? null], queryFn: () => api.notifyStatus(mine ?? null), enabled: support !== "add-to-home-screen", retry: false });
-  const [cats, setCats] = useState<string[]>(DEFAULT_CATEGORIES);
-  const [quiet, setQuiet] = useState(false);
-  const [from, setFrom] = useState("22:00");
-  const [until, setUntil] = useState("07:00");
+  // turned on again by hand after the subscription was lost: what was chosen on this device stands (APP34-1)
+  const [was] = useState(remembered);
+  const [cats, setCats] = useState<string[]>(was?.categories ?? DEFAULT_CATEGORIES);
+  const [quiet, setQuiet] = useState(!!(was?.quietFrom && was.quietUntil));
+  const [from, setFrom] = useState(was?.quietFrom ?? "22:00");
+  const [until, setUntil] = useState(was?.quietUntil ?? "07:00");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; ok: boolean } | null>(null);
+  const [just, setJust] = useState(false); // turned on a moment ago: the list may not have it yet
   const id = useId();
 
   useEffect(() => {
@@ -80,6 +83,7 @@ export function PushCard() {
   // the database's state first (as lane web2's card): until it is set up no device can get a notification
   if (support === "unsupported") return section(<p className="muted" style={{ marginBottom: 0 }}>{PUSH_UNSUPPORTED}</p>);
   const denied = typeof Notification !== "undefined" && Notification.permission === "denied";
+  const times = quietProblem(quiet, from, until); // Save and Turn on wait for both times
   const settings = () => ({ categories: cats, quietFrom: quiet ? from : null, quietUntil: quiet ? until : null, tz: deviceZone() });
   const refresh = () => void qc.invalidateQueries({ queryKey: ["notify-status"] });
 
@@ -100,7 +104,7 @@ export function PushCard() {
       const saved = await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
       if (saved === null) { setMsg({ text: PUSH_NOT_SET_UP, ok: false }); return; }
       remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
-      setMine(sub.endpoint);
+      setMine(sub.endpoint); setJust(true);
       setMsg({ text: "Notifications are on for this device. Send a test to see one arrive.", ok: true });
       refresh();
     } catch (e) { setMsg({ text: couldNot("Couldn't turn notifications on", e), ok: false }); }
@@ -115,7 +119,7 @@ export function PushCard() {
       const device = row?.device ?? deviceName(navigator.userAgent, navigator.maxTouchPoints), set = settings();
       await api.notifySubscribe({ channel: "webpush", ...subscriptionParts(sub), device, ...set });
       remember({ endpoint: sub.endpoint, device, categories: set.categories, quietFrom: set.quietFrom, quietUntil: set.quietUntil });
-      setMsg({ text: "Saved.", ok: true });
+      setMsg({ text: savedWords(cats), ok: true });
       refresh();
     } catch (e) { setMsg({ text: couldNot("Couldn't save", e), ok: false }); }
     finally { setBusy(false); }
@@ -125,7 +129,7 @@ export function PushCard() {
     setBusy(true); setMsg(null);
     try {
       const r = await api.notifyTest(mine);
-      setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute; if it doesn't, see the steps in the help below.", ok: true }
+      setMsg(r?.ok ? { text: "Test sent. It should arrive within a minute.", ok: true }
         : { text: "No device to send to: turn notifications on first.", ok: false });
       window.setTimeout(refresh, 20_000);
     } catch (e) { setMsg({ text: couldNot("Couldn't send a test", e), ok: false }); }
@@ -159,8 +163,9 @@ export function PushCard() {
   const flip = (k: string) => setCats((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k]));
   const on = !!(mine && row);
   // W6-23 (#1585): notifications were turned on here and have stopped (the phone dropped the subscription, or the
-  // sender marked it gone): say so plainly instead of the plain button
-  const lost = !on && !busy && !!remembered() && (!mine || status.data.devices.some((d) => d.endpoint === mine && !d.active));
+  // sender marked it gone, or it was taken off the list elsewhere): say so plainly instead of the plain button
+  const mem = remembered(), lost = !on && !busy && !just && mem !== null;
+  const why = offReason() ?? (status.data.devices.some((d) => d.endpoint === mem?.endpoint) ? `the phone no longer accepts them for ${NAME}` : OFF_REMOVED);
 
   return section(<>
     <p className="muted" style={{ fontSize: "var(--t-sm)", marginTop: 0 }}>{PUSH_NOTE}</p>
@@ -175,23 +180,23 @@ export function PushCard() {
     </fieldset>
     {cats.includes("order") && <p className="muted" style={{ fontSize: "var(--t-cap)" }} data-note="many-orders">{MANY_ORDERS}</p>}
     <label style={{ display: "flex", gap: "var(--sp-3)", alignItems: "center", minHeight: 44 }}>
-      <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> Quiet hours (safety still comes)
+      <input type="checkbox" checked={quiet} onChange={() => setQuiet((q) => !q)} disabled={busy} /> {quietLabel(cats)}
     </label>
     {quiet && <div style={{ display: "flex", gap: "var(--sp-3)", flexWrap: "wrap", margin: "var(--sp-1) 0 var(--sp-2)" }}>
       <label>From <input type="time" value={from} onChange={(e) => setFrom(e.target.value)} disabled={busy} /></label>
       <label>until <input type="time" value={until} onChange={(e) => setUntil(e.target.value)} disabled={busy} /></label>
-      <span className="muted" style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{QUIET_NOTE}</span>
+      <span className={times ? "loss" : "muted"} role={times ? "alert" : undefined} style={{ fontSize: "var(--t-cap)", flexBasis: "100%" }}>{times ?? QUIET_NOTE}</span>
     </div>}
     {lost && !denied && <p className="banner warn" role="alert" data-note="push-lost"><b>Notifications are off on this device.</b>{" "}
-      They were on, but {offReason() ?? `the phone no longer accepts them for ${NAME}`}. Nothing arrives here until you turn them on again.</p>}
+      They were on, but {why}. Nothing arrives here until you turn them on again.</p>}
     {denied ? <p className="loss" role="alert">{PUSH_DENIED}</p> : on ? (
       <div style={{ display: "flex", gap: "var(--sp-2)", flexWrap: "wrap" }}>
-        <button type="button" className="primary" disabled={busy} onClick={() => void save()}>Save</button>
+        <button type="button" className="primary" disabled={busy || !!times} onClick={() => void save()}>Save</button>
         <button type="button" disabled={busy} onClick={() => void test()}>Send test notification</button>
         <button type="button" disabled={busy} onClick={() => void turnOff()}>Turn off on this device</button>
       </div>
     ) : (
-      <button type="button" className="primary" disabled={busy || !cats.length} onClick={() => void turnOn()}>
+      <button type="button" className="primary" disabled={busy || !cats.length || !!times} onClick={() => void turnOn()}>
         {busy ? "Turning on…" : "Turn on for this device"}</button>
     )}
     {msg && <p className={msg.ok ? "gain" : "loss"} role={msg.ok ? "status" : "alert"}>{msg.text}</p>}
@@ -206,8 +211,8 @@ export function PushCard() {
               {svc.known ? <span className="muted">{` · via ${svc.name}`}</span>
                 : <span className="loss" role="note">{` · via ${svc.name}: not a browser's push service. If you did not add this device, remove it.`}</span>}
             </span>
-            {d.active && <button type="button" disabled={busy} onClick={() => void remove(d.endpoint)}
-              aria-label={`Remove ${d.device ?? "this device"}${d.endpoint === mine ? " (this one)" : ""}, via ${svc.name}`}>Remove</button>}
+            <button type="button" disabled={busy} onClick={() => void remove(d.endpoint)}
+              aria-label={`Remove ${d.device ?? "this device"}${d.endpoint === mine ? " (this one)" : ""}, via ${svc.name}`}>Remove</button>
           </li>;
         })}
       </ul>

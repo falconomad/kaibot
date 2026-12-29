@@ -33,7 +33,7 @@ describe("start a saved profile", () => {
     await doing(() => { btn("Start as the main run").click(); });
     await settle();
     expect(rec.save).not.toHaveBeenCalled();
-    expect(rec.newRun.mock.calls[0]).toEqual([5000, null, expect.any(String), 42]);
+    expect(rec.newRun.mock.calls[0]).toEqual([5000, null, expect.any(String), 42, "none"]);
   });
 
   // the answer may come after the page: the red Main run must not stay chosen because of that; nor may a choice be undone

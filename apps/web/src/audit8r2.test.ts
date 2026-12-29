@@ -10,7 +10,8 @@ import { heroView } from "./lib/safetycards";
 import { SAFETY_NET_TEXT, WATCHDOG_TEXT } from "./lib/safetyview";
 import { noDecisionFacts } from "./lib/statusrows";
 import { multiDayFrom } from "./lib/experiment";
-import { LABEL_TINY, tradingLine, tradingState } from "./lib/tradingstate";
+import { LABEL_TINY } from "./lib/marketsession";
+import { tradingLine, tradingState } from "./lib/tradingstate";
 
 const RUN = { id: 1, kind: "paper", status: "running", level: "balanced", amount_usd: 10_000 } as unknown as Run;
 /** New York time in December (EST). */
@@ -25,16 +26,16 @@ const NOON = ny("2026-12-23", "12:40");
 
 describe("W9-1: a decision already taken comes before the hold's line", () => {
   it("held prices: today's orders first, then what waits", () => {
-    expect(next(detail(DUE, {}, { data_late: HELD }), NOON)).toBe("Next: orders go out today at 15:50 ET; the decision after that waits for your check of the prices for Tue 22 Dec");
+    expect(next(detail(DUE, {}, { data_late: HELD }), NOON)).toBe("Next: any orders go out today at 15:50 ET; the decision after that waits for your check of the prices for Tue 22 Dec");
   });
   it("also when the rule says that its next decision waits, and with a second rule that has none", () => {
-    expect(next(detail(DUE, {}, { data_late: HELD }, { waiting: "the daily prices are held" }), NOON)).toMatch(/^Next: orders go out today at 15:50 ET;/);
+    expect(next(detail(DUE, {}, { data_late: HELD }, { waiting: "the daily prices are held" }), NOON)).toMatch(/^Next: any orders go out today at 15:50 ET;/);
     const d = detail(DUE, {}, { data_late: HELD }) as { multi_day: { rules: Record<string, unknown> } };
     d.multi_day.rules = { mom_12_1_band: { waiting: "held", standing: { state: "undecided" } }, ...d.multi_day.rules };
-    expect(next(d, NOON)).toMatch(/^Next: orders go out today at 15:50 ET;/);
+    expect(next(d, NOON)).toMatch(/^Next: any orders go out today at 15:50 ET;/);
   });
   it("late prices, and buys that are sent again", () => {
-    expect(next(detail(DUE, {}, { data_late: LATE }), NOON)).toBe("Next: orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 22 Dec");
+    expect(next(detail(DUE, {}, { data_late: LATE }), NOON)).toBe("Next: any orders go out today at 15:50 ET; the decision after that waits for the prices for Tue 22 Dec");
     expect(next(detail({ ...MET, state: "sent", short: [["APA", 10, 0]] }, {}, { data_late: HELD }), NOON)).toBe("Next: 1 short buy sent again today at 15:50 ET; the next decision waits for your check of the prices for Tue 22 Dec");
   });
   it("a block of the buys is still said", () => {
@@ -61,14 +62,14 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
     expect(tradingLine(s)).toBe(`Heads up — the next decision waits for ${what}`);
     expect([s.tone, s.needsYou, LABEL_TINY[s.kind]]).toEqual(["warn", false, "Heads up"]);
   });
-  it("in every calm state: the send window, the market filter, after the close, asleep", () => {
+  it("in every calm state: the send window, the market filter, after the close, off at night", () => {
     const late = { data_late: HELD }, wait = "the next decision waits for your check of the daily prices";
     expect(tradingLine(line(detail(DUE, {}, late), ny("2026-12-23", "15:52")))).toBe(`Heads up — orders are going out now; the daily prices wait for your check`);
-    expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — market filter off; ${wait}`);
+    expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — the market was weak at the last check; ${wait}`);
     expect(tradingLine(line(detail(MET, { state: "market_closed" }, late), ny("2026-12-23", "17:00")))).toBe(`Heads up — ${wait}`);
     const night = line(detail(MET, { state: "stopped" }, late), ny("2026-12-23", "22:00"), RUN, 9000);
     expect(night.kind).toBe("heads_up");
-    expect(night.reason).toMatch(/^asleep · starts .*; the next decision waits/);
+    expect(night.reason).toMatch(/^not running · market closed · must run before the next open; the next decision waits/);
   });
   it("a red state, a pause and an ended run keep their own words; without a hold nothing changes", () => {
     expect(line(detail(MET, { account_clean: false }, { data_late: HELD }), NOON).kind).toBe("selling_only");
@@ -76,9 +77,9 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
     expect(line(detail(MET, {}, { data_late: HELD, book: "ended" }), NOON).kind).toBe("selling_only");
     expect(tradingLine(line(detail(MET), NOON))).toBe("Running — nothing blocks new buys");
   });
-  it("Safety's card says it too, awake and asleep", () => {
+  it("Safety's card says it too, running and off at night", () => {
     for (const [d, now, chip, age] of [[detail(MET, {}, { data_late: HELD }), NOON, { live: true, asleep: false, sub: "" }, 5],
-      [detail(MET, { state: "stopped" }, { data_late: HELD }), ny("2026-12-23", "22:00"), { live: false, asleep: true, sub: "starts 13:45" }, 9000]] as const) {
+      [detail(MET, { state: "stopped" }, { data_late: HELD }), ny("2026-12-23", "22:00"), { live: false, asleep: true, sub: "market closed" }, 9000]] as const) {
       const hero = heroView({ run: RUN, chip, ts: line(d, now, RUN, age), beat: beat(d, now, age), lost: false, red: [], warn: [] });
       expect(hero).toMatchObject({ tone: "amber", title: "Heads up" });
       expect(hero.line).toContain("he next decision waits for your check of the daily prices.");
@@ -88,10 +89,10 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
 
 describe("W9-7: in the send window nothing is 'next … at 15:50'", () => {
   it("15:52: the orders go out now, with the end of the window", () => {
-    expect(next(detail(DUE), ny("2026-12-23", "15:49"))).toBe("Next: orders go out today at 15:50 ET");
-    expect(next(detail(DUE), ny("2026-12-23", "15:52"))).toBe("Next: orders go out now, until 15:57 ET");
-    expect(next(detail(DUE), ny("2026-12-23", "15:52"), { tz: "Europe/Berlin" })).toBe("Next: orders go out now, until 15:57 ET (21:57 your time)");
-    expect(next(detail({ ...DUE, fill_session: "2026-12-24" }), ny("2026-12-24", "12:52"))).toBe("Next: orders go out now, until 12:57 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:49"))).toBe("Next: any orders go out today at 15:50 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:52"))).toBe("Next: any orders go out now, until 15:57 ET");
+    expect(next(detail(DUE), ny("2026-12-23", "15:52"), { tz: "Europe/Berlin" })).toBe("Next: any orders go out now, until 15:57 ET (21:57 your time)");
+    expect(next(detail({ ...DUE, fill_session: "2026-12-24" }), ny("2026-12-24", "12:52"))).toBe("Next: any orders go out now, until 12:57 ET");
   });
 });
 

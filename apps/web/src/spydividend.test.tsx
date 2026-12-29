@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PotChart } from "./components/PotChart";
 import { SPY_PRICE_ONLY, isSpyExDividend, lastSpyExDividend, spyExDividend } from "./lib/spydividend";
+import { isTradingDay } from "./lib/sessions";
 import type { Curve } from "./lib/model";
 
 describe("SPY's ex-dividend days", () => {
@@ -15,6 +16,10 @@ describe("SPY's ex-dividend days", () => {
   it("a market holiday on that Friday moves it to the day before: Juneteenth 2026, Good Friday 2008", () => {
     expect(spyExDividend(2026, 6)).toBe("2026-06-18");
     expect(spyExDividend(2008, 3)).toBe("2008-03-20");
+  });
+  it("Juneteenth on a Saturday closes that Friday too (round 21); no year's day is one the market is closed", () => {
+    expect([2027, 2032, 2038].map((y) => spyExDividend(y, 6))).toEqual(["2027-06-17", "2032-06-17", "2038-06-17"]);
+    for (let y = 2022; y <= 2060; y++) for (const m of [3, 6, 9, 12]) expect(isTradingDay(spyExDividend(y, m)), `${y}-${m}`).toBe(true);
   });
   it("other days and months are not", () => {
     expect(isSpyExDividend("2026-12-18")).toBe(true);

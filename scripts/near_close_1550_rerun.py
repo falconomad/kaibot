@@ -68,7 +68,8 @@ SET = "near_close_1550"
 CONTROL_SEED = 127  # daily_report.report's seed
 EQUITY0 = 100_000.0  # run_daily's default pot, the control's too
 CONTROL_KEYS = ("kind", "runs", "sharpe_percentile", "cagr_percentile", "median", "matched",
-                "committed_exposure_gap_pts", "cost_model", "sharpe_p_value")  # as daily_report.report stores it (S6-4)
+                "committed_exposure_gap_pts", "cost_model", "sharpe_p_value",
+                "sharpe_percentile_copied_weights", "own_volatility")  # as daily_report.report stores it (S6-4)
 NOT_VENUE = ("cash_in_lieu", "delisted", "end_of_data", "protective_stop")  # ledger entries and stops, not orders
 
 
@@ -220,8 +221,12 @@ def main(argv: list[str] | None = None) -> dict:
     tag = f"{SET}_{RULE}_{LEVEL}_{universe}_{run_at.strftime('%Y%m%dT%H%M%S')}"
     window = [str(data.dates[i0]), str(data.dates[i1])]
     if trials_path is not None:
+        spy = np.asarray(data.spy_tr[i0:i1 + 1], dtype=float) if data.spy_tr is not None else np.array([np.nan])
+        if not np.isfinite(spy).all():
+            c = data.sig_unfilled_c[:, data.spy]
+            spy = c[i0:i1 + 1] / c[i0 - 1:i1] - 1
         # S6-6 (#1570): the rows go into the registry before any number is written
-        for label, (_, row) in runs.items():
+        for label, (r, row) in runs.items():
             trials_mod.append_verified(trials_path, {
                 "ts": run_at.isoformat(timespec="seconds"), "trial_id": f"{tag}_{label}", "strategy": RULE,
                 "variant": "engine_simbroker_near_close_1550", "label": f"engine {label}", "level": LEVEL,
@@ -231,6 +236,7 @@ def main(argv: list[str] | None = None) -> dict:
                            "exposure_pct": CAP},
                 "window": window,
                 "metrics": {"cagr_pct": row["cagr_pct"], "daily_sharpe_ann": row["sharpe"],
+                            trials_mod.ACTIVE_SHARPE: dr.active_sharpe_of(r.book, RULE, spy),
                             "max_drawdown_pct": row["max_drawdown_pct"], "net_return_pct": row["return_pct"]}})
     out = {"set": SET, "run_at": run_at.isoformat(timespec="seconds"), "code_sha": code_sha, "rule": RULE,
            "prereg_sha256": pre.sha256, "holdout": holdout.stamp(None),

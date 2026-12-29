@@ -22,7 +22,7 @@ export const EXPERIMENT = {
   confirm: (n: number) => `I confirm each of the first ${n} weekly order lists before they are sent.`,
   requested: `Your request is recorded, but nothing in ${NAME} runs a paper experiment yet. No order list will come and nothing is traded until that part is switched on; ${NAME} will say so here.`,
 };
-export const LISTS_INTRO = `A list or a theme picks which stocks a rule may buy. Nothing trades from a list: a rule that picks from it must first pass its test, and ${NAME} buys only after you confirm.`;
+export const LISTS_INTRO = `A list or a theme picks which stocks a rule may buy. Nothing trades from a list by itself: ${NAME} buys only after you start a rule that picks from it.`;
 export const THEMES_INTRO = "Tap one to see its stocks. Pick one or more and save them as your own list.";
 export const FILTERS_ON = "Every ticker must be tradable at the broker, trade enough each day, have a tight spread, cost $5 or more and have enough history. These cannot be switched off.";
 export const LIST_EDIT_NOTE = "A change here reaches a draft; a frozen rule keeps the list it was tested with.";

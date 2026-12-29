@@ -3,12 +3,14 @@
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { isCode, LOST_AUTHENTICATOR } from "@kaibot/shared/mfa";
-import { ABOUT, APP_LEAD, APP_SENT, MEMBER_WHY, MFA_LEAD, PHONE_NOTE, WELCOME, gateWords } from "@kaibot/shared/signinwords";
+import { ABOUT, APP_LEAD, APP_SENT, ENDED, type Ended, MFA_LEAD, PHONE_NOTE, gateWords } from "@kaibot/shared/signinwords";
 import { useAuth } from "../auth";
 import { useOnline } from "../net";
 import { T } from "../ui/Text";
 import { Act, Field, InPage, LineLink, Problem, Small, Title, WayIn } from "./Card";
 import { CodeEntry } from "./CodeEntry";
+import { LegalLinks } from "./Agreement";
+import { Member } from "./Member";
 import { codeDone, codeWaits } from "./step";
 
 /** The page for whoever is not inside (app/sign-in.tsx). */
@@ -16,10 +18,10 @@ export function SignIn() {
   const { state } = useAuth();
   if (state.kind === "member") return <WayIn glow={false}><Member name={state.name} /></WayIn>;
   if (state.kind === "notOwner") return <WayIn glow={false}><NotOwner {...state} /></WayIn>;
-  return <WayIn glow>{state.kind === "needsSecondFactor" ? <SecondFactor email={state.session.user.email} /> : <EmailForm set={state.kind !== "unconfigured"} />}</WayIn>;
+  return <WayIn glow>{state.kind === "needsSecondFactor" ? <SecondFactor email={state.session.user.email} /> : <EmailForm set={state.kind !== "unconfigured"} ended={state.kind === "signedOut" ? state.ended : null} />}</WayIn>;
 }
 
-function EmailForm({ set }: { set: boolean }) {
+function EmailForm({ set, ended }: { set: boolean; ended: Ended | null }) {
   const { sendCode } = useAuth();
   const [email, setEmail] = useState(""), [busy, setBusy] = useState(false), [sent, setSent] = useState(false), [err, setErr] = useState<string | null>(null);
   useEffect(() => { let on = true; void codeWaits().then((e) => { if (on && e) { setEmail((now) => now || e); setSent(true); } }); return () => { on = false; }; }, []);
@@ -44,12 +46,14 @@ function EmailForm({ set }: { set: boolean }) {
   return (
     <InPage>
       <Title>Sign in</Title>
+      {ended && <T accessibilityLiveRegion="polite">{ENDED[ended]}</T>}
       <T>{ABOUT}</T>
       <T tone="text2">{APP_LEAD}</T>
       <Field label="Email" value={email} onChangeText={setEmail} onSubmitEditing={() => void send()} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="emailAddress" returnKeyType="send" />
       {err && <Problem>{err}</Problem>}
       <Act primary label={busy ? "Sending…" : "Email me a code"} busy={busy} onPress={() => void send()} />
       <LineLink before="Got an invite?" link="Register with your code" onPress={() => router.push("/register")} />
+      <LegalLinks />
     </InPage>
   );
 }
@@ -87,17 +91,6 @@ function NotOwner({ failed, paused, error, retry }: { failed: boolean; paused: b
       <T tone="text2">{w.why}</T>
       {failed && <Act label="Try again" onPress={retry} />}
       {!w.offline && !w.unreachable && <Act label="Sign out" onPress={() => void signOut()} />}
-    </InPage>
-  );
-}
-
-function Member({ name }: { name: string | null }) {
-  const { signOut } = useAuth();
-  return (
-    <InPage logo={false}>
-      <Title>{WELCOME(name)}</Title>
-      <T tone="text2">{MEMBER_WHY}</T>
-      <Act label="Sign out" onPress={() => void signOut()} />
     </InPage>
   );
 }

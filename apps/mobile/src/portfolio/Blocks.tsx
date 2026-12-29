@@ -2,7 +2,7 @@
 // words come from lib/portfolioview.ts, which the web's page draws too.
 import { View } from "react-native";
 import type { Book } from "@kaibot/shared/book";
-import type { Unfilled } from "@kaibot/shared/engineevents";
+import type { Unfilled } from "@kaibot/shared/unfilled";
 import { type Experiment, experimentTag, findExperiment } from "@kaibot/shared/experiment";
 import { ruleName } from "@kaibot/shared/explain";
 import { day, pct, signedMoney } from "@kaibot/shared/fmt";
@@ -27,8 +27,8 @@ function Check({ label, text }: { label: string; text: string }) {
   );
 }
 /** Only what is wrong: Safety's rows "Stop orders" and "Records and broker" say both facts at all times. */
-export function BookChecks({ b, exits }: { b: Book; exits?: Record<string, string> }) {
-  const t = useTheme(), { stops, books } = bookCheckWords(b, exits);
+export function BookChecks({ b, exits, agree }: { b: Book; exits?: Record<string, string>; /** lib/usePortfolio booksAgree */ agree?: boolean }) {
+  const t = useTheme(), { stops, books } = bookCheckWords(b, exits, false, agree);
   if (stops.ok && books.ok) return null;
   return (
     <View testID="book-checks" accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ gap: t.space[2], paddingVertical: t.space[3], paddingHorizontal: t.space[4], borderRadius: t.radius.row, backgroundColor: t.c.surface2, borderWidth: 1, borderColor: t.c.fail }}>

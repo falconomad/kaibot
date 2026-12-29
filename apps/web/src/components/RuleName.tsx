@@ -1,6 +1,7 @@
 // A rule's name with its tag. Apart from States.tsx: only pages opened later show it, never the first load.
 import { STATUS_TAG, ruleName } from "../lib/rulenames";
-import { experimentView, ruleBadge, type Experiment } from "../lib/experiment";
+import { ruleBadge, type Experiment } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { ExperimentBadge, Whole } from "./Experiment";
 
 /** A rule's plain name, with "retired, switched off" (or "test only") as a tag when it applies. A rule the engine

@@ -7,19 +7,24 @@ import { caEvent } from "./corpactions";
 import { type DeadmanState, deadmanCheck } from "./deadman";
 import { ageS, haltResolved, haltText } from "./derive";
 import { engineVersion } from "./engine";
-import { type ShadowReview, shadowReviews } from "./engineevents";
+import { type ShadowReview, shadowReviews } from "./shadowreview";
+import { blockDetail } from "./blockdetail";
+import { engineBlock } from "./entryblock";
 import { engineWords } from "./enginewords";
 import { EVENT_LABELS } from "./eventNames";
-import { multiDayFrom } from "./experiment";
+import { type Before, causeText } from "./eventcause";
+import { holdsNothing, multiDayFrom } from "./experiment";
 import { commandText, ruleName } from "./explain";
 import { clock, dateEt, day } from "./fmt";
 import { type RowState, type ShadowFailing, haltFeedFrom, haltFeedView, shadowFailing, shadowFailingText } from "./haltfeed";
 import { clearedAt, clearedFrom, clockSkewText, commandEventText, dataLateText, haltClearedText, refusedPayloadText } from "./healthwords";
-import { nextAction, obj, rhythmOf } from "./nextaction";
-import { reconLine, reconcileFrom, unreadIn } from "./reconcile";
+import { date, nextAction, obj, rhythmOf } from "./nextaction";
+import { closeState, oneStock, reconLine, reconcileFrom, unreadIn } from "./reconcile";
 import { budgetText } from "./roomview";
+import { type Close, accountUnread, booksUnread } from "./accountread";
 import { type CheckState, accountCheck, guardCheck, stopsCheck } from "./safetychecks";
-import { type StopFacts, endLine, holdingsLine } from "./stopfacts";
+import { type StopFacts, heldNames, holdingsLine } from "./stopfacts";
+import { endLine } from "./stopwords";
 import { decisionHead, decisionText } from "./nextdecision";
 
 /** An age in words, for this page only (the dashboard shows no ages: stakeholder, 23 Nov 2026). Kept out of
@@ -35,7 +40,8 @@ export const PROC: Record<string, { name: string; what: string; staleS: number }
 
 /** #1334 c: a process's state in words ("market_closed" is "Market closed", as in the header); the code in the tooltip. */
 const PROC_STATE: Record<string, string> = { trading: "Running", managing: "Running", market_closed: "Market closed", idle: "Idle", starting: "Starting",
-  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking" };
+  error: "Error, retrying", preparing: "Loading price history", waiting: "Waiting", stopped: "Stopped", check: "Checking",
+  sending: "Sending orders", flattening: "Selling" };
 export const procState = (v: unknown) => (typeof v !== "string" || !v ? "—"
   : PROC_STATE[v] ?? v.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()));
 
@@ -70,8 +76,8 @@ export const KIND_TONE: Record<string, "blue" | "cyan" | "violet" | "mauve"> = {
 const FEED_WORD: Record<RowState, string> = { ok: "OK", problem: "Problem", unknown: "Not known", asleep: "Not in use" };
 
 /** One event in plain words. Halts name their kind; commands say what was asked. */
-export function eventText(e: Health["events"][number], labels: Record<string, string> = EV): string {
-  if (e.type === "halt" && typeof e.payload?.kind === "string") return `Halt: ${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
+export function eventText(e: Health["events"][number], labels: Record<string, string> = EV, before?: Before): string {
+  if (e.type === "halt" && typeof e.payload?.kind === "string") return `${holdsNothing(e.payload.kind) ? "" : "Halt: "}${haltText({ kind: e.payload.kind, reason: String(e.payload.reason ?? ""), ts: e.ts })}`;
   // by what they carry (lib/healthwords.ts): why a halt ended, the clock's start and end, a command waiting or refused
   if (e.type === "halt_cleared") return haltClearedText(e.payload);
   if (e.type === "clock_skew") return clockSkewText(e.payload);
@@ -81,6 +87,8 @@ export function eventText(e: Health["events"][number], labels: Record<string, st
     if (closed) return closed.length ? `Backup guard sold ${closed.join(", ")}` : `${NAME} was silent at the close: the backup guard sold nothing`;
   }
   if (e.type === "preopen_shadow_failing") return shadowFailingText(e.payload);
+  const cause = causeText(e, before); // R16-APP-2
+  if (cause) return cause.text;
   const cmd = commandEventText(e.type, e.payload);
   if (cmd) return cmd;
   if (e.type.startsWith("command_")) return `You asked to ${commandText(e.type.slice("command_".length))}`;
@@ -100,13 +108,14 @@ export function eventDetail(p: Record<string, unknown>) {
 /** One row of a check's details: a name, its value, and whether the value is a figure or in a gain or loss tone. */
 export interface Kv { k: string; v: string; tone?: "gain" | "loss" | "warn"; num?: boolean }
 export interface SafetyCheck { key: "engine" | "guard" | "deadman" | "account" | "stops" | "feed" | "books"; state: CheckState; name: string; line: string;
-  /** another word for the state than the state's own */ word?: string; /** the row's second line in the list, where its usual one is not true */ sub?: string;
+  /** another word for the state than the state's own */ word?: string; /** not reported in this minute (lib/safetychecks.ts busyBeat) */ busy?: boolean; /** the row's second line in the list, where its usual one is not true */ sub?: string;
   /** the sheet: its sentences, then its rows; "books" has its own form (ReconcileAccept) */ text: { t: string; muted?: boolean }[]; rows: Kv[] }
 
 /** The engine chip's fields this page reads (the shell's engineChip). */
 interface Chip { live: boolean; asleep: boolean; text: string; sub: string }
 
 export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; run: Run; stops: StopFacts; chip: Chip & Record<string, unknown>; /** the page cannot know what kaibo does now (W9-3) */ lost?: boolean;
+  /** the run's last comparison of a close (lib/shellstate.ts) */ close?: Close | null;
   /** the commands not carried out yet, as the status card has them (lib/safetypage.ts); without them the health answer's own */ pending?: readonly { kind: string }[] }) {
   const { h, run, stops, chip } = o, pending = o.pending ?? h.pending_commands;
   const engine = h.heartbeat.find((b) => b.process === "engine");
@@ -118,14 +127,14 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
   const dead = deadmanCheck(h.deadman, o.dm, clock);
   // W6-7 (#1581): ok / problem / not known / asleep, the engine's asleep rule for the backup guard too
   const guard = guardCheck({ beat: watchdog, ageS: watchdog ? ageS(watchdog.ts) : null, asleep: quiet, ageText: watchdog ? ageText(ageS(watchdog.ts)) : null, stateWord: procState });
-  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null });
+  const account = accountCheck({ beat: engine, ageS: beatTs ? ageS(beatTs) : null, asleep: quiet, at: beatTs ? clock(beatTs) : null, events: h.events });
   const md = multiDayFrom(engine?.detail ?? null);
   // what the stocks held really have at the broker, from the book (never "4 of 4 have one" for a rule without stops)
   const stop = stopsCheck(stops);
   // #1525 (D6-4, A6-4): the trade-halt list's health (heartbeat `halts`) and a news check that keeps failing
   const feed = haltFeedFrom(engine?.detail);
-  const feedView = feed ? haltFeedView(feed, chip.live) : null;
-  const recon = reconcileFrom(engine?.detail);
+  const feedView = feed ? haltFeedView(feed, chip.live, o.lost) : null;
+  const own = reconcileFrom(engine?.detail), recon = closeState(own, o.close, h.events) ?? own;
   const checks: SafetyCheck[] = [
     // W-3: the row says whether the engine runs (the chip's word). The heartbeat's raw `state` ("trading" is the
     // retired intraday entry window, whatever blocks buys) stays in the sheet, as the engine's own word.
@@ -133,35 +142,39 @@ export function safetyView(o: { h: Health; dm: DeadmanState | null | undefined; 
       line: !engine ? "never connected" : chip.asleep ? `${chip.text} · ${chip.sub}` : chip.text, text: [{ t: `${PROC.engine.what}.` }],
       rows: [{ k: "State", v: procState(d.state) }, ...(d.host ? [{ k: "Computer", v: shortHost(d.host) }] : []), { k: "Last check-in", v: beatTs ? ageText(ageS(beatTs)) : "never" }] },
     { key: "guard", state: guard.state, name: "Backup guard", line: guard.line, rows: [],
-      text: [{ t: WATCHDOG_TEXT }, ...(guard.state === "asleep" ? [{ t: `It runs on the same Mac as ${NAME} and sleeps with it outside market hours. That is expected.`, muted: true }] : [])] },
+      text: [{ t: WATCHDOG_TEXT }, ...(guard.state === "asleep" ? [{ t: `It runs on the same Mac as ${NAME} and is not running either. The market is closed, so nothing trades now. Both must run before the next open.`, muted: true }] : [])] },
     { key: "deadman", state: dead.ok ? "ok" : "problem", name: "Last-resort stop", line: dead.line,
       text: [{ t: SAFETY_NET_TEXT }, ...(dead.problems.length ? [{ t: `Not ready: ${dead.problems.join("; ")}.` }] : [])],
       rows: [{ k: "Paper keys", v: dead.keys, tone: o.dm?.keys.verdict === "ok" ? "gain" : "loss" },
         { k: "Schedules", v: `${(o.dm?.jobs ?? h.deadman.jobs).filter((j) => j.active).length} of 2 active` },
         { k: "Last check", v: dead.last ? `${dateEt(dead.last.start)} ${clock(dead.last.start)} · ${dead.last.status}` : "not run yet" }] },
-    { key: "account", state: account.state, name: "Paper account", line: account.line, rows: [],
-      text: [{ t: account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+    { key: "account", state: account.state, word: account.word, ...(account.busy ? { busy: true } : {}), name: "Paper account", line: account.line, rows: [],
+      text: [{ t: account.word ? blockDetail(engineBlock(d))! : account.state === "problem" ? `The paper account holds positions or orders ${NAME} didn't place. Buying stays off until it is clean.`
+        : accountUnread(d, h.events) ? `${NAME} could not read the paper account, so it buys nothing until it can. It tries again every minute while it runs. Sales still go out.`
         : account.state === "ok" ? `The paper account holds only what ${NAME} placed.`
         : `${NAME} checks this at every check-in. The page cannot tell what the account holds right now.` }] },
     ...(stop ? [{ key: "stops" as const, state: stop.state, word: stop.word, name: "Stop orders", line: stop.line, ...(stop.sub ? { sub: stop.sub } : {}), rows: [],
       text: [{ t: holdingsLine(stops, NAME) }, ...(stops.byDesign.length ? [{ t: endLine(stops) }] : [])] }] : []),
     ...(feedView ? [{ key: "feed" as const, state: feedView.state, word: FEED_WORD[feedView.state], name: "Trade-halt list", line: feedView.line, rows: [], text: feedView.body.map((t) => ({ t })) }] : []),
-    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
+    ...(recon ? [{ key: "books" as const, state: (recon.ok ? "ok" : !recon.close && (booksUnread(d) || oneStock(recon)) ? "unknown" : "problem") as CheckState, name: "Records and broker", line: reconLine(recon), rows: [], text: [] }] : []),
   ];
   // #1334 b: the live (not retired) multi-day rule's last decision and the next step (lib/nextaction.ts, the Home line)
   const rule = md?.rules.find((r) => !r.retired) ?? null;
-  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending }) : null;
-  const rhythm = rule ? rhythmOf(rule.rule, obj(obj(md!.raw.rules)?.[rule.rule])) : null;
-  const decision = rule ? {
+  // R3-APP-2: what this run decided, never the engine's note of an evening that is no decision day (`last_decision`)
+  const row = rule && obj(obj(md!.raw.rules)?.[rule.rule]), decided = date(obj(row?.standing)?.decided), last = decided ? `after the close of ${day(decided)}` : null;
+  const next = run.kind === "paper" ? nextAction({ run, detail: engine?.detail, engine: { live: chip.live, asleep: chip.asleep, journal: chip.journal === true, lost: o.lost === true }, events: h.events, pending, holds: heldNames(stops) }) : null;
+  const rhythm = rule ? rhythmOf(rule.rule, row) : null;
+  // R4-APP-6: the engine reports the decisions of the run that goes on; of a run that is over it says nothing, so no row
+  const decision = rule && ["scheduled", "running", "paused"].includes(run.status) ? {
     head: decisionHead(rhythm),
-    line: next ?? (rule.lastDecision ? `Last: after the close of ${day(rule.lastDecision)}` : "No decision yet"),
+    line: next ?? (last ? `Last: ${last}` : "No decision of this run is known yet"),
     text: decisionText(rule.rule, rhythm),
-    rows: [{ k: "Last decision", v: rule.lastDecision ? `after the close of ${day(rule.lastDecision)}` : "none yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
+    rows: [{ k: "Last decision", v: last ?? "none known of this run yet" }, ...(next ? [{ k: "Next", v: next.replace(/^Next: /, "") }] : [])] as Kv[],
   } : null;
   const recovered = h.events.filter((e) => e.type === "watchdog_recovered").map((e) => e.ts);
   const cleared = clearedFrom(h.events); // #483: a halt row stays on record after its halt was cleared
   return {
-    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon ? unreadIn(recon, h.events, run.id) : [], dead,
+    engine, beatTs, md, checks, decision, recon, /** stocks with an order not read yet (lib/reconcile unreadText) */ unread: recon && !recon.close ? unreadIn(recon, h.events, run.id) : [], dead,
     shadow: shadowReviews(md, mine) as ShadowReview[], failing: shadowFailing(mine) as ShadowFailing[],
     pending: pending.length ? `Waiting for ${NAME}: ${pending.map((c) => commandText(c.kind)).join(", ")}` : null,
     halts: h.halts.slice(0, 12).map((x: Halt) => ({ x, at: `${dateEt(x.ts)} ${clock(x.ts)}`, why: x.reason ? engineWords(x.reason) : null,
@@ -214,10 +227,10 @@ export function versionView(h: Health) {
 }
 
 /** One process of the engine's Mac, from its heartbeat. */
-export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }) {
+export function procView(h: { process: string; ts: string; detail?: Record<string, unknown> | null }, events?: Health["events"]) {
   const p = PROC[h.process] ?? { name: h.process, what: "", staleS: 120 };
   const age = ageS(h.ts), d = (h.detail ?? {}) as Record<string, unknown>;
   const ok = age <= p.staleS && d.state !== "stopped" && d.state !== "error";
   return { name: p.name, what: p.what, ok, stale: age > p.staleS, state: procState(d.state), code: typeof d.state === "string" ? d.state : null, age: ageText(age),
-    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
+    detail: `${d.code_sha ? `code version ${d.code_sha} · ` : ""}${d.host ? `host ${String(d.host).slice(0, 12)} · ` : ""}${accountUnread(d, events) ? "account not read · " : d.account_clean === false ? "account NOT clean · " : ""}${d.halted ? "entries halted · " : ""}${typeof d.engine_heartbeat_age_s === "number" ? `sees engine ${Math.round(d.engine_heartbeat_age_s)} s` : ""}` };
 }

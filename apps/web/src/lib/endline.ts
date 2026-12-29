@@ -4,8 +4,8 @@
 // The order: the engine's own book line (heartbeat multi_day.book_line, the figure that acts), then the experiment row
 // the engine sends for the run's level (retire_drawdown_pct), then the level's mirror of config/profiles.yaml
 // (lib/model BOOK_LEVELS). Never the retired day rules' run drawdown (LEVELS[...].runDd).
-import { type Experiment, experimentsFrom, multiDayFrom } from "./experiment";
-import type { Level, Run } from "./api";
+import { type Experiment, engineDetail, experimentsFrom, multiDayFrom, runExperiments } from "./experiment";
+import type { Heartbeat, Level, Run } from "./api";
 import { type Limits, levelPlan, runLimits } from "./derive";
 import { BOOK_LEVELS, LEVELS } from "./model";
 import { type BookLine, bookLine } from "./bookline";
@@ -35,13 +35,34 @@ export function runEndLine(detail: unknown, run: { id: number; level?: Level | n
 export function runEnd(overview: { heartbeat?: { process: string; detail?: unknown }[]; segments?: { level: Level; from_session: string }[] } | null | undefined,
   run: Run): EndLine | null {
   const detail = overview?.heartbeat?.find((h) => h.process === "engine")?.detail ?? null;
-  return runEndLine(detail, run, levelPlan(run, overview?.segments).current ?? run.level);
+  return runEndLine(detail, run, levelPlan(run, overview?.segments).current ?? run.level,
+    runExperiments(run, overview?.heartbeat as Heartbeat[] | undefined)); // R58-WEB-1: the check-in's limits are not an ended run's
+}
+
+/** R11-APP-2: the day's loss, in percent, at which the engine stops buying in this run (its check-in, multi_day.limits.daily_stop): a
+ *  Custom profile's own, or null when that is switched off. Undefined when the engine does not say it: then the level's holds. */
+function dayStop(overview: Parameters<typeof runEnd>[0], run: Run): number | null | undefined {
+  const md = multiDayFrom(engineDetail(overview?.heartbeat as Heartbeat[] | undefined))?.raw as { limits?: { daily_stop?: unknown } | null; book_line?: { run_id?: unknown } | null } | undefined;
+  const v = md?.limits?.daily_stop, of = md?.book_line?.run_id;
+  return typeof of === "number" && of !== run.id ? undefined : v === null || (typeof v === "number" && v > 0) ? v : undefined;
 }
 
 /** Home's "Below peak" meter and the risk strip: the engine's book line when it sent one, else the pot's fall from its
  *  peak (`dd`, from the dashboard's own curve) against the same end line. Null without a level or an end line. */
 export function meterLimits(overview: Parameters<typeof runEnd>[0], run: Run, dd: number): Limits | null {
-  const lv = run.level ? LEVELS[run.level] : null;
+  const at = run.level ? LEVELS[run.level] : null, own = dayStop(overview, run);
+  const lv = at && { stop: own === undefined ? at.stop : own, runDd: at.runDd };
   const end = runEnd(overview, run);
-  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct } : null), dd);
+  // R18-APP-2: after a restart the check-in of a run whose book ended has no book line, only the word that it ended
+  return runLimits(lv, end?.line ?? (end ? { drawdownPct: dd, endPct: end.pct, ended: bookOver(overview, run.id) } : null), dd);
+}
+
+/** The check-in's word that the book of run `id` has ended (`multi_day.book`). */
+function bookOver(overview: Parameters<typeof runEnd>[0], id: number): boolean {
+  const d = engineDetail(overview?.heartbeat as Heartbeat[] | undefined) as { run_id?: unknown } | null;
+  return multiDayFrom(d)?.bookEnded === true && (d?.run_id ?? id) === id;
+}
+/** R5-APP-2: the engine's word that this run reached its end line. The run then goes on without buying, so `status` does not say it. */
+export function runOver(overview: { heartbeat?: Heartbeat[] } | null | undefined, id: number | null): boolean {
+  return id !== null && (bookOver(overview, id) || bookLine(multiDayFrom(engineDetail(overview?.heartbeat))?.raw, id)?.ended === true);
 }

@@ -118,15 +118,16 @@ describe("S7-4: labels at their own size on a phone", () => {
   it("the stock sheet's price chart: own width, last price and average above it, a finger shows its day", () => {
     width = 350;
     const pts = S.map((session, i) => ({ session, close: 170 + i, avg: i > 2 ? 168 + i / 2 : null }));
-    act(() => root.render(<PriceChart pts={pts} mark={{ session: "2026-12-02", label: "Bought", price: 172 }} />));
+    act(() => root.render(<PriceChart pts={pts} mark={{ session: "2026-12-02", price: 172 }} />));
     expect(el.querySelector("svg")!.getAttribute("viewBox")).toBe("0 0 350 180");
-    expect(legend()).toContain("$179.00 now");
+    expect(legend()).toContain("$179.00 at the close on 11 Dec");
     expect(legend()).toContain("100-day avg $172.50");
     expect(svgText()).not.toContain("now");
-    expect(svgText()).toContain("Bought 2 Dec");
+    expect(svgText()).toContain("First bought 2 Dec");
     pointer(el.querySelector("svg")!, "pointerdown", 56);
     expect(el.querySelector("[data-readout] .chart-at")?.textContent).toBe("30 Nov");
-    expect(legend()).toContain("$170.00");
+    expect(el.querySelector(".chart-read")?.textContent).toContain("$170.00");
+    expect(legend()).toContain("$179.00 at the close on 11 Dec"); // still there, unseen: it holds the height
     pointer(el.querySelector("svg")!, "pointerup", 56);
     expect(el.querySelector("[data-readout]")).toBeNull();
   });

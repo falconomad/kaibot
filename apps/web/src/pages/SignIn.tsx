@@ -3,27 +3,31 @@ import { supa } from "../lib/api";
 import { Logo } from "../components/Logo";
 import { FROM_SIGNIN, useGlow } from "../lib/glow";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, takeAttempt } from "../lib/attempts";
-import { LOST_AUTHENTICATOR, cleanCode, isCode } from "../lib/mfa";
+import { LOST_AUTHENTICATOR, aalOf, isCode, isGone, needsCode, tryCode } from "../lib/mfa";
 import type { Session } from "../lib/supa";
 import { isStandalone } from "../pwa/standalone";
 import { LINK_PROBLEM_TEXT, linkProblem, withoutLinkParams } from "../lib/signinlink";
 import { lazyPage } from "../components/lazyPage";
-import { through } from "../lib/door";
+import { through, useCardTitle } from "../lib/door";
 import { useOnline } from "../components/Shell";
-import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
+import { ABOUT, APP_LEAD, APP_NOTE, APP_SENT, EMAIL_NEEDED, ENDED, type Ended, MFA_LEAD, NO_FACTOR, gateWords, looksLikeEmail } from "../lib/signinwords";
 import { codeError, plainError } from "../lib/errorwords";
 
 // #481: the installed app signs in with the code from the email; since M-3 (#1230) a browser tab offers it too. On demand.
 const CodeEntry = lazyPage(() => import("../pwa/CodeEntry"), (m) => m.default);
+// two small links must never cost the form: without their file (offline, a dropped request) there are none
+const LegalLinks = lazyPage(() => import("../components/LegalLinks").catch(() => ({ default: () => null })), (m) => m.default);
 /** M-3 (#1230): the link signs in only in the browser that asked for it (PKCE); a mail app may open it elsewhere. */
 const TAB_NOTE = "Open the link in this same browser, or type the code from the email here. A link opened in another browser or in your mail app can't sign you in.";
 
-export function SignIn() {
+/** `ended`: the server ended the session that was here. */
+export function SignIn({ ended }: { ended?: Ended | null }) {
   useGlow("signin");
   const app = isStandalone();
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [err, setErr] = useState("");
+  const title = useCardTitle(state === "sent");
   // A sign-in link that came back here without signing in (lib/signinlink.ts): said once, then taken off the address bar.
   const [problem] = useState(() => typeof location === "undefined" ? null : linkProblem(location));
   useEffect(() => {
@@ -56,13 +60,13 @@ export function SignIn() {
           <>
             {app ? (
               <>
-                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter the code from your email</h1>
+                <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Enter the code from your email</h1>
                 <p className="muted" style={{ margin: 0 }}>{APP_SENT(email)}</p>
                 <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{APP_NOTE}</p>
               </>
             ) : (
               <>
-                <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
+                <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Check your email</h1>
                 <p className="muted" style={{ margin: 0 }}>We sent a sign-in link and code to {email}. They work once and expire in an hour.</p>
                 <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>{TAB_NOTE}</p>
               </>
@@ -72,8 +76,9 @@ export function SignIn() {
           </>
         ) : (
           <>
-            <h1 style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
+            <h1 {...title} style={{ margin: 0, fontSize: "var(--t-lg)" }}>Sign in</h1>
             {problem && <p className="loss" style={{ margin: 0 }} role="alert" data-state="link-problem">{LINK_PROBLEM_TEXT[problem]}</p>}
+            {ended && <p style={{ margin: 0 }} role="status">{ENDED[ended]}</p>}
             <p style={{ margin: 0 }}>{ABOUT}</p>
             <p className="muted" style={{ margin: 0 }}>{app ? APP_LEAD
               : "We'll email you a one-time link and code; no password."}</p>
@@ -84,6 +89,7 @@ export function SignIn() {
             <p className="muted" style={{ margin: 0, fontSize: "var(--t-cap)" }}>Got an invite? <a href="/register">Register with your code</a>.</p>
           </>
         )}
+        <Suspense><LegalLinks /></Suspense>
       </form>
     </div>
   );
@@ -100,7 +106,8 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
     if (!failed) return;
     const again = () => retry();
     window.addEventListener("online", again);
-    return () => window.removeEventListener("online", again);
+    const id = setInterval(again, 15_000); // R3-APP-5: a dead spot often leaves the device "online", so that event never comes
+    return () => { window.removeEventListener("online", again); clearInterval(id); };
   }, [failed, retry]);
   return (
     <div className="center" role="main"><div className="card" data-state={offline ? "offline" : unreachable ? "db-unreachable" : undefined}>
@@ -118,23 +125,30 @@ export function NotOwner({ failed, retry, error, paused }: { failed: boolean; re
 export function MfaCode({ session }: { session: Session }) {
   useGlow("signin"); // still the way in
   const fromSession = (session.user.factors ?? []).filter((f) => f.factor_type === "totp" && f.status === "verified");
-  const [factorId, setFactorId] = useState<string | undefined>(fromSession[0]?.id);
+  const [ids, setIds] = useState(fromSession.map((f) => f.id));
   const [code, setCode] = useState("");
   const [state, setState] = useState<"idle" | "checking" | "error">("idle");
   const [err, setErr] = useState("");
-  // The account's factors as the server has them now (the session's copy is from when its token was issued).
-  useEffect(() => {
-    let live = true;
-    supa.auth.mfa.listFactors().then(({ data }) => { if (live && data?.totp[0]) setFactorId(data.totp[0].id); }, () => {});
-    return () => { live = false; };
-  }, []);
+  // The account's factors as the server has them now (the session's copy is from when its token was issued). R28-APP-2: none is
+  // left (removed elsewhere, or after a lost phone): a renewed session says so and the gate asks for no code. Once for each look;
+  // that no app was found is said only when it did not let this device in. True: it did, and the gate takes this card away.
+  const [looking, setLooking] = useState(true);
+  const look = async () => {
+    const { data } = await supa.auth.mfa.listFactors().catch(() => ({ data: null }));
+    if (data) setIds(data.totp.map((f) => f.id));
+    const s = data && !data.totp.length ? (await supa.auth.refreshSession().catch(() => null))?.data.session : null;
+    if (s && !needsCode(aalOf(s))) return true;
+    setLooking(false);
+    return false;
+  };
+  useEffect(() => { void look(); }, []);
 
   async function check(e: React.FormEvent) {
     e.preventDefault();
-    if (!factorId || !isCode(code)) return;
+    if (!ids.length || !isCode(code)) return;
     setState("checking");
-    const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code: cleanCode(code) });
-    if (error) { setErr(codeError(error)); setState("error"); setCode(""); }
+    const { error } = await tryCode(supa.auth.mfa, ids, code);
+    if (error) { if (isGone(error)) { setLooking(true); if (await look()) return; } setErr(codeError(error)); setState("error"); setCode(""); }
     // right: the button keeps "Checking…" until the gate takes this card away
   }
 
@@ -147,9 +161,9 @@ export function MfaCode({ session }: { session: Session }) {
         <label className="cap" htmlFor="mfa-code">6-digit code</label>
         <input id="mfa-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]*" maxLength={7} required
           value={code} onChange={(e) => setCode(e.target.value)} aria-describedby={state === "error" ? "mfa-err" : undefined} />
-        {state === "error" && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
-        {!factorId && <p className="loss" style={{ margin: 0 }} role="alert">{NO_FACTOR}</p>}
-        <button className="primary" disabled={state === "checking" || !factorId || !isCode(code)}>
+        {state === "error" && ids.length > 0 && <p id="mfa-err" className="loss" style={{ margin: 0 }} role="alert">{err}</p>}
+        {!ids.length && !looking && <p className="loss" style={{ margin: 0 }} role="alert">{NO_FACTOR}</p>}
+        <button className="primary" disabled={state === "checking" || !ids.length || !isCode(code)}>
           {state === "checking" ? "Checking…" : "Continue"}</button>
         <button type="button" onClick={() => supa.auth.signOut()}>Sign out</button>
         {/* W4-13 (#1227): the written way back in without the app */}

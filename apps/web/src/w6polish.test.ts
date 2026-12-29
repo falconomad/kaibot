@@ -20,7 +20,7 @@ describe("W6-12: what sign-out leaves on the device", () => {
 
 describe("W6-12: a level change the engine did not apply", () => {
   it("the receipt says so instead of 'sent' for ever", () => {
-    expect(receiptText("not_applied", "21:04", null)).toBe("Sent at 21:04, but not applied: kaibo took it off the queue without changing the level. Look at Safety's log, or try again.");
+    expect(receiptText("not_applied", "21:04", null)).toBe("Sent at 21:04, but the run is not at that level: kaibo refused it, or another change came after it. The level shown here counts. Choose again if you want another.");
   });
 });
 

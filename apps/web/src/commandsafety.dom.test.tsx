@@ -277,7 +277,7 @@ describe("the review of #2073", () => {
     expect(button(AGAIN)).toBeUndefined();
     await reload(); vi.restoreAllMocks(); later(121_000); await safety();
     await tap(button(AGAIN));
-    expect(q('[role="dialog"]')!.textContent).toMatch(/already sent at .*If a new run was started since, this ends that one\./);
+    expect(q('[role="dialog"]')!.textContent).toMatch(/already sent at .*This one is only for the run shown here: a run started since is not touched\./);
     await confirmSale();
     expect(kinds()).toEqual(["flatten_and_stop", "flatten_and_stop"]);
     expect(net.sent[1].idem).not.toBe(net.sent[0].idem);

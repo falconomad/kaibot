@@ -49,6 +49,7 @@ describe("the Home chart is readable with three flat sessions", () => {
   it("the caption while there are fewer than 5 sessions", () => {
     expect(chartCaption(3, 0.1613)).toBe("3 days so far · 16% invested, 84% cash");
     expect(chartCaption(1, null)).toBe("1 day so far");
+    expect(chartCaption(3, 0.1613, false, false, true)).toBe("3 days · 16% invested, 84% cash"); // the run ended (R1-WEBSITE-4)
     expect(chartCaption(0, 0.16)).toBeNull();
     const t = text(renderToStaticMarkup(<PotChart data={DATA} start={95000} compact caption={chartCaption(3, 0.1613)} />));
     expect(t).toContain("3 days so far · 16% invested, 84% cash");
@@ -81,8 +82,8 @@ describe("the Home chart is readable with three flat sessions", () => {
   });
   it("the fill fades from 34% at the line to 2% at the foot (COLOURS.md 5, approved 22 Dec 2026), never a flat block", () => {
     const html = renderToStaticMarkup(<PotChart data={DATA} start={95000} compact />);
-    expect(html).toMatch(/<linearGradient id="kb-potfill"[^>]*gradientUnits="userSpaceOnUse"/);
-    const m = /<linearGradient id="kb-potfill"[^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"/.exec(html)!;
+    expect(html).toMatch(/<linearGradient id="kb-potfill\w*"[^>]*gradientUnits="userSpaceOnUse"/);
+    const m = /<linearGradient id="kb-potfill\w*"[^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"/.exec(html)!;
     expect(Number(m[2])).toBeGreaterThan(Number(m[1]));
     expect(html).toMatch(/stop-opacity="0.34"(?:\/>|><\/stop>)<stop offset="1"[^>]*stop-opacity="0.02"/);
   });

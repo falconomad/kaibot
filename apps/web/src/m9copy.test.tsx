@@ -152,6 +152,10 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
     expect(n.skipped[1].text).toContain("it had no price at the last close");
     expect(planNotes(plans, carriesFrom([lateCarry()], 7), "2026-11-25")[0].text).toContain("They went out once");
     expect(skipText("no bar at the last close").again).toBe(true);
+    // R68-WEB-2: the next session has tried again: only the reason is left
+    const later = ev("multi_day_carry", { strategy: "trend_momentum", session: "2026-11-25", of: TUE, carried: [["NVDA", 4, 0]], skipped: {} }, "2026-11-25T20:50:07Z");
+    const left = (more: ReturnType<typeof ev>[]) => planNotes(plans, carriesFrom([...more, lateCarry({ NVDA: "sold since the decision" })], 7), "2026-11-25")[0].skipped[0].text;
+    expect([left([]), left([later])]).toEqual(["it was sold since the decision; it will try again next session until the rule's next decision", "it was sold since the decision"]);
   });
 
   it("on the page: the plan panel says it, above the orders", () => {
@@ -163,7 +167,7 @@ describe("a decision sent late (#518): from the multi_day_carry event's late_of"
       { key: ["book", 7], data: book }] });
     const t = text(html);
     expect(t).toContain("Sent late, at the close of Tue 24 Nov.");
-    expect(t).toContain("NVDA was left out: the market check is off");
+    expect(t).toContain("NVDA was left out: the market is weak");
     expect(t).not.toContain("late_of");
     expect(glitches(html)).toEqual([]);
   });

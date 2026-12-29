@@ -6,6 +6,7 @@ import { useState } from "react";
 import type { Run } from "../lib/api";
 import type { SeriesPoint } from "../lib/book";
 import { type Statement, download, monthWord, parseStatement } from "../lib/statement";
+import { runOver } from "../lib/useResults";
 import { DOWNLOAD_WORDS, monthSoFar, statementFiles, statementMonths, statementView, useStatement } from "../lib/useStatement";
 import { ErrorState } from "./States";
 import { ListCard, ListRow, SectionHead } from "./Cards";
@@ -28,7 +29,7 @@ export function DownloadCard({ run, series }: { run: Run; series: SeriesPoint[] 
   const q = useStatement(run, null), s = parseStatement(q.data);
   return (
     <section className="res-dl" aria-labelledby="dlc-h">
-      <SectionHead id="dlc-h" count={s ? monthSoFar(s) : undefined}>Download</SectionHead>
+      <SectionHead id="dlc-h" count={s ? monthSoFar(s, runOver(run)) : undefined}>Download</SectionHead>
       <ListCard>
         <ListRow icon={TONE_ICON.doc} tone="blue" title={DOWNLOAD_WORDS.open} sub={DOWNLOAD_WORDS.openSub} onPress={() => show("statement")} />
         <ListRow icon={TONE_ICON.download} tone="cyan" title={DOWNLOAD_WORDS.files} sub={DOWNLOAD_WORDS.filesSub} onPress={() => show("files")} />
@@ -56,15 +57,15 @@ export function DownloadBlock({ run, series }: { run: Run; series: SeriesPoint[]
             {statementMonths(s).map((m) => <option key={m} value={m}>{monthWord(m)}</option>)}
           </select>
         </label>
-        <StatementView s={s} />
+        <StatementView s={s} over={runOver(run)} />
       </>)}
       <Files run={run} series={series} s={s} />
     </section>
   );
 }
 
-export function StatementView({ s }: { s: Statement }) {
-  const v = statementView(s);
+export function StatementView({ s, over }: { s: Statement; over?: boolean }) {
+  const v = statementView(s, over);
   if (v.empty !== null) return <p className="muted res-note">{v.empty}</p>;
   return (
     <>

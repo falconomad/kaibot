@@ -94,7 +94,7 @@ describe("Sell everything confirmation", () => {
     expect(go.disabled).toBe(false);
     await doing(() => { go.click(); });
     expect(rec.command).toHaveBeenCalledTimes(1);
-    expect((rec.command.mock.calls[0] as unknown[]).slice(0, 2)).toEqual(["flatten_and_stop", undefined]);
+    expect((rec.command.mock.calls[0] as unknown[]).slice(0, 2)).toEqual(["flatten_and_stop", { expected_run: 1 }]);
   });
   it("Pause buying sends pause; its receipt says when it was sent", async () => {
     await mount(<Controls run={run} overview={emptyOverview(run)} />);
@@ -115,10 +115,10 @@ describe("Sell everything confirmation", () => {
     await activate(btn("Sell everything and end the run…")!);
     expect(document.body.textContent).not.toContain("Another run is on the screen now");
   });
-  it("while a new run waits for its start, the question says that the sale ends that one too", async () => {
+  it("while a new run waits for its start, the question says that the sale does not end that one", async () => {
     await mount(<Controls run={run} overview={{ ...emptyOverview(run), pending_commands: [{ kind: "new_run", ts: new Date().toISOString(), payload: {} }] }} />);
     await activate(btn("Sell everything and end the run…")!);
-    expect(q('[role="dialog"]')!.textContent).toContain("A new run is waiting to start: kaibo sells this run's stocks for it first. Sell everything waits behind it, so it then ends the new run too.");
+    expect(q('[role="dialog"]')!.textContent).toContain("A new run is waiting to start: kaibo sells this run's stocks for it first. Sell everything is only for this run, so the new run still starts. To end that one too, press it again once it is shown here.");
     expect(btn("Sell everything and end the run")!.disabled).toBe(false); // #1974: it can always be sent
   });
   it("the second tap of a double tap does not reach the sheet's own buttons", async () => {

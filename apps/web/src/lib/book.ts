@@ -11,9 +11,11 @@
 // either: it comes from the paper account (api/marks.ts, lib/marks.ts), and only while the account holds exactly this
 // book. Every field is untrusted jsonb and read through the parsers below.
 import type { Daily, LedgerPos, Overview, Run } from "./api";
+import { type Told, parseTold } from "./accountread";
 import { exitOf } from "./exits";
 import type { Curve } from "./model";
-import { dateWord } from "./fmt";
+import { dateWord, etDay } from "./fmt";
+import { addDays, tradingDayFrom } from "./nyse";
 
 export interface BookPosition {
   rule: string; symbol: string; qty: number; avgCost: number;
@@ -38,7 +40,12 @@ export interface Book {
   gross: number | null; overnight: number | null;
   byRule: { rule: string; value: number; share: number }[];
   positions: BookPosition[];
-  reconciled: { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[] } | null;
+  /** R29-APP-2 (kb_book 0132, only of a run that has one): what spin-offs up to this close took of the parent's cost; read by lib/results */
+  spinOffs?: unknown;
+  /** R5-APP-1 (heldBook): what changed after this close, from the engine's row of `ts`. `open`: orders were under way then;
+   *  `close`: the pot at the booked close, which the day's change is against */
+  now?: { ts: string; open: boolean; close: number | null; sold: string[]; bought: BookPosition[]; resized: string[] };
+  reconciled: { ok: boolean; ts: string | null; cashDiff: number | null; diffs: { symbol: string; ledger: number | null; broker: number | null }[]; /** what is left of the newest difference of a close (lib/accountread.ts) */ told?: Told | null } | null;
 }
 /** `exposure` (#719): the share of the pot invested at that close, kb_equity_series `gross` (invested / the venue's
  *  equity, as the ledger writes it), else invested / close_equity; absent when neither is sent. */
@@ -50,6 +57,7 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const str = (v: unknown, max = 40) => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null);
+const fin = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const STOP_STATES = ["resting", "missing", "re-arming"] as const;
 
 export function parseBook(raw: unknown, runId = 0): Book {
@@ -80,10 +88,54 @@ export function parseBook(raw: unknown, runId = 0): Book {
       const o = obj(b), rule = str(o?.rule, 80), value = num(o?.value);
       return o && rule && value !== null ? [{ rule, value, share: num(o.share) ?? 0 }] : [];
     }),
-    positions,
+    positions, spinOffs: r.spin_offs,
     reconciled: rec && typeof rec.ok === "boolean"
-      ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker) } : null,
+      ? { ok: rec.ok, ts: str(rec.ts), cashDiff: num(rec.cash_diff), diffs: diffs.filter((d) => d.ledger !== d.broker), ...(rec.difference ? { told: parseTold(rec.difference) } : {}) } : null,
   };
+}
+
+interface MinutePos { rule: string; symbol: string; qty: number; mark: number; avgCost: number | null }
+/** `ledger.multi_day` -> its holdings, or null when it is absent, of another version, or not what the engine writes. */
+export function parseMinuteBook(raw: unknown): { settling: string[]; positions: MinutePos[]; invested: number } | null {
+  const r = raw as { v?: unknown; settling?: unknown; positions?: unknown; invested?: unknown } | null;
+  if (!r || typeof r !== "object" || r.v !== 1 || !Array.isArray(r.positions) || !Array.isArray(r.settling)) return null;
+  const positions: MinutePos[] = [];
+  for (const p of r.positions.slice(0, 600) as ({ rule?: unknown; symbol?: unknown; qty?: unknown; mark?: unknown; avg_cost?: unknown } | null)[]) {
+    if (!p || typeof p.rule !== "string" || typeof p.symbol !== "string" || !fin(p.qty) || !fin(p.mark) || p.mark <= 0) return null;
+    positions.push({ rule: p.rule, symbol: p.symbol, qty: p.qty, mark: p.mark, avgCost: fin(p.avg_cost) ? p.avg_cost : null });
+  }
+  return { settling: r.settling.filter((s): s is string => typeof s === "string"), positions, invested: fin(r.invested) ? r.invested : positions.reduce((a, p) => a + p.qty * p.mark, 0) };
+}
+
+/** R5-APP-1: the book as held now. kb_book is the last booked close; the engine's minute row (kb_overview `ledger`), once it
+ *  is of a later day, lists what the run holds. Where the two differ the row counts, until that day's close is booked:
+ *  - `positions`: the book's stocks that the row still lists, with the row's shares and cost;
+ *  - `now`: what the row lists besides them (`bought`: it has no sector, sell reading or stop state, so it is named and
+ *    counted, and gets its row at the close), what it lists no more (`sold`), and whose shares changed (`resized`);
+ *  - `equity` is the row's pot, `invested` the row's, `cash` the rest of that pot: they always add up.
+ *  The same object comes back where nothing differs. Every page's holdings, and the pot, go through this; what is worked out
+ *  of closes alone (Results, Activity's plans), and a sentence that says "at the last close", reads the book itself. */
+export function heldBook<T extends Book | null | undefined>(b: T, l: Overview["ledger"] | undefined): T {
+  const m = b?.session && !b.now && l && etDay(new Date(l.ts)) > b.session ? parseMinuteBook(l.multi_day) : null;
+  if (!b || !l || !m) return b;
+  const at = (list: { rule: string; symbol: string }[], p: { rule: string; symbol: string }) => list.findIndex((x) => x.rule === p.rule && x.symbol === p.symbol);
+  const rows = m.positions.filter((x) => x.qty > 0), sold: string[] = [], resized: string[] = [];
+  const positions = b.positions.flatMap((p) => {
+    const x = rows[at(rows, p)];
+    if (!x) { sold.push(p.symbol); return []; }
+    if (Math.abs(x.qty - p.qty) < 1e-6) return p;
+    const avgCost = x.avgCost ?? p.avgCost;
+    // a split leaves what the holding cost as it was: nothing was traded, and the close's mark is in the old shares. A sale of
+    // 1 of 400 leaves nearly as much, but not another cost for each share
+    if (Math.abs(x.qty * avgCost - p.qty * p.avgCost) < p.qty * p.avgCost / 200 && Math.abs(avgCost / p.avgCost - 1) > 0.001) return { ...p, qty: x.qty, avgCost, mark: p.mark * p.qty / x.qty };
+    resized.push(p.symbol);
+    return { ...p, qty: x.qty, avgCost };
+  });
+  const bought = rows.filter((x) => at(b.positions, x) < 0).map((x) => ({ ...x, avgCost: x.avgCost ?? x.mark, priced: true, opened: null, dividends: 0, stop: null }));
+  if (!sold.length && !bought.length && positions.every((p, i) => p === b.positions[i])) return b;
+  const pot = Math.min(l.equity_venue, l.equity_shadow);
+  return { ...b, positions, invested: m.invested, cash: pot - m.invested, equity: pot, equityReported: pot,
+    now: { ts: l.ts, open: m.settling.length > 0, close: b.equityReported ?? b.equity, sold, bought, resized } };
 }
 
 export function parseSeries(raw: unknown): SeriesPoint[] {
@@ -94,6 +146,18 @@ export function parseSeries(raw: unknown): SeriesPoint[] {
     const e = gross !== null ? gross : inv !== null && eq > 0 ? inv / eq : null;
     return [{ session, closeEquity: eq, marked: o.marked === true, ...(e !== null && e >= 0 ? { exposure: e } : {}) }];
   });
+}
+
+/** R7-APP-4: a price so far from the close before it that it is most likely in the shares after a split (2 for 1 and more, 3 for
+ *  2, or the other way round), which the book has not taken in yet: shares times that price is no value. */
+export const splitLike = (price: number, close: number) => { const r = price / close; return r < 0.55 || r > 1.8 || Math.abs(r * 1.5 - 1) < 0.05; };
+
+/** R7-APP-1: the pot by day up to the book's close. The two are read one after the other; a book of a later session adds its own
+ *  close, so that the line, the pot and "today" are of one moment. */
+export function upToClose(series: SeriesPoint[], b: Book | null | undefined): SeriesPoint[] {
+  const close = b?.equityReported ?? b?.equity ?? null;
+  if (!b?.session || close === null || b.session <= (series.at(-1)?.session ?? "")) return series;
+  return [...series, { session: b.session, closeEquity: close, marked: true, ...(b.gross !== null ? { exposure: b.gross } : {}) }];
 }
 
 /** The pot line marked to market (close_equity) next to SPY from the same start (daily_result spy_ret).
@@ -201,14 +265,17 @@ export function bookTotals(b: Book) {
 
 // ---------------------------------------------------------------- the pot now (Home hero, header meters, chart's end)
 
-const etDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
 const sessionDay = (s: string) => dateWord(s); // #1328
+
+/** R49-WEB-2: the words for a change from the close of `from` to `day`: `one` ("today") only when no trading day lies between.
+ *  After a session without a booked close (the engine was off) it is the change of several days. */
+export const sinceLabel = (from: string, day: string, one = "today") => (tradingDayFrom(addDays(from, 1)) < day ? `since ${sessionDay(from)}` : one);
 
 export interface PotNow {
   pot: number;
   /** The day's change; null until the book has been read: without its last close the whole run's gain would pass for today's. */
   dayPnl: number | null; dayPct: number | null;
-  /** "today", or "on Wed, Nov 18" when the change shown is the last session's (before the next session starts). */
+  /** "today", "since Fri 18 Dec" after a session without a booked close, or "on Wed, Nov 18" when the change shown is the last session's (before the next session starts). */
   dayLabel: string; today: boolean;
   /** The intraday ledger's positions (today's only). */
   positions: Record<string, LedgerPos>;
@@ -234,10 +301,13 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
   const before = run.amount_usd + daily.filter((d) => d.session < today).reduce((a, d) => a + d.pnl, 0);
   const closedAll = run.amount_usd + daily.reduce((a, d) => a + d.pnl, 0);
   const l = o?.ledger;
-  const fresh = !!l && etDay(new Date(l.ts)) === today;
-  const positions = fresh ? l!.positions : {};
+  book = heldBook(book, l);
+  const day = l ? etDay(new Date(l.ts)) : today, isNow = day === today;
+  // R5-APP-1: what was traded since the close is only in the row: it stands until its day's close is booked, also after its day
+  const fresh = !!l && (isNow || !!book?.now);
+  const positions = fresh && isNow ? l!.positions : {};
   const ledgerPot = fresh ? Math.min(l!.equity_venue, l!.equity_shadow) : closedAll;
-  const close = book?.session ? book.equityReported ?? book.equity : null;
+  const close = book?.now ? book.now.close : book?.session ? book.equityReported ?? book.equity : null;
   if (close === null || close === undefined || !book?.session) {
     const dayStart = fresh ? before : ledgerPot;
     const d = book ? ledgerPot - dayStart : null;
@@ -248,12 +318,15 @@ export function potNow(run: Pick<Run, "amount_usd">, o: Pick<Overview, "daily" |
     // in the session: the engine's minute ledger is the whole run marked live (its start equity is the last ledger
     // close, multi-day sleeves at the latest price: engine/core.py equity_now), so today = it less the last close
     const d = ledgerPot - close;
-    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: "today", today: true, positions, source: "book",
+    return { pot: ledgerPot, dayPnl: d, dayPct: close ? (d / close) * 100 : 0, dayLabel: sinceLabel(book.session, day, isNow ? "today" : `on ${sessionDay(day)}`), today: isNow, positions, source: "book",
       from: { kind: "engine", ts: l!.ts } };
   }
-  const prior = (series ?? []).filter((p) => p.session < book.session!).at(-1)?.closeEquity ?? book.prevClose ?? run.amount_usd;
+  // R7-APP-1: a series read more than one close before the book lacks the close before it: then the book's own
+  const known = (series ?? []).filter((p) => p.session < book.session!).at(-1);
+  const old = !!known && !series!.some((p) => p.session === book.session) && tradingDayFrom(addDays(known.session, 1)) < book.session;
+  const prior = (old ? book.prevClose : null) ?? known?.closeEquity ?? book.prevClose ?? run.amount_usd;
   const d = close - prior;
-  const isToday = book.session >= today;
-  return { pot: close, dayPnl: d, dayPct: prior ? (d / prior) * 100 : 0, dayLabel: isToday ? "today" : `on ${sessionDay(book.session)}`,
+  const isToday = book.session >= today, one = isToday ? "today" : `on ${sessionDay(book.session)}`;
+  return { pot: close, dayPnl: d, dayPct: prior ? (d / prior) * 100 : 0, dayLabel: known && !old ? sinceLabel(known.session, book.session, one) : one,
     today: isToday, positions, source: "book", from: { kind: "close", session: book.session } };
 }

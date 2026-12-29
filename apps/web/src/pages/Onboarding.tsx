@@ -4,8 +4,8 @@
 // this build. With no profiles on the server yet (migration 0103 not applied) the picker is read-only apart from
 // kaibo default, which starts as runs did before profiles.
 import { Back } from "../components/Back";
-import { useState, type ReactNode } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Logo } from "../components/Logo";
 import { useGlow } from "../lib/glow";
 import { BRAND } from "../brand/brand";
@@ -14,6 +14,7 @@ import { isLazyRoute } from "../routes";
 import { PICKER_WORDS } from "../profiles/cards";
 import { ProfilePicker } from "../profiles/Picker";
 import { DefaultSheet } from "../profiles/DefaultSheet";
+import { useFirstRun } from "../profiles/useFirstRun";
 import { useProfileStart, type ProfileStart } from "../profiles/useStart";
 import { LevelPage } from "../profiles/LevelPage";
 import type { ProfileKind } from "../profiles/types";
@@ -33,10 +34,11 @@ export const KIND_PAGES: Partial<Record<ProfileKind, KindPage>> = {
 export function Onboarding() {
   useGlow("start");
   const nav = useNavigate();
-  const s = useProfileStart(() => nav("/"));
+  const s = useProfileStart(() => nav("/")), started = useFirstRun(s, () => nav("/", { replace: true }));
   const [kind, setKind] = useState<ProfileKind>("default");
   const [sheet, setSheet] = useState(false);
-  const [page, setPage] = useState<ProfileKind | null>(null);
+  // the page of a kind is in the address, so the browser's Back leaves it for the cards, not the whole start
+  const here = useLocation(), kindOf = useSearchParams()[0].get("kind"), asked = kindOf === "guided" || kindOf === "flexible" ? kindOf : null, fromCards = (here.state as { cards?: boolean } | null)?.cards === true;
   const first = s.runs.data !== undefined && s.runs.data.length === 0;
   const customReady = isLazyRoute(CUSTOM_PATH);
 
@@ -47,28 +49,44 @@ export function Onboarding() {
     if (!customReady) unavailable.custom = SOON;
   }
 
+  // two clicks in one moment (before the next page is drawn) are one step; any page that came sets it free
+  const left = useRef(false);
+  useEffect(() => { left.current = false; }, [here.key]);
   const next = () => {
-    if (unavailable[kind]) return;
-    if (kind === "default") setSheet(true);
-    else if (kind === "custom") nav(CUSTOM_PATH);
-    else setPage(kind);
+    if (unavailable[kind] || left.current) return;
+    if (kind === "default") { setSheet(true); return; }
+    left.current = true;
+    if (kind === "custom") nav(CUSTOM_PATH);
+    else nav(`?kind=${kind}`, { state: { cards: true } });
   };
-  const kindPage = page ? KIND_PAGES[page] : undefined;
+  const kindPage = asked && !started.queued && !unavailable[asked] ? KIND_PAGES[asked] : undefined, open = kindPage ? asked : null;
+  // a screen reader hears the title of the page that came
+  const main = useRef<HTMLElement>(null), was = useRef(open);
+  useEffect(() => {
+    if (was.current === open) return;
+    was.current = open;
+    window.scrollTo?.(0, 0);
+    const h = main.current?.querySelector("h1");
+    if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
+  }, [open]);
 
   return (
     <div className="shell">
       <header className="top">
         <div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill">PAPER</span></div>
       </header>
-      <main className="pf-main">
-        {s.runs.isPending || s.caps.isPending ? <PickerSkeleton />
+      <main className="pf-main" ref={main}>
+        {s.runs.isPending || started.unread || (s.caps.isPending && !started.queued) ? <PickerSkeleton />
+          : started.queued ? <section className="card pf-queued" role="status">
+            <h1 className="pf-h1">{started.queued.title}</h1><p>{started.queued.sent}</p><p>{started.queued.text}</p><p className="pf-cap">{started.queued.then}</p></section>
           : s.runs.isError ? <ErrorState what="Your runs" error={s.runs.error} retry={() => { void s.runs.refetch(); }} />
           : s.caps.isError ? <ErrorState what="The profiles" error={s.caps.error} retry={() => { void s.caps.refetch(); }} />
-          : kindPage ? kindPage(s, () => setPage(null))
+          : kindPage ? kindPage(s, () => (fromCards ? nav(-1) : nav("/start", { replace: true })))
           : <>
             {first ? <h1 id="pf-h" className="pf-h1">{PICKER_WORDS.first}</h1>
               : <Back onClick={() => nav(-1)} label="Cancel" name="Cancel"><h1 id="pf-h" className="pf-h1">{PICKER_WORDS.more}</h1></Back>}
             <p className="pf-lead">{first ? `${PICKER_WORDS.more} ` : ""}{PICKER_WORDS.lead}</p>
+            {started.note && <p role="status">{started.note}</p>}
             {!s.profilesLive && <p className="pf-cap" role="note">{PICKER_WORDS.notLive}</p>}
             <ProfilePicker selected={kind} onSelect={setKind} unavailable={unavailable} labelledBy="pf-h" />
             <div className="pf-next">

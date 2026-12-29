@@ -25,7 +25,7 @@ STATUS = {"halt": r"Sell(ing)? only|Halted", "sell only": r"Sell(ing)? only", "p
           "night": r"Not running|Off"}
 # what says the status where the strip is quiet: the red notice (a phone's halt bar, a tablet's risk strip) and Safety's card
 NOTICE = r"halted buying"
-CARD = {"halt": r"^Halted$", "sell only": r"^No new buys$", "paused": r"^Buying paused$", "nets off": r"^Running$", "night": r"is off while the market is closed"}
+CARD = {"halt": r"^Halted$", "sell only": r"^No new buys$", "paused": r"^Buying paused$", "nets off": r"^Running$", "night": r"must run before the next open"}
 MARKET = r"^(Market open|After hours)$"
 NETS = ["market_filter", "run_end_pct", "max_name_pct", "max_sector_pct"]
 
@@ -46,7 +46,7 @@ class StateMock(mock_data.Mock):
         rows = super().heartbeat()
         if self.state != "halt":
             block = ("reducing_only", "data_check") if self.state == "sell only" else ("reducing_only", "paused") if self.state == "paused" else ("active", None)
-            if self.state == "night":  # the Mac sleeps: the last heartbeat is hours old
+            if self.state == "night":  # the engine is off: the last heartbeat is hours old
                 rows[0]["ts"] = mock_data.iso(self.now - dt.timedelta(hours=3))
             rows[0]["detail"].update(halted=False, lease="ok", trading_state=block[0], entry_block=block[1])
         return rows

@@ -11,7 +11,8 @@ export const KIND_TITLE: Record<ProfileKind, string> = { default: `${NAME} defau
 
 export interface RunFacts { kind: ProfileKind; chip: string; netsOff: string[]; filterOff: boolean; profileId: number | null }
 
-/** The chip and the badges of a run, from its kb_run_profile answer (null or missing: kaibo default, nets on). */
+/** The chip and the badges of a run, from its kb_run_profile answer. `profile: null`, or null from an older server: kaibo
+ *  default, nets on. `undefined`: not read (yet), so no profile is named: the chip is "". */
 export const levelName = (l: unknown) => (l === "conservative" ? "Steady" : l === "aggressive" ? "Hunter" : l === "balanced" ? "Balanced" : null);
 export const kindChip = (kind: ProfileKind, level: unknown) => (kind === "guided" && levelName(level) ? `Guided · ${levelName(level)}` : KIND_TITLE[kind]);
 
@@ -19,9 +20,12 @@ export function runFacts(_run: Run, rp: RunProfile | null | undefined): RunFacts
   const p = rp?.profile ?? null;
   const kind: ProfileKind = p?.kind ?? "default";
   const level = p?.current.settings.level ?? p?.current.effective?.level ?? null; // settings are sparse: a level never set is in `effective`
-  return { kind, chip: kindChip(kind, level),
+  return { kind, chip: rp === undefined ? "" : kindChip(kind, level),
     netsOff: p ? p.current.nets_off : [], filterOff: p ? p.current.market_filter_off : false, profileId: p?.id ?? null };
 }
+
+/** A run's profile and state in one line: "Guided · Hunter · ended"; without the part that is not known. */
+export const chipLine = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
 
 export function useRunProfile(runId: number | null | undefined, enabled = true) {
   return useQuery({ queryKey: PK.run(runId ?? 0), queryFn: () => profilesRpc.runProfile(runId!), enabled: enabled && !!runId,

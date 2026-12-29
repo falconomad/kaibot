@@ -22,7 +22,7 @@ test("Pause buying sends `pause` once with one key, and says it was sent", async
   await show();
   await press("Pause buying");
   await waitFor(() => expect(command).toHaveBeenCalledTimes(1));
-  expect(command).toHaveBeenCalledWith("pause", undefined, expect.stringMatching(/^[0-9a-f-]{32,36}$/));
+  expect(command).toHaveBeenCalledWith("pause", { expected_run: RUN.id }, expect.stringMatching(/^[0-9a-f-]{32,36}$/));
   expect(await screen.findByText(/^Pause sent \d\d:\d\d/)).toBeTruthy();
 });
 
@@ -86,10 +86,10 @@ test("another run comes on the screen: the question closes with a sentence, noth
   expect(screen.getByText(/^Another run is on the screen now \(Paper 9\), so the question was closed\. Nothing was sent\./)).toBeTruthy();
   expect(command).not.toHaveBeenCalled();
 });
-test("while a new run waits for its start, the question says that the sale ends that one too", async () => {
+test("while a new run waits for its start, the question says that the sale does not end that one", async () => {
   await draw(<Controls run={RUN} overview={overview({ pending_commands: [{ kind: "new_run", ts: new Date().toISOString(), payload: {} }] as never })} />, { frame: makeFrame() });
   await press("Sell everything and end the run…");
-  expect(screen.getByText(/^A new run is waiting to start: .* so it then ends the new run too\.$/)).toBeTruthy();
+  expect(screen.getByText(/^A new run is waiting to start: .* is only for this run, so the new run still starts\. To end that one too, press it again once it is shown here\.$/)).toBeTruthy();
   expect(screen.getByTestId("sell-confirm")).toBeEnabled();
 });
 test("a sheet's buttons take no touch in its first moment", async () => {

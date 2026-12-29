@@ -698,6 +698,7 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
         print("NOT MARKED COMPLETE: " + data_alarms.hold_line(hold), flush=True)
         return data_alarms.HOLD_EXIT if full_run(a) else 0
     if full_run(a):  # #848: every key of the store's list is through `through`: the live loader may decide on it
+        check_splits(root)
         db.write_complete(root, through, now, len(reqs), cov, db.store_fingerprint(root)["sha256"])
         print(f"Fetch complete through {through} ({db.complete_path(root)}): {cov['holding']} of {cov['live']} live "
               f"keys hold {cov['session']}" + ("; recorded without it: " + ", ".join(
@@ -705,6 +706,21 @@ def download(a: argparse.Namespace, api, reqs: list[db.Request], root: Path, now
               + ("; older bars withdrawn by Alpaca, kept as stored: " + ", ".join(
                   f"{m['key']} ({m['reason']})" for m in cov["kept"]) if cov["kept"] else "") + ".", flush=True)
     return 0
+
+
+def check_splits(root: Path) -> None:
+    """R1-QUANT-3 (audit loop): this fetch's own split check, before the marker lets the live loader decide. A check
+    that fails never holds the marker back: the loader then reads the last check's verdicts, as before."""
+    from kaibot.ingest.daily_check import save_adjustment
+    from kaibot.ingest.daily_store import DailyStore
+
+    try:
+        verdicts, _ = save_adjustment(DailyStore(root))
+    except Exception as e:  # noqa: BLE001 - whatever it is, it must not stop trading
+        print(f"WARNING: the split check of these prices failed ({type(e).__name__}: {str(e)[:200]}). The store is "
+              "marked complete all the same; decisions use the last check that worked. Tell the Data team.", flush=True)
+        return
+    print(f"Split check of these prices done: {len(verdicts)} keys.", flush=True)
 
 
 def write_end_outcomes(root: Path, now: datetime) -> int | None:

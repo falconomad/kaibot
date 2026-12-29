@@ -4,12 +4,13 @@ import { NAME } from "../brand/brand";
 import type { Halt, TapeItem } from "./api";
 import type { CaEvent } from "./corpactions";
 import { fmtR, haltText } from "./derive";
-import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./engineevents";
-import { haltTone } from "./experiment";
+import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./unfilled";
+import { haltTone, holdsNothing } from "./experiment";
 import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
 import { clock, dateEt, day, money, ownTime, px, shares, signedMoney } from "./fmt";
-import { STATE_TEXT, type Plan, reasonText } from "./multiday";
+import { type Plan, reasonText } from "./multiday";
+import { STOP_ROW, STOP_TEXT, closeOver, leftOut, mayBuy, stateText } from "./planwords";
 import { type Order, sessionOf, sharesText } from "./orders";
 import { roomOutcome } from "./roomview";
 import { FAILSAFE_STOP, type Fill, failsafeCoid, fillTime } from "./tapesales";
@@ -26,6 +27,8 @@ export type Signal = Extract<TapeItem, { kind: "signal" }>;
 export type Item = Exclude<TapeItem, { kind: "event" }>;
 export type Row = { kind: "item"; it: Signal; ts: string } | { kind: "order"; o: Order; ts: string } | { kind: "plan"; p: Plan; ts: string }
   | { kind: "halt"; h: Halt; ts: string } | { kind: "ca"; c: CaEvent; ts: string } | { kind: "unf"; u: Unfilled; ts: string };
+/** What stays the same of a row when it is read again: an open sheet follows its row by it (R41-PHONE-2). */
+export const rowKey = (r: Row): string => (r.kind === "order" ? `order:${r.o.key}` : r.kind === "plan" ? `plan:${r.p.rule}:${r.ts}` : r.kind === "item" ? `item:${r.it.signal_id ?? r.ts}:${r.it.symbol}` : r.kind === "unf" ? `unf:${r.u.rule}:${r.u.symbol}:${r.ts}` : `${r.kind}:${r.ts}`);
 const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 
 const taken = (it: Signal) => it.mode === "live" && !!it.approved && !it.veto && (it.qty ?? 0) > 0;
@@ -71,11 +74,15 @@ export function planView(p: Plan): View {
   const buys = p.orders.filter((o) => o.action === "buy" || (o.action === "resize" && o.sharesTarget > o.sharesNow)).map((o) => o.symbol);
   const list = (xs: string[]) => (xs.length ? (xs.length > 6 ? `${xs.slice(0, 6).join(", ")} +${xs.length - 6}` : xs.join(", ")) : "none");
   const at = p.fillsAt ? ` · orders at the close of ${day(p.fillsAt)}` : "";
-  // audit 8, round 13: before the sizing (09:00 ET on the send day) there are no orders yet, only the names to sell
-  if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
-    line: `sell ${list(p.sellSoon)} · buys are sized on the morning of the send day${at}`, value: "", valueTone: "" };
+  const why = leftOut(p)?.short, left = why ? ` · ${why}` : "", may = mayBuy(p);
+  // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
+  // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
+  if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : may.why && !p.sellSoon.length ? `${/ half /.test(may.why) ? "" : "nothing to sell · no buys: "}${may.why} · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}`
+      : p.sellSoon.length || p.buySoon?.length || may.text.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}${may.room ? ` as far as ${may.room}` : ""}` : may.text.length ? `no buys${may.why ? `: ${may.why}` : " as it stands"}` : "buy none"}${at}`
+      : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
-    line: `sell ${list(sells)} · buy ${list(buys)}${at}`, value: "", valueTone: "" };
+    line: `sell ${list(sells)} · buy ${list(buys)}${at}${left}`, value: "", valueTone: "" };
 }
 
 /** What one row says: the word for what happened, the stock, one plain sentence, one number. */
@@ -103,7 +110,7 @@ export function rowHas(r: Row, sym: string) {
     case "order": return is(r.o.symbol);
     case "ca": return is(r.c.symbol);
     case "unf": return is(r.u.symbol);
-    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is);
+    case "plan": return r.p.orders.some((o) => is(o.symbol)) || r.p.sellSoon.some(is) || !!r.p.limits?.some((l) => l.symbols.some(is)) || (!r.p.sized && !!r.p.buySoon?.some(is));
     default: return false;
   }
 }
@@ -163,38 +170,42 @@ export interface SheetRow { k: string; v: string; num?: boolean; tone?: string }
 /** A row's sheet. `text` comes before the rows, `notes` after them. A halt's body is the app's own (HaltSheetBody). */
 export interface RowSheet { title: string; /** the rule whose experiment label stands on top */ rule: string | null; text: { t: string; muted?: boolean }[]; rows: SheetRow[];
   /** fills or planned orders: [bold, plain, muted] */ list: { title: string | null; items: [string, string, string][] } | null;
-  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Positions, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
+  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Portfolio, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
 const blank = (title: string): RowSheet => ({ title, rule: null, text: [], rows: [], list: null, notes: [], closed: false, tradeId: null, roomSignal: null });
 /** "Thu 19 Nov 18:15 (12:15 ET)": a row shows the viewer's time only, its sheet both. */
 const when = (ts: string) => `${dateEt(ts)} ${clock(ts)}`;
-export const CLOSED_NOTE = ["The result of the holding is under ", "Positions", ", Closed."] as const;
+export const CLOSED_NOTE = ["The result of the holding is under ", "Portfolio", ", Closed."] as const;
 
 const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };
 
-export function sheetOf(r: Row): RowSheet {
-  if (r.kind === "halt") return blank("Halt");
+export function sheetOf(r: Row, now: Date = new Date()): RowSheet {
+  if (r.kind === "halt") return blank(holdsNothing(r.h.kind) ? "Note" : "Halt");
   if (r.kind === "ca") return { ...blank(caView(r.c).head), text: [{ t: r.c.detail }], notes: [{ t: when(r.ts) }] };
   if (r.kind === "unf") { const u = r.u; return { ...blank(unfilledText(u)), text: [{ t: unfilledDetail(u) },
     { t: `${unfilledNext(u)} A near-close order that is not filled by the close expires.`, muted: true }],
     notes: [{ t: `${ruleName(u.rule)}${u.session ? ` · close of ${day(u.session)}` : ""} · reported ${dateEt(u.ts)} ${clock(u.ts)}` }] }; }
   if (r.kind === "plan") {
-    const p = r.p;
+    const p = r.p, stop = p.sized || p.stop === "paused" ? undefined : p.stop, go = closeOver(p.fillsAt, now) ? "were due" : "go out", may = mayBuy(p);
     return { ...blank(planView(p).head),
-      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt ? `; its orders go out at the close of ${day(p.fillsAt)}` : ""}.` },
-        ...(!p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : [])],
+      text: [{ t: `${ruleName(p.rule)} decided${p.decidedAfter ? ` after the close of ${day(p.decidedAfter)}` : ""}${p.fillsAt && !stop ? `; ${p.sized && !p.orders.length ? `it ${leftOut(p) || p.buySoon?.length ? "had" : "needed"} no orders` : p.orders.some((o) => o.state === "filled" || o.state === "part") && !p.orders.some((o) => ["planned", "working", "deferred"].includes(o.state)) ? "its orders went out" : `${p.sized ? "its" : "any"} orders ${go}`} at the close of ${day(p.fillsAt)}` : ""}.` },
+        ...(leftOut(p)?.text ?? []).map((t) => ({ t })),
+        ...(stop ? [{ t: STOP_TEXT[stop] }] : []),
+        ...(!stop && !p.orders.length && p.sellSoon.length ? [{ t: `To sell: ${p.sellSoon.join(", ")}.` }] : []),
+        ...(!p.sized && !stop ? [...(may.names.length ? [{ t: `${p.stop ? "No buy goes out until you resume. Then it may" : "May"} buy, best first, as far as ${may.room ?? "places and cash allow"}: ${may.names.join(", ")}.` }] : []), ...may.text.map((t) => ({ t })),
+          { t: "How many shares is worked out just before the orders go out, 10 minutes before the close. At some decisions that also changes the shares of a stock it keeps.", muted: true }] : [])],
       notes: [...(p.note ? [{ t: p.note }] : []), { t: when(r.ts) }],
       list: p.orders.length ? { title: null, items: p.orders.map((o) => [`${o.action === "buy" ? "Buy" : o.sharesTarget === 0 ? "Sell" : o.sharesTarget > o.sharesNow ? "Add to" : "Trim"} ${o.symbol}`,
-        `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, STATE_TEXT[o.state]]) } : null };
+        `${sharesText(Math.abs(o.sharesTarget - o.sharesNow))}${o.why ? ` · ${o.action === "sell" || o.sharesTarget < o.sharesNow ? reasonText(o.why) : o.why.replace(/_/g, " ")}` : ""}`, stateText(o, p.fillsAt, now)]) } : null };
   }
   if (r.kind === "order") {
     const o = r.o, sold = o.side === "sell";
-    if (o.fills.length === 1) return { ...fillSheet(o.fills[0]), title: orderView(o).head };
+    if (o.fills.length === 1) { const s = fillSheet(o.fills[0]); return { ...s, title: orderView(o).head, closed: s.closed && !(o.left && o.pnl === null) }; }
     return { ...blank(orderView(o).head), rule: o.strategy,
       rows: [{ k: sold ? "Sold" : "Bought", v: `${sharesText(o.qty)} at ${px(o.avgPx)} average`, num: true }, { k: sold ? "Proceeds" : "Cost", v: money(o.value), num: true }, { k: "Rule", v: ruleName(o.strategy) },
         ...(sold ? [{ k: "Why it sold", v: orderWhy(o) }] : []), ...(sold && o.pnl !== null ? [{ k: "Result", v: signedMoney(o.pnl), num: true, tone: tone(o.pnl) }] : [])],
       list: { title: `${o.fills.length} fills`, items: o.fills.map((f) => { const t = fillTime(f); return ["", `${sharesText(f.qty)} at ${px(f.venue_px)}`, `${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)${t.broker ? "" : `, booked by ${NAME}`}`]; }) },
-      closed: o.source === "multi_day" && sold && o.pnl === null, tradeId: o.tradeId ?? null };
+      closed: o.source === "multi_day" && sold && o.pnl === null && !o.left, tradeId: o.tradeId ?? null };
   }
   const it = r.it, ex = explainSignal(it, { taken: taken(it), roomWhy: roomWhy(it) });
   const cf = it.counterfactual ?? (!taken(it) ? it.room?.counterfactual ?? null : null);

@@ -102,7 +102,7 @@ test("Android's back goes one step back, and out of the first step to Rules; the
   await press("Back");
   expect(await screen.findByRole("button", { name: "Step 1 of 12" })).toBeTruthy();
   await act(async () => { expect(back()()).toBe(true); });
-  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  expect(router.dismissTo).toHaveBeenCalledWith("/rule/rules");
   expect(drafts()[0]).toMatchObject({ key: "k1", step: "stocks", id: null });
 });
 test("All steps: every step with what it says now; a tap opens one, the button goes back to the step it came from", async () => {
@@ -114,7 +114,7 @@ test("All steps: every step with what it says now; a tap opens one, the button g
   expect(await screen.findByRole("button", { name: "Step 6 of 12" })).toBeTruthy();
   await press("Step 6 of 12");
   await fireEvent.press(await screen.findByRole("link", { name: "Back to Rules" }));
-  expect(router.navigate).toHaveBeenCalledWith("/rule/rules");
+  expect(router.dismissTo).toHaveBeenCalledWith("/rule/rules");
   await press(/^Stop loss\. /);
   expect(await screen.findByRole("button", { name: "Step 7 of 12" })).toBeTruthy();
 });
@@ -218,6 +218,7 @@ test("the saved rule: a test that did not pass blocks nothing; Start on paper op
 });
 test("the saved rule: edit, copy, and Go back to an earlier version, which saves nothing by itself", async () => {
   await page();
+  expect(await screen.findByText(/^Not running · version 3/)).toBeTruthy(); // R4-APP-5: it may have run before
   await press("Edit");
   expect(router.push).toHaveBeenLastCalledWith("/profiles/custom/12/edit");
   await press("Go back to version 2");
@@ -252,6 +253,16 @@ test("New rule: an idea with only figures needs no drafter; the stop is the one 
   await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=.*&s=stocks$/)));
   expect(drafts()[0].settings).toEqual({ stop_loss_pct: 8 });
   expect(sent("kb_profile_save")).toHaveLength(0);
+});
+test("New rule from a list: every start keeps that list (R2-APP-7)", async () => {
+  answers.kb_rules = { budget: { limit: 3, used: 0, left: 3 }, rules: [], lists: [{ id: 7, name: "Prop2", size: 29, usable: true }] };
+  for (const [names, more] of [[[/^Trend momentum/], {}], [[/^A ready example/, /^Calm/], { enter_top_pct: 50 }]] as const) {
+    const page = await at(NewRuleScreen, { list: "Prop2" });
+    expect(await screen.findByText("Start with your list Prop2")).toBeTruthy();
+    for (const n of names) await press(n);
+    expect(drafts()[0].settings).toMatchObject({ universe: "list", universe_list_id: 7, ...more });
+    await page.unmount();
+  }
 });
 test("W10-2: a new rule whose first save lost its answer, then changed on another device: opened without calling that version saved here", async () => {
   await at(NewBuilderScreen, { d: "x", s: "review" });
@@ -288,4 +299,20 @@ describe("the owner is on another tab when the answer comes: nothing pulls them 
     await act(async () => { __route.focus(); });
     expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/profiles\/custom\?d=/));
   });
+});
+
+test("R2-QUANT-3: the test page and the saved rule say that stocks without a known sector are left out, only with chosen sectors", async () => {
+  const LINE = "Stocks whose sector is not known in the past data are left out of the test.";
+  answers.kb_profile_trials = [{ version: 3, state: "passed", result: { cagr_pct: 8, spy_same_amount_cagr_pct: 6 } }];
+  for (const [settings, said] of [[{ universe: "sectors", universe_sectors: ["XLK"] }, 1], [{}, 0]] as const) {
+    answers.kb_profile_get = { ...saved, settings };
+    const p = await page();
+    await screen.findByText("Beat the S&P 500 on past prices");
+    expect(screen.queryAllByText(LINE)).toHaveLength(said);
+    await p.unmount(); forgetDrafts();
+    const e = await edit("test");
+    await screen.findByText("Trading costs in the test");
+    expect(screen.queryAllByText(LINE)).toHaveLength(said);
+    await e.unmount(); forgetDrafts();
+  }
 });

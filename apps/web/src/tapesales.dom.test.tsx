@@ -156,6 +156,16 @@ describe("Activity: every sale, at the broker's time (#884)", () => {
     expect(rows().filter((r) => r.startsWith("MPC"))).toEqual([expect.stringMatching(/^MPC \| 4 shares not filled · expired at the close/)]);
   });
 
+  it("R51-PHONE-1: one booked after its day stands under its own day, and that day's summary counts it", async () => {
+    const u = { strategy: "trend_momentum", symbol: "MPC", side: "buy", qty: 4, filled: 1, left: 3, session: "2026-11-18" };
+    await start(TAPE, [ev("multi_day_unfilled", "2026-11-25T13:30:00Z", u)]); // the engine was away: written a week later, before the open
+    const list = rows(), i = list.findIndex((r) => r.startsWith("MPC"));
+    expect(list[i]).toMatch(/ 22:00$/); // the close of its own day, in Berlin
+    expect(i).toBeGreaterThan(list.findIndex((r) => r.startsWith("XOM"))); // below the sales of 25 Nov
+    const [sold, bought] = [...document.body.textContent!.matchAll(/\d+ (?:sold|bought)[^A-Z]*/g)].map((m) => m[0]);
+    expect(sold).not.toMatch(/filled in part/); expect(bought).toMatch(/1 filled in part/);
+  });
+
   it("the empty page no longer describes the retired 5-minute setup checks", async () => {
     await start([]);
     const t = norm(document.body);

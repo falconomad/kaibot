@@ -4,9 +4,8 @@
 // off by default; the "Test only" chip turns them on (Product, 16 Nov 2026). Today's halts are listed as alerts.
 import "./activity.css";
 import { Cross, Go } from "../components/Signs";
-import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, sheetOf, showParam } from "../lib/activityview";
+import { CLOSED_NOTE, type Filter, ICON, type Row, type RowSheet, type Shown, cleanSymbol, emptyText, rowKey, sheetOf, showParam } from "../lib/activityview";
 import { usePortfolio } from "../lib/usePortfolio";
-import { countWords } from "../lib/portfolioview";
 import { money } from "../lib/fmt";
 import { ListCard, ListLoading, ListRow, SectionHead } from "../components/Cards";
 import "../components/stockparts.css";
@@ -16,7 +15,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { PortfolioSeg } from "../components/SegLinks";
 import { engineChip, useRunCtx } from "../components/Shell";
 import { RoomBySignal } from "../components/Room";
-import { type Experiment, experimentView, findExperiment } from "../lib/experiment";
+import { type Experiment, findExperiment } from "../lib/experiment";
+import { experimentView } from "../lib/experimentwords";
 import { HaltSheetBody } from "../components/HaltChip";
 import { ErrorBoundary } from "../components/ErrorBoundary";
 import { Sheet } from "../components/Sheet";
@@ -44,21 +44,22 @@ export function Tape() {
   // audit 8, round 13: the page is kept (and built ahead), so a link that comes later counts too. What it asked is taken
   // out of the address once done (the row opened, the field changed): the same link works a second time
   if (askAt !== askedAt) { setAskedAt(askAt); if (askAt) { setAt(askAt); setSymbolRaw(cleanSymbol(askSym)); } } // the row it names may be of another stock
-  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym) setSymbolRaw(cleanSymbol(askSym)); }
+  if (askSym !== askedSym) { setAskedSym(askSym); if (askSym !== null) setSymbolRaw(cleanSymbol(askSym)); } // "?symbol=" asks for every stock
   const done = (k: "at" | "symbol") => { if (params.has(k)) setParams((p) => { const q = new URLSearchParams(p); q.delete(k); return q; }, { replace: true, preventScrollReset: true }); };
   const setSymbol = (v: string | null) => { setSymbolRaw(cleanSymbol(v)); done("symbol"); };
   const [testOnly, setTestOnly] = useState(false);
-  const [open, setOpen] = useState<Row | null>(null);
+  const [tapped, setOpen] = useState<Row | null>(null);
   const a = useActivity({ run, overview, filter, symbol, testOnly, engine: (events) => engineChip(overview, run, events) });
   const { q, rows, loading } = a;
   useEffect(() => {
     if (!at || loading) return;
     const r = rows.find((x) => x.ts === at || Date.parse(x.ts) === Date.parse(at) || (x.kind === "item" && Date.parse(x.it.ts) === Date.parse(at)));
+    if (!r && q.isFetching) return; // the rows of an earlier visit: the one it names may be on its way (R42-PHONE-1)
     if (r) setOpen(r);
     setAt(null);
     done("at");
-  }, [at, loading]); // eslint-disable-line react-hooks/exhaustive-deps
-  const sheet = open ? sheetOf(open) : null;
+  }, [at, loading, q.isFetching]); // eslint-disable-line react-hooks/exhaustive-deps
+  const open = tapped && (rows.find((r) => rowKey(r) === rowKey(tapped)) ?? tapped), sheet = open ? sheetOf(open) : null; // the sheet follows its row
   return (
     <>
       <section aria-labelledby="act-h" className="pos-head">
@@ -93,7 +94,7 @@ export function Tape() {
                 <ListRow key={`${r.kind}-${r.ts}-${i}`} onPress={() => setOpen(r)} chevron={false} title={v.head} sub={<span className="sp-one">{line}</span>}
                   lead={sym ? <SideTile symbol={sym} side={side} size={40} /> : undefined} icon={sym ? undefined : ICON[v.icon]} tone={t ?? "grey"}
                   end={<span className="sp-end num">{v.value && (v.result ? <span><span className="sr-only">result </span><span className={`sp-chg ${v.valueTone}`}>{v.value}</span></span> : <b className={v.valueTone || undefined}>{v.value}</b>)}{" "}<small>{time}</small></span>} />))}</ListCard></section>))}
-          {q.isError && <p className="muted" role="status">The activity can't be read again right now. These are the rows read before. <button type="button" onClick={() => void q.refetch()}>Try again</button></p>}
+          {a.stale && <p className="muted" role="status">The activity can't be read again right now. These are the rows read before. <button type="button" onClick={a.reread}>Try again</button></p>}
           <p className="muted act-times">Times are yours. Tap a row for New York time.</p>
         </div>
       )}
@@ -114,7 +115,7 @@ function days(shown: Shown[]): { key: number; date: string; sum: string | null; 
 /** "20 open · $75,676.90 invested", as on the other two segments. */
 function PortfolioCount() {
   const { run, overview } = useRunCtx(), v = usePortfolio(run, overview, "open", 0);
-  return <p className="muted num" style={{ margin: 0 }}>{v.countKnown ? `${countWords(v.open.length, v.paper)}${v.open.length ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</p>;
+  return <p className="muted num" style={{ margin: 0 }}>{v.countKnown ? `${v.count}${v.held ? ` · ${money(v.invested)} invested` : ""}` : "\u00a0"}</p>;
 }
 
 /** A row's sheet (lib/activityview.sheetOf): its sentences, its figures, the fills or planned orders, and where to go on. */

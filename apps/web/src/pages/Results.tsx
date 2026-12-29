@@ -14,6 +14,7 @@ import { useRunCtx } from "../components/Shell";
 import { ErrorState } from "../components/States";
 import { Sheet } from "../components/Sheet";
 import { PotChart } from "../components/PotChart";
+import { weekTicks } from "../lib/weekticks";
 import { DownloadCard } from "../components/Download";
 import { FactStrip, ListCard, ListRow, SectionHead } from "../components/Cards";
 import { reasonText } from "../lib/multiday";
@@ -53,7 +54,7 @@ export function Results() {
         <p className="res-period">{period.label}</p>
         <p className="num res-figure"><b className={tp(fig.potPct)}>{sp(fig.potPct)}</b> <span>{sm(fig.potUsd)}</span></p>
         {period.pts.length < 2 ? <p className="muted">{RESULT_WORDS.oneClose}</p> : (
-          <PotChart {...r.chart} benchmark="same" views endLine={line} />
+          <PotChart {...r.chart} benchmark="same" weeks={weekTicks} views endLine={line} />
         )}
       </section>
       <section className="lc res-facts" aria-label="Figures">
@@ -183,7 +184,7 @@ function WeekDetail({ w }: { w: Week }) {
           return <li key={d.session}><span>{wdm(d.session)}</span> <b className={`num ${tp(ch)}`}>{sp(ch)}</b></li>;
         })}
       </ul>
-      <p><Link to="/activity">See these orders in Activity</Link></p>
+      <p><Link to="/activity?symbol=">See these orders in Activity</Link></p>
     </div>
   );
 }

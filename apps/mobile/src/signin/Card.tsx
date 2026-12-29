@@ -1,14 +1,14 @@
 // The way in's page and its parts: one card in the middle of the glow (app.css `.center .card`), the large logo with
 // PAPER at its top right, and the web's field. The card scrolls above the keyboard, so its button is never covered.
-import type { ReactNode } from "react";
-import { KeyboardAvoidingView, ScrollView, TextInput, type TextInputProps, View } from "react-native";
+import { type ComponentRef, type ReactNode, useEffect, useRef } from "react";
+import { AccessibilityInfo, KeyboardAvoidingView, ScrollView, type Text, TextInput, type TextInputProps, View } from "react-native";
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { useTheme } from "../theme";
 import { Button, type ButtonProps } from "../ui/Button";
 import { Logo } from "../ui/Logo";
 import { MAX_SCALE, T } from "../ui/Text";
 import { useStill } from "../ui/motion";
-import { face, flat, fontBox, keyboardBehavior, useEdges } from "../ui/platform";
+import { face, flat, fontBox, keyboardBehavior, useEdges, useSaid } from "../ui/platform";
 import { Glow } from "./Glow";
 
 /** What stands behind the card. The glow is for signing in and registering only: a member's page and "not your account" are
@@ -33,7 +33,7 @@ export function InPage({ children, logo = true, step = "first" }: { children: Re
   );
 }
 /** The logo at sign-in's size (the web's SIZE.large on a phone) and the PAPER tag on its top right. */
-function Brand() {
+export function Brand() {
   const t = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 5, marginBottom: t.space[1] }}>
@@ -46,7 +46,16 @@ function Brand() {
 }
 export const Title = ({ children }: { children: ReactNode }) => <T size="lg" weight="400" accessibilityRole="header" style={{ letterSpacing: 0 }}>{children}</T>;
 export const Small = ({ children }: { children: ReactNode }) => <T size="cap" tone="text2">{children}</T>;
-export const Problem = ({ children }: { children: ReactNode }) => <T tone="down" accessibilityRole="alert" accessibilityLiveRegion="assertive">{children}</T>;
+/** A page's title that a screen reader goes to when the page comes. */
+export function Head({ children, size = "xl", here = true }: { children: string; size?: "xl" | "hero"; here?: boolean }) {
+  const ref = useRef<ComponentRef<typeof Text>>(null);
+  useEffect(() => { if (!here) return; const id = setTimeout(() => { if (ref.current) AccessibilityInfo.sendAccessibilityEvent(ref.current as never, "focus"); }, 100); return () => clearTimeout(id); }, [here]);
+  return <T ref={ref} size={size} weight="600" accessibilityRole="header">{children}</T>;
+}
+export function Problem({ children }: { children: ReactNode }) {
+  useSaid(typeof children === "string" ? children : null);
+  return <T tone="down" accessibilityRole="alert" accessibilityLiveRegion="assertive">{children}</T>;
+}
 
 /** A labelled field as the web's: the small capitals over a 48 px box. */
 export function Field({ label, style, ...rest }: TextInputProps & { label: string }) {

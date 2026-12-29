@@ -2,7 +2,7 @@
 // hook (lib/useControls.ts): this file only draws it. The confirmation: a tap never sells; while the command is being
 // sent nothing closes the sheet, the phone's back button included (ui/Sheet `busy`), so it is never left half sent.
 import { View } from "react-native";
-import { UNREAD_RUN } from "@kaibot/shared/controlwords";
+import { unreadSale } from "@kaibot/shared/controlwords";
 import { FLATTEN_MORE, CONTROL_WORDS, type ControlsState, endedText, useControls } from "@kaibot/shared/useControls";
 import type { Overview, Run } from "@kaibot/shared/types";
 import { useTheme } from "../theme";
@@ -32,7 +32,7 @@ export function Controls({ run, overview, dbDown, unread, caption = pauseCaption
       {c.moved && <T size="sm" tone="amber" accessibilityRole="alert">{c.moved}</T>}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       {c.sellRow && <View style={{ marginTop: t.space[3] }}><ListCard><ListRow danger icon="exit" tone="red" title={c.sellRow} sub={SELL_NOTE} label={c.sellRow} hint={SELL_NOTE} onPress={() => c.setConfirm(true)} testID="sell-all" /></ListCard></View>}
-      <FlattenSheet c={c} unread={unread} />
+      <FlattenSheet c={c} unread={unread ? unreadSale(run) : null} />
       {c.flatText && !c.ended && (
         <StatusRow tone={c.flat === "sent" ? "info" : "warn"}><T size="sm"><T size="sm" weight="600">{c.flatText}</T>{c.flat === "waiting" ? ` ${FLATTEN_MORE}` : ""}</T></StatusRow>
       )}
@@ -44,7 +44,7 @@ export function Controls({ run, overview, dbDown, unread, caption = pauseCaption
 
 /** #1323: what is sold, when the orders go out, and that the run cannot be resumed. The button never waits for the book
  *  (#1971): it is the emergency sale, and the engine sells from its own books. */
-function FlattenSheet({ c, unread }: { c: ControlsState; unread?: boolean }) {
+function FlattenSheet({ c, unread }: { c: ControlsState; unread: string | null }) {
   const w = c.words();
   return (
     <Sheet open={c.confirm} onClose={() => c.setConfirm(false)} busy={c.busy} title={w.title} start={<IconChip icon="warn" tone="red" size="l" />} testID="sell-sheet"
@@ -57,7 +57,7 @@ function FlattenSheet({ c, unread }: { c: ControlsState; unread?: boolean }) {
       {c.againNote ? <T tone="amber">{c.againNote}</T> : null}
       {w.behind ? <T tone="amber">{w.behind}</T> : null}
       <T weight="600">{w.ends}</T>
-      {unread ? <T tone="amber">{UNREAD_RUN}</T> : null}
+      {unread ? <T tone="amber">{unread}</T> : null}
       {c.error && <T size="sm" tone="down" accessibilityRole="alert">{c.error}</T>}
       <View />
     </Sheet>

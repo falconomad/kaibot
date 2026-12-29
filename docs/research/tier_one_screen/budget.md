@@ -8,3 +8,4 @@ line per payout when an engine verdict confirms a survivor. Never edited or remo
 | date | batch | kind | wealth_before | level | cost_or_payout | survivors | wealth_after |
 |---|---|---|---|---|---|---|---|
 | 2026-11-22 | - | start | 0 | - | 0.09 | - | 0.09 |
+| 2026-12-24 | 2026_12_residual_quality | batch | 0.090000 | 0.045000 | 0.047120 | 0 | 0.042880 |

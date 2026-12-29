@@ -8,6 +8,7 @@ import { auditNode, lines } from "./a11y/axe";
 import { CATEGORIES, DEFAULT_CATEGORIES, MANY_ORDERS, deviceName, iosVersion, keyBytes, pickKey, pushService, pushSupport, subscriptionParts } from "./lib/push";
 import { PushCard, PUSH_DENIED, PUSH_HOME_SCREEN, PUSH_NO_SENDER, PUSH_OLD_IOS } from "./components/PushCard";
 import { PUSH_NOT_SET_UP } from "./lib/pushkinds";
+import { remember, remembered } from "./lib/pushcheck";
 
 const rec = vi.hoisted(() => ({ status: vi.fn(), sub: vi.fn(), unsub: vi.fn(), test: vi.fn() }));
 vi.mock("./lib/api", async () => {
@@ -63,7 +64,7 @@ describe("the Settings card", () => {
   const made = { endpoint: "https://web.push.apple.com/xyz", unsubscribe: vi.fn(async () => true), toJSON: () => ({ keys: { p256dh: "P", auth: "A" } }) };
   const subscribe = vi.fn(async () => { existing = made; return made; });
   beforeEach(() => {
-    reducedMotionOn();
+    reducedMotionOn(); localStorage.clear();
     existing = null; permission = "default";
     rec.status.mockReset().mockResolvedValue(STATUS);
     rec.sub.mockReset().mockResolvedValue({ ok: true }); rec.unsub.mockReset().mockResolvedValue({ ok: true });
@@ -123,7 +124,8 @@ describe("the Settings card", () => {
     await activate(button("Send test notification"));
     await settle();
     expect(rec.test).toHaveBeenCalledWith(made.endpoint);
-    expect(text()).toContain("Test sent.");
+    expect(text()).toContain("Test sent. It should arrive within a minute.");
+    expect(text()).not.toMatch(/help below|see the steps/); // R4-APP-10: there is none
     await activate(button("Turn off on this device"));
     await settle();
     expect(rec.unsub).toHaveBeenCalledWith(made.endpoint);
@@ -144,6 +146,43 @@ describe("the Settings card", () => {
     expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ categories: ["plan", "reminder", "summary", "rule_test", "safety"], quietFrom: "22:00", quietUntil: "07:00" }));
   });
 
+  it("APP34-1: turned on again by hand after the subscription was lost: the kinds and quiet hours chosen on this device stand", async () => {
+    remember({ endpoint: "https://web.push.apple.com/old", device: "This computer", categories: ["summary", "rule_test", "safety"], quietFrom: "23:00", quietUntil: "06:30" });
+    await mount(<PushCard />); await settle();
+    await activate(button("Turn on for this device")); await settle();
+    expect(rec.sub).toHaveBeenCalledWith(expect.objectContaining({ endpoint: made.endpoint, categories: ["summary", "rule_test", "safety"], quietFrom: "23:00", quietUntil: "06:30" }));
+    expect(remembered()).toMatchObject({ categories: ["summary", "rule_test", "safety"], quietFrom: "23:00" });
+  });
+
+  it("quiet hours without a time are not saved: the card asks for it (R2-APP-4)", async () => {
+    existing = made; permission = "granted";
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: DEFAULT_CATEGORIES,
+      quiet_from: "22:00", quiet_until: "07:00", tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await mount(<PushCard />); await settle();
+    const time = async (v: string) => { const el = document.querySelector<HTMLInputElement>('input[type="time"]')!;
+      await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(el, v); el.dispatchEvent(new Event("input", { bubbles: true })); }); };
+    await time("");
+    expect(text()).toContain("Write a time as 22:00."); expect(button("Save").disabled).toBe(true);
+    await time("07:00");
+    expect(text()).toContain("Choose two different times."); expect(button("Save").disabled).toBe(true);
+    await time("23:30"); await activate(button("Save")); await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ quietFrom: "23:30", quietUntil: "07:00" }));
+    await unmount();
+  });
+  it("safety can be switched off, and no word says that it comes anyway; with every kind off Save says that nothing comes (R2-APP-3)", async () => {
+    existing = made; permission = "granted";
+    rec.status.mockResolvedValue({ ...STATUS, devices: [{ endpoint: made.endpoint, channel: "webpush", device: "This computer", categories: ["safety"],
+      quiet_from: null, quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null }] });
+    await mount(<PushCard />); await settle();
+    expect(text()).not.toMatch(/always comes/i); expect(text()).toContain("While this is on, what is urgent also comes in quiet hours.");
+    expect(text()).toContain("Quiet hours (urgent safety messages still come)");
+    await doing(() => { [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("Safety:"))!.querySelector("input")!.click(); });
+    expect(text()).not.toContain("still come");
+    await activate(button("Save")); await settle();
+    expect(rec.sub).toHaveBeenLastCalledWith(expect.objectContaining({ categories: [] }));
+    expect(text()).toContain("Saved. Every kind is off: only a rule with “Tell me when it trades” still sends its message.");
+    await unmount();
+  });
   it("#1622: the rule-test kind is listed and on; a device whose stored list lacks it shows it off, and saving keeps her choice", async () => {
     const box = () => [...document.querySelectorAll("label")].find((l) => l.textContent?.includes("When the test of a rule you made is done"))!.querySelector("input")!;
     await mount(<PushCard />);
@@ -186,6 +225,16 @@ describe("the Settings card", () => {
     expect(button("Turn on for this device")).toBeTruthy();
     localStorage.removeItem("kb.push.device");
   });
+  it("R4-APP-2: taken off the list on another device: said, with the way back on", async () => {
+    localStorage.setItem("kb.push.device", JSON.stringify({ endpoint: made.endpoint, device: "This computer", categories: ["safety"], quietFrom: null, quietUntil: null }));
+    existing = made; permission = "granted";
+    await mount(<PushCard />);
+    await settle();
+    expect(text()).toContain("Notifications are off on this device. They were on, but this device was taken off the list of devices. Nothing arrives here until you turn them on again.");
+    await activate(button("Turn on for this device")); await settle();
+    expect(rec.sub).toHaveBeenCalledTimes(1); expect(JSON.parse(localStorage.getItem("kb.push.device")!).removed).toBeUndefined();
+    localStorage.removeItem("kb.push.device");
+  });
   it("W6-23: turning on remembers this device; turning off forgets it", async () => {
     permission = "granted";
     await mount(<PushCard />);
@@ -215,7 +264,7 @@ describe("devices: their push service, and a Remove for each", () => {
   const dev = (endpoint: string, device: string) => ({ endpoint, channel: "webpush" as const, device, categories: DEFAULT_CATEGORIES, quiet_from: null,
     quiet_until: null, tz: "Europe/Berlin", active: true, created_at: "2026-12-12T20:00:00Z", last_ok: null, last_error: null, last_error_at: null });
   beforeEach(() => {
-    reducedMotionOn();
+    reducedMotionOn(); localStorage.clear();
     rec.status.mockReset().mockResolvedValue({ ...STATUS, devices: [dev("https://web.push.apple.com/mine", "iPhone"), dev("https://collector.example/p", "iPhone")] });
     rec.unsub.mockReset().mockResolvedValue({ ok: true });
     Object.defineProperty(navigator, "userAgent", { value: MAC, configurable: true });
@@ -240,5 +289,14 @@ describe("devices: their push service, and a Remove for each", () => {
     expect(rec.unsub).toHaveBeenCalledWith("https://collector.example/p");
     expect(rec.unsub).toHaveBeenCalledTimes(1);
     expect(text()).toContain("That device no longer gets notifications.");
+  });
+  it("R4-APP-3: a device that is off can be removed too, so ten of them never fill the list for good", async () => {
+    rec.status.mockResolvedValue({ ...STATUS, devices: Array.from({ length: 10 }, (_, i) => ({ ...dev(`https://web.push.apple.com/${i}`, "iPhone"), active: false })) });
+    await mount(<PushCard />);
+    await settle();
+    const removes = [...document.querySelectorAll<HTMLButtonElement>("button")].filter((b) => b.textContent === "Remove");
+    expect(removes).toHaveLength(10);
+    await activate(removes[3]); await settle();
+    expect(rec.unsub).toHaveBeenCalledWith("https://web.push.apple.com/3");
   });
 });

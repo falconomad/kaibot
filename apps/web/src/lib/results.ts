@@ -13,9 +13,10 @@ import type { Daily, TapeItem } from "./api";
 import type { Book, SeriesPoint } from "./book";
 import { mtmCurve } from "./book";
 import { moneySign, signedMoney } from "./fmt";
+import { isLevel } from "./marks";
 import { addDays, isTradingDay } from "./nyse";
 import { NAME } from "../brand/brand";
-import type { Sold } from "./multiday";
+import { type Sold, saleResult } from "./multiday";
 
 // ---------------------------------------------------------------- the line, with its peak
 
@@ -120,7 +121,8 @@ export function weekEnd(session: string): string {
 export const nyToday = (now = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(now);
 
 /** The three periods, each ending at the latest close. `runStart`: the run's first day (kb_runs started_on). */
-export function periods(all: Point[], runStart: string | null, today = nyToday()): Period[] {
+/** `over`: the run ended, or is a replay: nothing is added to it any more, so nothing is "so far". */
+export function periods(all: Point[], runStart: string | null, today = nyToday(), over = false): Period[] {
   if (!all.length) return [];
   const last = all[all.length - 1].session;
   const cut = (from: string) => {
@@ -132,9 +134,9 @@ export function periods(all: Point[], runStart: string | null, today = nyToday()
   const month = cut(last.slice(0, 7) + "-01");
   // W6-30: a week is done at its last trading day (not only on a Friday); it is "Last week" once today is in a later week
   const name = mondayOf(today) > mon ? "Last week" : "This week";
-  const weekLabel = last >= weekEnd(last) ? `${name} · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `${name} · ${span(week.pts[0]?.session ?? mon, last)} · so far`;
+  const weekLabel = last >= weekEnd(last) ? `${name} · ${wdm(week.pts[0]?.session ?? mon)}–${wdm(last)}` : `${name} · ${span(week.pts[0]?.session ?? mon, last)}${over ? "" : " · so far"}`;
   const m = utc(last);
-  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"}${today.slice(0, 7) > last.slice(0, 7) ? "" : " so far"}`;
+  const monthLabel = `${MONTHS_LONG[m.getUTCMonth()]} · ${month.pts.length} session${month.pts.length === 1 ? "" : "s"}${over || today.slice(0, 7) > last.slice(0, 7) ? "" : " so far"}`;
   const first = runStart ?? all[0].session;
   const early = all.length < 5;
   return [
@@ -202,9 +204,11 @@ export function groupFills(tape: TapeItem[]): OrderRow[] {
 /** The page's orders, oldest first, sales before buys: a sale without its own result or reason takes the closed book's. */
 export function ordersOf(rows: OrderRow[], sold: Sold[] = []): Order[] {
   return rows.map((r): Order => {
+    const coid = r.key.startsWith("c:") ? r.key.slice(2) : null;
     const closed = r.side === "sell" ? sold.find((s) => s.symbol === r.symbol && s.closed === r.session) : undefined;
     return { key: r.key, session: r.session, side: r.side, symbol: r.symbol, qty: r.qty, avgPx: r.avg_px,
-      pnl: r.pnl_usd ?? closed?.pnl ?? null, reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
+      pnl: r.pnl_usd ?? (r.side === "sell" ? saleResult(sold, { symbol: r.symbol, session: r.session, coid }) : null),
+      reason: r.reason ?? closed?.reason ?? null, stop: STOP_REASONS.has(r.reason ?? "") };
   }).sort((a, b) => a.session.localeCompare(b.session) || (a.side === b.side ? a.symbol.localeCompare(b.symbol) || a.key.localeCompare(b.key) : a.side === "sell" ? -1 : 1));
 }
 
@@ -233,19 +237,19 @@ export const arrowPct = (v: number | null | undefined, dp = 1) => {
 export function weekSentence(orders: Order[]): string {
   if (!orders.length) return "No orders this week.";
   const sells = orders.filter((o) => o.side === "sell"), buys = orders.filter((o) => o.side === "buy");
-  const names = new Set(orders.map((o) => o.symbol)).size;
+  const of = (list: Order[]) => [...new Set(list.map((o) => o.symbol))], names = of(orders).length;  // two orders of a stock are one stock
   const n = (k: number) => `${k} stock${k === 1 ? "" : "s"}`;
   if (names > 3) {
-    if (!sells.length) return `Bought ${n(buys.length)}.`;
-    if (!buys.length) return `Sold ${n(sells.length)}.`;
-    return `Sold ${sells.length}, bought ${buys.length}.`;
+    if (!sells.length) return `Bought ${n(of(buys).length)}.`;
+    if (!buys.length) return `Sold ${n(of(sells).length)}.`;
+    return `Sold ${of(sells).length}, bought ${of(buys).length}.`;
   }
   const item = (o: Order) => (o.pnl === null ? o.symbol : `${o.symbol} ${arrowMoney(o.pnl)}`);
   const parts: string[] = [];
   const plain = sells.filter((o) => !o.stop), stops = sells.filter((o) => o.stop);
   if (plain.length) parts.push(`Sold ${plain.map(item).join(", ")}.`);
   if (stops.length) parts.push(`Stop-out: ${stops.map(item).join(", ")}.`);
-  if (buys.length) parts.push(`Bought ${buys.map((o) => o.symbol).join(", ")}.`);
+  if (buys.length) parts.push(`Bought ${of(buys).join(", ")}.`);
   return parts.join(" ");
 }
 
@@ -257,9 +261,9 @@ export interface Week {
 
 const said = (v: number) => `${v >= 0 ? "up" : "down"} ${Math.abs(Number(v.toFixed(1)))} per cent`;
 
-/** One row per Mon–Fri week with a close, newest first. `soFar`: the latest week before its Friday. `orders` null: not read (yet, or it
+/** One row per Mon–Fri week with a close, newest first. `soFar`: the latest week before its Friday, while the run is not `over`. `orders` null: not read (yet, or it
  *  `failed`), and a week says so instead of "no orders"; so do the weeks before `since`, the oldest order read when not all were. */
-export function weeks(all: Point[], start: number, orders: Order[] | null, failed = false, since = ""): Week[] {
+export function weeks(all: Point[], start: number, orders: Order[] | null, failed = false, since = "", over = false): Week[] {
   const groups = new Map<string, Point[]>();
   for (const p of all) groups.set(mondayOf(p.session), [...(groups.get(mondayOf(p.session)) ?? []), p]);
   const out: Week[] = [], last = all.at(-1)?.session ?? "";
@@ -271,7 +275,7 @@ export function weeks(all: Point[], start: number, orders: Order[] | null, faile
     const fig = figures(days, prev, start)!;
     const os = (orders ?? []).filter((o) => mondayOf(o.session) === monday && o.session <= last); // W9-6: the row and the fact "Orders" count to the same close
     const sold = os.filter((o) => o.side === "sell").length, bought = os.filter((o) => o.side === "buy").length;
-    const soFar = monday === mondayOf(all[all.length - 1].session) && fig.to < weekEnd(fig.to); // W6-30: a short week ends early
+    const soFar = !over && monday === mondayOf(all[all.length - 1].session) && fig.to < weekEnd(fig.to); // W6-30: a short week ends early
     const sellNames = [...new Set(os.filter((o) => o.side === "sell").map((o) => o.symbol))];
     const orderSaid = unread ? unread.toLowerCase() : !os.length ? "no orders" : [sold ? `sold ${sellNames.length <= 3 ? sellNames.join(" and ") : `${sold} stocks`}` : "",
       bought ? `bought ${bought} stock${bought === 1 ? "" : "s"}` : ""].filter(Boolean).join(", ");
@@ -287,27 +291,34 @@ export interface Contribution { symbol: string; usd: number; pct: number | null;
 
 /** What each stock added in the period, in dollars: its value at the latest close, less its value at the close before
  *  the period (`startBook`; null for the run's start: nothing held), less what was bought, plus what was sold, plus the
- *  dividends booked in the period. Per cent of what was at work in it (start value plus buys). */
-export function contributions(startBook: Pick<Book, "positions"> | null, endBook: Pick<Book, "positions" | "session">, orders: Order[]): Contribution[] {
-  const rows = new Map<string, { start: number; end: number; buys: number; sells: number; div: number; open: boolean }>();
+ *  dividends booked in the period, also of the holdings `sold` in it. A spin-off in the period moves its part of the parent's
+ *  cost to the new stock (R29-APP-2). Per cent of what was at work in it (start value, buys, and cost moved). */
+export function contributions(startBook: Pick<Book, "positions" | "spinOffs"> | null, endBook: Pick<Book, "positions" | "session" | "spinOffs">, orders: Order[], sold: Pick<Sold, "symbol" | "closed" | "dividends">[] = []): Contribution[] {
+  const rows = new Map<string, { start: number; end: number; buys: number; sells: number; div: number; moved: number; open: boolean }>();
   const row = (s: string) => {
-    const r = rows.get(s) ?? { start: 0, end: 0, buys: 0, sells: 0, div: 0, open: false };
+    const r = rows.get(s) ?? { start: 0, end: 0, buys: 0, sells: 0, div: 0, moved: 0, open: false };
     rows.set(s, r);
     return r;
   };
   const startDiv = new Map<string, number>();
   for (const p of startBook?.positions ?? []) { row(p.symbol).start += p.qty * p.mark; startDiv.set(p.symbol, (startDiv.get(p.symbol) ?? 0) + p.dividends); }
   for (const p of endBook.positions) { const r = row(p.symbol); r.end += p.qty * p.mark; r.open = true; r.div += p.dividends; }
-  for (const [s, d] of startDiv) if (rows.get(s)?.open) row(s).div -= d;
   const until = endBook.session;
+  for (const x of sold) if (!until || x.closed <= until) row(x.symbol).div += x.dividends ?? 0;
+  for (const [s, d] of startDiv) row(s).div -= d;
   for (const o of orders) {
     if (until && o.session > until) continue; // filled after the latest booked close: not in the book yet
     const r = row(o.symbol);
     if (o.side === "buy") r.buys += o.qty * o.avgPx; else r.sells += o.qty * o.avgPx;
   }
+  // each book lists the spin-offs of the run up to its own close: the period's are what the later one has more
+  for (const [b, k] of [[endBook, 1], [startBook, -1]] as const) for (const x of Array.isArray(b?.spinOffs) ? b.spinOffs : []) {
+    const usd = Number(x?.usd) * k, from = rows.get(x?.parent), to = rows.get(x?.symbol);
+    if (usd && from && to) { from.moved += usd; to.moved -= usd; }
+  }
   return [...rows].map(([symbol, r]) => {
-    const usd = r.end - r.start - r.buys + r.sells + Math.max(0, r.div);
-    const atWork = r.start + r.buys;
+    const usd = r.end - r.start - r.buys + r.sells + Math.max(0, r.div) + r.moved;
+    const atWork = r.start + r.buys - r.moved;
     return { symbol, usd: Math.round(usd * 100) / 100, pct: atWork > 0 ? (usd / atWork) * 100 : null, state: r.open ? "open" as const : "sold" as const };
   }).filter((c) => Math.abs(c.usd) >= 0.005 || c.state === "open");
 }
@@ -324,7 +335,7 @@ export function helpedHurt(cs: Contribution[], n = 3) {
 export function comparison(potUsd: number, sameUsd: number | null): string | null {
   if (sameUsd === null) return null;
   const d = potUsd - sameUsd;
-  if (Math.abs(d) < 1) return "Level with the same amount in SPY.";
+  if (isLevel(d)) return "Level with the same amount in SPY.";
   return `$${Math.round(Math.abs(d)).toLocaleString("en-US")} ${d > 0 ? "ahead of" : "behind"} the same amount in SPY.`;
 }
 

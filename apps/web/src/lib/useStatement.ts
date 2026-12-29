@@ -29,13 +29,14 @@ export function statementFiles(run: Run, series: SeriesPoint[] | undefined, s: S
 /** The months to choose from, the one in hand first when the list lacks it. */
 export const statementMonths = (s: Statement) => (s.months.includes(s.month) ? s.months : [s.month, ...s.months]);
 export const DOWNLOAD_WORDS = { title: "Download", sheet: "The month's statement", open: "See the statement", openSub: "Any month", files: "CSV files", filesSub: "Statement, fills, pot by day", none: "The monthly statement is not available yet.", month: "Month" } as const;
-export const monthSoFar = (s: Statement) => `${monthWord(s.month)}${s.closed ? "" : " so far"}`;
+export const monthSoFar = (s: Statement, over = false) => `${monthWord(s.month)}${s.closed || over ? "" : " so far"}`;
 
+/** `over`: the run ended or is a replay (useResults.runOver), so its month is not "so far". */
 /** The statement in rows and sentences; `sub`: a part of the row above it. */
-export function statementView(s: Statement) {
+export function statementView(s: Statement, over = false) {
   if (!s.sessions) return { empty: `No closed session in ${monthWord(s.month)}.` } as const;
   return {
-    empty: null, head: `${monthSoFar(s)} · ${s.sessions} session${s.sessions === 1 ? "" : "s"}`,
+    empty: null, head: `${monthSoFar(s, over)} · ${s.sessions} session${s.sessions === 1 ? "" : "s"}`,
     rows: [
       { k: "Start value", v: usd(s.startUsd) }, { k: "Deposits, withdrawals", v: usd(s.depositsUsd - s.withdrawalsUsd), note: "(paper)" }, { k: "Result", v: usd(s.pnlUsd) },
       { k: "From sales", v: usd(s.realizedUsd), sub: true }, { k: "From dividends", v: usd(s.dividendsUsd), sub: true }, { k: "Stocks still held", v: usd(s.heldChangeUsd), sub: true },

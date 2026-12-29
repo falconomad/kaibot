@@ -5,9 +5,11 @@ The shipped themes hold 3 to 9 stocks each, so no theme alone reaches the 20 sto
 src/data/sector_lists.json: each GICS sector of the S&P 500 with its current members, from the committed research data
 (the point-in-time membership in src/kaibot/ingest/sp500/ and the sector of each name: config/universe_history.yaml's
 `sectors`, then src/kaibot/ingest/sp500/sectors.csv). Names only: no price, weight, size or performance figure.
-Offline, no API key, nothing in the live path. A member with no known sector is left out and printed.
+It must be the list the server takes (kaibot.profile_stock: src/lib/sectorlists.test.ts compares them): make it again
+with every migration that changes that table. Offline, no API key, nothing in the live path. A member with no known
+sector is left out and printed.
 
-    cd apps/web && PYTHONPATH=../../src python3 scripts/sector_lists.py [--date 2026-12-16] [--check]
+    cd apps/web && PYTHONPATH=../../src python3 scripts/sector_lists.py [--date 2026-12-23] [--check]
 """
 
 from __future__ import annotations
@@ -43,17 +45,18 @@ def labels() -> dict[str, str]:
 
 
 def build(on: date) -> tuple[dict, list[str]]:
-    from kaibot.ingest.sp500_pit import Membership, read_sectors  # research data only
+    from kaibot.ingest.sp500_pit import SECONDARY_CLASSES, Membership, read_sectors  # research data only
 
     m = Membership.load()
-    members = sorted(m.members_on(on))
+    members = sorted(t for t in m.members_on(on) if t not in SECONDARY_CLASSES)  # one stock per company, as live
     uni = {s: e for e, ss in yaml.safe_load(UNIVERSE.read_text())["sectors"].items() for s in ss}
     rest = read_sectors()
     names = labels()
     by: dict[str, list[str]] = {e: [] for e in ORDER}
     skipped = []
     for t in members:
-        e = uni.get(t) or rest.get(m.company_of(t, on)) or rest.get(t)
+        co = m.company_of(t, on)  # a renamed company keeps its sector (BNY reads BK's), as engine/live_daily.widen does
+        e = uni.get(t) or uni.get(m.universe_ticker(co) or "") or rest.get(co) or rest.get(t)
         if e in by:
             by[e].append(t)
         else:

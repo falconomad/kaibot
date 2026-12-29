@@ -7,8 +7,8 @@ import "../profiles.css";
 import "../custom/custom.css";
 import "./builder.css";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useId, useRef } from "react";
-import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Back } from "../../components/Back";
 import { Skeleton } from "../../components/Skeleton";
 import { ErrorState } from "../../components/States";
@@ -21,19 +21,21 @@ import { profileKey, testedWords } from "../custom/useCaps";
 import { profilesRpc } from "../custom/profilesRpc";
 import { RULE_GONE, ruleGone } from "../errors";
 import { TypedConfirm } from "../custom/TypedConfirm";
-import { editKey } from "./drafts";
+import { editKey, finishedAs } from "./drafts";
 import { AllSteps, NetWord, Rail, StepBoard, StepRows, Would } from "./Frame";
 import { ICONS, STEPS } from "./model";
 import { Card, Rows } from "./Parts";
 import { RULES_HOME, draftPath, savedPath } from "./paths";
 import { StocksStep } from "./Stocks";
 import { AddSignal, BuyingStep, ChecksStep, LossStep, MarketStep, NetsOffCard, NetsStep, ProfitStep, SignalsStep, SizeStep, StopStep, TestStep } from "./Steps";
+import { SAVE_ENDS, afterSave } from "./words";
 import { useBuilder, useBuilderCapsQuery } from "./useBuilder";
 
 /** A new rule, or an unfinished one: its draft is named in the address. */
 export function NewBuilder() {
-  const [sp] = useSearchParams(), d = sp.get("d"), caps = useBuilderCaps();
-  if (!d) return <><Navigate replace to={draftPath(newKey())} /><Skeleton /></>; // never an empty page between the two addresses
+  const [sp] = useSearchParams(), d = sp.get("d"), caps = useBuilderCaps(), rule = useMemo(() => (d ? finishedAs(d) : null), [d]); // looked up when it opens
+  if (!d) return <><Navigate replace to={draftPath(newKey(), "stocks")} /><Skeleton /></>; // never an empty page between the two addresses
+  if (rule !== null) return <><Navigate replace to={savedPath(rule)} /><Skeleton /></>; // saved meanwhile: Back is never an empty copy
   if (caps.wait) return caps.wait;
   return <Builder key={d} caps={caps.data} draftKey={d} saved={null} />;
 }
@@ -61,7 +63,19 @@ export function useBuilderCaps(): Ready {
 
 function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey: string; saved: ProfileDetail | null }) {
   const nav = useNavigate(), wide = useLayout() !== "phone", nameId = useId(), [sp, setSp] = useSearchParams(), head = useRef<HTMLHeadingElement>(null), first = useRef(true);
-  const x = useBuilder({ caps, draftKey, now, s: sp.get("s"), add: sp.get("add"), wide, move: (to) => setSp(to), done: (r, mine) => nav(savedPath(r.id), { replace: true, state: mine ? { saved: r.version } : null }) });
+  // every step is an entry in the browser's history, counted from the one the builder was opened on (`n`): once saved, the steps
+  // are left behind, so that one Back leaves the saved rule
+  const loc = useLocation(), n = (loc.state as { n?: number } | null)?.n ?? 0, moved = useRef(""), [to, setTo] = useState<{ path: string; state: { saved: number } | null } | null>(null);
+  useEffect(() => { moved.current = ""; }, [loc.key]);
+  const move = (p: Record<string, string>) => { const k = JSON.stringify(p); if (moved.current === k) return; moved.current = k; setSp(p, { state: { n: n + 1 } }); }; // two clicks in one moment are one step
+  const x = useBuilder({ caps, draftKey, now, s: sp.get("s"), add: sp.get("add"), wide, move, done: (r, mine) => { setTo({ path: savedPath(r.id), state: mine ? { saved: r.version } : null }); if (n) nav(-n); } });
+  useLayoutEffect(() => {
+    if (!to) return;
+    const open = () => nav(to.path, { replace: true, state: to.state });
+    if (!n) { open(); return; }
+    const id = setTimeout(open, 1_000); // the browser no longer has that entry (it keeps about fifty)
+    return () => clearTimeout(id);
+  }, [to, n]); // eslint-disable-line react-hooks/exhaustive-deps
   const { b, c, saved, at, all, adding, step, last, seen, stepOf, touched, go, words, off, busy, name: shown } = x;
   useEffect(() => { if (first.current) { first.current = false; return; } window.scrollTo?.(0, 0); head.current?.focus({ preventScroll: true }); }, [at, all, adding]);
 
@@ -74,7 +88,8 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {off > 0 && <NetsOffCard b={b} />}
         {wide ? <StepBoard words={words} edit={go} /> : <Card><StepRows words={words} edit={go} /></Card>}
         {would}{!wide && tell}
-        <p className="muted bld-cap">{testedWords(x.tests)} You pick the pot and start it on the next page.</p>
+        <p className="muted bld-cap">{testedWords(x.tests)} {afterSave(x.running)}</p>
+        {x.ends && <p className="loss" role="alert">{x.ends}</p>}
         <SaveLine state={c.state} />
         {x.fix && <p className="cp-err" role="alert">{x.fix}</p>}
       </>
@@ -106,7 +121,7 @@ function Builder({ caps, draftKey, saved: now }: { caps: Capabilities; draftKey:
         {wide && <><b className="bld-foot-n">{shown}</b><span className="muted bld-cap">{touched ? "Saved as a draft on this device" : saved ? `Version ${saved.version}` : "Nothing saved yet"}</span><NetWord off={off} /><span className="bld-gap" /></>}
         <button type="button" disabled={busy} onClick={back}>Back</button>
         {wide && !last && <button type="button" onClick={() => go(STEPS.length - 1)}>Skip to review</button>}
-        {last ? <button type="button" className="primary" disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : "Save rule"}</button>
+        {last ? <button type="button" className={x.ends ? "destructive" : "primary"} disabled={x.cannotSave} onClick={c.save}>{busy ? "Saving…" : x.ends ? SAVE_ENDS : "Save rule"}</button>
           : <button type="button" className="primary" onClick={() => go(at + 1)}>Next: {STEPS[at + 1].name}</button>}
       </div>}
       <TypedConfirm open={c.state.kind === "confirm" || (busy && c.off.length > 0)} nets={c.offFields} busy={busy} onConfirm={c.confirm} onKeep={c.keepOn} onClose={c.cancel} />

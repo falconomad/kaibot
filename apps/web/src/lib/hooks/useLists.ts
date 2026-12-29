@@ -5,9 +5,10 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import themesJson from "../../data/themes.json";
 import sectorFile from "../../data/sector_lists.json";
+import { outside } from "../../profiles/custom/universe";
 import { companyName, searchCompanies } from "../companies";
 import type { Themes } from "../config";
-import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, usedByLine, type ListInfo } from "../rules";
+import { ENTER_MAX, LIST_MIN as RULE_LIST_MIN, listFit, usedByLine, type ListInfo } from "../rules";
 import type { Library } from "../rulesCore";
 import { SECTOR_NAME_PREFIX, isSectorKey, readySectors, withSectors, type ReadySector, type SectorFile } from "../sectorlists";
 import { freeName, themeBlocker, themeListName, themeUnion } from "../themelists";
@@ -44,7 +45,12 @@ export function resolveTyped(raw: string): string | null {
   return hit && hit.name.toLowerCase().includes(t.toLowerCase()) ? hit.symbol : null;
 }
 /** B7-11 (#1628): a list's fit for a rule, in a few words for its row. */
-export const fitShort = (n: number) => (n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`);
+export const fitShort = (symbols: string[]) => {
+  const n = symbols.length, out = outside(symbols).length;
+  return out ? `take ${out} off for a rule` : n < RULE_LIST_MIN ? `needs ${RULE_LIST_MIN - n} more for a rule` : `ready for a rule (up to ${Math.min(n, ENTER_MAX)})`;
+};
+/** The same in the editor's tally. R33-APP-1: a list with a stock no rule can have was "ready", and Save of the rule refused it. */
+export const fitLine = (symbols: string[]) => (outside(symbols).length ? fitShort(symbols) : listFit(symbols.length));
 
 /** Whether the shipped names have a company whose name contains these words ("general mo"). */
 const nameHit = (v: string) => { const t = v.trim().toLowerCase(); return t.length >= 2 && searchCompanies(t, 3).some((h) => h.name.toLowerCase().includes(t)); };
@@ -160,7 +166,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const [, force] = useState(0);
     const touched = useRef(false);
     // which opening of a list this is, the changes made since, the opening whose save is under way, the names it tried to save
-    const opened = useRef(0), version = useRef(0), saving = useRef(-1), tried = useRef(new Set<string>());
+    const opened = useRef(0), version = useRef(0), saving = useRef(-1), turn = useRef(0), tried = useRef(new Set<string>()), clean = useRef(0), seen = useRef<string | null | undefined>(undefined); // clean: `version` when it was last as saved
     const alive = useRef(true);
     const started = useRef(new Set<string>());
     useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []); // a page kept behind another comes back
@@ -195,6 +201,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     }, [items]); // eslint-disable-line react-hooks/exhaustive-deps
 
     const t = tally(items);
+    const renew = () => Promise.all([["tickerLists"], ["rules"], ["profiles", "universe-lists"]].map((queryKey) => qc.invalidateQueries({ queryKey }))); // New rule and the builder read the lists under their own names
 
     const change = (fn: () => void) => { touched.current = true; version.current++; if (saving.current !== opened.current) setSave({ kind: "idle" }); setDel({ kind: "idle" }); fn(); };
     function add(raw: string) {
@@ -205,6 +212,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     }
     const saved = lists.data?.lists ?? [];
     const cur = saved.find((l) => l.name === sel) ?? null;
+    // changed on another page or device: nothing was typed here, so the editor shows the list as it is saved now
+    useEffect(() => { if (!cur || cur.updated_at === seen.current) return; seen.current = cur.updated_at; if (version.current === clean.current) setItems(cur.symbols.map(itemFromSaved)); }, [cur?.updated_at]); // eslint-disable-line react-hooks/exhaustive-deps
     const okSyms = t.accepted.map((i) => i.symbol);
     const same = !!cur && cur.name === name.trim() && !t.refused.length && !t.checking.length
       && savedSymbols(cur).sort().join() === [...okSyms].sort().join();
@@ -216,13 +225,14 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       deleteMissing: () => deleteMissing,
       /** The page went back to the lists: what the last save named is no longer what the address waits for. */
       left: () => setLanded(null),
-      pick(l: SavedList | null) {
+      pick(l: SavedList | null, typed?: { name: string; symbols: string[] } | null) {
         opened.current++; tried.current.clear(); setLanded(null); // the answer to a save of the list left behind is not this list's
         change(() => {
           started.current.clear();
-          setSel(l ? l.name : NEW_LIST); setName(l ? l.name : ""); setDraft(""); setMsg(null); setAsked(null);
-          setItems(l ? l.symbols.map(itemFromSaved) : []);
+          setSel(l ? l.name : NEW_LIST); setName(l ? l.name : typed?.name ?? ""); setDraft(""); setMsg(null); setAsked(null);
+          setItems(l ? l.symbols.map(itemFromSaved) : (typed?.symbols ?? []).map((s): Item => (looksLikeTicker(s) ? { symbol: s, state: "checking" } : { symbol: s, state: "refused", reason: NOT_A_TICKER })));
         });
+        clean.current = version.current; seen.current = l?.updated_at;
       },
       setName: (v: string) => change(() => setName(v.slice(0, MAX_NAME))),
       setDraft(v: string) {
@@ -258,7 +268,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       async saveList() {
         if (saving.current === opened.current || saveBlocker(name, items)) return;
         const nm = name.trim(), page = opened.current, at = version.current;
-        saving.current = page;
+        saving.current = page; const mine = ++turn.current;
         setSave({ kind: "saving" });
         try {
           // a name that another list has would replace that list without a word (kb_save_ticker_list saves by name); one
@@ -277,12 +287,13 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
             touched.current = true;
             setSel(nm); setLanded(nm); tried.current.clear();
             // what was changed while the answer was on its way stays on the page, and is not called saved
-            if (at === version.current) { setName(nm); setItems((xs) => xs.filter((x) => x.state === "accepted")); setSave({ kind: "saved" }); }
+            if (at === version.current) { setName(nm); setItems((xs) => xs.filter((x) => x.state === "accepted")); setSave({ kind: "saved" }); clean.current = at; }
             else setSave({ kind: "idle" });
             setAsked({ at: Date.now(), symbols: t.accepted.filter((i) => !i.inCatalogue).map((i) => i.symbol) });
           }
-          await qc.invalidateQueries({ queryKey: ["tickerLists"] });
-        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (saving.current === page) saving.current = -1; }
+          if (saving.current === page) saving.current = -1;
+          await renew();
+        } catch (e) { if (page === opened.current) setSave({ kind: "error", text: rpcErrorText(e) }); } finally { if (turn.current === mine && saving.current === page) saving.current = -1; }
       },
       askDelete: () => setDel({ kind: "confirm" }),
       cancelDelete: () => setDel({ kind: "idle" }),
@@ -293,7 +304,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
         try {
           await api.deleteTickerList(cur.name);
           if (mine()) setDel({ kind: "idle" });
-          await qc.invalidateQueries({ queryKey: ["tickerLists"] });
+          await renew();
           if (mine()) setSel(NEW_LIST);
         } catch (e) {
           if (isMissingFunction(e)) { deleteMissing = true; setDel({ kind: "idle" }); force((n) => n + 1); }
@@ -320,6 +331,8 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
     const pseudo: SavedList | null = useMemo(() => (symbols.length ? { name: name || "these themes", updated_at: symbols.join(","), symbols: symbols.map((symbol) => ({ symbol, status: "unchecked" as const })) } : null),
       [name, symbols]);
     const check = useListCheck(pseudo);
+    // the name a save was tried under: after a lost answer the list of that name is this one, not another's
+    const tried = useRef<string | null>(null);
     const blocker = themeBlocker(keys, symbols)
       ?? (check.info?.checking ? "Waiting for the ticker check…" : null)
       ?? (check.info && check.info.accepted === 0 ? "No ticker of these themes passed the check." : null);
@@ -329,11 +342,13 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
       setSave({ kind: "saving" });
       try {
         const lists = await qc.fetchQuery({ queryKey: ["tickerLists"], queryFn: api.tickerLists, staleTime: 0, networkMode: "always" }); // unread, it could replace one of the same name
-        const nm = freeName(name, lists.lists.map((l) => l.name));
+        const nm = freeName(name, lists.lists.map((l) => l.name).filter((n) => n !== tried.current));
+        tried.current = nm;
         const ok = check.items.filter((i) => i.state === "accepted").map((i) => i.symbol);
         await api.saveTickerList(nm, ok);
-        await Promise.all([qc.invalidateQueries({ queryKey: ["tickerLists"] }), qc.invalidateQueries({ queryKey: ["rules"] })]);
+        await Promise.all([qc.invalidateQueries({ queryKey: ["tickerLists"] }), qc.invalidateQueries({ queryKey: ["rules"] }), qc.invalidateQueries({ queryKey: ["profiles", "universe-lists"] })]);
         setSave({ kind: "idle" });
+        tried.current = null;
         setKeys([]);
         onSaved(nm);
       } catch (e) {
@@ -343,7 +358,7 @@ export function makeListHooks(api: ListsApi, library: () => Promise<Library>) {
 
     const refused = check.info?.refused.length ?? 0;
     const groups: ReadySector[] = useMemo(() => [...Object.entries(plain).map(([key, t]) => ({ key, label: t.label, symbols: t.symbols, fits: true })), ...SECTORS], [plain]);
-    const toggle = (key: string) => { setSave({ kind: "idle" }); setKeys((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : [...xs, key])); };
+    const toggle = (key: string) => { tried.current = null; setSave({ kind: "idle" }); setKeys((xs) => (xs.includes(key) ? xs.filter((x) => x !== key) : [...xs, key])); };
     return { keys, groups, toggle, symbols, name, check, blocker, save, saveIt, refused };
   }
   return { useListCheck, useSavedList, useListEditor, useThemePick };

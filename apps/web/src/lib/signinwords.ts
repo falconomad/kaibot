@@ -41,6 +41,11 @@ export const REGISTER_LEAD = "Use the email the invite was for. We'll email you 
 /** What goes with the account's first email: the database's trigger (0045) reads both. */
 export const inviteData = (name: string, code: string) => ({ name: name.trim().slice(0, 60), invite_code: code.trim() });
 
+/** Why the sign-in form is here although nobody signed out. "two-factor" only when that is known: this device had this account's
+ *  dashboard, and the server says no to a session it does not renew. */
+export type Ended = "two-factor" | "over";
+export const ENDED: Record<Ended, string> = { "two-factor": "Two-factor sign-in was turned on. Sign in again.", over: "Your sign-in has ended. Sign in again." };
+
 export const MFA_LEAD = (email: string | undefined) =>
   `Two-factor sign-in is on for ${email ?? "this account"}. Open your authenticator app and type the 6-digit code for ${NAME}.`;
 export const NO_FACTOR = "No authenticator app was found for this account. Sign out and in again.";

@@ -83,6 +83,48 @@ def test_the_same_run_is_not_said_twice(tmp_path):
         tmp_path, "cancelled", "nightly-soak\\tfailure\\n", "9", "issue view 9", "issue c", said="run: https://x/7")
 
 
+def _job(name, conclusion, *steps):
+    return {"name": name, "conclusion": conclusion, "steps": [{"name": n, "conclusion": c} for n, c in steps]}
+
+
+SOAK_GREEN = [_job("soak-shards (1)", "success", ("Set up job", "success")), _job("nightly-soak", "success"),
+              _job("soak-report", "skipped")]
+CRASH = "every crash point of every case"
+
+
+@needs_jq
+@pytest.mark.parametrize("jobs, told", [
+    ([*SOAK_GREEN, _job("crash-matrix", "failure", ("Run uv sync --locked", "success"), (CRASH, "failure"))],
+     "crash-matrix"),
+    # a failed seed in the same night: soak-report has said that one, and nobody the crash point
+    ([_job("nightly-soak", "failure", ("the night's shards, added up", "failure")), _job("soak-report", "success"),
+      _job("crash-matrix", "failure", (CRASH, "failure"))], "crash-matrix"),
+    ([*SOAK_GREEN, _job("fresh-seeds (2)", "failure", ("this shard's fresh seeds", "failure"))], "fresh-seeds (2)"),
+    # GitHub's own error, a failed install, a stop: not a failed test
+    ([*SOAK_GREEN, _job("crash-matrix", "failure", ("Run uv sync --locked", "failure"))], None),
+    ([*SOAK_GREEN, _job("crash-matrix", "failure", (CRASH, None))], None),
+    ([*SOAK_GREEN, _job("crash-matrix", "cancelled", (CRASH, "cancelled"))], None),
+    ([_job("soak-shards (2)", "failure", ("fresh seeds for 25 minutes", "failure")),
+      _job("soak-report", "skipped")], None)])
+def test_r1_operations_1_a_failed_crash_test_is_not_told_as_a_soak_that_was_broken_off(tmp_path, jobs, told):
+    """Audit loop R1-OPERATIONS-1: only crash-matrix failed, and the issue said "it found nothing"."""
+    (tmp_path / "jobs.json").write_text(json.dumps({"jobs": jobs}))
+    (tmp_path / "gh").write_text(GH.replace("""printf '%b' "$JOBS\"""", 'jq -r "$5" jobs.json'))
+    (tmp_path / "gh").chmod(0o755)
+    log = tmp_path / "log"
+    r = subprocess.run(["bash", "-e", "-c", load("soak-ended.yml")["report"]["steps"][0]["run"]], cwd=tmp_path,
+                       capture_output=True, text=True, env={
+        "PATH": f"{tmp_path}:{os.environ['PATH']}", "LOG": str(log), "OPEN": "", "REPO": "o/r", "SAID": "",
+        "CONCLUSION": "failure"})
+    assert r.returncode == 0, r.stderr
+    text = (tmp_path / "issue.md").read_text()
+    if told:
+        assert "issue create --repo o/r --title A nightly test of the engine failed (not the soak)" in log.read_text()
+        assert f"- failed: {told} (step: " in text and "https://x/7" in text and "found nothing" not in text
+    else:
+        assert "--title The nightly soak did not finish" in log.read_text() and "no failing seed" in text
+
+
 @pytest.mark.parametrize("name, job", [("web-nightly.yml", "browser-checks"), ("alone.yml", "files"),
                                        ("guard.yml", "guard"), ("deployed-routes.yml", "ask")])
 def test_t9_4_a_run_that_was_cut_off_is_told_too(name, job):

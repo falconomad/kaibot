@@ -205,9 +205,8 @@ HEALTH: tuple[Event, ...] = (
     # 0112 (#2090): Audit 8 O8-4 (#2042, engine/mac_report.py): also on Safety, from the heartbeat
     Event("mac_alarms_off", "warn", "Alarms of the Mac are off: a failure there may reach nobody"),
     Event("daily_job_failed", "warn", "The Mac's nightly job failed (backup, daily prices)"),
-)
-
-PENDING: tuple[Event, ...] = (
+    # 0128 (R17-QA-3, R17-APP-4), in the order the engine of 28 Dec 2026 (PR 2175) has them; that engine is the first to
+    # write the last two
     # #2148: a run ended after one full session of waiting for Alpaca's record of corporate actions: what a merger or a
     # spin-off did may not be in its books
     Event("run_ended_unchecked", "critical",
@@ -215,7 +214,14 @@ PENDING: tuple[Event, ...] = (
     # price_exits.md Amendment 3: the evening's prices could not judge a holding's own exits, twice in a row
     Event("stop_not_judged", "critical",
           "The stop loss or take profit of a stock you hold could not be checked for two evenings: look at it"),
+    # R8-ENGINE-1: a dividend past its pay date at the paper account, which pays none (once per dividend)
+    Event("dividend_unpaid", "info", "The paper account did not pay a dividend (it never does): nothing to do"),
+    # R17-APP-1: what the owner accepted (#179) is gone or has another amount at a start or a session start
+    Event("reconcile_expired", "info",
+          "A difference you accepted is gone or has changed: what you accepted no longer counts"),
 )
+
+PENDING: tuple[Event, ...] = ()
 
 ROUTINE: tuple[Event, ...] = (
     Event("cash_merger_booked", "info", why="a cash merger booked (S78)"),
@@ -232,6 +238,8 @@ ROUTINE: tuple[Event, ...] = (
     Event("market_alarm", "info", why="S103: the market-event alarm's notice (gates nothing)"),
     Event("market_alarm_error", "warn", why="S103: its failure row (stops nothing)"),
     Event("multi_day_canceled", "info", why="a daily-path order cancelled"),
+    Event("multi_day_close_state", "info",
+          why="R2-ENGINE-2: what a takeover needs of each holding and past sale besides the ledger rows, every close"),
     Event("multi_day_decision", "info", why="the evening's decision"),
     Event("multi_day_fill", "info", why="a daily-path fill"),
     Event("multi_day_orders", "info", why="the send's orders"),

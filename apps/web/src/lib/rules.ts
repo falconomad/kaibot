@@ -274,7 +274,8 @@ export function fieldsFrom(raw: unknown): RuleFields {
   const u = obj(o.universe);
   const h = obj(o.holds);
   const c = obj(o.cadence);
-  const day = c && typeof c.day === "string" ? DAYS.indexOf(c.day) + 1 : numOr(o.weekday);
+  // the card names the day the orders go out, `weekday` the close before it (R39-APP-1): "wed" is Tuesday's close
+  const day = c && typeof c.day === "string" ? DAYS.indexOf(c.day) || 5 : numOr(o.weekday);
   return normalise({
     universe: (u ? u.kind : o.universe) === "list" ? "list" : "sp500",
     list: str(u?.list_name) ?? str(o.list) ?? str(o.list_name), listId: numOr(u?.list_id ?? o.listId),
@@ -290,7 +291,7 @@ export function toWire(name: string, f: RuleFields, why: string): Record<string,
   return {
     name: fitName(name, f), universe: f.universe === "list" ? { kind: "list", list_id: f.listId } : { kind: "sp500" },
     signals: f.signals, holds: { top: f.enterN, keep_until_rank: f.stayM },
-    cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday - 1] } : { every: "month" },
+    cadence: f.cadence === "weekly" ? { every: "week", day: DAYS[f.weekday % 5] } : { every: "month" },
     filter: f.filter, why: why.replace(/\s+/g, " ").trim() || null,
   };
 }
@@ -450,9 +451,12 @@ export function verdict(r: StoredRule, now = Date.now()): { head: string; body: 
     }
     case "passed": case "experiment":
       return { head: "Passed the first test.", body: res?.sentence ?? "On its own, after costs, it beat the same amount in SPY by more than luck would explain. It can run on paper inside a book that also passes." };
-    case "retired": return { head: "Retired.", body: res ? "Its test result is kept below." : "It was retired before a result came in." };
+    case "retired": return { head: "Retired.", body: res?.verdict ? "Its test result is kept below." : res?.missing ? `Its test could not run. Missing: ${res.missing}.` : "It was retired before a result came in." };
   }
 }
+
+/** Whether its test came to a verdict: not when it could not run, also after the rule was retired (R4-APP-4). */
+export const judged = (r: StoredRule) => r.state === "retired" ? !!r.result?.verdict : r.state !== "could_not_run";
 
 /** The four tiles, never more (audit5 6.7 R6). A figure the result does not carry is "—" with "not available yet". */
 export function tiles(res: Result | null): Tile[] {

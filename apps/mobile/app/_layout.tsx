@@ -2,6 +2,7 @@
 // has passed its second factor (the web's gate). Inside it, the run on screen (src/run.tsx); every page draws its own
 // header from that. `install` first: storage (modules shared with the web keep drafts, logos and choices in it) and what
 // makes a phone quick.
+import { openPage } from "@/openPage";
 import "@/install";
 import "@/drafts";
 import { Outfit_400Regular } from "@expo-google-fonts/outfit/400Regular";
@@ -10,7 +11,7 @@ import { Outfit_600SemiBold } from "@expo-google-fonts/outfit/600SemiBold";
 import { Outfit_700Bold } from "@expo-google-fonts/outfit/700Bold";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { useFonts } from "expo-font";
-import { Stack, router, usePathname } from "expo-router";
+import { Stack, usePathname } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { NavigationBar } from "expo-navigation-bar";
 import { StatusBar } from "expo-status-bar";
@@ -22,9 +23,9 @@ import { anchorFor } from "@kaibot/shared/glow";
 import { Held, PageWait } from "@/Held";
 import { AuthProvider, beforeSignOut, useAuth } from "@/auth";
 import { wireFocus, wireOnline } from "@/net";
-import { leave, onTap, recheck } from "@/notify";
+import { leave, onTap, startCheck } from "@/notify";
 import { makeQueryClient } from "@/queries";
-import { RunProvider } from "@/run";
+import { RunProvider, pageOfRun } from "@/run";
 import { ThemeProvider, useTheme } from "@/theme";
 import { Screen } from "@/ui/Screen";
 import { ToastProvider } from "@/ui/Toast";
@@ -57,8 +58,8 @@ export default function Root() {
 
 function Frame() {
   const { state, snapshot } = useAuth(), path = usePathname(), inside = state.kind === "signedIn";
-  // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; at start this phone's address is checked
-  useEffect(() => { if (!inside) return; void recheck(); return onTap((page) => router.navigate(page as never)); }, [inside]);
+  // Android's notifications (src/notify.ts): a tap opens its page once the owner is in; this phone's address and time zone are checked
+  useEffect(() => { if (!inside) return; const checks = startCheck(), taps = onTap((page) => openPage(pageOfRun(page) as never)); return () => { checks(); taps(); }; }, [inside]);
   // the logo stays until the stored session is read, so the first page on screen has something on it; not longer than a
   // moment: a slow answer gets the page's skeleton
   const waiting = state.kind === "loading";
@@ -68,7 +69,8 @@ function Frame() {
     <RunProvider on={inside} snapshot={snapshot}><Pages inside={inside} /></RunProvider>
   );
 }
-const held = ({ children }: { children: ReactNode }) => <Held>{children}</Held>;
+// not around the tabs: taken off the screen, their navigator would forget the page that was asked for. They hold each page themselves.
+const held = ({ children, route }: { children: ReactNode; route: { name: string } }) => (route.name === "(tabs)" ? <>{children}</> : <Held>{children}</Held>);
 /** The navigator. It is drawn again only when the theme or the session changes, never for an answer or a new address. */
 const Pages = memo(function Pages({ inside }: { inside: boolean }) {
   const t = useTheme(), still = useStill();

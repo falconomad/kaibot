@@ -301,4 +301,26 @@ drawdown ceiling `book.b2_spy.max_drawdown_vs_spy_max: 1.1`: B2 now also needs t
 than 1.1 x SPY's over the same sessions. The hash before that edit was
 `9f4d5957dd34037692d7ca5910e9dcd80428c6b890cf1acfa45de23d66611af2`.
 
-config/gate_v3.yaml sha256: `10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`
+24 Dec 2026: decision 33 (engine audit A1-D2) added S3's second random control, `sleeve.s3_control.judged_control` and
+`own_volatility_from`: the lower of two percentiles is judged. The hash before that edit was
+`10775f80c53ce7c9f5c2d358ce9f65486fd46986c833dc655dbe43b75399694e`.
+
+24 Dec 2026, later: `trend_momentum_ensemble` (docs/prereg/trend_momentum_ensemble.md) joins the family
+`cross_sectional_momentum`, which now lists eight rules, so S3's correction inside that family is 8 instead of 7 for
+later verdicts: harder, never easier. No mark, level or window changes. The hash before that edit was
+`42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+24 Dec 2026: two pre-registered rules joined the family `cross_sectional_momentum`, `trend_momentum_volcap` and
+`trend_momentum_riskshare` (docs/prereg/, engine audit A1 section 8). No mark or level changed; the family's correction
+grows by two. The hash before that edit was `42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+24 Dec 2026, later the same day: two registrations before any run, no mark changed (decision 16 section 17). The new
+family `low_beta` makes thirteen, so Holm asks more of every later rule; `earnings_surprise_drift` declares its
+candidate pool. The hash before that edit was
+`42bcf8f9f60b468cb41b774645d0614505c51c5a689741363525cb85aa4a68d8`.
+
+24 Dec 2026, the three registrations above together: they were written side by side on the same file, so each names the
+same earlier hash. In the file as it is now `cross_sectional_momentum` lists ten rules, S3's correction inside it is 10
+instead of 7, and there are thirteen families.
+
+config/gate_v3.yaml sha256: `9f7c46c8c2a2606e0eb819d40adc96a807f25cc36a623c57679453af03148978`

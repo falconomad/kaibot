@@ -9,6 +9,11 @@ import { useId } from "react";
 import { api } from "../lib/api";
 import { SUMMARY_FAILED, actionsLine, creditLine, earningsLine, newsMeta, newsNote, noSummary } from "../lib/summary";
 
+/** The card in grey, line for line as it mostly comes: what the company does, three headlines with their day, the earnings, the
+ *  corporate action, who wrote it (owner, 26 Dec 2026: two bars became twelve lines and the whole sheet jumped up). */
+const NEWS: [string, string][] = [["body", "100%"], ["body", "45%"], ["meta", "35%"]];
+const SHAPE: [string, string][][] = [[["body", "100%"], ["body", "60%"]], NEWS, NEWS, NEWS, [["body", "70%"]], [["body", "55%"]], [["meta", "100%"], ["meta", "75%"]]];
+
 /** `hideEmpty` (S7-20, #1656): the stock sheets leave the block out when there is no card (none yet, or summaries
  *  switched off on this deployment): an empty card at the end of the sheet said only that there was nothing. Where the
  *  summary is the whole sheet (My lists) the sentence stays. */
@@ -27,9 +32,7 @@ export function StockSummary({ symbol, hideEmpty = false, level: H = "h3" }: { s
       <H id={id} className="ss-h">In plain words</H>
       <span className="sr-only" role="status">{said}</span>
       {q.isPending ? (
-        <div className="ss-sk" aria-hidden="true">
-          <span className="sk" style={{ height: 15, borderRadius: "var(--r-tag)" }} /><span className="sk" style={{ height: 15, width: "70%", borderRadius: "var(--r-tag)" }} />
-        </div>
+        SHAPE.map((lines, i) => <div key={i} className="ss-sk" aria-hidden="true">{lines.map(([kind, width], j) => <span key={j} className={`ss-${kind}`}><span className="sk" style={{ width }} /></span>)}</div>)
       ) : q.isError ? (
         <p className="ss-meta">{SUMMARY_FAILED}</p>
       ) : !s ? (

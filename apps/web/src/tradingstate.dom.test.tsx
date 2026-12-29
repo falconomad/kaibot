@@ -76,8 +76,8 @@ describe("N1: the top bar says what kaibo does, with the reason in words", () =>
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     const b = (d: Record<string, unknown>) => ({ process: "engine", ts: at(OPEN, 5), detail: { state: "trading", lease: "ok", account_clean: true, ...d } }) as Heartbeat;
     const filter = chipHtml(shell(paperRun(), b({ trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: trend_momentum (read at the close before 2026-11-20): carried buys on hold" })));
-    expect(text(filter.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Holding — market filter off");
-    expect(filter).toContain('title="Holding — market filter off. The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked. · Running');
+    expect(text(filter.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Holding — the market was weak at the last check");
+    expect(filter).toContain('title="Holding — the market was weak at the last check. The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the rule buys again. Sales still go out. · Running');
     const unknown = chipHtml(shell(paperRun(), b({ trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x_ray" })));
     expect(text(unknown.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Selling only — buys blocked, reason not known here");
     expect(unknown).not.toMatch(/solar|x_ray/);
@@ -105,7 +105,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     [new Date("2026-11-26T16:00:00Z"), { state: "market_closed" }, "Running — market closed", "Running · Holiday", "Running · Holiday"],
     // W-3: the book's engine in a session, and the engine's own blocks, keep the compact form
     [OPEN, { state: "trading", ...BOOK }, "Running — nothing blocks new buys", "Running · Open", "Running · Open"],
-    [OPEN, { state: "trading", ...BOOK, trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: x" }, "Holding — market filter off", "Holding · Open", "Holding · Open"],
+    [OPEN, { state: "trading", ...BOOK, trading_state: "active", entry_block: "market_filter_off", entry_block_why: "market filter off: x" }, "Holding — the market was weak at the last check", "Holding · Open", "Holding · Open"],
     [OPEN, { state: "trading", ...BOOK, trading_state: "reducing_only", entry_block: "solar_flare", entry_block_why: "solar_flare: x" },
       "Selling only — buys blocked, reason not known here", "Selling only · Open", "Sell only · Open"],
     [new Date("2026-11-23T20:52:00Z"), { state: "managing", multi_day: { book: "open", rules: { trend_momentum: { standing: { state: "due", fill_session: "2026-11-23" } } } } },
@@ -131,7 +131,7 @@ describe("phones: a compact top-bar line, never cut off (stakeholder, 27 Nov 202
     expect(pieces(chip)).toEqual({ "trading-mk": "Market open", "trading-tl": "Sell only", "trading-ss": " · Open", "trading-st": " · Open" });
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const off = chipHtml(shell(paperRun(), { process: "engine", ts: at(NIGHT, 600), detail: { state: "stopped" } }));
-    expect(text(off.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Not running — asleep · starts ");
+    expect(text(off.replace(SHORT, "").replace(ASOF, ""))).toContain("Trading: Not running — market closed · must run before the next open");
     expect(pieces(off)).toMatchObject({ "trading-tl": "Off", "trading-ss": " · After hours" });
   });
   it("at 760 px and under the compact form replaces the reason; wider screens keep the full line", async () => {
@@ -163,14 +163,14 @@ describe("N2: a damaged-journal stop is never shown as asleep", () => {
     expect(text(html)).not.toMatch(/asleep/i);
     expect(html).toContain('class="haltbar"');
     expect(html).toContain('class="tab-dot breach"');
-    // without the events the same night is calm (the engine's night): the events decide
-    expect(text(topChip(shell(paperRun(), stopped(NIGHT))))).toMatch(/^Trading: Not running — asleep · starts /);
+    // without the events the same night is calm (the market is closed): the events decide
+    expect(text(topChip(shell(paperRun(), stopped(NIGHT))))).toMatch(/^Trading: Not running — market closed · must run before the next open/);
   });
   it("in market hours too", () => {
     vi.useFakeTimers({ now: OPEN, toFake: ["Date"] });
     expect(text(topChip(shell(paperRun(), stopped(OPEN), { events: journalAt(OPEN) })))).toMatch(/^Trading: Stopped — journal damaged · needs you at the Mac/);
   });
-  it("Home's engine row is the red journal row with the steps, not the calm asleep row", () => {
+  it("Home's engine row is the red journal row with the steps, not the calm off row", () => {
     vi.useFakeTimers({ now: NIGHT, toFake: ["Date"] });
     const run = paperRun();
     const o = { ...emptyOverview(run), heartbeat: [stopped(NIGHT)] };

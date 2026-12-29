@@ -9,7 +9,7 @@
 // - halt rows (#207): `book_drawdown` (the book reached its stop line), `multi_day_retired` (reason
 //   "rule=<rule>; <rule> retired: book fell 21.3% from its peak on <date>"), `multi_day_reenabled`.
 // Every field is untrusted jsonb: read through the parsers below, rendered as plain text.
-import type { Heartbeat } from "./api";
+import type { Heartbeat, Run } from "./api";
 import type { Halt } from "./api";
 import { EXPERIMENT_LABEL, RETIRED_TEXT, ruleStatus, ruleStatusText } from "./rulenames";
 import { dateWord } from "./fmt";
@@ -21,8 +21,8 @@ export interface Experiment {
   experiment: boolean;
   realMoney: boolean;
   level: string | null;
-  capPct: number | null;    // max_exposure_pct at the run's level
-  retirePct: number | null; // retire_drawdown_pct at the run's level
+  capPct: number | null;    // the running rule's own, else max_exposure_pct at the run's level
+  retirePct: number | null; // the same: its own, else retire_drawdown_pct at the level
   /** the verdict's date (registry `decided`, "2026-11-13"); null when the engine does not send it */
   decided?: string | null;
   /** the engine says the ten-year test is being run again (heartbeat `retest: true`); absent: its label stands */
@@ -52,6 +52,8 @@ const numOrNull = (v: unknown) => {
   const n = typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN;
   return Number.isFinite(n) ? n : null;
 };
+/** The most in stocks, as the engine counts it (risk/gate.py): never more than "Cash aside" leaves (R73-WEB-2). Up to 3% is every rule's reserve, 100% is "off". */
+export const capBeside = (cap: number, cash?: unknown) => (typeof cash === "number" && cash > 3 && cash < 100 ? Math.min(cap, 100 - cash) : cap);
 /** "trend_momentum~a" (a neighbour setting) has its rule's label. */
 export const baseRule = (code: string) => code.split("~", 1)[0];
 
@@ -59,6 +61,8 @@ export const baseRule = (code: string) => code.split("~", 1)[0];
 export function experimentsFrom(detail: unknown): Experiment[] {
   const list = obj(detail)?.experiments;
   if (!Array.isArray(list)) return [];
+  // R57-PHONE-2: the running rule's own limits; the label's row has its level's, and 0% for a rule of the owner's own signals
+  const lim = obj(obj(obj(detail)?.multi_day)?.limits), top = numOrNull(lim?.gross_cap_pct), cap = top === null ? null : capBeside(top, numOrNull(lim?.cash_floor_pct)), line = numOrNull(lim?.book_line_pct);
   const out: Experiment[] = [];
   for (const raw of list.slice(0, 20)) {
     const r = obj(raw);
@@ -69,7 +73,8 @@ export function experimentsFrom(detail: unknown): Experiment[] {
       strategy, label, evidence: str(r.evidence, 40), experiment: r.experiment === true,
       // Anything but an explicit `true` reads as paper only: the engine never sends true (registry.EVIDENCE asserts it).
       realMoney: r.real_money === true, level: str(r.level, 20),
-      capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct),
+      ...(cap !== null && lim?.rule === strategy ? { capPct: cap, retirePct: line !== null && line < 100 ? line : null }
+        : { capPct: numOrNull(r.max_exposure_pct), retirePct: numOrNull(r.retire_drawdown_pct) }),
       decided: str(r.decided, 10), retest: r.retest === true,
       endsOn: typeof r.ends_on === "string" && /^\d{4}-\d{2}-\d{2}$/.test(r.ends_on) ? r.ends_on : null,
     });
@@ -88,66 +93,17 @@ export function multiDayFrom(detail: unknown): MultiDay | null {
   return { bookEnded: md.book === "ended", rules, raw: md };
 }
 
+/** Every rule of the run is retired: it buys nothing (R17-APP-2). */
+export const noneActive = (md: MultiDay | null): boolean => !!md && md.rules.length > 0 && md.rules.every((r) => r.retired);
+
 export const findExperiment = (code: string, list: Experiment[]) => list.find((e) => e.strategy === baseRule(code)) ?? null;
 
-const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
-
-/** What the badge says, its one-line explanation (hover or tap), the cap and the stop line, in plain words. */
-export function experimentView(e: Experiment) {
-  // The engine's label is "Experiment: failed the ten-year test"; shown as "Experiment · failed the ten-year test", or,
-  // when the engine says the test is being run again (W4-11), "Experiment · ten-year test being re-run".
-  const again = retesting(e);
-  const head = again ? "Experiment · ten-year test being re-run" : e.label.replace(/^\s*experiment\s*:\s*/i, "Experiment · ");
-  const failed = e.evidence === "failed_gate_b";
-  const text = e.realMoney ? head : `${head} · paper only`;
-  const tip = (again ? "Its ten-year test of past prices failed, and the engine says the test is being run again; until a new "
-      + "result is in, the rule counts as not passed. "
-      : failed ? "This rule did not pass the ten-year test of past prices. " : "")
-    + (e.experiment ? "It trades on paper to see how it behaves live; the result can't count as a pass. " : "")
-    + (e.realMoney ? "" : "It never trades real money.");
-  return {
-    text, tip: tip.trim(),
-    cap: e.capPct !== null ? `up to ${fmtPct(e.capPct)} invested` : null,
-    stop: e.retirePct !== null ? `retires if it falls ${fmtPct(e.retirePct)} from its peak` : null,
-  };
-}
-
-// ---------------------------------------------------------------- #1289: the review date
-
-/** Days a review line shows before the end date (audit 4 P-9: from Sun 24 Jan for 31 Jan). */
-export const REVIEW_LEAD_DAYS = 7;
-/** Today's date in Berlin, "YYYY-MM-DD" (the owner's calendar day). */
-export const berlinDate = (now: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
-const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
-
-/** #1289: Home's line under the experiment label. From 7 Berlin days before the end date: the date and that the review
- *  is due; after it, that the review is pending; nothing before, nothing without a date, nothing once a verdict is
- *  recorded (no such flag exists yet, so `verdictRecorded` is false today and the pending line stays). */
-export function reviewLine(endsOn: string | null | undefined, now: Date, verdictRecorded = false): string | null {
-  if (!endsOn || verdictRecorded || !/^\d{4}-\d{2}-\d{2}$/.test(endsOn)) return null;
-  const left = dayNo(endsOn) - dayNo(berlinDate(now));
-  if (left > REVIEW_LEAD_DAYS) return null;
-  if (left >= 0) return `The experiment ends on ${dateWord(endsOn, new Date(`${endsOn}T12:00:00Z`))} ${endsOn.slice(0, 4)}. Your review is due.`;
-  return "The experiment's end date has passed; your review is pending.";
-}
+export const fmtPct = (v: number) => `${Number.isInteger(v) ? v : Number(v.toFixed(1))}%`;
 
 // ---------------------------------------------------------------- the daily path's notes (heartbeat)
 
 const DATES = /\d{4}-\d{2}-\d{2}/g;
 const dayText = (iso: string) => dateWord(iso); // #1328
-
-/** One "no decision" note of the daily path (LiveDaily._no_decision) in plain words. */
-export function noDecisionText(note: string): string {
-  const n = note.toLowerCase();
-  if (n.startsWith("no decision today: daily store not refreshed"))
-    return "No decision today: the daily prices weren't refreshed after the last close, so the rule made no new choice.";
-  if (n.startsWith("no decision today: the daily prices are held"))
-    return "No decision today: the daily prices were held for your check, so the rule made no new choice.";
-  if (n.startsWith("no decision yet")) return "No decision yet: the rule makes its first choice after a market close.";
-  if (n.startsWith("no decision today: none was taken"))
-    return "No decision today: none was made after the last close (was the engine off then?).";
-  return note.charAt(0).toUpperCase() + note.slice(1);
-}
 
 /** "trend_momentum retired: book fell 21.3% from its peak on 2026-11-20" -> drawdown and date (either may be missing). */
 export function parseRetired(note: string): { fellPct: number | null; session: string | null } {
@@ -168,10 +124,14 @@ export function retiredText(name: string, fellPct: number | null, session: strin
 export type HaltTone = "breach" | "ended" | "info" | "note";
 export const EXPERIMENT_HALTS = ["book_drawdown", "multi_day_retired", "multi_day_reenabled"] as const;
 
+/** R15-APP-2: rows of the halt list that hold nothing: the replicator's notes about the dashboard's copy
+ *  (engine/__main__.py report_conflicts), and a rule switched back on. */
+export const holdsNothing = (kind: string) => kind.startsWith("replica_") || kind === "multi_day_reenabled";
+
 export function haltTone(kind: string): HaltTone {
   if (kind === "multi_day_retired" || kind === "book_drawdown") return "ended";
   if (kind === "multi_day_reenabled") return "info";
-  if (kind === "deadman" || kind === "watchdog") return "note";
+  if (kind === "deadman" || kind === "watchdog" || kind.startsWith("replica_")) return "note";
   return "breach";
 }
 
@@ -189,7 +149,7 @@ export function experimentHaltText(h: Halt, name: (code: string) => string): str
   if (h.kind === "book_drawdown") {
     const dd = /drawdown\s+(\d+(?:\.\d+)?)%/i.exec(reason), end = /end of\s+(\d+(?:\.\d+)?)%/i.exec(reason);
     const fell = dd ? ` fell ${fmtPct(Number(dd[1]))} from its peak` : " reached its stop line";
-    return `Experiment ended: the pot${fell}${end ? ` (stop line ${fmtPct(Number(end[1]))})` : ""}; its shares are sold, the day rules go on`;
+    return `Experiment ended: the pot${fell}${end ? ` (stop line ${fmtPct(Number(end[1]))})` : ""}; its shares are sold`;
   }
   if (h.kind === "multi_day_reenabled") {
     const rule = haltRule(h);
@@ -209,6 +169,8 @@ export function retirementUndone(h: Halt, all: Halt[]): boolean {
 export const engineDetail = (beats: Heartbeat[] | undefined) => beats?.find((b) => b.process === "engine")?.detail ?? null;
 
 export const experimentsOf = (beats: Heartbeat[] | undefined) => experimentsFrom(engineDetail(beats));
+/** Of this run: the check-in names the rules of the run in progress, so an ended run has none here (R57-WEB-1). */
+export const runExperiments = (run: Pick<Run, "status">, beats: Heartbeat[] | undefined) => (["scheduled", "running", "paused"].includes(run.status) ? experimentsOf(beats) : []);
 
 /** What stands after a rule's name: its experiment, or its status. An experiment keeps its badge without the heartbeat's
  *  label row (market closed, older engine), only without limits. */

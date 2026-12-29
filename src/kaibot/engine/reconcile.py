@@ -42,9 +42,9 @@ Edge cases (issue #179):
   one is refused: the owner looks again). Otherwise a later recurrence of the same amount would pass unseen;
 - accepted offsets EXPIRE at the next session start, where they are re-evaluated: the session-start check (and
   the start-up check) keeps an offset only while its difference is still there at the accepted value; one that
-  healed or changed expires (`reconcile_expired`, journalled) and no longer covers anything. A persistent,
-  unchanged difference stays accepted from session to session without a daily re-acceptance; a failed read
-  expires nothing (the read fails closed by itself).
+  healed or changed expires (`reconcile_expired`, journalled, and an event of the same body) and no longer covers
+  anything. A persistent, unchanged difference stays accepted from session to session without a daily
+  re-acceptance; a failed read expires nothing (the read fails closed by itself).
 
 The owner's command: `python -m kaibot.engine.reconcile --accept "reason"` (accepts the last check's differences
 in the engine's journal; `--status` shows them). From the dashboard (M9 1.14, #439; migration 0037):
@@ -224,6 +224,31 @@ def accepted_offsets(journal) -> dict[Key, float]:
     return out
 
 
+def accept_covers(accepted: Mapping[Key, float], symbol: str, offset: float) -> bool:
+    """R17-QA-4: the share difference `offset` (broker minus ledger) of `symbol` is the one the owner accepted: the rule
+    of `compare` (this stock, exactly this amount), for the drift check."""
+    off = accepted.get(("quantity", symbol))
+    return off is not None and abs(offset - off) <= QTY_EPS
+
+
+def accepted_at(journal) -> dict[Key, int]:
+    """R17-QA-4: the journal entry of the accept in force for each (kind, symbol) of `accepted_offsets`."""
+    out: dict[Key, int] = {}
+    for seq, _, kind, b in journal.entries(kinds=("reconcile_resolved", "reconcile_expired")):
+        for d in b.get("offsets") or []:
+            if kind == "reconcile_expired":
+                out.pop((d["kind"], d.get("symbol")), None)
+            else:
+                out[(d["kind"], d.get("symbol"))] = seq
+    return out
+
+
+def last_accept(journal) -> int:
+    """R17-QA-4: the journal entry of the owner's last accept, of whatever kind (0: none)."""
+    es = journal.entries(kinds=("reconcile_resolved",)) if journal is not None else ()
+    return es[-1][0] if es else 0
+
+
 def accepted_foreign(journal) -> set[str]:
     """QA-Ops (#522): the activity ids of the foreign fills an owner's acceptance covered (`reconcile_resolved`,
     `foreign`). A fill is one event that never changes, so its acceptance does not expire; a later fill on an
@@ -369,6 +394,7 @@ class Reconciler:
         self._mem: dict[Key, float] = {}  # accepted offsets when there is no journal
         self._mem_fills: set[str] = set()  # accepted foreign fills when there is no journal
         self._was_dirty: bool | None = None
+        self.expired: list[dict] = []  # R17-APP-1: expiries the engine has not said yet (`reconcile_expired` event)
 
     @property
     def accepted(self) -> dict[Key, float]:
@@ -396,9 +422,10 @@ class Reconciler:
             gone = [{"kind": k[0], "symbol": k[1], "offset": v} for k, v in sorted(acc.items(), key=str)
                     if k not in keep]
             if gone:
+                body = {"when": when, "offsets": gone, "why": "healed or changed at the session start"}
                 if self.journal is not None:
-                    self.journal.append("reconcile_expired", {"when": when, "offsets": gone,
-                                                              "why": "healed or changed at the session start"})
+                    self.journal.append("reconcile_expired", body)
+                self.expired.append(body)
                 for g in gone:
                     self._mem.pop((g["kind"], g["symbol"]), None)
         if self.journal is not None and (self.last.diffs or when == "startup" or self._dirty()):

@@ -17,6 +17,7 @@ import { skipText } from "./carry";
 import type { Plan } from "./multiday";
 import { hm, sendUntilMin } from "./nyse";
 import { dateWord } from "./fmt";
+import { closeOver, notSent } from "./planwords";
 
 const ET = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit",
   hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
@@ -45,6 +46,11 @@ export function lateSend(plan: Pick<Plan, "rule" | "fillsAt">, carries: Carry[])
 const sendUntil = (session: string | null) => hm(session ? sendUntilMin(session) : 15 * 60 + 57);
 const short = (d: string) => dateWord(d); // #1328
 
+/** R23-APP-1: a decision taken late whose orders are not worked out yet, as things stand */
+const ALL_SOLD = "As it stands no buy goes out at this close: everything is to be sold.";
+const STOPPED = { sale: ALL_SOLD, new_run: ALL_SOLD, ended: "The run has ended, so its orders do not go out.",
+  paused: "Its sales go out at this close as usual; no buy goes out while the run is paused." };
+
 export interface PlanNote { key: string; rule: string; title: string; text: string; skipped: { symbol: string; text: string }[] }
 
 /** What the panel says, one note per rule and state. `today` is the ET date. */
@@ -55,13 +61,22 @@ export function planNotes(plans: Plan[], carries: Carry[], today: string): PlanN
     if (time && pl.fillsAt && pl.fillsAt >= today)
       out.push({ key: `${pl.rule}-decision`, rule: pl.rule, title: `Decided late, at ${time} ET`,
         text: `This decision is normally taken after the close${pl.decidedAfter ? ` of ${short(pl.decidedAfter)}` : ""}. It was taken during the session instead. ${
-          time < sendUntil(pl.fillsAt) ? "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
+          time < sendUntil(pl.fillsAt) ? pl.stop && !pl.sized ? STOPPED[pl.stop] : "Its orders go out at this close as usual." : "It came after this close's send window, so its orders did not go out at this close."}`,
         skipped: [] });
-    const c = lateSend(pl, carries);
-    if (c && pl.fillsAt)
+    const c = lateSend(pl, carries), l = pl.last;
+    // R68-WEB-2: once a later session has tried again, only the reason is said: the buy may be done by then
+    const over = !!c && carries.some((x) => x.rule === pl.rule && x.session > c.session);
+    const left = (w: string) => { const s = skipText(w, true).text; return over ? s.slice(0, s.lastIndexOf("; ")) : s; };
+    // R10-APP-1: the engine writes that event before it looks whether buying is allowed: a pause or a stop held its buys back
+    const [why] = l && l.session && !Object.keys(l.sent).length && !Object.keys(l.bought).length ? Object.values(l.held) : [];
+    if (c && pl.fillsAt && l?.session && typeof why === "string")
+      out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: "Sent late: no buy yet",
+        text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. Its buys were tried at the close of ${short(l.session)} and ${notSent(why, l.session < today || closeOver(l.session))}.`,
+        skipped: Object.entries(c.skipped).map(([symbol, w]) => ({ symbol, text: skipText(w, true).text })) });
+    else if (c && pl.fillsAt)
       out.push({ key: `${pl.rule}-send`, rule: pl.rule, title: `Sent late, at the close of ${short(c.session)}`,
         text: `The orders were due at the close of ${short(pl.fillsAt)} and were not sent then. They ${c.session === today ? "go" : "went"} out once, at the close of ${short(c.session)}, sized at that day's prices.`,
-        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: skipText(why).text })) });
+        skipped: Object.entries(c.skipped).map(([symbol, why]) => ({ symbol, text: left(why) })) });
     return out;
   });
 }

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import pathlib
 from datetime import UTC, datetime, time
+from types import SimpleNamespace
 
 import pytest
 from test_live_daily import EQ0, I0, POL, RID, Harness, _at
@@ -235,6 +236,38 @@ def test_E16_6_a_run_id_longer_than_the_client_ids_part_is_found_by_its_run_entr
     assert om2.fill_run(om2.orders[coid]) == old
 
 
+@pytest.mark.parametrize("gap", [40, 20000])  # the same 12 digits, and others
+@pytest.mark.parametrize("journalled", ["now", "before the run id was in the order's entry"])
+def test_an_ended_runs_late_fill_is_never_the_new_runs(tmp_path, gap, journalled):
+    """Audit loop 3: a live run id has 16 digits and the client id keeps 12, so the runs of one journal share them.
+    The owner wrote the fill off and started a new run; then the activity came after all: it was booked to the new
+    run. The order's entry names its run now; for an older entry the journal's `run` entries place it."""
+    now = lambda: datetime(2026, 12, 16, 20, 51, tzinfo=UTC)  # noqa: E731
+    j, b = Journal(tmp_path / "j.sqlite"), _Venue()
+    first, old, new = j.id_base + 10, j.id_base + 40, j.id_base + 40 + gap
+    for rid in (first, old):
+        j.append("run", {"run_id": rid, "amount": 1.0})
+    om1 = OrderManager(b, j, now, run_id=old)
+    coid = om1.next_coid(old, "trend", "AAPL", "2026-12-16", "target")
+    if journalled != "now":  # what the release before this one wrote
+        write = j.append
+        om1.journal = SimpleNamespace(append=lambda k, x: write(k, {a: v for a, v in x.items() if a != "run_id"}))
+    om1.submit(OrderRequest("AAPL", "buy", 100, "market", "day", coid), strategy="trend", purpose="target",
+               session="2026-12-16")
+    (sent,) = [x for *_, x in j.entries(kinds=("om_intent",))]
+    assert sent.get("run_id") == (old if journalled == "now" else None)
+    j.append("run", {"run_id": new, "amount": 1.0})
+    om2 = OrderManager(b, j, now, run_id=new)
+    b.o["v1"].update(status="filled", filled_qty="100", filled_avg_price="200")
+    b.acts = [{"id": "a1", "activity_type": "FILL", "order_id": "v1", "symbol": "AAPL", "side": "buy", "qty": "100",
+               "price": "200", "transaction_time": "2026-12-16T20:51:30Z"}]
+    om2.sync()
+    assert [x["run_id"] for *_, x in j.entries(kinds=("fill",))] == [old]
+    own = om2.next_coid(new, "trend", "MSFT", "2026-12-16", "target")
+    assert om2.fill_run(om2.submit(OrderRequest("MSFT", "buy", 1, "market", "day", own), strategy="trend",
+                                   purpose="target", session="2026-12-16")) == new
+
+
 def test_E16_6_live_daily_books_an_old_runs_fill_into_the_old_runs_book(data, tmp_path, monkeypatch):
     """On the live daily path: run 1's 15:50 buys fill at the close; the new run starts before they are booked.
     The fills land in run 1's ledger book, never in run 2's."""
@@ -323,6 +356,7 @@ def test_E26_1_a_new_run_waits_behind_an_older_flatten_command_that_waits():
             self.store, self.run, self.policies = Store(), {"id": 7}, {"balanced": object()}
             self.started, self.waits = [], []
             self._cmd_waiting = {}  # E26-3 (#1746): apply_commands ends with sell_waiting_flattens
+            self._cmd_refused = {}  # no journal here: no refusal waits to be saved
 
         def _journal_intact(self, cause=None):
             pass

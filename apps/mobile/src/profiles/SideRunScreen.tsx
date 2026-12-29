@@ -1,7 +1,8 @@
 // A side run's page (the web's profiles/SideRunPage.tsx; answers and actions are profiles/useSideRun.ts). Its figures
 // always carry "simulated". "Make it the main run" sells the main book: it needs the typed words, and while it is being
 // sent nothing closes the sheet.
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { openPage } from "@/openPage";
+import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { companyName } from "@kaibot/shared/companies";
@@ -28,11 +29,11 @@ import { ProfileChip } from "./RunMenu";
 const Small = ({ children }: { children: string }) => <T size="cap" tone="text2" style={{ lineHeight: 19 }}>{children}</T>;
 const Line = ({ children }: { children: ReactNode }) => <View style={{ borderTopWidth: 1, borderTopColor: useTheme().c.line }}>{children}</View>;
 export function SideRunScreen() {
-  const [about, setAbout] = useState(false), t = useTheme(), router = useRouter(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, useWhenShown(() => router.replace("/")));
+  const [about, setAbout] = useState(false), t = useTheme(), once = useOnce(), id = Number(useLocalSearchParams<{ id: string }>().id), x = useSideRun(id, useWhenShown(() => openPage("/")));
   const back = { label: "Home", to: "/" };
   if (x.res.isPending) return <Screen back={back} title="Side run"><Loading what="the side run" variant="detail" /></Screen>;
   if (!x.data) return <Screen back={back} title="Side run"><ErrorState what="The side run" error={x.res.error ?? new Error("side runs are not in the database yet")} retry={() => void x.res.refetch()} /></Screen>;
-  const { run: r, days, positions } = x.data, p = sidePot(r), ask = SIDE_WORDS.ask(r), over = SIDE_WORDS.over(r);
+  const { run: r, days, positions } = x.data, p = sidePot(r), ask = SIDE_WORDS.ask(r, x.none), over = SIDE_WORDS.over(x.data);
   return (
     <Screen back={back} title={r.profile.name} onRefresh={() => x.res.refetch()} testID="side-run">
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: t.space[2], marginTop: -t.space[2] }}>
@@ -61,7 +62,7 @@ export function SideRunScreen() {
         <T>{SIDE_WORDS.stopAsk}</T>
         {x.stopError && <T tone="down" accessibilityRole="alert">{x.stopError}</T>}
       </Sheet>
-      <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep} busy={x.promote.isPending} error={x.promoteError}
+      <TypedConfirm open={x.asking} onClose={x.keep} title={SIDE_WORDS.title} words={PROMOTE_WORDS} confirm={SIDE_WORDS.go(x.none)} busyLabel={SIDE_WORDS.sending} keep={SIDE_WORDS.keep(x.none)} busy={x.promote.isPending} error={x.promoteError}
         onConfirm={(typed) => once(() => x.promote.mutateAsync(typed))}><T><T weight="600">{ask[0]}</T>{ask[1]}</T></TypedConfirm>
     </Screen>
   );

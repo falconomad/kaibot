@@ -6,7 +6,7 @@ import { searchCompanies } from "../../lib/companies";
 import { saveBlocker } from "../../lib/tickers";
 import { useListEditor } from "../../lib/webLists";
 import { SOON } from "../custom/rowstate";
-import { MAX_EXCLUDE, SECTOR_SYMBOLS, SECTOR_WORDS, TICKER, count, fromSettings, pickedSectors, stocksWord, tapSector, toSettings, waysOpen, type ListRef, type Universe } from "../custom/universe";
+import { MAX_EXCLUDE, SECTOR_SYMBOLS, SECTOR_WORDS, TICKER, count, fromSettings, outside, outsideWords, pickedSectors, stocksWord, tapSector, toSettings, waysOpen, type ListRef, type Universe } from "../custom/universe";
 import { goesWith } from "./example";
 import { ICONS } from "./model";
 import type { B } from "./useBuilder";
@@ -80,12 +80,14 @@ export function useNewList(b: B, name: string | null, onSaved: (name: string) =>
     const was = old?.symbols.map((s) => s.symbol) ?? [], alike = ed.name === (name ?? "") && have.length === was.length && have.every((s) => was.includes(s));
     if (!alike) b.keepList({ edit: name, name: ed.name, symbols: have, open: true }); else if (d) b.keepList(null);
   }, [loaded, done, ed.name, have.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const why = saveBlocker(ed.name, ed.items), busy = ed.save.kind === "saving";
+  // a list with a stock no rule can have cannot be used: said here, not at the rule's own Save (R33-APP-1)
+  const left = fromSettings(b.c.eff).exclude, never = outside(ed.t.accepted.map((i) => i.symbol)).filter((s) => !left.includes(s));
+  const why = saveBlocker(ed.name, ed.items) ?? (never.length ? outsideWords(never) : null), busy = ed.save.kind === "saving";
   const [near] = useState(() => goesWith([]));
   return {
     ed, have, why, busy, cannotSave: !!why || busy || !loaded, ideas: have.length ? goesWith(have) : near,
     bad: ed.items.filter((i) => i.state === "refused" || i.state === "error"),
     count: `${stocksWord(ed.t.accepted.length)}${ed.t.checking.length ? `, checking ${ed.t.checking.length}` : ""}`,
-    note: (s: string) => { const i = ed.items.find((x) => x.symbol === s); return i?.state === "checking" || i?.state === "slow" ? "being checked" : i?.state === "accepted" ? null : "not accepted"; },
+    note: (s: string) => { const i = ed.items.find((x) => x.symbol === s); return i?.state === "checking" || i?.state === "slow" ? "being checked" : i?.state === "accepted" ? (never.includes(s) ? "not for a rule" : null) : "not accepted"; },
   };
 }

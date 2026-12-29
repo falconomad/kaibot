@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextWeekly, receiptText, sendClock } from "./rule";
+import { backWord, about, aboutText, endLineNote, levelCardLines, levelFrom, levelOptionLines, nextOrders, nextWeekly, receiptText, sendClock } from "./rule";
 
 const at = (iso: string) => Date.parse(iso);
 
@@ -9,6 +9,16 @@ describe("levels in dollars", () => {
     expect(about(93_210, 60)).toBe(56_000);
     expect(about(93_210, 30)).toBe(28_000);
     expect(aboutText(93_210, 30)).toBe("about $28,000");
+  });
+  it("R25-APP-1: a small pot has finer steps, so the figure is never off by more than a twentieth", () => {
+    expect([30, 60, 100].map((c) => about(1_000, c))).toEqual([300, 600, 1_000]); // it said "about $0" and "about $1,000"
+    expect([30, 60, 100].map((c) => about(1_500, c))).toEqual([450, 900, 1_500]);
+    expect([30, 60, 100].map((c) => about(5_000, c))).toEqual([1_500, 3_000, 5_000]);
+    expect([30, 60, 100].map((c) => about(100_000, c))).toEqual([30_000, 60_000, 100_000]);
+    expect(aboutText(1_037.42, 30)).toBe("about $310"); expect(aboutText(4_812.6, 60)).toBe("about $2,900");
+    for (let pot = 700; pot < 120_000; pot = pot * 1.01) for (const c of [20, 30, 60, 100]) expect(Math.abs(about(pot, c) / (pot * c / 100) - 1)).toBeLessThanOrEqual(0.05);
+    expect(levelCardLines("conservative", 1_000).invested).toBe("Up to 30% of the pot in stocks (about $300)");
+    expect(levelOptionLines("balanced", 1_000)[0]).toBe("Up to 60% of the pot in stocks (about $600).");
   });
   it("the level card at Hunter, the engine's end line winning", () => {
     expect(levelCardLines("aggressive", 93_210, 27)).toEqual({ invested: "Up to 100% of the pot in stocks (about $93,000)",
@@ -82,5 +92,24 @@ describe("level change effects (#1353)", () => {
     expect(holdingsEffect("aggressive", "conservative")).toMatch(/next resize week/);
     expect(holdingsEffect("conservative", "balanced")).toMatch(/more room for buys from the next weekly orders/);
     expect(holdingsEffect("balanced", "balanced")).not.toMatch(/not available/);
+  });
+});
+
+describe("R36-APP-1: what comes first when kaibo is back", () => {
+  const md = (state: string, fill_session: string, next_fill?: string) => ({ rules: { trend_momentum: { next_fill, standing: { state, fill_session } } } }), at = (iso: string) => Date.parse(iso);
+  const WED = { decide: "2026-12-29", send: "2026-12-30" }, NEXT = { decide: "2027-01-05", send: "2027-01-06" };
+  it.each([["on the day of the orders", WED, "2026-12-30T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"], ["the day after, still down", NEXT, "2026-12-31T17:00:00Z", md("due", "2026-12-30"), "any orders already decided go out"],
+    ["down since before the decision", WED, "2026-12-30T17:00:00Z", md("met", "2026-12-23"), "next decision Tue 29 Dec"], ["down until the next decision's day is over", NEXT, "2027-01-06T14:00:00Z", md("due", "2026-12-30"), "next decision Tue 5 Jan"],
+    ["nothing reported", WED, "2026-12-29T17:00:00Z", null, "next decision Tue 29 Dec"]] as const)("%s", (_n, next, now, multiDay, says) => {
+    expect(backWord(next, at(now), multiDay)).toMatch(new RegExp(`^When kaibo is back: ${says}`));
+  });
+  it("once the decision after the reported one was missed too, that one comes first, and never the old orders again (QA of round 36)", () => {
+    const days = ["2026-12-30", "2026-12-31", "2027-01-04", "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08", "2027-01-11", "2027-01-12", "2027-01-13", "2027-01-14", "2027-01-19", "2027-01-20"];
+    const says = (iso: string, d: unknown) => { const now = at(iso); return backWord(nextOrders(now, days.filter((x) => x >= iso.slice(0, 10)), d, true)!, now, d).replace("When kaibo is back: ", ""); };
+    const due = md("due", "2026-12-30", "2027-01-06"), old = "any orders already decided go out.", missed = "a decision it missed comes first, if it is not too old.";
+    for (const t of ["2026-12-30T17:00:00Z", "2026-12-30T21:30:00Z", "2027-01-05T20:50:00Z"]) expect(says(t, due)).toBe(old);
+    for (const t of ["2027-01-05T21:05:00Z", "2027-01-06T20:56:00Z"]) expect(says(t, due)).toMatch(/^next decision Tue 5 Jan/);
+    for (const t of ["2027-01-06T20:58:00Z", "2027-01-07T15:00:00Z", "2027-01-11T15:00:00Z", "2027-01-14T15:00:00Z"]) expect(says(t, due)).toBe(missed);
+    expect(says("2027-01-05T15:00:00Z", md("met", "2026-12-23", "2026-12-30"))).toBe(missed); // down since before Tuesday's decision
   });
 });

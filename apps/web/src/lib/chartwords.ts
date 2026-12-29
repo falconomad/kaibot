@@ -22,10 +22,10 @@ export function changePct(to: number, from: number): string {
  *  "13% invested, 87% cash · the SPY line is fully invested"; in the first four sessions the days come first and say
  *  why the line barely moves ("3 days so far · 16% invested, 84% cash"). `atClose`: the share is the last booked
  *  close's while the pot on screen is today's, and the line says so. Null without a session; the days alone without a
- *  share. */
-export function chartCaption(sessions: number, investedShare: number | null, atClose = false, sameLine = false): string | null {
+ *  share. `over`: the run ended, so its days are not "so far". */
+export function chartCaption(sessions: number, investedShare: number | null, atClose = false, sameLine = false, over = false): string | null {
   if (sessions < 1) return null;
-  const days = sessions < 5 ? `${sessions} day${sessions === 1 ? "" : "s"} so far` : null;
+  const days = sessions < 5 ? `${sessions} day${sessions === 1 ? "" : "s"}${over ? "" : " so far"}` : null;
   if (investedShare === null || !Number.isFinite(investedShare) || investedShare < 0) return days;
   const p = Math.min(100, Math.round(investedShare * 100));
   const split = `${p}% invested, ${100 - p}% cash${atClose ? " at the last close" : ""}`;

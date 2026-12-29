@@ -36,6 +36,10 @@ function margin(raw: Record<string, unknown>): number | null {
   if (raw.code === "trend") { const at = n(raw.reading_pct); return at !== null ? Math.max(0, Math.min(1, at / 10)) : null; }
   return null;
 }
+/** R55-WEB-1: a Custom rule's own exits (stop loss, trailing stop, take profit, longest time held, "sell everything when weak"): the decision's readings do not hold
+ *  them. The engine says only that the rule has one (`price_exits`), so the words name none as set (R56-WEB-1, R56-PHONE-1). */
+export const OWN_EXITS = "by an exit set in your rule";
+export const OWN_EXITS_MORE = `Also ${OWN_EXITS} (a stop, a profit, a time limit or a weak market): checked after each close, sold at the next. The Rule page says which.`;
 /** The rule's sell reading nearest its line (a met one first); null without readings. */
 export function nearestSell(raw: unknown): Reading | null {
   const list = sellWhen(raw);
@@ -63,6 +67,10 @@ export function sellShort(r: Reading | null): string {
   return r.text;
 }
 
+/** The line under "Sells when": the nearest reading, and the rule's own exits when it has any (`prices`). */
+export const sellsLine = (near: Reading | null, prices?: boolean): string | undefined =>
+  [near && `${near.met ? "Met: " : ""}${sellShort(near)}`, prices && OWN_EXITS].filter(Boolean).join(", or ") || undefined;
+
 export type SortKey = "stock" | "weight" | "value" | "gain" | "day" | "days";
 export type SortDir = "ascending" | "descending";
 export function sortRows(rows: readonly HoldingRow[], key: SortKey, dir: SortDir): HoldingRow[] {
@@ -80,11 +88,12 @@ export function sortRows(rows: readonly HoldingRow[], key: SortKey, dir: SortDir
 }
 
 export interface Totals { value: number; weight: number | null; gain: number | null; cash: number | null; cashWeight: number | null }
-/** The total row (the same sum as the header's "invested") and the cash row (the pot less what is invested). */
-export function totals(rows: readonly HoldingRow[], pot: number | null): Totals {
+/** The total row (the sum of the rows shown; of all of them it is the header's "invested") and the cash row: the pot less
+ *  all that is `invested`, also while a filter shows only some of the rows. */
+export function totals(rows: readonly HoldingRow[], pot: number | null, invested?: number): Totals {
   const value = rows.reduce((a, r) => a + r.value, 0);
   const gains = rows.filter((r) => r.gain !== null);
-  const cash = pot !== null ? pot - value : null;
+  const cash = pot !== null ? pot - (invested ?? value) : null;
   return { value, weight: pot ? value / pot : null, gain: gains.length ? gains.reduce((a, r) => a + (r.gain ?? 0), 0) : null,
     cash, cashWeight: pot && cash !== null ? cash / pot : null };
 }

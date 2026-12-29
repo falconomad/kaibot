@@ -4,6 +4,7 @@
 // the fallback for a setting the prototype does not name.
 import type { Capabilities, Json, Level, ProfileField, Settings } from "./contract";
 import { NAME } from "../../brand/brand";
+import { typedNumber } from "../../lib/typednumber";
 import { LEVELS } from "../../lib/model";
 import { couldNot, writeFailed } from "../../lib/errorwords";
 import { said } from "../../lib/writes";
@@ -18,7 +19,7 @@ export const WORDS: Record<string, Words> = {
     trend_momentum: { label: "Trend momentum", sentence: "Buys the stocks that have risen most steadily; holds them for weeks." },
     mom_12_1_band: { label: "12-1 momentum band", sentence: "The best 12-month risers, skipping the last month." },
     own_rule: { label: "Your own signals", sentence: "Ranks the stocks by the signals you pick." } } },
-  max_names: { label: "How many stocks at most", sentence: "It never holds more than this many." },
+  max_names: { label: "How many stocks at most", sentence: "It buys nothing new while it holds this many. A lower number sells nothing by itself." },
   enter_top_pct: { label: "Buy from the top", sentence: "Buys only stocks in this top share of the list." },
   atr_risk_pct: { label: "Risk per stock", sentence: "The most one ordinary day of a stock may move the pot. It is not the size of a holding." },
   schedule: { label: "How often it decides", options: { weekly: { label: "Weekly" }, two_weeks: { label: "2 weeks" }, monthly: { label: "Monthly" }, quarterly: { label: "Quarterly" } } },
@@ -32,16 +33,16 @@ export const WORDS: Record<string, Words> = {
     conservative: { label: "Steady" }, balanced: { label: "Balanced" }, aggressive: { label: "Hunter" } } },
   max_exposure_pct: { label: "In stocks overall", sentence: "Up to this share of the pot is invested." },
   max_name_pct: { label: "One stock", sentence: "No stock above this share of the pot." },
-  max_sector_pct: { label: "One sector", sentence: "No sector above this share of the pot." },
-  min_cash_pct: { label: "Cash aside", sentence: "Always kept in cash, plus a 3% reserve for costs." },
-  max_gap_loss_pct: { label: "Overnight gap test", sentence: "Skips a stock if a gap this size overnight would hurt the pot too much." },
+  max_sector_pct: { label: "One sector", sentence: "No buy takes a sector above this share of the pot. What is already held stays." },
+  min_cash_pct: { label: "Cash aside", sentence: "Kept in cash when it buys. Never less than 3%, for costs." },
+  max_gap_loss_pct: { label: "Overnight gap test", sentence: "Buys less, or not at all, when all stocks falling 10% or more overnight would cost more than this share of the pot." },
   daily_loss_pct: { label: "Daily loss cap", sentence: `After a day this bad, ${NAME} stops buying until the next day. It does not sell.`,
     risk: `Without it, ${NAME} keeps buying on a very bad day. Only the run end still stops it, if that is on.` },
   pass_cap: { label: "Orders per pass", sentence: "A backstop: at most 120 orders in one decision." },
   net_failsafe_stops: { label: "Emergency stops", sentence: "Only for rules tested with stop orders. The rules here were not: they sell by their list, so this net does nothing for them.",
     risk: `A rule with stop orders would have nothing under its stocks while ${NAME} is quiet.` },
   net_watchdog: { label: "Backup guard", sentence: `A separate process watches ${NAME} and acts if it goes quiet. Main run only.`,
-    risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop, 4 minutes before the close.` },
+    risk: `Without the backup guard, nobody acts if ${NAME} freezes during the day until the last-resort stop, a few minutes later.` },
   net_deadman: { label: "Last-resort stop", sentence: `If ${NAME} has not checked in for 3 minutes, the database acts, even with the Mac off. Main run only.`,
     risk: "Without it, a Mac that sleeps through the close leaves the run unwatched overnight." },
   net_auto_halts: { label: "Automatic halts", sentence: `${NAME} stops buying when a check fails: bad data, a stock split, a broken limit.`,
@@ -52,7 +53,11 @@ export const WORDS: Record<string, Words> = {
 };
 
 export const label = (f: ProfileField) => WORDS[f.key]?.label ?? f.label;
-export const sentence = (f: ProfileField) => WORDS[f.key]?.sentence ?? f.help;
+/** "Come back slowly" counts market days, and a rule buys only on its decision days: only a weekly rule meets all 3 steps. */
+const SLOW_BACK_RARE = "On a decision day in the first 2 weeks after a weak market it buys only part. Later it buys everything at once.";
+/** `eff`: the settings in force, for the setting whose words depend on another one. */
+export const sentence = (f: ProfileField, eff?: Settings) =>
+  f.key === "market_come_back" && typeof eff?.schedule === "string" && eff.schedule !== "weekly" ? SLOW_BACK_RARE : WORDS[f.key]?.sentence ?? f.help;
 export const risk = (f: ProfileField) => WORDS[f.key]?.risk ?? f.warning ?? "";
 export const optionLabel = (f: ProfileField, o: string) => WORDS[f.key]?.options?.[o]?.label ?? o;
 
@@ -169,7 +174,8 @@ export function rangeWords(f: ProfileField): string {
 /** A typed number checked against the field's range; the server refuses (never clamps), so the field says why first. */
 export function checkTyped(f: ProfileField, text: string): { value: number } | { error: string } {
   const t = text.trim().replace(/%$/, "").replace(",", ".");
-  const n = t === "" ? NaN : Number(t);
+  // R20-APP-1: where thousands are possible (dollars), 10,000 is ten thousand and not 10.000
+  const n = (f.max ?? 0) >= 1000 ? typedNumber(text) ?? NaN : t === "" ? NaN : Number(t);
   if (!Number.isFinite(n)) return { error: `Type a number. ${rangeWords(f)}` };
   if ((f.min != null && n < f.min) || (f.max != null && n > f.max)) return { error: rangeWords(f) };
   if (is(f, "int") && !Number.isInteger(n)) return { error: `${label(f)}: a whole number` };
@@ -203,10 +209,10 @@ export function universeWords(eff: Settings): string {
 /** A refusal in words (contract "Error codes"), and the setting it names when there is one. */
 export function refusal(e: unknown, caps: Capabilities | null): { text: string; key: string | null } {
   const x = (e ?? {}) as { code?: string; message?: string; hint?: string };
-  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null;
+  const f = caps && x.hint ? caps.fields.find((y) => y.key === x.hint) ?? null : null, why = x.message?.replace(/\bKaibo\b/g, NAME); // the server's own sentence
   switch (x.code) {
     case "22023": if (x.hint === "universe_list_id" && /not one of your lists/.test(x.message ?? "")) return { text: "Which stocks: the list this rule used was deleted. Pick another one.", key: "universe_list_id" };
-      return { text: f ? `${label(f)}: ${x.message ?? "refused"}` : `Refused: ${x.message ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
+      return { text: f ? `${label(f)}: ${why ?? "refused"}` : `Refused: ${why ?? "a setting is not allowed"}`, key: f?.key ?? (x.hint === "name" ? "name" : null) };
     case "KB428": return { text: "Saving with a safety net off needs the typed turn off.", key: null };
     case "KB409": return { text: `Someone saved version ${x.hint ?? "a newer version"} in between. Reload to see it; nothing was saved.`, key: null };
     case "23505": return { text: "Another profile already has this name.", key: "name" };

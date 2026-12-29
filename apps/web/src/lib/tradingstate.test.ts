@@ -1,8 +1,10 @@
 // N1 / N2 (docs/design/ui_after_engine_v3.md): every state of the trading-state line, and "reason not reported".
 import { describe, expect, it } from "vitest";
 import type { Heartbeat, Overview, Run } from "./api";
-import { JOURNAL_REASON, LABEL_TINY, MARKET_SHORT, MARKET_TINY, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, marketSession, shortLine, tradingLine, tradingState } from "./tradingstate";
+import { LABEL_TINY, MARKET_SHORT, MARKET_TINY, marketSession, shortLine } from "./marketsession";
+import { JOURNAL_REASON, NOTHING_BLOCKS, NOT_REPORTED, UNKNOWN, journalDamaged, tradingLine, tradingState } from "./tradingstate";
 import type { HealthEvent } from "./journalstop";
+import { stateDetail } from "./blockdetail";
 import { BLOCK_CODES } from "./entryblock";
 
 const run = (over: Partial<Run> = {}): Run => ({ id: 1, created_at: "2026-11-02T14:00:00Z", amount_usd: 10_000, status: "running",
@@ -78,7 +80,7 @@ describe("the engine's own entry block", () => {
     const x = s(run(), ov(beat({ state: "trading", ...blocked("data_check", "data check benchmark_bar_missing SPY: no daily bar for 2026-11-24") })));
     expect(tradingLine(x)).toBe("Selling only — daily prices failed a check");
     expect([x.kind, x.tone, x.needsYou]).toEqual(["selling_only", "warn", true]);
-    expect(x.detail).toBe("The check that failed: SPY's daily price for the last session has not arrived. New buys are blocked until the daily prices pass their check again. "
+    expect(stateDetail(x)).toBe("The check that failed: SPY's daily price for the last session has not arrived. New buys are blocked until the daily prices pass their check again. "
       + "Sales still go out. The block ends by itself once the prices are right.");
     // the same with the multi-day book in the heartbeat, in and out of the entry window
     for (const state of ["trading", "managing"]) {
@@ -93,7 +95,7 @@ describe("the engine's own entry block", () => {
   it.each(BLOCK_CODES.map((c) => [c] as const))("%s: plain words, no code, never Buying", (code) => {
     for (const state of ["trading", "managing", "market_closed"]) {
       const x = s(run(), ov(beat({ state, ...book(), ...blocked(code, undefined, code === "market_filter_off" ? "active" : "reducing_only") })));
-      const text = `${tradingLine(x)} ${x.detail ?? ""}`;
+      const text = `${tradingLine(x)} ${stateDetail(x) ?? ""}`;
       expect(text).not.toMatch(/_|4711|engine text|Buying|nothing blocks/);
       expect(x.kind === "selling_only" || x.kind === "holding").toBe(true);
       expect(x.reason.length).toBeGreaterThan(8);
@@ -101,7 +103,7 @@ describe("the engine's own entry block", () => {
   });
   it("which state each block is: Selling only, except the market filter and an engine without a run", () => {
     const of = (code: string) => { const x = s(run(), ov(beat({ state: "trading", ...blocked(code, undefined, code === "market_filter_off" ? "active" : "reducing_only") }))); return [x.kind, x.tone, x.needsYou, x.reason]; };
-    expect(of("market_filter_off")).toEqual(["holding", "calm", false, "market filter off"]);
+    expect(of("market_filter_off")).toEqual(["holding", "calm", false, "the market was weak at the last check"]);
     expect(of("no_run")).toEqual(["holding", "calm", false, "no run to trade"]);
     expect(of("run_not_running")).toEqual(["holding", "calm", false, "the run is not running"]);
     expect(of("paused")).toEqual(["selling_only", "calm", false, "the run is paused"]);
@@ -114,19 +116,19 @@ describe("the engine's own entry block", () => {
     expect(of("account_not_clean")).toEqual(["selling_only", "red", true, "account holds positions or orders kaibo didn't place"]);
     expect(of("reconcile_difference")).toEqual(["selling_only", "red", true, "books and broker disagree"]);
     expect(of("halted")).toEqual(["selling_only", "red", true, "a safety halt is in force"]);
-    expect(of("daily_stop")).toEqual(["selling_only", "red", true, "daily stop reached"]);
+    expect(of("daily_stop")).toEqual(["selling_only", "red", false, "daily stop reached"]); // it ends by itself with the session
   });
-  it("the market filter: Holding, carried buys wait, and the tooltip says nothing else is blocked", () => {
+  it("the market filter: Holding, and the tooltip says that the rule buys nothing new", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));
-    expect(tradingLine(x)).toBe("Holding — market filter off");
-    expect(x.detail).toBe("The market filter is off, so the buys carried over from the last plan wait. Nothing else is blocked.");
+    expect(tradingLine(x)).toBe("Holding — the market was weak at the last check");
+    expect(stateDetail(x)).toBe("The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the rule buys again. Sales still go out.");
   });
   it("an unknown reason: a code this page has no words for, or 'reducing only' with no code at all", () => {
     for (const d of [blocked("solar_flare", "solar_flare: x_ray_class M5"), { trading_state: "reducing_only", entry_block: null, entry_block_why: null }]) {
       const x = s(run(), ov(beat({ state: "trading", ...book(), ...d })));
       expect(tradingLine(x)).toBe("Selling only — buys blocked, reason not known here");
       expect([x.tone, x.needsYou]).toEqual(["warn", false]);
-      expect(`${x.reason} ${x.detail}`).not.toMatch(/solar|x_ray|_/);
+      expect(`${x.reason} ${stateDetail(x)}`).not.toMatch(/solar|x_ray|_/);
     }
   });
   it("not reported is never 'nothing blocks': no trading_state, or no entry_block key (the engine could not read it)", () => {
@@ -189,7 +191,7 @@ describe("Holding", () => {
   });
   it("managing with a rule note saying the market filter is off", () => {
     const md = { rules: { trend_momentum: { note: "carried buys dropped: market filter off" } } };
-    expect(tradingLine(s(run(), ov(beat({ state: "managing", multi_day: md }))))).toBe("Holding — market filter off");
+    expect(tradingLine(s(run(), ov(beat({ state: "managing", multi_day: md }))))).toBe("Holding — the market was weak at the last check");
   });
   it("market closed, starting, error, idle, unknown state", () => {
     expect(s(run(), ov(beat({ state: "market_closed" }))).reason).toBe("market closed");
@@ -345,10 +347,10 @@ describe("Not running", () => {
     expect([x.tone, x.needsYou]).toEqual(["warn", true]);
     expect(s(run(), ov(null)).reason).toBe("never connected · market open");
   });
-  it("at night: asleep, calm", () => {
+  it("at night: calm, and it says that it must run before the open", () => {
     const x = s(run(), ov(beat({ state: "stopped" }, NIGHT, 3600)), [], NIGHT);
     expect(x.kind).toBe("not_running");
-    expect(x.reason).toMatch(/^asleep · starts /);
+    expect(x.reason).toBe("market closed · must run before the next open");
     expect([x.tone, x.needsYou]).toEqual(["calm", false]);
   });
 });

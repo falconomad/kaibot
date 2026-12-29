@@ -88,7 +88,7 @@ describe("the card", () => {
   });
   it("is in the lazy Lines chunk, for the owner only, behind its own error boundary, with the holdings Home has loaded", () => {
     expect(linesSrc).toContain('viewer === "owner" && earnings && <ErrorBoundary name="Upcoming earnings"><UpcomingEarnings held={held} />');
-    expect(liveSrc).toContain("held={book ? book.positions.map((p) => p.symbol) : undefined}");
+    expect(liveSrc).toContain("held={book ? [...book.positions, ...book.now?.bought ?? []].map((p) => p.symbol) : undefined}");
   });
 });
 

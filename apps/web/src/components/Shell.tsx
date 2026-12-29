@@ -6,7 +6,7 @@ import { RunSwitch } from "../profiles/RunSwitch";
 import { api } from "../lib/api";
 import { signOutHere } from "../lib/signout";
 import { LEVELS } from "../lib/model";
-import { defaultRun, liveRun } from "../lib/derive";
+import { defaultRun, liveRun, runAsked } from "../lib/derive";
 import { PageSkeleton, skeletonFor } from "./PageSkeleton";
 import { atClock } from "../lib/fmt";
 import { SafetyFallback } from "./SafetyFallback";
@@ -19,10 +19,9 @@ import { useTapped } from "./tapped";
 import { ErrorState } from "./States";
 import { STALE, overviewPollMs, poll } from "../lib/poll";
 import { noteRead, useLiveRun } from "../lib/commandstore";
-import { OFFLINE } from "../lib/writes";
+import { OFFLINE, figuresStand } from "../lib/writes";
 import type { Snapshot } from "../lib/snapshot";
-import { type Experiment, experimentTag, experimentsFrom, multiDayFrom } from "../lib/experiment";
-import { ExperimentSheetBody, engineDetail } from "./Experiment";
+import { type Experiment, engineDetail, experimentTag, multiDayFrom, runExperiments } from "../lib/experiment";
 import { ruleName } from "../lib/rulenames";
 import { type StopFacts, holdingsLine } from "../lib/stopfacts";
 import { Sheet } from "./SheetLater";
@@ -166,6 +165,10 @@ export function TopNav({ dot }: { dot: EngineDot }) {
   );
 }
 
+/** The way to kaibo-intel (Beta), in every header at every width (owner, 29 Dec 2026). A plain link: another app answers at
+ *  that path (vercel.json), not a page of this one. The menu button's look, so it needs almost no style of its own. */
+const IntelLink = () => <a className="navmenu-btn intel" href="/intel/">Intel <span className="tag">Beta</span></a>;
+
 /** The account menu (⚙, page_map_v5.md section 3; the owner's choice 3A): Settings, Help and Sign out, from 761 px. */
 export function AccountMenu() {
   const { pathname } = useLocation();
@@ -232,6 +235,9 @@ function useTick(ms: number): void {
   }, [ms]);
 }
 
+/** The words of the PAPER pill's sheet: not in the first load. If they cannot be fetched, the one sentence stands there. */
+const ExperimentSheetBody = lazy(() => import("./Experiment").then((m) => ({ default: m.ExperimentSheetBody }), () => ({ default: ({ e }: { e: Experiment; md?: ReturnType<typeof multiDayFrom> }) => <p>{experimentTag(e)}. It never trades real money.</p> })));
+
 /** S7-8 (#1648): the header's PAPER pill. While a rule runs as an experiment the pill is a button that opens the
  *  experiment's sheet: Home and Rule keep the full row, the other pages no longer repeat it above their content. It reads
  *  PAPER alone at every width (owner, 23 Dec 2026); its spoken name says the rest. */
@@ -244,7 +250,7 @@ function PaperPill({ title, exp, md }: { title: string; exp: Experiment | null; 
         <span className="pill">PAPER</span>
         <span className="sr-only">: {experimentTag(exp)}</span>
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><ExperimentSheetBody e={exp} md={md} /></Sheet>
+      <Sheet open={open} onClose={() => setOpen(false)} title={ruleName(exp.strategy)}><Suspense fallback={null}><ExperimentSheetBody e={exp} md={md} /></Suspense></Sheet>
     </>
   );
 }
@@ -255,9 +261,14 @@ function keepRed(on: boolean) { redBefore = on; try { localStorage.setItem("kb.r
 
 /** S7-7: pull to refresh is a chunk of its own, loaded only on a touch screen (not in the first load). */
 const PullToRefresh = lazy(() => import("./PullRefresh").then((m) => ({ default: m.PullToRefresh })));
+/** R7-APP-1: draws nothing, so not in the first load; without it a page keeps each figure's own time. */
+const NewClose = lazy(() => import("../lib/useNewClose").then((m) => ({ default: m.NewClose }), () => ({ default: () => null })));
 const coarse = typeof window !== "undefined" && !!window.matchMedia?.("(pointer: coarse)").matches;
 /** S7-7: the pages with pull to refresh. */
 export const PULL_PAGES = ["/", "/positions", "/activity"];
+
+/** The logo and the PAPER pill while no run is known. */
+const Lockup = () => <div className="brand-lockup"><Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link><span className="pill" title="Paper trading only">PAPER</span></div>;
 
 /** S7-6: the shell before the run list has answered: the logo, the PAPER pill, the navigation (no dot: nothing is known
  *  yet), a neutral "Checking…" chip and the tab bar, with the page's skeleton. The same places as the loaded shell, so
@@ -266,11 +277,9 @@ function PendingShell({ path, search, children }: { path: string; search: string
   return (
     <div className="shell shell-pending">
       <header className="top">
-        <div className="brand-lockup">
-          <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
-          <span className="pill" title="Paper trading only">PAPER</span>
-        </div>
+        <Lockup />
         <TopNav dot={null} />
+        <IntelLink />
         <div className="spacer" />
         {/* the run switcher's place: on a phone the status then stands under the bar from the start */}
         <span className="kb-runsw sk" aria-hidden="true" />
@@ -320,6 +329,12 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   const all = runs.data ?? [];
   const { pathname, search, key: visit } = useLocation();
   // W10-1: Safety is about the run in progress, the one its two controls act on, whatever run was picked for the other pages
+  // R8-APP-2: a notification's address names the run it is about; it is shown once, and not kept as the device's own pick
+  const [took, setTook] = useState(""), asked = runAsked(search, all);
+  if (asked && asked.said !== took && !runs.isPlaceholderData) {
+    setTook(asked.said); setPicked(asked.id);
+    if (!asked.id) try { localStorage.removeItem("kb.run"); } catch { /* storage blocked */ }
+  }
   const viewed = all.find((r) => r.id === picked) ?? defaultRun(all), shown = (pathname === "/safety" ? liveRun(all) : null) ?? viewed;
   // the pages start anew with another run; on Safety only on the way out, so that a question the new run closed says so
   const pagesOf = useRef(viewed?.id);
@@ -329,7 +344,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // 5 s only while the engine is live in a session, and only on Home and Safety (P7-12: 15 s on other pages); slower
   // when the market is closed or the engine is off (lib/poll.ts).
   const overview = useQuery({ queryKey: ["overview", shown?.id], queryFn: () => noteRead(shown!.id, () => api.overview(shown!.id)), enabled: !!shown,
-    placeholderData: snapshot && shown?.id === snapshot.runId ? snapshot.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname), refetchIntervalInBackground: false });
+    placeholderData: shown?.id === snapshot?.runId ? snapshot?.overview : undefined, refetchInterval: (q) => overviewPollMs(shown, q.state.data, undefined, pathname) });
   // v4 (Product, 16 Nov 2026): the multi-day book's safety problems are red kinds too (an unprotected stock, books
   // that disagree with the broker), so the phone bar can show them on every page.
   const bookQ = useQuery({ queryKey: ["book", shown?.id], queryFn: () => api.book(shown!.id), enabled: !!shown && shown.kind === "paper",
@@ -343,6 +358,8 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   // the risk strip and the meters are worked out from live answers only (they wait, as before the first answer); every
   // other page, Safety's Pause and Sell everything among them, waits for the live answers.
   const stored = !!snapshot && (runs.isPlaceholderData || overview.isPlaceholderData), o = stored ? undefined : told;
+  // while they stand in, a read without a connection is asked again and again; NewClose asks once more for what failed all the same
+  useEffect(() => { figuresStand(stored); return () => figuresStand(false); }, [stored]);
   const [list, run] = useLiveRun(all, shown, o, overview.dataUpdatedAt);
   const online = useOnline();
   useTick(15_000);
@@ -369,17 +386,24 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
   if (runs.isPending) return <PendingShell path={pathname} search={search} />;
   if (!runs.data) return <div className="center"><ErrorState what="Your runs" error={runs.error} retry={() => runs.refetch()} /></div>;
   // Profiles v1 section 4 (F1, #1911): with no run yet the profile picker is the first screen ("Start your first paper run")
-  if (!run) return <Navigate to="/start" replace />;
+  // The Custom set-up is on the way to that run (R22-APP-1): the start page's plain header and no run behind the page.
+  if (!run) return !pathname.startsWith("/profiles/") ? <Navigate to="/start" replace /> : (
+    <div className="shell">
+      <header className="top"><Lockup /></header>
+      <div className="body"><main id="main" ref={mainRef} tabIndex={-1}><Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}><KeptPages context={null} /></Suspense></main></div>
+      <TabBar dot={null} />
+      <footer className="site-foot"><LogoCredit /></footer>
+    </div>);
 
   const lv = run.level ? LEVELS[run.level] : null;
   const events = healthQ.data?.events;
   // M-2 (#1279): the page's own connection, so a lost link never reads as the engine being off
   const dbDown = !!o && overview.isError, answered = dbDown && !dbUnreachable(overview.error);
   // W8-1: a list of runs that could not be read again is kept, and said to be old
-  const gone = dbDown ? overview.error : runs.isError ? runs.error : null;
+  const gone = dbDown ? overview.error : runs.error;
   const link = pageLink({ online, failed: overview.isError, error: overview.error, since: overview.dataUpdatedAt, read: !!o, health: healthQ });
   const heard = !o && overview.isError && healthQ.data ? fromHealth(healthQ.data, run) : undefined;
-  const { known, chip, dd, dayPct, limits, risk, md, stops, red, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
+  const { known, chip, dd, dayPct, limits, risk, md, stops, red, close, dot, engineBeat } = shellFacts({ run, o, heard, book: bookQ.data, events, link, stored, failed: overview.isError });
   // a halt bar that stood here on the last visit keeps its place until the answers say whether it still does
   const redKnown = overview.isError || (!!o && !bookQ.isLoading);
   if (redKnown && !overview.isError && redBefore !== red.length > 0) keepRed(red.length > 0);
@@ -393,9 +417,10 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <div className="brand-lockup">
           <Link to="/" className="brand" aria-label={`${BRAND} home`}><Logo animate idle /></Link>
           <PaperPill title={lv ? `Paper trading only · ${lv.name} level` : "Paper trading only"}
-            exp={run.kind === "paper" ? experimentsFrom(engineDetail(o?.heartbeat)).find((e) => e.experiment) ?? null : null} md={md} />
+            exp={run.kind === "paper" ? runExperiments(run, o?.heartbeat).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
+        <IntelLink />
         <div className="spacer" />
         {/* F5 (#1915): the run switcher, every paper run with its profile chip; "Add a profile" at its foot */}
         {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} overview={o} />}
@@ -403,9 +428,9 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
           // The accessible name is the chip's own text: "Trading: " and the whole line (its reason kept for screen readers
           // on phones, app.css), never an aria-label, which the phones' compact words ("Sell only · Open") could not
           // match (axe label-content-name-mismatch; the nightly check:a11y, #887)
-          <Link key="ts" to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${ts.detail ? `. ${ts.detail}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
+          <Link key="ts" to="/safety" className={`chip engine-chip ts-chip ${ts.tone}${ts.kind !== "offline" && (red.length || pathname === "/safety") ? " quiet" : ""}`} title={`${tsm.tradingLine(ts)}${tsm.stateDetail(ts) ? `. ${tsm.stateDetail(ts)}` : ""} · ${chip.text} · ${chip.sub}${chip.host ? ` · ${lastSeenText(chip.host)}` : ""}`}>
             <span className="sr-only">Trading: </span><tsm.TradingLine s={ts} market={tsm.marketSession(serverNow(), engineBeat)}
-              next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow()) : null} />
+              next={(ts.tone === "ok" || ts.tone === "calm") && !tsm.noDecision(run, known?.pending_commands) ? tsm.nextDecision(engineDetail(known?.heartbeat), serverNow(), run.standard) : null} />
             <FreshNote f={chip.fresh} what={NAME} inline className="hide-sm" />
             {chip.host && <span className="num hide-sm chip-host">· {lastSeenText(chip.host)}</span>}
             {!!overview.dataUpdatedAt && !stored && <span className="num strip-asof"><span className="sr-only"> · </span>as of {atClock(overview.dataUpdatedAt)}</span>}
@@ -422,6 +447,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
         <AccountMenu />
       </header>
       {/* S7-7 (#1647): pull to refresh where the figures change during the day */}
+      <Suspense fallback={null}><NewClose run={shown} book={bookQ.data} overview={o} /></Suspense>
       {coarse && PULL_PAGES.includes(pathname) && <Suspense fallback={null}><PullToRefresh on /></Suspense>}
       {red.length > 0 ? <PhoneHaltBar items={red} stops={stops} />
         : redBefore && !redKnown && <div className="haltbar-wrap" aria-hidden="true"><div className="haltbar"><span className="haltbar-in sk" /></div></div>}
@@ -451,7 +477,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
       {/* W8-6: Safety is drawn without the overview: its controls need no figures */}
       {(pathname === "/safety" ? unread : overview.isPending || (stored && pathname !== "/")) ? (
         <div className="body body-pending" aria-busy="true"><main id="main" tabIndex={-1}>
-          {stored && !online ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
+          {stored && (!online || runs.failureCount > 1 || overview.failureCount > 1) ? <div className="card" role="status"><b>Offline · as of {atClock(snapshot.at)}</b>
             <span className="muted">This page needs a connection. <Link to="/">Home</Link> shows the figures from {atClock(snapshot.at)}.</span></div>
             : <PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}
         </main></div>
@@ -468,7 +494,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
             <Suspense fallback={<PageSkeleton page={skeletonFor(pathname, search)} title={pageHeading(pathname)} delay={0} />}>
               <KeptPages tabs={tabs} ready={ready} context={{ run, viewed: viewed?.id === run.id ? null : viewed, runsUnread: runs.isError, runs: list, overview: stored && pathname === "/" ? overview.data : o, overviewError: !overview.data && overview.isError ? overview.error : undefined,
                 retryOverview: () => { void overview.refetch(); }, link, meters: stored ? undefined : { dayPct, dd: limits?.dd ?? dd, replay: run.kind === "replay", limits },
-                pickRun, risk, red, stops: stored ? undefined : stops, filling: stored || (overview.isLoading || bookQ.isLoading || healthQ.isLoading),
+                pickRun, risk, red, close, stops: stored ? undefined : stops, filling: stored || (overview.isLoading || bookQ.isLoading || healthQ.isLoading),
                 asOf: stored ? { at: snapshot.at, book: snapshot.runId === run.id ? snapshot.book : null, series: snapshot.runId === run.id ? snapshot.series : null } : null } satisfies RunCtx} />
             </Suspense>
             </ViewTransition>

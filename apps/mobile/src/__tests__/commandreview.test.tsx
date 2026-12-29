@@ -46,7 +46,7 @@ test("T5b sent again: a new key, and the question says that it was sent before",
   const a = await draw(<Controls run={RUN} overview={overview()} />);
   await fireEvent.press(screen.getByTestId("sell-all")); await fireEvent.press(await screen.findByTestId("sell-confirm")); await screen.findByText(/^Sell everything is sent/); await a.unmount(); later(121000);
   await draw(<Controls run={RUN} overview={overview()} />);
-  await fireEvent.press(screen.getByTestId("sell-all")); expect(await screen.findByText(/already sent at .* this ends that one\.$/)).toBeTruthy();
+  await fireEvent.press(screen.getByTestId("sell-all")); expect(await screen.findByText(/already sent at .* This one is only for the run shown here: a run started since is not touched\.$/)).toBeTruthy();
   await fireEvent.press(screen.getByTestId("sell-confirm")); await waitFor(() => expect(command).toHaveBeenCalledTimes(2));
   expect(keys()[1]).not.toBe(keys()[0]);
 });

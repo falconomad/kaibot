@@ -1,17 +1,21 @@
 // Settings (the web's pages/Settings.tsx): four plain lists, the colour in the icons; "Devices and notifications" and
 // "Levels" are their own short pages (/settings?s=device), and every group's address opens it alone, with a way back.
+import { openPage } from "@/openPage";
 import Constants from "expo-constants";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { router, useLocalSearchParams, useRouter } from "expo-router";
+import { useBackCloses } from "../ui/platform";
 import { type ReactNode, useState } from "react";
 import { View } from "react-native";
 import { levelPlan } from "@kaibot/shared/derive";
 import { ILL } from "@kaibot/shared/profiles/ill";
-import { runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
+import { chipLine, runFacts, useRunProfile } from "@kaibot/shared/profiles/runs";
+import { SIDE_HEAD, SIDES_UNREAD, useSideList } from "@kaibot/shared/profiles/side";
 import { ACCOUNT_LINE, DEVICE_ICON, LIVE, MOTION_WORDS, RUNS_WORDS, SECTIONS, type SectionId, THEME_WORDS, levelsView, runSentence, runStateSentence, runTile } from "@kaibot/shared/settingsview";
 import type { Run } from "@kaibot/shared/types";
 import { useRunCtx } from "../run";
 import { useTheme, useThemeChoice } from "../theme";
 import { ProfileList } from "../profiles/ProfileList";
+import { SideRow } from "../profiles/RunMenu";
 import { RunBadge } from "../profiles/RunBadges";
 import { Card } from "../ui/Card";
 import { KV } from "../ui/KV";
@@ -33,8 +37,11 @@ const isSection = (v: unknown): v is SectionId => SECTIONS.some((x) => x.id === 
 
 export function SettingsScreen() {
   const { s } = useLocalSearchParams<{ s?: string }>(), section = isSection(s) ? s : null, t = useTheme(), { runs } = useRunCtx();
+  // a part of Settings is this page with another address: the way back is the address, the tabs' own history knows only the page before Settings
+  const up = () => router.setParams({ s: undefined });
+  useBackCloses(section !== null, up);
   if (section) return (
-    <Screen key={section} anchor="more" back={{ label: "Settings", to: "/settings" }} tabs={false} title={SECTIONS.find((x) => x.id === section)!.label}>
+    <Screen key={section} anchor="more" back={{ label: "Settings", onPress: up }} tabs={false} title={SECTIONS.find((x) => x.id === section)!.label}>
       <Section id={section} />
     </Screen>
   );
@@ -80,7 +87,7 @@ function ThisApp() {
 
 /** The runs: a tap shows one. "Start a new paper run" keeps its red chip and its warning. */
 function Runs({ levels = false }: { levels?: boolean }) {
-  const router = useRouter(), { run, runs, overview, pickRun } = useRunCtx(), plan = levelPlan(run, overview?.segments);
+  const { run, runs, overview, pickRun } = useRunCtx(), plan = levelPlan(run, overview?.segments);
   const inProgress = runs.some((r) => r.kind === "paper" && LIVE.includes(r.status));
   return (
     <>
@@ -89,14 +96,21 @@ function Runs({ levels = false }: { levels?: boolean }) {
         {levels && <ListRow to="/settings?s=levels" icon="gauge" tone="blue" title="Levels" sub="What each level allows" />}
         <ListRow to="/start" icon="refresh" tone={inProgress ? "red" : "blue"} title={RUNS_WORDS.start} sub={RUNS_WORDS.startSub(inProgress)} />
       </ListCard>
-      <Note>{`${runSentence(run, plan.current)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
-      <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => router.navigate("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>
+      <Note>{`${runSentence(run, plan.current, overview?.segments)} ${runStateSentence(run, plan.next ? { level: plan.next.level, from: plan.next.from_session } : null)} ${RUNS_WORDS.old(runs.length)}`}</Note>
+      {LIVE.includes(run.status) && <Press accessibilityRole="link" accessibilityLabel={`${RUNS_WORDS.change} Safety.`} onPress={() => openPage("/safety")}><Note>{RUNS_WORDS.change} <T size="cap" tone="accent" style={{ textDecorationLine: "underline" }}>Safety</T>.</Note></Press>}
       <ProfileList />
+      <SideRuns />
     </>
   );
 }
+/** R8-APP-4: the side runs, the ones that are over too, each with why it ended. */
+function SideRuns() {
+  const router = useRouter(), all = useSideList();
+  if (all.unread) return <T tone="text2">{SIDES_UNREAD}</T>;
+  return all.length > 0 && <><SectionHead>{`Side runs · ${SIDE_HEAD}`}</SectionHead><ListCard label="Side runs">{all.map((r) => <SideRow key={r.id} r={r} open={() => router.push(`/side/${r.id}` as never)} />)}</ListCard></>;
+}
 function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => void }) {
-  const t = useTheme(), f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), x = runTile(r), state = `${r.kind === "paper" ? `${f.chip} · ` : ""}${x.state}`;
+  const t = useTheme(), f = runFacts(r, useRunProfile(r.id, r.kind === "paper").data), x = runTile(r), state = chipLine(r.kind === "paper" ? f.chip : null, x.state);
   return (
     <ListRow lead={<Picture size={40} shapes={ILL[f.kind]} hue={t.profile(f.kind).hue} />} title={x.name} state={on ? { tone: "green", word: "Shown" } : undefined}
       onAct={pick && (() => pick(r.id))} selected={pick ? on : undefined} label={`${x.name}. ${state}. ${x.dates}${f.netsOff.length ? `. Safety nets off: ${f.netsOff.length}` : ""}`} hint={pick && !on ? "Shows this run" : undefined}
@@ -104,11 +118,11 @@ function RunRow({ r, on, pick }: { r: Run; on: boolean; pick?: (id: number) => v
   );
 }
 function Levels() {
-  const t = useTheme(), router = useRouter(), { run, overview } = useRunCtx(), v = levelsView(run, overview, levelPlan(run, overview?.segments).current, overview?.heartbeat);
+  const t = useTheme(), { run, overview } = useRunCtx(), v = levelsView(run, levelPlan(run, overview?.segments).current, overview?.heartbeat);
   return (
     <Card style={{ gap: t.space[3] }}>
       <CardHead icon="gauge">The levels</CardHead>
-      <T size="sm" tone="text2">{v.lead} <T size="sm" tone="accent" accessibilityRole="link" onPress={() => router.navigate("/rule")}>Rule</T> page.</T>
+      <T size="sm" tone="text2">{v.lead} <T size="sm" tone="accent" accessibilityRole="link" onPress={() => openPage("/rule")}>Rule</T> page.</T>
       {v.levels.map((l) => (
         <View key={l.key} style={{ borderWidth: l.current ? 2 : 1, borderColor: l.current ? t.tone("blue").c : t.c.line, borderRadius: t.radius.row, padding: t.space[4] }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2] }}><T weight="600">{l.name}</T>{l.current && <Tag>current</Tag>}</View>

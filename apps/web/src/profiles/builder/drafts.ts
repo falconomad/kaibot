@@ -10,7 +10,7 @@ import type { StepId } from "./model";
  *  `missed`: what the start asked for and this server cannot do yet, in words. `left`: figures of an idea that were not taken
  *  over. `list`: the stock list being made or changed on step 1, until it is saved. */
 export interface ListDraft { /** the saved list it changes; null for a new one */ edit: string | null; name: string; symbols: string[]; /** its editor is open */ open: boolean }
-export interface Draft { key: string; id: number | null; base: number | null; name: string | null; settings: Settings; step: StepId; seen: number; at: string; from?: number | null; sent?: Sent | null; missed?: string[]; left?: string[]; list?: ListDraft | null }
+export interface Draft { key: string; id: number | null; base: number | null; name: string | null; settings: Settings; step: StepId; seen: number; at: string; from?: number | null; sent?: Sent | null; missed?: string[]; left?: string[]; /** made from an old rule card, which sold by place only (R40-WEB-3) */ card?: boolean; list?: ListDraft | null }
 
 const KEY = "kb.builder.drafts.v1", MAX = 20;
 /** Where the drafts are kept: the browser's own storage; the phone app gives its own (`setDraftStore`). */
@@ -38,6 +38,11 @@ function write(next: Draft[]) {
 export const draftOf = (key: string) => drafts().find((d) => d.key === key) ?? null;
 export const keepDraft = (d: Omit<Draft, "at">, now = new Date()) => write([{ ...d, at: now.toISOString() }, ...fresh().filter((x) => x.key !== d.key)]);
 export const dropDraft = (key: string) => { if (fresh().some((d) => d.key === key)) write(drafts().filter((d) => d.key !== key)); };
+/** The rules that finished drafts became: the steps of a saved draft stay in the browser's history (Back). */
+const DONE = "kb.builder.done.v1";
+const became = (): [key: string, id: number][] => { try { const x = JSON.parse(store().getItem(DONE) ?? "[]") as unknown; return Array.isArray(x) ? x : []; } catch { return []; } };
+export const finishDraft = (key: string, id: number) => { try { store().setItem(DONE, JSON.stringify([[key, id], ...became().filter((x) => x[0] !== key)].slice(0, MAX))); } catch { /* nothing is kept on this device */ } };
+export const finishedAs = (key: string): number | null => (draftNow(key) ? null : became().find((x) => x[0] === key)?.[1] ?? null);
 /** The draft as it is on the device now, also after a change in another tab. */
 export const draftNow = (key: string) => fresh().find((d) => d.key === key) ?? null;
 /** Tests: read the device again. @internal */

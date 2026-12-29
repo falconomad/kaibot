@@ -2,10 +2,10 @@
 // connection, and what sign-out leaves on the phone. Every sentence is the web's (lib/signinwords.ts).
 import { QueryClient, QueryClientProvider, onlineManager } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
-import { AuthRetryableFetchError } from "@supabase/auth-js";
+import { AuthApiError, AuthRetryableFetchError } from "@supabase/auth-js";
 import { NO_ACCOUNT } from "@kaibot/shared/attempts";
 import { WRONG_CODE } from "@kaibot/shared/errorwords";
-import { ABOUT, BAD_EMAIL_CODE, EMAIL_NEEDED, NOT_OPEN, NOT_USABLE, REFUSED } from "@kaibot/shared/signinwords";
+import { ABOUT, BAD_EMAIL_CODE, EMAIL_NEEDED, NO_FACTOR, NOT_OPEN, NOT_USABLE, REFUSED } from "@kaibot/shared/signinwords";
 import { SNAP_KEY } from "@kaibot/shared/snapshot";
 import { AuthProvider, NO_NET, useAuth } from "../auth";
 import { CHUNK, secureStorage } from "../secureStorage";
@@ -142,6 +142,45 @@ describe("the e-mail and its code", () => {
 });
 
 describe("the second factor", () => {
+  test("R27-APP-1: with two apps on the account, the code of either one gets in", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } }), asked: string[] = [];
+    const two = [{ id: "f-old", factor_type: "totp", status: "verified" }, { id: "f-new", factor_type: "totp", status: "verified" }];
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: two, totp: two }, error: null } as never);
+    const right = o.auth.mfa.challengeAndVerify.getMockImplementation() as unknown as (a: unknown) => Promise<unknown>;
+    o.auth.mfa.challengeAndVerify.mockImplementation((async (a: { factorId: string }) => { asked.push(a.factorId); return a.factorId === "f-new" ? right(a) : { error: { code: "mfa_verification_failed", message: "Invalid TOTP code entered" } }; }) as never);
+    await show(o.client);
+    await screen.findByText(/^Two-factor sign-in is on/);
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(asked).toEqual(["f-old", "f-new"]);
+    expect(screen.queryByText("inside")).toBeTruthy();
+  });
+  test("R28-APP-2: the last app was removed elsewhere: the session is renewed and the app opens, no code asked", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null } as never);
+    o.auth.refreshSession.mockImplementation(async () => { const s = sessionOf(); o.emit("TOKEN_REFRESHED", s); return { data: { session: s }, error: null }; });
+    await show(o.client);
+    expect(await screen.findByText("inside")).toBeTruthy();
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(o.auth.mfa.challengeAndVerify).not.toHaveBeenCalled();
+  });
+  test("R28-APP-2: that renewal fails: the form stays and is not renewed again by itself; the next code tries once more", async () => {
+    const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
+    o.auth.mfa.listFactors.mockResolvedValue({ data: { all: [], totp: [] }, error: null } as never);
+    o.auth.refreshSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError("Network request failed", 0) });
+    await show(o.client);
+    await screen.findByText(/^Two-factor sign-in is on/);
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(o.calls).toEqual([]);
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(2);
+    expect(alert()).toHaveTextContent(/offline|connection|reach/i);
+    o.auth.refreshSession.mockImplementation(async () => ({ data: { session: sessionOf({ factor: true }) }, error: null }));
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(alert()).toHaveTextContent(NO_FACTOR);
+    o.auth.refreshSession.mockImplementation(async () => ({ data: { session: sessionOf() }, error: null }));
+    await type("6-digit code", "123456"); await press("Continue");
+    expect(await screen.findByText("inside")).toBeTruthy();
+  });
   test("asked for before anything of the dashboard; a wrong code is said, a right one opens the app", async () => {
     const o = fakeClient({ session: sessionOf({ factor: true }), rpc: { kb_claim_owner: true } });
     await show(o.client);
@@ -157,6 +196,50 @@ describe("the second factor", () => {
     await press("Continue");
     expect(o.auth.mfa.challengeAndVerify).toHaveBeenLastCalledWith({ factorId: "f1", code: "123456" });
     expect(await screen.findByText("inside")).toBeTruthy();
+  });
+  test("R4-APP-1: turned on with another device: the session is renewed once and the code asked for, never \"Not your dashboard\"", async () => {
+    let now: "aal1" | "aal2" = "aal1";
+    const no = { owner: false, member: false, helper: false, name: null, can_invite: false };
+    const o = fakeClient({ session: sessionOf(), rpc: { kb_claim_owner: () => now === "aal2", kb_me: no, kb_profile_repair: false } });
+    o.auth.refreshSession.mockImplementation(async () => { const s = sessionOf({ factor: true }); o.emit("TOKEN_REFRESHED", s); return { data: { session: s }, error: null }; });
+    await show(o.client);
+    expect(await screen.findByText(/^Two-factor sign-in is on for someone@example\.com\./)).toBeTruthy();
+    expect(screen.queryByText("Not your dashboard")).toBeNull();
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    await type("6-digit code", "123456");
+    now = "aal2";
+    await press("Continue");
+    expect(await screen.findByText("inside")).toBeTruthy();
+    expect(o.auth.refreshSession).toHaveBeenCalledTimes(1);
+    expect(o.calls.filter((c) => c.fn === "kb_claim_owner")).toHaveLength(2);
+  });
+  test.each([[true, "Two-factor sign-in was turned on. Sign in again."], [false, "Your sign-in has ended. Sign in again."]])("R4-APP-1: the server ended this session (this phone had the dashboard: %s): the form, with why, then the code", async (had, words) => {
+    if (had) mem.set(SNAP_KEY, JSON.stringify({ v: 1, uid: "u1", at: Date.now(), runs: [RUN], runId: RUN.id, overview: overview(), book: null, series: null }));
+    const no = { owner: false, member: false, helper: false, name: null, can_invite: false };
+    const o = fakeClient({ session: sessionOf(), rpc: { kb_claim_owner: false, kb_me: no, kb_profile_repair: false } });
+    // the real answer: Supabase ends every other session when a factor is verified
+    o.auth.refreshSession.mockResolvedValue({ data: { session: null }, error: new AuthApiError("Invalid Refresh Token: Refresh Token Not Found", 400, "refresh_token_not_found") });
+    await show(o.client);
+    expect(await screen.findByText(words, {}, { timeout: 8000 })).toBeTruthy();
+    expect(screen.getByText(ABOUT)).toBeTruthy();
+    expect(o.auth.signOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(screen.queryByText(/Not your dashboard|Couldn't check/)).toBeNull();
+    await type("Email", "owner@example.com");
+    await press("Email me a code");
+    o.auth.verifyOtp.mockImplementationOnce(async () => { o.emit("SIGNED_IN", sessionOf({ factor: true })); return { error: null }; });
+    await type("Code from the email", "123456");
+    await press("Sign in");
+    expect(await screen.findByText(/^Two-factor sign-in is on for someone@example\.com\./)).toBeTruthy();
+    await press("Sign out");
+    expect(await screen.findByText(ABOUT)).toBeTruthy();
+    expect(screen.queryByText(words)).toBeNull();
+  });
+  test("R4-APP-1: the renewal does not get through: the check failed, it is not a no", async () => {
+    const o = fakeClient({ session: sessionOf(), rpc: { kb_claim_owner: false } });
+    o.auth.refreshSession.mockResolvedValue({ data: { session: null }, error: new AuthRetryableFetchError("Network request failed", 0) });
+    await show(o.client);
+    expect(await screen.findByText("You seem to be offline.", {}, { timeout: 8000 })).toBeTruthy();
+    expect(screen.queryByText("Not your dashboard")).toBeNull();
   });
 });
 

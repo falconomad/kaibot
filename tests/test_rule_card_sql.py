@@ -56,7 +56,9 @@ def test_the_verdict_review_date_and_the_lines_numbers_are_the_codes():
 
 @needs_pg
 def test_rule_card_without_a_registry_copy_and_with_one():
+    # another file's rows may stand in the shared scratch database; the delete is undone with the rest
     out = psql(f"""begin;
+      set local session_replication_role = replica; delete from kaibot.trial_registry; set local session_replication_role = origin;
       insert into kaibot.run (amount_usd, status, level) values (10000, 'running', 'balanced') returning id as r1 \\gset
       set local test.uid = '{OWNER}'; set local role authenticated;
       select public.kb_rule_card(:r1)::text;

@@ -14,6 +14,16 @@ describe("C7-7 (#1615): ready lists by sector", () => {
     for (const s of syms) expect(s).toMatch(/^[A-Z]{1,5}([.][A-Z])?$/);
     expect(JSON.stringify(file)).not.toMatch(/price|weight|return|cap|%/i);
   });
+  it("holds exactly the stocks the server takes in a list (kaibot.profile_stock), so no sector is refused (R2-APP-2)", () => {
+    const server = new Set<string>();
+    for (const [f, text] of Object.entries(import.meta.glob<string>("../../../../migrations/*.sql", { query: "?raw", import: "default", eager: true }))) {
+      const sql = text.replace(/--.*$/gm, "");
+      expect(sql, f).not.toMatch(/(delete from|update|truncate)\s+kaibot\.profile_stock/i); // then read it here as well
+      for (const m of sql.matchAll(/insert into kaibot\.profile_stock[^;]*;/g)) for (const s of m[0].matchAll(/'([A-Z.]+)'/g)) server.add(s[1]);
+    }
+    expect(server.size).toBe(500);
+    expect(all.flatMap((s) => s.symbols).sort()).toEqual([...server].sort());
+  });
   it("a sector that fits a list (40) is offered; at least five are enough for a rule on their own", () => {
     const ok = all.filter((s) => s.fits && s.symbols.length >= LIST_MIN);
     expect(ok.length).toBeGreaterThanOrEqual(5);

@@ -5,11 +5,13 @@
 // It also stands in on Safety while the list of runs has not come or can't be read (audit 8, W8-1, W8-6: `text`). The sale
 // shares its receipt and its key with the page's own control (lib/commandstore.ts), so going back changes nothing.
 // Tests: safetyfallback.dom.test.tsx, commandsafety.dom.test.tsx.
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { NAME } from "../brand/brand";
 import { useOnline } from "./online";
 import { useCommands } from "../lib/commandstore";
+import { runRefused } from "../lib/runname";
 import { OFFLINE, refusedBy, said } from "../lib/writes";
 
 export const SAFETY_FALLBACK_TEXT = "The Safety page couldn't load.";
@@ -18,16 +20,23 @@ const CANT_TELL = `This page can't tell whether ${NAME} is running. The orders g
 type Kind = "pause" | "flatten_and_stop";
 
 export function SafetyFallback({ retry, text = SAFETY_FALLBACK_TEXT, onHeld }: { retry: () => void; text?: string; /** a question is open or a command is on its way: this must stay */ onHeld?: (on: boolean) => void }) {
+  // no run could be read here, so the command names none (0110): Pause buying and the sale are for the run in progress. Only
+  // a second try of one that named its run names it again.
   // every rule of what may be sent, and with which key: lib/commandstate.ts
-  const c = useCommands(null, null), { main, sale } = c.view, busy = c.sending, online = useOnline();
+  const c = useCommands(null, null), { main, sale } = c.view, busy = c.sending, online = useOnline(), qc = useQueryClient();
   const [failed, setFailed] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
   const held = ask || busy !== null;
   useEffect(() => { onHeld?.(held); }, [held, onHeld]);
   const send = (kind: Kind) => {
     setFailed(null);
-    c.send(kind, (key) => api.command(kind, {}, key)).then((sent) => { if (sent) setAsk(false); },
-      (e: unknown) => setFailed(said(e, refusedBy(e) ? "The command was refused: nothing was sent to the engine. Try again; if it is refused again, sign out and in." : "No answer came: the command may have arrived. Check the connection and press again.")));
+    c.send(kind, (key, payload) => api.command(kind, payload, key)).then((sent) => { if (sent) setAsk(false); },
+      async (e: unknown) => {
+        // refused for its run (0110): the words are not in the first load; without them the sentence below stands
+        const no = runRefused(e) ? await import("../lib/runrefusal").then((m) => m.refusedWords(e), () => null) : null;
+        if (runRefused(e)) void qc.invalidateQueries({ queryKey: ["runs"] });
+        setFailed(said(e, no ?? (refusedBy(e) ? "The command was refused: nothing was sent to the engine. Try again; if it is refused again, sign out and in." : "No answer came: the command may have arrived. Check the connection and press again.")));
+      });
   };
   return (
     <section className="card">

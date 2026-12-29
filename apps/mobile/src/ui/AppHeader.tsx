@@ -1,17 +1,19 @@
 // The top of every page, as on the web's phone layout: the logo at 20, PAPER in line, the run switcher, and the quiet
 // status line under them; then the strips for a lost connection and the red halt bar. All of it reads the run's frame
 // (src/run.tsx); before there is a run it shows the logo and PAPER alone.
-import { router, usePathname } from "expo-router";
+import { openPage } from "@/openPage";
+import { usePathname } from "expo-router";
 import { useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Linking, View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
-import { engineDetail, experimentTag, experimentsFrom } from "@kaibot/shared/experiment";
+import { engineDetail, experimentTag, runExperiments } from "@kaibot/shared/experiment";
 import { marketSession, nextDecision, noDecision } from "@kaibot/shared/nextdecision";
 import { DB_DOWN, DB_DOWN_WHY, DB_ERROR } from "@kaibot/shared/ownernotes";
 import { serverNow } from "@kaibot/shared/serverclock";
 import { hm } from "@kaibot/shared/shellstate";
 import { holdingsLine } from "@kaibot/shared/stopfacts";
-import { LABEL_TINY, MARKET_SHORT, marketWords, tradingLine } from "@kaibot/shared/tradingstate";
+import { LABEL_TINY, MARKET_SHORT, marketWords } from "@kaibot/shared/marketsession";
+import { tradingLine } from "@kaibot/shared/tradingstate";
 import { type Frame, useFrame } from "../run";
 import { useTheme } from "../theme";
 import { oddities } from "../selfcheck";
@@ -24,6 +26,7 @@ import { Logo } from "./Logo";
 import { Press } from "./Press";
 import { Sheet } from "./Sheet";
 import { useOnline } from "../net";
+import { WEB_URL } from "../env";
 import { NoteStrip, OfflineNote } from "./States";
 import { T } from "./Text";
 import { face, useEdges } from "./platform";
@@ -34,8 +37,9 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
     <View style={{ zIndex: 2 }}>
       <View style={{ paddingTop: edge.top, backgroundColor: t.c.surface, borderBottomWidth: 1, borderBottomColor: t.c.surface2 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingTop: t.space[1] }}>
-          <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => router.navigate("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
+          <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => openPage("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
           <Paper f={f} />
+          {run && <Intel />}
           <View style={{ flex: 1 }} />
           {f?.ctx.run.kind === "paper" && <RunSwitch run={f.ctx.run} runs={f.ctx.runs} pickRun={f.ctx.pickRun} overview={f.ctx.overview} />}
         </View>
@@ -50,10 +54,22 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
     </View>
   );
 }
+/** The way to kaibo-intel (Beta), as in the web's header: the whole of it at the website's /intel, in the browser.
+ *  The tag stands under the word, so the run's name keeps its room. */
+function Intel() {
+  const t = useTheme();
+  return (
+    <Press accessibilityRole="link" accessibilityLabel="Intel Beta. Opens in the browser" onPress={() => { Linking.openURL(WEB_URL ? `${WEB_URL}/intel/` : "https://kaibo-intel.vercel.app").catch(() => undefined); }}
+      style={{ alignItems: "center", justifyContent: "center", minHeight: t.size.tap, minWidth: t.size.tap, flexShrink: 0 }}>
+      <T size="sm" weight="500" tone="text2" maxFontSizeMultiplier={1.1}>Intel</T>
+      <View style={{ backgroundColor: t.c.surface2, borderRadius: t.radius.pill, paddingHorizontal: 6, minHeight: 18, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} tone="text2" style={{ fontSize: 12, lineHeight: 15, fontFamily: face("700") }}>Beta</T></View>
+    </Press>
+  );
+}
 /** PAPER; while a rule runs as an experiment it opens the experiment's sheet. */
 function Paper({ f }: { f: Frame | null }) {
   const t = useTheme(), [open, setOpen] = useState(false);
-  const e = f?.ctx.run.kind === "paper" ? experimentsFrom(engineDetail(f.ctx.overview?.heartbeat)).find((x) => x.experiment) ?? null : null;
+  const e = f?.ctx.run.kind === "paper" ? runExperiments(f.ctx.run, f.ctx.overview?.heartbeat).find((x) => x.experiment) ?? null : null;
   const pill = <View style={{ backgroundColor: t.c.warn, borderRadius: t.radius.pill, paddingHorizontal: 6, minHeight: 18, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} style={{ fontSize: 12, lineHeight: 15, letterSpacing: 0.96, fontFamily: face("700"), color: t.c.onWarn }}>PAPER</T></View>;
   if (!e) return pill;
   return (
@@ -71,13 +87,13 @@ export function StatusStrip({ f }: { f: Frame }) {
   // Safety's card and the red notice say the state: the strip then says the market alone, never the same thing twice
   const quiet = !!ts && ts.kind !== "offline" && (facts.red.length > 0 || path === "/safety");
   const dot = !ts ? (facts.chip.live ? t.c.live : wrong ? t.c.warn : t.c.text3) : ts.kind === "running" || ts.tone === "ok" ? t.c.live : { calm: t.c.text3, warn: t.c.warn, red: t.c.fail, ok: t.c.live }[ts.tone];
-  const beat = facts.engineBeat, next = ts && !wrong && !noDecision(f.ctx.run, facts.known?.pending_commands) ? nextDecision(engineDetail(facts.known?.heartbeat), serverNow()) : null;
+  const beat = facts.engineBeat, next = ts && !wrong && !noDecision(f.ctx.run, facts.known?.pending_commands) ? nextDecision(engineDetail(facts.known?.heartbeat), serverNow(), f.ctx.run.standard) : null;
   const narrow = useWindowDimensions().width <= 360; // as on the web: the whole day, without the word "decision"
   const words = ts ? LABEL_TINY[ts.kind] : facts.chip.text;
   const rest = ts ? ` · ${MARKET_SHORT[marketSession(serverNow(), beat)]}${next ? ` · next ${narrow ? "" : "decision "}${next}` : ""}` : facts.chip.sub ? ` · ${facts.chip.sub}` : "";
   const asOf = readAt && !f.ctx.asOf ? `as of ${hm(readAt)}` : "";
   return (
-    <Press scale={0.99} onPress={() => router.navigate("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
+    <Press scale={0.99} onPress={() => openPage("/safety")} accessibilityRole="link" accessibilityHint="Opens Safety"
       accessibilityLabel={`Trading: ${ts ? `${tradingLine(ts)}${ts.needsYou ? " (needs you)" : ""}${next ? ` · next decision ${next}` : ""}` : `${facts.chip.text} ${facts.chip.sub}`}${asOf ? ` · ${asOf}` : ""}`}
       style={{ minHeight: t.size.tap, justifyContent: "center", paddingHorizontal: t.space[4] }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: 36, }}>
@@ -104,7 +120,7 @@ export function HaltBar({ items, f }: { items: string[]; f?: Frame }) {
       <Sheet open={open} onClose={() => setOpen(false)} title="Limit or safety halt in force">
         {items.map((x) => <View key={x} style={{ flexDirection: "row", gap: t.space[2] }}><T>{"\u2022"}</T><T style={{ flex: 1 }}>{x}</T></View>)}
         <T tone="text2">{`${NAME} applies its limits by itself. ${f ? holdingsLine(f.facts.stops) : ""}`}</T>
-        <Button kind="link" label="Safety: pause buying or sell everything" onPress={() => { setOpen(false); router.navigate("/safety"); }} />
+        <Button kind="link" label="Safety: pause buying or sell everything" onPress={() => { setOpen(false); openPage("/safety"); }} />
       </Sheet>
     </View>
   );

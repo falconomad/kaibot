@@ -51,9 +51,9 @@ describe("side runs in the switcher", () => {
     expect(page()).not.toContain("coming soon");
   });
 
-  it("live: the group says simulated and not tested once, a reader hears both phrases on each row; first numbers after tonight", async () => {
+  it("live: the group says simulated and not tested once, a reader hears both phrases on each row; the day of the first numbers", async () => {
     await openMenu([{ key: ["profileCaps"], data: caps(true) },
-      { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),
+      { key: ["sideRuns"], data: [side(), side({ id: 6, last_session: null, created_at: new Date().toISOString(), profile: { id: 9, kind: "custom", name: "Custom test", started_version: 1, current_version: 1 }, nets_off: ["net_auto_halts"] }),
         side({ id: 7, status: "stopped" })] }]);
     const rows = all("[data-testid='run-row']");
     expect(rows).toHaveLength(3); // the stopped one is not listed
@@ -62,7 +62,7 @@ describe("side runs in the switcher", () => {
     expect(all(".rm-head").map((h) => h.textContent)).toEqual(["Main run · trades on the Alpaca paper account", "Side runs · simulated each evening, not tested"]);
     expect(rows[0].textContent).toContain("Shown");
     expect(rows.slice(1).some((x) => /Shown/.test(x.textContent ?? ""))).toBe(false);
-    expect(rows[2].textContent).toContain("First numbers after tonight");
+    expect(rows[2].textContent).toMatch(/First numbers after (Mon|Tue|Wed|Thu|Fri) \d+ [A-Z][a-z]{2}/);
     expect(rows[2].textContent).toContain("Safety nets off · 1");
     expect(page()).not.toContain("coming soon");
   });
@@ -73,7 +73,7 @@ describe("the side-run page", () => {
     days: [{ session: "2026-12-21", profile_version: 1, start_equity: 5000, close_equity: 5021.4, cash: 3000, exposure: 0.4, costs: 1, positions: 2 }],
     positions: [{ symbol: "NVDA", qty: 3, avg_cost: 180, mark: 182, value: 546, since: "2026-12-21" }], ledger: [] });
   const open = async (r: SideRunResults) => {
-    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: r }] });
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: r }, { key: ["runs"], data: [main] }] });
     await settle();
   };
 
@@ -112,6 +112,19 @@ describe("the side-run page", () => {
     expect(rec.promote).toHaveBeenCalledTimes(1);
     expect(rec.promote.mock.calls[0][0]).toBe(5);
     expect(rec.promote.mock.calls[0][2]).toBe("replace main run");
+    expect(rec.promote.mock.calls[0][3]).toBe(main.id);
+  });
+
+  it("no main run is in progress: it says what starts, and nothing of a main run that is sold (R1-WEBSITE-3)", async () => {
+    await mount(<SideRunPage />, { path: "/side/5", route: "/side/:id", seeds: [{ key: ["sideRun", 5], data: results() }, { key: ["runs"], data: [paperRun({ status: "ended" })] }] }); await settle();
+    await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === "Make it the main run…")!.click(); }); await settle(50);
+    const said = q('[role="dialog"]')!.textContent!;
+    expect(said).toContain("This starts Hunter try as your main run. It trades on the Alpaca paper account with $5,000.00. The side run stops.");
+    expect(said).not.toMatch(/sells|replaces|Keep my main run|Replace the main run/);
+    const input = q<HTMLInputElement>("#side-promote")!;
+    await doing(() => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "replace main run"); input.dispatchEvent(new Event("input", { bubbles: true })); });
+    await doing(() => { all<HTMLButtonElement>("button").find((b) => b.textContent === "Make it the main run")!.click(); }); await settle();
+    expect(rec.promote.mock.calls[0].slice(2)).toEqual(["replace main run", "none"]);
   });
 
   it("while it is being sent it can't be kept or closed, and a refusal is shown (round 10)", async () => {
@@ -144,7 +157,7 @@ describe("the side run made the main one, and the owner is elsewhere by then", (
     rec.promote.mockImplementationOnce(() => new Promise((ok) => { done = () => ok({ new_run: { queued: true }, side_run: {} }); }));
     let x!: ReturnType<typeof useSideRun>;
     const Use = () => { x = useSideRun(5, promoted); return null; };
-    await mount(<Use />, { seeds: [{ key: ["sideRun", 5], data: { label: "x", run: side(), days: [], positions: [], ledger: [] } }] as never });
+    await mount(<Use />, { seeds: [{ key: ["sideRun", 5], data: { label: "x", run: side(), days: [], positions: [], ledger: [] } }, { key: ["runs"], data: [main] }] as never });
     await doing(() => { x.promote.mutate(); }); await settle();
     if (left) await unmount();
     await doing(() => done()); await settle(20);

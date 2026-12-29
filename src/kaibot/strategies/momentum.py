@@ -275,6 +275,7 @@ class _Momentum:
         keep_top = set(order[:math.ceil(self.exit_top * n)].tolist())
         col = v.col
         sell: dict[str, str] = {}
+        kept: set[str] = set()  # out of the top, and kept by the shortest holding time
         for sym in ctx.held:
             j = col(sym)
             reason = sell_if(j) if self.trend_exit else None
@@ -284,6 +285,8 @@ class _Momentum:
                 n_held = held_sessions(v.d, v.k, ctx.opened.get(sym)) if self.min_hold is not None and ok[j] else None
                 young = n_held is not None and n_held + 1 < self.min_hold  # its sale would fill one session later
                 reason = None if young else "rank"
+                if young:
+                    kept.add(sym)
             if reason is not None:
                 sell[sym] = reason
         keep = [s for s in ctx.held if s not in sell]
@@ -320,8 +323,9 @@ class _Momentum:
                           features={"keep": keep, "buy": buy, "sell": sell, "ranked": n,
                                     "max_names": self.max_names, "atr_risk": self.atr_risk,
                                     "resize": resize,
-                                    "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session)),
+                                    "sell_when": self.sell_when(v, order, ctx.held, str(ctx.session), kept),
                                     "not_buyable": not_buyable,
+                                    **({"risk_off": True} if weak else {}),  # R50-WEB-1: why `buy` is empty
                                     **({} if fit is None else {"passed_checks": len(best)}),
                                     **({"market_weak": True, "market_action": self.market_action}
                                        if weak and self.market_action != "stop_buying" else {}),
@@ -369,9 +373,10 @@ class _Momentum:
             out[sym] = {"why": why, "clears_in_sessions": int(wait[j]) if why == "gap" else None}
         return out
 
-    def sell_when(self, v, order: np.ndarray, held, as_of: str) -> dict[str, list[dict]]:
+    def sell_when(self, v, order: np.ndarray, held, as_of: str, kept=()) -> dict[str, list[dict]]:
         """#229, reporting only: each held name's readings of the rule's sell conditions at this decision (the
-        dashboard's "Sells when"). Read from the same arrays the decision used; nothing here decides anything."""
+        dashboard's "Sells when"). Read from the same arrays the decision used; nothing here decides anything.
+        `kept`: out of the top, and not sold before the shortest holding time is over (R54-WEB-1): not "met"."""
         n = len(order)
         cutoff = math.ceil(self.exit_top * n)
         place = {int(j): k + 1 for k, j in enumerate(order.tolist())}
@@ -380,7 +385,8 @@ class _Momentum:
             j = v.col(sym)
             rank = place.get(j)
             out[sym] = [{"code": "rank", "reading": rank, "threshold": cutoff, "of": n,
-                         "met": rank is None or rank > cutoff, "as_of": as_of},
+                         "met": (rank is None or rank > cutoff) and sym not in kept, "as_of": as_of,
+                         **({"min_hold": self.min_hold} if sym in kept else {})},
                         *(self.readings(v, j, as_of) if self.trend_exit else [])]
         return out
 

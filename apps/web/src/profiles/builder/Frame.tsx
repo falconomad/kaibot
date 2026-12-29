@@ -27,10 +27,10 @@ export function AllSteps({ words, go }: { words: Record<StepId, Line>; go: (i: n
       <li key={s.id} className={`bld-h-${s.id}`}><button type="button" onClick={() => go(p.from + j)}><Mark d={s.icon} size={36} /><span className="bld-words"><b>{s.name}</b><span className="muted">{words[s.id].short}</span></span><Icon d={ICONS.go} size={16} className="bld-go" /></button></li>))}</ul></section>))}</>;
 }
 
-export function Would({ eff, lists, wide, title = "What it would pick" }: { eff: Settings; lists: ListRef[]; wide: boolean; title?: string }) {
-  const x = example(eff, lists);
+export function Would({ eff, lists, wide, hold = false }: { eff: Settings; lists: ListRef[]; wide: boolean; hold?: boolean }) {
+  const x = example(eff, lists, hold);
   if (!x.symbols.length) return null;
-  const head = exampleHead(title, x.n);
+  const head = exampleHead(hold ? "Could hold" : "What it would pick", x.n);
   if (!wide) return <Card title={head}><Wall symbols={x.symbols.slice(0, FIRST)} /><p className="muted bld-cap">{exampleFoot(x.n)}</p></Card>;
   return <Card title={head}><ol className="bld-stocks">{x.symbols.slice(0, 6).map((s, i) => <StockRow key={s} s={s} n={i + 1} size={36} end={<b className="num">{x.share}</b>} />)}</ol>{x.symbols.length > 6 && <Wall symbols={x.symbols.slice(6, 26)} size={36} />}<p className="muted bld-cap">{NOT_REAL}</p></Card>;
 }

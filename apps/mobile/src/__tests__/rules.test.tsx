@@ -60,7 +60,7 @@ test("the Rules page: what runs, New rule, unfinished rules first, saved rules, 
   expect(await screen.findByText("My tech mix")).toBeTruthy();
   expect(screen.getByText("Trend momentum")).toBeTruthy();
   expect(screen.getByText("Not finished: 4 of 12 steps")).toBeTruthy();
-  expect(screen.getByText("Saved, not started · version 3")).toBeTruthy();
+  expect(screen.getByText("Not running · version 3")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: "New rule" }));
   expect(router.push).toHaveBeenLastCalledWith("/rule/rules/new");
   await fireEvent.press(await screen.findByRole("button", { name: "Use Low swings for a new rule" }));
@@ -85,7 +85,7 @@ test("nothing yet: it says what New rule does, and offers a list", async () => {
 test("the old cards do not load: the words and a way to try again", async () => {
   server.__answers.kb_rules = () => { throw { message: "permission denied", code: "42501" }; };
   await draw(<RulesScreen />, { frame: makeFrame() });
-  expect(await screen.findByText("Couldn't load your old rule cards")).toBeTruthy();
+  expect(await screen.findByText("Couldn't load your old rule cards and stock lists")).toBeTruthy();
   serve([rule(5, "Low swings", "draft")]);
   await fireEvent.press(screen.getAllByRole("button", { name: "Try again" }).at(-1)!);
   expect(await screen.findByRole("button", { name: "Use Low swings for a new rule" })).toBeTruthy();
@@ -194,7 +194,7 @@ test("halted: the level cannot be changed, and it says why", async () => {
   expect(await screen.findByRole("button", { name: "Change level" })).toBeDisabled();
   expect(screen.getByText("Change level waits until the problem above is cleared.")).toBeTruthy();
   await fireEvent.press(screen.getByRole("button", { name: /No level change until this is cleared/ }));
-  expect(router.navigate).toHaveBeenCalledWith("/safety");
+  expect(router.dismissTo).toHaveBeenCalledWith("/safety");
 });
 
 test("My lists: a removed ticker can be put back, a save sends the accepted ones, deleting asks first", async () => {
@@ -323,5 +323,34 @@ describe("audit 8 round 12: a list saved late", () => {
     await answer();
     await fireEvent.press(await row("Chips"));
     expect(screen.getByLabelText("List name").props.value).toBe("Chips");
+  });
+});
+test("R4-APP-4: a rule whose test could not run can be retired; nothing says that a result is coming or kept", async () => {
+  const x = { test: { state: "could_not_run", idea_no: 2, finished_at: "2026-12-11T12:00:00Z" }, result: { missing: "prices for CRWV" } };
+  serve([rule(2, "Quality dip", "tested", x), rule(3, "Old dip", "retired", x)]);
+  await open("2");
+  expect(await screen.findByRole("button", { name: /^Retire….*It stays in Retired$/ })).toBeTruthy();
+  expect(screen.queryByText(/once its result is in|with its result|^Tested /)).toBeNull();
+  await open("3");
+  expect(await screen.findByText("Its test could not run. Missing: prices for CRWV.")).toBeTruthy();
+  expect(screen.queryByText(/kept below|In numbers|Kept unseen|final check|^Tested /)).toBeNull();
+});
+describe("audit loop, round 33 (the web's: listsearch.dom.test.tsx)", () => {
+  const WHY = "kaibo does not trade CRWV: a rule takes S&P 500 stocks only, one share class of each company. Take it off: a rule with it cannot be saved.";
+  const mixed = { max_tickers: 40, max_lists: 20, min_only: 5, lists: [{ name: "Chips", updated_at: null, symbols: ["NVDA", "AMD", "AVGO", "MU", "INTC", "CRWV"].map((symbol) => ({ symbol, status: "accepted", etf: "XLK", in_catalogue: true, reason: null })) }] };
+  test("R33-APP-1: a list with a stock no rule can have is not ready, and says which", async () => {
+    serve([]); server.__answers.kb_ticker_lists = mixed;
+    await draw(<ListsScreen />, { frame: makeFrame() });
+    await fireEvent.press(await screen.findByRole("button", { name: "Chips. 6 stocks · take 1 off for a rule" }));
+    expect(await screen.findByText(WHY)).toBeTruthy(); expect(screen.getByText("6 accepted · take 1 off for a rule")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Remove CRWV" }));
+    expect(screen.queryByText(WHY)).toBeNull(); expect(screen.getByText("5 accepted · a rule from it can hold up to 5")).toBeTruthy();
+  });
+  test("R33-APP-3: a list whose read failed is not called deleted; Try again opens it", async () => {
+    serve([]); server.__answers.kb_ticker_lists = () => { throw { code: "57014", message: "canceling statement due to statement timeout" }; };
+    route.params = { list: "Chips" }; await draw(<ListsScreen />, { frame: makeFrame() });
+    expect(await screen.findByText("Couldn't load your saved lists", {}, { timeout: 4000 })).toBeTruthy(); expect(screen.queryByText("This list is not saved here")).toBeNull();
+    server.__answers.kb_ticker_lists = mixed; await fireEvent.press(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("6 of 40 tickers")).toBeTruthy();
   });
 });

@@ -72,7 +72,7 @@ test("M4 waits long in a readable list: take-back works", async () => {
   await draw(<H first={{ status: "running", pending: [pend("pause")] }} />); later(600000); await act(async () => { set2({}); }); later(600000 + 5000); await fireEvent.press(screen.getByTestId("take-back")); await act(async () => {}); expect(kinds()).toEqual(["resume"]);
 });
 test("a sale that waits in the list: the question says so; a second quick tap in the stand-in leaves the question open", async () => {
-  const a = await draw(<H first={{ status: "running", pending: [{ ...pend("flatten_and_stop"), ts: new Date(Date.now() - 180000).toISOString() }] }} />); await sell(); expect(screen.getByText(/is still waiting\. If a new run was started since/)).toBeTruthy(); await a.unmount();
+  const a = await draw(<H first={{ status: "running", pending: [{ ...pend("flatten_and_stop"), ts: new Date(Date.now() - 180000).toISOString() }] }} />); await sell(); expect(screen.getByText(/is still waiting\. This one is only for the run shown here: a run started since is not touched\./)).toBeTruthy(); await a.unmount();
   let go = () => {}; command.mockImplementation(() => new Promise((ok) => { go = () => ok({}); })); await draw(<StandIn run={null} retry={jest.fn()} />);
   await fireEvent.press(screen.getByTestId("stand-in-sell")); const b = await screen.findByTestId("stand-in-confirm"); const press = b.props.onClick as (e: object) => void;
   await act(async () => { press({}); press({}); });

@@ -4,12 +4,15 @@
 // before profiles: that is exactly what kaibo default is. One idempotency key per intent (W6-2, #1576).
 import { NAME } from "../brand/brand";
 import { mayHaveArrived, refusal } from "../lib/errorwords";
+import { keyUsed, runRefused } from "../lib/runname";
+import { whyRefused } from "../lib/runrefusal";
+import { serverNow } from "../lib/serverclock";
 import { refusedBy } from "../lib/writes";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { api, type Level } from "../lib/api";
+import { api, type Level, type Overview } from "../lib/api";
 import { lastingKeys } from "../lib/intentkey";
-import { holding, pendingNewRun, runInProgress } from "../lib/startover";
+import { askHeld, pendingNewRun, replacesOf, runInProgress } from "../lib/startrun";
 import { PK, profilesRpc } from "./rpc";
 import type { Capabilities, Profile, ProfileKind, Settings, SideRun } from "./types";
 import { CARD } from "./cards";
@@ -65,6 +68,11 @@ export function useWhileOpen<A extends unknown[]>(go: (...a: A) => void) {
   return (...a: A) => { if (open.current) now.current(...a); };
 }
 
+/** A main run sent from here ({@link SentRun}), for the page that says so while there is no run yet (useFirstRun.ts). */
+export const SENT_KEY = ["newRunSent"];
+/** `ts` on the server's clock, for words; `at` on this device's, against the answers' times */
+export interface SentRun { ts: string; at: number }
+
 /** The starts whose answer never came. Outside the page, like `lastingKeys`: leaving the page does not settle them. */
 const unanswered = new Set<string>();
 
@@ -75,9 +83,9 @@ export function useProfileStart(whenDone: () => void) {
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs, retry: false });
   const current = runInProgress(runs.data);
   /** the list answered: only then "no run in progress" is true, and a main run sells nothing */
-  const runsKnown = !!runs.data && !runs.isError;
+  const runsKnown = !!runs.data && !runs.isError, replaces = replacesOf(runs.data, runs.isError);
   const book = useQuery({ queryKey: ["book", current?.id], queryFn: () => api.book(current!.id), enabled: !!current, retry: false });
-  const held = book.data ? holding(book.data) : null;
+  const { held, since, fresh } = askHeld(book.data, qc.getQueryData<Overview>(["overview", current?.id])?.ledger, new Date(serverNow()));
   const health = useQuery({ queryKey: ["health"], queryFn: api.health, retry: false, staleTime: 60_000 });
   const waiting = pendingNewRun(health.data?.pending_commands);
   const keys = lastingKeys; // the same start keeps its key when the page was left before an answer came
@@ -103,11 +111,15 @@ export function useProfileStart(whenDone: () => void) {
       const settings = onlyAllowed(v.kind, v.settings);
       const intent = { kind: v.kind, settings, amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
       if (v.role === "side" && !sideRunsLive(caps.data)) throw new Error("side runs are not available yet");
-      if (!caps.data) {
-        if (v.kind !== "default") throw new Error(`this profile arrives with the next ${NAME} release`);
-        return api.newRun(v.amount, "balanced", keys.key("new_run", intent));
-      }
+      if (!caps.data && v.kind !== "default") throw new Error(`this profile arrives with the next ${NAME} release`);
       try {
+        // 0111: the new main run names the one it replaces, as this page shows it. Not known is not "none"
+        if (v.role === "main" && replaces === null) throw refusal(whyRefused("run_unreadable"));
+        // a start without an answer that did start, and that run is over since: this press means a new one (R44-WEB-3). Should a run be in progress all the same, the server refuses it by its name
+        if (v.role === "main" && replaces === "none" && unanswered.has(JSON.stringify([v.role, intent]))
+          && (await Promise.resolve().then(() => api.commandResult(keys.key("new_run", intent))).catch(() => null))?.state === "done") keys.done("new_run", intent);
+        const name = () => keys.named("new_run", intent, replaces!);
+        if (!caps.data) { const [idem, was] = name(); return await api.newRun(v.amount, "balanced", idem, was); }
         let id = v.profileId ?? null;
         if (id === null) {
           // read now, not from the cache: a stale or missing list would pick a profile in use, or a name already taken
@@ -120,14 +132,20 @@ export function useProfileStart(whenDone: () => void) {
           id = p.id;
         }
         // a side run is simulated each evening next to the main run, never sent to Alpaca; the main run stays as it is
-        const r = v.role === "side" ? await profilesRpc.sideStart(id, v.amount, keys.key("side_start", intent))
-          : await profilesRpc.newRun(v.amount, null, keys.key("new_run", intent), id);
+        const [idem, was] = v.role === "side" ? [keys.key("side_start", intent), null] : name();
+        const side = async (key: string) => profilesRpc.sideStart(id!, v.amount, key);
+        // the key of a start whose answer was lost: that side run is over since, so this press means a new one
+        const again = async (was: SideRun | null) => { if (!was?.status || was.status === "active") return was; keys.done("side_start", intent); return side(keys.key("side_start", intent)); };
+        const r = was === null ? await again(await side(idem)) : await profilesRpc.newRun(v.amount, null, idem, id, was);
         if (!r) throw new Error(v.role === "side" ? "side runs are not in the database yet" : "starting a run with a profile is not in the database yet");
         return r;
       } catch (e) {
         // a press without an answer may have started the run: a later no for the same start does not say that it was not
         const no = refusedBy(e), k = JSON.stringify([v.role, intent]);
         if (mayHaveArrived(e)) unanswered.add(k);
+        // refused for its run: nothing of this start was queued, an earlier press of it included (the server knows its key),
+        // so the next press is a new one, for the run shown then
+        if (runRefused(e)) { keys.done("new_run", intent); if (!keyUsed(e)) unanswered.delete(k); void qc.invalidateQueries({ queryKey: ["runs"] }); void qc.invalidateQueries({ queryKey: ["health"] }); }
         throw no && !unanswered.has(k) ? refusal(profileErrorWords(e)) : new Error(profileErrorWords(e));
       }
     },
@@ -135,6 +153,7 @@ export function useProfileStart(whenDone: () => void) {
       const intent = { kind: v.kind, settings: onlyAllowed(v.kind, v.settings), amount: v.amount, profile: v.profileId ?? null } as Record<string, unknown>;
       unanswered.delete(JSON.stringify([v.role, intent]));
       keys.done("new_run", intent); keys.done("profile_save", { ...intent, role: v.role }); keys.done("side_start", intent);
+      if (v.role === "main") qc.setQueryData<SentRun>(SENT_KEY, { ts: new Date(serverNow()).toISOString(), at: Date.now() });
       void qc.invalidateQueries();
       onDone();
     },
@@ -143,7 +162,7 @@ export function useProfileStart(whenDone: () => void) {
   /** Start a saved profile (main: kb_new_run with p_profile; side: kb_side_run_start). Save it, nets off confirmed with
    *  "turn off", through kb_profile_save first: kb_new_run takes no confirmation. */
   const startSaved = (profileId: number, kind: ProfileKind, role: RunRole) => { if (amount !== null) start.mutate({ kind, settings: {}, amount, role, profileId }); };
-  return { startSaved, caps, runs, runsKnown, current, book, held, unread, waiting, amount, setAmount, start,
+  return { startSaved, caps, runs, runsKnown, current, book, held, since, fresh, unread, health, waiting, amount, setAmount, start,
     /** the profiles API answered: every kind may be chosen */
     profilesLive: !!caps.data, sideLive: sideRunsLive(caps.data) };
 }

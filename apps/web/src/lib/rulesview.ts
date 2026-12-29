@@ -2,7 +2,8 @@
 // step takes, its title and its one second line. Pure; the web and the phones draw the same rows. The tone never stands
 // alone: the words beside it say the same. Every shortened line keeps its full text in the sheet or the page it opens.
 import { dateWord } from "./fmt";
-import { experimentView, retesting, type Experiment } from "./experiment";
+import { retesting, type Experiment } from "./experiment";
+import { experimentView } from "./experimentwords";
 import { markRows, markWord } from "./ruleMarks";
 import { NOT_YET } from "./rule";
 import { stageOf, track, type StageMark } from "./ruletrack";
@@ -93,6 +94,22 @@ export function figures(r: StoredRule): FigureView[] {
 
 // ---------------------------------------------------------------- the current rule
 
+const IN_PROGRESS = ["scheduled", "running", "paused"];
+/** What a run does with its rule now, over the rule's name. `bookEnded`: the run goes on, but the rule reached its own end line. */
+export const runWord = (run: { kind: string; status: string }, bookEnded = false, /** no rule of the run trades any more (R17-APP-2) */ retired = false): "Running on paper" | "Retired" | "Ended" | "Replay" =>
+  run.kind !== "paper" ? "Replay" : bookEnded || !IN_PROGRESS.includes(run.status) ? "Ended" : retired ? "Retired" : "Running on paper";
+type Followed = { profile: { kind: string; name: string } | null } | null | undefined;
+/** The card "Current rule" of the Rules page: the owner's own rule that a run plays now (`live`), else the rule of the run on the
+ *  screen, as the page the card opens says it. `followed`: that run's profile, as read. `name` null: not known. */
+export function currentRule(run: { id: number; kind: string; status: string }, live: { name: string; active_run_id: number | null } | undefined, followed: Followed, bookEnded: boolean, /** the same of the run that plays `live` */ liveEnded = false, retired = false) {
+  const paper = run.kind === "paper", p = paper ? followed?.profile : null, own = live ?? (p?.kind === "custom" ? p : null);
+  return { word: live && live.active_run_id !== run.id ? (liveEnded ? "Ended" : "Running on paper") : runWord(run, bookEnded, retired), own: !!own, name: own ? own.name : paper && followed === undefined ? null : "Trend momentum" };
+}
+/** What a saved rule of the owner's own does now, in the list and on its own page. Whether it ran before is not known here, so
+ *  never "not started" (R4-APP-5). */
+export const ownRuleNow = (main: boolean, side: boolean | null | undefined /* null: the side runs could not be read; undefined: on its way */, /** the main run reached its end line */ over = false) => (main ? (over ? "Ended at its end line" : "Running on paper") : side ? "On paper beside the main run" : side === null ? "Not the main run (the side runs could not be read)" : side === undefined ? "Not the main run (reading the side runs…)" : "Not running");
+/** Under the name of a replay's rule, in place of what is said of the paper experiment. */
+export const REPLAY_TAG = "On past data, not paper trading";
 /** What the page of the running rule says of it. */
 export interface RuleFacts { name: string; holds: string; decides: string; rows: (Omit<ViewRow, "icon"> & { /** a drawn path */ icon: string })[] }
 /** Trend momentum in five rows: the facts of its pre-registration (docs/prereg/trend_momentum.md). `orderClock`: when orders go out,
@@ -110,10 +127,11 @@ export function currentRuleRows(orderClock: string, filterOff = false): ViewRow[
 export const CURRENT_FACTS = { holds: "Up to 30", decides: "Weekly" } as const;
 export const standardRule = (orderClock: string, filterOff: boolean): RuleFacts => ({ name: "Trend momentum", ...CURRENT_FACTS, rows: currentRuleRows(orderClock, filterOff).map((r) => ({ ...r, icon: VIEW_ICON[r.icon] })) });
 /** A Custom run's rule: what stands in place of the standard rule's label and evidence. */
-export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: "These are its newest saved settings. A change you save applies from the next session." } as const;
+export const OWN_RULE = { tag: "Your own rule · paper only", page: "Its own page", pageSub: "Its test on past prices, its versions, and editing it", note: (ended: boolean) => `These are its newest saved settings.${ended ? "" : " A change you save applies from the next session."}`, why: (ended: boolean) => (ended ? "Why it ran anyway" : "Why it runs anyway") } as const;
 /** The ten-year test as a row; the whole verdict is in the sheet it opens. Nothing known is never green. */
-export function tenYearRow(exp: Experiment | null, filterOff = false): ViewRow {
+export function tenYearRow(exp: Experiment | null, filterOff = false, /** lib/safetychecks.ts busyBeat */ busy: string | null = null): ViewRow {
   const row = (icon: ViewIcon, tone: ViewTone, title: string, sub: string): ViewRow => ({ icon, tone, title, sub: filterOff && exp ? `${sub}. Tested with the market filter on; this run has it off` : sub });
+  if (!exp && busy) return row("info", "grey", "Ten-year test: not reported in this minute", `The engine sends it again after this (now ${busy})`);
   if (!exp) return row("info", "grey", `Ten-year test: ${NOT_YET}`, "The engine sends it while it runs");
   if (exp.evidence !== "failed_gate_b") return row("info", "grey", "Ten-year test", experimentView(exp).text);
   return retesting(exp) ? row("clock", "amber", "Ten-year test: being re-run", "Until a new result is in, it counts as not passed")

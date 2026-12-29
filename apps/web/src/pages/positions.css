@@ -40,7 +40,7 @@ table.pos-table tfoot td.r { text-align: right; }
   table.pos-table .pos-cell > span, table.pos-table td:nth-child(4), table.pos-table th:nth-child(4) .th-sort { white-space: normal; }
   table.pos-table th:nth-child(4) .th-sort { text-align: right; }
 }
-.sheet-stock { display: inline-flex; align-items: center; gap: var(--sp-3); } .sheet-stock small { display: block; font-size: var(--t-cap); font-weight: 400; letter-spacing: 0; color: var(--slate); }
+.sheet-stock { display: inline-flex; align-items: center; gap: var(--sp-3); } .sheet-stock small { display: block; font-size: var(--t-cap); font-weight: 400; letter-spacing: 0; color: var(--slate); } .sheet-stock > :first-child { flex: none; }
 /* the clean-up: a card per day, the list's heading with its one sort menu */
 .pos-list, .pos-days, .pos-day { display: flex; flex-direction: column; gap: var(--sp-3); } .pos-days { gap: var(--sp-4); }
 .pos-sort { position: relative; display: inline-flex; align-items: center; gap: var(--sp-1); color: var(--sea-text); }

@@ -2,6 +2,7 @@
 // here because the web job is where TypeScript is tested. RFC 8291's own example must come out byte for byte, a fresh
 // message must decrypt with the browser's half of the keys, and the VAPID token must verify with the public key.
 import { describe, expect, it } from "vitest";
+import { planWords } from "../../../supabase/functions/notify-send/planwords";
 import { b64u, encrypt, generateVapidKeys, privateJwkFrom, pushRequest, unb64u, vapidAuthorization } from "../../../supabase/functions/notify-send/webpush";
 
 const enc = new TextEncoder();
@@ -93,5 +94,17 @@ describe("VAPID (RFC 8292)", () => {
     const v = await generateVapidKeys();
     await expect(pushRequest({ endpoint: "http://x.example/1", p256dh: "", auth: "" }, { title: "t", body: "b", url: "/" },
       { publicKey: v.publicKey, privateJwk: v.privateJwk, subject: "https://x" })).rejects.toThrow(/https/);
+  });
+});
+
+describe("R6-APP-1: the plan's words, put right where they leave", () => {
+  const d = (title: string, body: string) => ({ id: 1, title, body });
+  it("a decision without names does not rule out orders: a week that adjusts the sizes sends some", () => {
+    expect(planWords(d("No orders on Wed 30 Dec", "kaibo keeps all 5 stocks this time."))).toEqual(d("Nothing to sell or buy on Wed 30 Dec", "kaibo keeps all 5 stocks. It may still adjust their sizes at the close."));
+    expect(planWords(d("No orders on Wed 30 Dec", "kaibo keeps all 1 stocks this time.")).body).toBe("kaibo keeps its 1 stock. It may still adjust its size at the close.");
+    expect(planWords(d("No orders on Wed 30 Dec", "kaibo keeps all 0 stocks this time.")).body).toBe("kaibo holds no stocks and buys none this time.");
+  });
+  it("every other text goes out as it is", () => {
+    const x = d("Plan for Wed 30 Dec, 21:50 (15:50 ET)", "Buy up to 1 (NEE)."); expect(planWords(x)).toBe(x);
   });
 });

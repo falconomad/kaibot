@@ -9,7 +9,8 @@
 //  c  Sell everything can be sent again after two minutes at the latest
 //  d  while it is not known what became of a sale, the question names it with its time, answered or not
 //  e  a sale is forgotten only when a later answer of the server no longer has it, or after a day
-//  f  a new wish has a new key; a retry of the same wish that got no answer keeps its key for a minute
+//  f  a new wish has a new key; a retry of the same wish that got no answer keeps its key for a minute. A key always names the
+//     same run (`ask`: `run`), and one that was refused because of the run is never used again (`over`)
 //  g  while a resume may still apply, and no overview asked for after it says what happened, a paused run is not called paused for
 //     certain, and it can be told to stay paused, however long the silence lasts (#2119)
 import { NAME } from "../brand/brand";
@@ -37,7 +38,7 @@ export interface Sale { run: number | null; first: number; answered: boolean; /*
 export interface Wish { run: number | null; kind: PauseKind; key: string; made: number; at: number | null; status: string | null; done: boolean; tries?: number; mark: Mark }
 /** The last resume, until an overview asked for after it shows no command waiting: it outlives its two minutes, and the pause
  *  that takes it back. `at`: when it was last sent or answered; `until`: without an answer it may still arrive up to then;
- *  `older`: the same of another one before it. Without its run: a command carries none, so it acts on the run in progress. */
+ *  `older`: the same of another one before it. Without its run: the doubt is kept for any run on the screen. */
 export interface Open { key: string; at: number; until: number; older: number; mark: Mark }
 export interface Memory { sales: Sale[]; pause: Wish | null; resume?: Open | null }
 export const NOTHING: Memory = { sales: [], pause: null };
@@ -163,7 +164,7 @@ export function look(m: Memory, f: Facts): View {
         : took.length ? `Sell everything was sent at ${times(took)}. What became of it could not be read yet.`
         : `Sell everything was sent at ${times(said)}, but no answer came. It may have arrived.`,
       note: !before.length ? null
-        : `Sell everything was already sent at ${times(before)}${fresh ? " and is still waiting" : before.some((s) => s.answered) ? ", and what became of it is not known" : ", but no answer came: it may have arrived"}. If a new run was started since, this ends that one.`,
+        : `Sell everything was already sent at ${times(before)}${fresh ? " and is still waiting" : before.some((s) => s.answered) ? ", and what became of it is not known" : ", but no answer came: it may have arrived"}.${f.run ? " This one is only for the run shown here: a run started since is not touched." : " If a new run was started since, this ends that one."}`,
     },
   };
 }
@@ -207,20 +208,23 @@ export function tap(h: Hand, v: View, button: "main" | "back", now: number): Pau
 // --- sending
 const opened = (m: Memory, f: Facts, key: string): Open => { const r = m.resume;
   return { key, at: f.now, until: f.now + ON_ITS_WAY_MS, older: !r ? 0 : r.key === key ? r.older : Math.max(r.until, r.older), mark: f.mark }; };
-/** Before a command goes out: what to remember and its key (rule f). `fresh`: a key nobody has used. */
-export function ask(m: Memory, f: Facts, kind: Kind, fresh: string): { memory: Memory; key: string } {
+/** Known on a screen that has no run now, or the very same run: the retry then carries the name its key went out with. A key
+ *  that went out without a name is not taken up by a screen that has one: the server would refuse it. */
+const named = (was: number | null, run: number | null) => run === null || was === run;
+/** Before a command goes out: what to remember, its key (rule f) and the run it names (null: none). `fresh`: a key nobody has used. */
+export function ask(m: Memory, f: Facts, kind: Kind, fresh: string): { memory: Memory; key: string; run: number | null } {
   const run = f.run?.id ?? null;
   if (kind !== "flatten_and_stop") {
     const w = m.pause, status = f.run?.status ?? null;
-    if (w && w.kind === kind && w.at === null && !w.done && meets(w.run, run) && within(f.now, w.made, RETRY_MS) && (status === null || w.status === null || status === w.status)) return { memory: { ...m, pause: { ...w, tries: (w.tries ?? 1) + 1 }, resume: kind === "resume" ? opened(m, f, w.key) : m.resume }, key: w.key };
-    return { memory: { ...m, pause: { run, kind, key: fresh, made: f.now, at: null, status, done: false, mark: f.mark }, resume: kind === "resume" ? opened(m, f, fresh) : m.resume }, key: fresh };
+    if (w && w.kind === kind && w.at === null && !w.done && named(w.run, run) && within(f.now, w.made, RETRY_MS) && (status === null || w.status === null || status === w.status)) return { memory: { ...m, pause: { ...w, tries: (w.tries ?? 1) + 1 }, resume: kind === "resume" ? opened(m, f, w.key) : m.resume }, key: w.key, run: w.run };
+    return { memory: { ...m, pause: { run, kind, key: fresh, made: f.now, at: null, status, done: false, mark: f.mark }, resume: kind === "resume" ? opened(m, f, fresh) : m.resume }, key: fresh, run };
   }
-  const retry = m.sales.filter((s) => meets(s.run, run) && s.at === null && !s.spent && within(f.now, s.made, HOLD_MS)).at(-1);
-  if (retry) return { memory: { ...m, sales: m.sales.map((s) => (s === retry ? { ...s, tried: f.now, tries: (s.tries ?? 1) + 1, mark: f.mark } : s)) }, key: retry.key };
+  const retry = m.sales.filter((s) => named(s.run, run) && s.at === null && !s.spent && within(f.now, s.made, HOLD_MS)).at(-1);
+  if (retry) return { memory: { ...m, sales: m.sales.map((s) => (s === retry ? { ...s, tried: f.now, tries: (s.tries ?? 1) + 1, mark: f.mark } : s)) }, key: retry.key, run: retry.run };
   // another try of the same sale keeps the time of the first, until it is known what became of it
   const same = m.sales.find((s) => s.run === run);
   const next: Sale = { run, first: same && same.first <= f.now ? same.first : f.now, answered: same?.answered ?? false, key: fresh, made: f.now, tried: f.now, at: null, mark: f.mark };
-  return { memory: { ...m, sales: [...m.sales.filter((s) => s !== same), next] }, key: fresh };
+  return { memory: { ...m, sales: [...m.sales.filter((s) => s !== same), next] }, key: fresh, run };
 }
 export const answered = (m: Memory, key: string, now: number, mark: Mark): Memory => ({
   sales: m.sales.map((s) => (s.key === key ? { ...s, at: now, answered: true, mark } : s)),
@@ -242,5 +246,14 @@ export function refused(m: Memory, was: Memory, key: string): Memory {
     sales: [...m.sales.flatMap((s) => (s.key !== key ? [s] : twice(s) ? [less(s, was.sales.find((x) => x.key === key))] : s.first !== s.made && !before.length ? [s] : [])), ...(m.sales.some((s) => s.key === key && twice(s)) ? [] : before)],
     // the wish in between ends the one before it: an unanswered one is not taken up again with its old key
     pause: p?.key !== key ? p : again ? less(p, was.pause) : was.pause && was.pause.key !== key && was.pause.at !== null ? was.pause : null,
+  };
+}
+/** The server or the engine refused this command because of its run: nothing of it was done, and its key is never used again.
+ *  What is known of an earlier try stays: one with another key, or (`unsure`) one that may have gone out with this one. */
+export function over(m: Memory, key: string, unsure = false): Memory {
+  return {
+    sales: m.sales.flatMap((s) => (s.key !== key ? [s] : unsure || s.first !== s.made ? [{ ...s, at: null, spent: true }] : [])),
+    pause: m.pause?.key === key ? null : m.pause,
+    resume: m.resume?.key !== key || unsure ? m.resume : m.resume.older ? { ...m.resume, until: 0 } : null,
   };
 }

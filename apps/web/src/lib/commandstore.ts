@@ -3,12 +3,14 @@
 // asked and sent, which a clock set back cannot change.
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Overview, Run } from "./api";
-import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, QUIET_MS, answered, ask, drawn, lift, look, noFinger, refused, settle, tap, touch } from "./commandstate";
-import { liveRun } from "./derive";
-import { newKey } from "./intentkey";
+import { type Facts, type Hand, type Kind, type Mark, type Memory, NOTHING, NO_HAND, QUIET_MS, answered, ask, drawn, lift, look, noFinger, over, refused, settle, tap, touch } from "./commandstate";
+import { labelNow, levelPlan, liveRun } from "./derive";
+import { newKey } from "./newkey";
 import { serverNow } from "./serverclock";
 import { flattenState } from "./enginebeat";
+import { forRun, keyUsed, runRefused } from "./runname";
 import { NOT_SENT, refusedBy } from "./writes";
+import { useRunProfile } from "../profiles/runs";
 
 const PAGE = newKey(), STORE = "kb.sent";
 let place = 0, /** this page's place when it last sent something */ sentAt = 0, flight: Kind | null = null, /** the main button that went last, and when */ left = { label: "", at: -Infinity };
@@ -45,26 +47,32 @@ function put(m: Memory) {
   text = stored();
   heard.forEach((f) => f());
 }
+/** The last command that was queued from this page: the engine may still refuse it (lib/commandresult.ts). */
+export interface Went { key: string; kind: Kind; at: number }
+let went: Went | null = null;
+const setWent = (w: Went | null) => { if (w === went) return; went = w; heard.forEach((f) => f()); };
+/** The engine refused it: it is not held back for, or said to be under way. */
+const engineSaidNo = (key: string) => put(over(read(), key));
 const setFlight = (k: Kind | null) => { flight = k; heard.forEach((f) => f()); };
 
 /** The server said no, or the device is offline: the command surely did not arrive. */
 const surelyNot = (e: unknown) => (e as { message?: unknown } | null)?.message === NOT_SENT || refusedBy(e);
-/** One command at a time. `call` gets the key (rule f). True: it was answered; false: another one is on its way, so nothing was
+/** One command at a time. `call` gets the key (rule f) and the payload that names the run on the screen. True: it was answered; false: another one is on its way, so nothing was
  *  sent and nothing may close (#2097, 3). */
-async function send(kind: Kind, facts: Facts, call: (key: string) => Promise<unknown>): Promise<boolean> {
+async function send(kind: Kind, facts: Facts, call: (key: string, payload: { expected_run?: number }) => Promise<unknown>): Promise<boolean> {
   if (flight) return false;
-  const was = read(), { memory, key } = ask(was, { ...facts, now: Date.now(), mark: next() }, kind, newKey());
+  const was = read(), { memory, key, run } = ask(was, { ...facts, now: Date.now(), mark: next() }, kind, newKey());
   sentAt = place;
-  put(memory); setFlight(kind);
+  put(memory); setWent(null); setFlight(kind);
   try {
-    await call(key);
-    put(answered(read(), key, Date.now(), next()));
+    await call(key, forRun(run));
+    put(answered(read(), key, Date.now(), next())); setWent({ key, kind, at: Date.now() });
     return true;
-  } catch (e) { if (surelyNot(e)) put(refused(read(), was, key)); throw e; } finally { setFlight(null); }
+  } catch (e) { if (surelyNot(e)) put(refused(read(), was, key)); if (runRefused(e)) put(over(read(), key, keyUsed(e))); throw e; } finally { setFlight(null); }
 }
 
 type RunNow = Pick<Run, "id" | "status"> | null;
-type Read = Pick<Overview, "heartbeat" | "pending_commands"> & { run?: { status: string } } | null;
+type Read = Pick<Overview, "heartbeat" | "pending_commands" | "segments"> & { run?: { status: string } } | null;
 const factsOf = (run: RunNow, overview: Read, landed: number, sending: Kind | null): Facts => ({ now: Date.now(), skew: serverNow() - Date.now(), mark: { page: PAGE, n: place }, run, sending, engine: overview ? flattenState(overview) : "none",
   overview: overview && { status: overview.run?.status ?? run?.status ?? "", pending: overview.pending_commands, landed, ...readOf(run?.id ?? 0, landed) } });
 
@@ -77,15 +85,23 @@ export function usePauseUnsure(run: RunNow, overview: Read, landed = 0): boolean
 }
 
 /** The list of runs and the one on the screen, for the frame of every page: the run in progress carries `unsure`, so that whatever
- *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen. */
+ *  is said of the pause (header, strip, Home, Settings) follows the controls. `overview`: of the run on the screen, whose
+ *  label was written when it started: it names the level the run is at now (R8-APP-5). The other runs by their own `level` (R9-APP-2). */
 export function useLiveRun(runs: Run[], run: Run | undefined, overview: Read | undefined, landed: number): [Run[], Run | undefined] {
   const live = liveRun(runs), unsure = usePauseUnsure(live ?? null, (live?.id === run?.id && overview) || null, landed);
-  return useMemo(() => { const mark = (r: Run) => (r.id === live?.id ? { ...r, unsure } : r); return unsure ? [runs.map(mark), run && mark(run)] : [runs, run]; }, [runs, run, live, unsure]);
+  // whose rule it follows (the header reads the same answer): `standard` only once that is known
+  const rp = useRunProfile(run?.kind === "paper" ? run.id : null).data, standard = rp !== undefined && rp?.profile?.kind !== "custom";
+  const at = run && overview ? levelPlan(run, overview.segments).current : null, id = run?.id;
+  return useMemo(() => {
+    const mark = (r: Run) => { const label = labelNow(r, (r.id === id && at) || r.level); return (unsure && r.id === live?.id) || label !== r.label ? { ...r, ...(unsure && r.id === live?.id && { unsure }), label } : r; };
+    const own = run && standard ? { ...run, standard } : run, all = runs.map(mark);
+    return [all.some((r, i) => r !== runs[i]) ? all : runs, own && mark(own)];
+  }, [runs, run, live, unsure, standard, at, id]);
 }
 
 /** The two controls on this screen. `run` and `overview` null: neither could be read. `landed`: when the overview did. */
 export function useCommands(run: RunNow, overview: Read, landed = 0) {
-  const kept = useSyncExternalStore(listen, read, () => NOTHING), sending = useSyncExternalStore(listen, () => flight, () => null), [, again] = useState(0);
+  const kept = useSyncExternalStore(listen, read, () => NOTHING), sending = useSyncExternalStore(listen, () => flight, () => null), last = useSyncExternalStore(listen, () => went, () => null), [, again] = useState(0);
   const facts = factsOf(run, overview, landed, sending);
   const memory = settle(kept, facts), view = look(memory, facts), hand = useRef<Hand>(NO_HAND), says = useRef("");
   useEffect(() => { if (memory !== kept && read() === kept) put(memory); });
@@ -110,5 +126,5 @@ export function useCommands(run: RunNow, overview: Read, landed = 0) {
     /** a key press has no finger */ key: () => { hand.current = noFinger(hand.current); },
     /** what this tap sends; null: nothing */ tap: () => { const kind = tap(hand.current, view, button, Date.now()); hand.current = noFinger(hand.current); return kind; },
   });
-  return { view, changed: hand.current.changed, sending, /** the overview was asked for after this page's last command went out */ reread: (facts.overview?.n ?? 0) > sentAt, main: finger("main"), back: finger("back"), send: (kind: Kind, call: (key: string) => Promise<unknown>) => send(kind, facts, call) };
+  return { view, changed: hand.current.changed, sending, /** the overview was asked for after this page's last command went out */ reread: (facts.overview?.n ?? 0) > sentAt, main: finger("main"), back: finger("back"), /** the last command that was queued, until `heard` */ went: last, heard: (key: string) => { if (went?.key === key) setWent(null); }, engineSaidNo, send: (kind: Kind, call: (key: string, payload: { expected_run?: number }) => Promise<unknown>) => send(kind, facts, call) };
 }

@@ -107,7 +107,7 @@ describe("wiring", () => {
 
   it("a sale that waits in the list: the question says so (#2097, 7)", async () => {
     await host({ pending: [{ kind: "flatten_and_stop", ts: new Date(Date.now() - 180_000).toISOString(), payload: {} }] }); await tap(row());
-    expect(q('[role="dialog"]')?.textContent).toMatch(/already sent at [^.]* and is still waiting\. If a new run was started since/);
+    expect(q('[role="dialog"]')?.textContent).toMatch(/already sent at [^.]* and is still waiting\. This one is only for the run shown here: a run started since is not touched\./);
   });
   it("Safety takes the stand-in's place with Resume buying: a second tap meant for Pause buying sends nothing for a second (#2097, 8)", async () => {
     await standIn(); await tap(button("Pause buying")); await unmount();

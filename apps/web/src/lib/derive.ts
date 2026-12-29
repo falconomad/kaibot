@@ -1,15 +1,17 @@
 // Pure helpers for the M2 screens. No React, no network: unit-tested in derive.test.ts.
 // Home and the shell load this module in the first chunk, so it stays small: the agent room (roomview.ts), the
 // go/no-go rows (gateview.ts) and the M5 estimator (estimator.ts) live in their own modules, loaded with their pages.
+import { etDay } from "./fmt";
 import { PAUSED_OR_ON } from "./pausewords";
 import type { AttributionGroup, Evidence, Halt, Level, Overview, Report, Run, Scan } from "./api";
 import { serverNow } from "./serverclock"; // #886 (W-12): heartbeat ages on the database's clock
 import { BAR, LEVELS } from "./model";
-import { experimentHaltText, haltTone, retirementUndone } from "./experiment";
+import { experimentHaltText, haltTone, holdsNothing, retirementUndone } from "./experiment";
 import { ruleName } from "./rulenames";
 import { NAME } from "../brand/brand";
+import { accountHolds, accountUnread } from "./accountread";
 
-export const etToday = (d = new Date()) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(d);
+export const etToday = (d = new Date()) => etDay(d);
 
 /** S29: how far along the evidence is, and what the confidence interval says. Never overstates. */
 export function evidenceVerdict(e: Evidence | undefined): { frac: number; text: string; tone: "flat" | "gain" | "loss" } {
@@ -34,16 +36,17 @@ export type Severity = "ok" | "warn" | "breach";
  *  end is the engine's own book line (heartbeat multi_day.book_line: drawdown from the marked-to-market peak, the
  *  book's end line); the level's run drawdown (12% at Hunter) is measured by the engine without the book's P&L
  *  (core._risk_halts, intraday equity) and does not act on it. The daily stop does act: the day's marked-to-market
- *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). */
-export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean }
-export function runLimits(lv: { stop: number; runDd: number } | null, line: { drawdownPct: number; endPct: number } | null,
+ *  change, the book's included, at -max_daily_loss_pct blocks new buys (the book keeps its holdings). R11-APP-2: a Custom profile can set
+ *  its own or none; lib/endline meterLimits gives the one the engine uses. */
+export interface Limits { dayStop: number | null; runDd: number; dd: number; book: boolean; /** the engine's word that the line was reached */ over?: boolean }
+export function runLimits(lv: { stop: number | null; runDd: number } | null, line: { drawdownPct: number; endPct: number; ended?: boolean } | null,
   ddRealised: number): Limits | null {
-  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true };
+  if (line) return { dayStop: lv?.stop ?? null, runDd: line.endPct, dd: line.drawdownPct, book: true, over: line.ended || undefined };
   return lv ? { dayStop: lv.stop, runDd: lv.runDd, dd: ddRealised, book: false } : null;
 }
 
 export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, ddPct: number, now = serverNow(),
-  limits?: Limits | null): { severity: Severity; items: string[]; red: string[] } {
+  limits?: Limits | null, events?: Parameters<typeof accountUnread>[1]): { severity: Severity; items: string[]; red: string[] } {
   const items: string[] = [];
   /** v4 (Product, 16 Nov 2026): the red kinds a phone shows on every page: a limit or safety halt in force, the run
    *  ended, the daily stop, the watchdog or dead-man acting. Amber and info states are not in it. */
@@ -56,11 +59,14 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   };
   const lv = run.level ? LEVELS[run.level] : null;
   const beat = o?.heartbeat.find((h) => h.process === "engine");
-  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown };
+  const detail = (beat?.detail ?? {}) as { halted?: boolean; account_clean?: boolean; trading_state?: unknown; multi_day?: { retired?: unknown } | null };
   if (run.status === "paused") add(run.unsure ? PAUSED_OR_ON : "Buying paused", "warn");
   // W8-13 (audit 8): the engine's own word that no order may leave says more than "halted buying"
   if (detail.halted) add(detail.trading_state === "halted" ? `${NAME} can send no order now, not even a sale` : `${NAME} halted buying for today`, "breach");
-  if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
+  if (accountUnread(detail, events)) add("The paper account can't be read: no new buys until it can", "warn");
+  else if (detail.account_clean === false) add(`Paper account has positions or orders ${NAME} didn't place`, "breach");
+  const held = accountHolds(detail);
+  if (held) add(held, "warn");
   // A watchdog halt is over once the engine is back: a fresh heartbeat newer than the halt.
   const fresh = !!beat?.ts && ageS(beat.ts, now) < 120;
   // #210: the experiment's planned end (book stop line, retirement) is amber, never a red breach; a re-enabling is
@@ -69,7 +75,7 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   for (const h of halts.filter((x) => !(fresh && haltResolved(x, beat?.ts)) && !retirementUndone(x, halts))) {
     const t = haltTone(h.kind);
     if (t === "info") continue;
-    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || t === "note");
+    add(haltText(h), t === "breach" ? "breach" : "warn", t === "breach" || (t === "note" && !holdsNothing(h.kind)));
   }
   const lim = limits === undefined ? runLimits(lv, null, ddPct) : limits;
   const stop = lim?.dayStop ?? null;
@@ -77,7 +83,8 @@ export function riskStatus(run: Run, o: Overview | undefined, dayPct: number, dd
   else if (stop !== null && dayPct < 0 && -dayPct >= 0.8 * stop) add("Close to the daily stop", "warn");
   // W4-02: the book's own end line is the engine's to act on (it closes the book and says so in a halt); the strip
   // warns as it nears and does not claim a breach of a line the engine has not reported reached
-  if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the pot's end line (${lim.runDd}% below its peak)`, "warn"); }
+  if (lim?.over) add(`The pot passed its end line (${lim.runDd}% below its peak): ${NAME} buys ${detail.multi_day?.retired ? "nothing more in this run" : "again only in a new run"}`, "warn"); // R5-APP-2; a retired rule buys in no run
+  else if (lim?.book) { if (lim.dd >= 0.8 * lim.runDd) add(`Close to the pot's end line (${lim.runDd}% below its peak)`, "warn"); }
   else if (lim && lim.dd >= lim.runDd) add(`The pot fell ${lim.runDd}% below its peak: the run ends`, "breach");
   else if (lim && lim.dd >= 0.8 * lim.runDd) add(`Close to the run's end line (${lim.runDd}% below its peak)`, "warn");
   return { severity, items: [...new Set(items)], red: [...new Set(red)] };
@@ -92,11 +99,18 @@ export function defaultRun<T extends Pick<Run, "kind" | "status" | "started_on">
   return runs.find((r) => r.kind === "paper" && r.status !== "scheduled" && !!r.started_on) ?? first;
 }
 
-/** The run in progress: the one a command acts on (kb_command carries no run), read as the engine reads it (store.py
+/** The run in progress: the one a command acts on, and names (lib/runname forRun), read as the engine reads it (store.py
  *  active_run; migration 0110 current_run_id): the newest paper run that is scheduled, running or paused. Safety is always
  *  about this one, whatever run the other pages show (W10-1). */
 export function liveRun<T extends Pick<Run, "id" | "kind" | "status">>(runs: readonly T[]): T | undefined {
   return runs.reduce<T | undefined>((a, r) => (r.kind === "paper" && ["scheduled", "running", "paused"].includes(r.status) && (!a || r.id > a.id) ? r : a), undefined);
+}
+
+/** R8-APP-2: the run an address names ("?run=57", a notification's; "live": the one in progress). `id` is null for the run
+ *  shown anyway, so that nothing is picked for it. Null: none named, or not in the list. */
+export function runAsked<T extends Pick<Run, "id" | "kind" | "status" | "started_on">>(address: string, runs: T[]): { said: string; id: number | null } | null {
+  const said = /[?&]run=(\w+)/.exec(address)?.[1], own = defaultRun(runs), r = said === "live" ? liveRun(runs) ?? own : runs.find((x) => x.id === Number(said));
+  return said && r ? { said, id: r === own ? null : r.id } : null;
 }
 
 /** v4 (Product, 16 Nov 2026): a run that a limit ended is a red kind on the phone bar. A run you stopped, or one
@@ -141,13 +155,20 @@ export function haltResolved(h: Halt, beatTs: string | null | undefined, recover
   return after(beatTs) || recoveredTs.some(after);
 }
 
-/** S23: the level that applies today and any change already scheduled for a later session. */
+/** S23: the level that applies today and any change already scheduled for a later session. A run that ended keeps the level
+ *  it ended at: a change that was still to come never came (R9-APP-2). */
 export function levelPlan(run: Run, segments: { level: Level; from_session: string }[] | undefined, today = etToday()) {
   const segs = [...(segments ?? [])].sort((a, b) => a.from_session.localeCompare(b.from_session));
+  if (run.ended_on && run.ended_on < today) today = run.ended_on;
   const current = [...segs].reverse().find((s) => s.from_session <= today)?.level ?? run.level;
-  const next = segs.filter((s) => s.from_session > today).at(-1) ?? null;
+  const next = run.ended_on ? null : segs.filter((s) => s.from_session > today).at(-1) ?? null;
   return { current, next: next && next.level !== current ? next : null };
 }
+
+/** "Paper · Hunter · $10,000" for a run that started at Balanced: the engine writes a label once, at the start. The run's own
+ *  `level` is the new one from the session the change applies, so whichever level the label names is replaced (R9-APP-2). */
+export const labelNow = (run: Pick<Run, "label">, at: Level | null) =>
+  (at && run.label ? run.label.replace(/· (Steady|Balanced|Hunter) ·/, `· ${LEVELS[at].name} ·`) : run.label);
 
 /** S30: the day against SPY and cash, in percent of the day's starting pot. */
 /** W4-01 (#1184): `potPct`, when given, is the pot's marked-to-market change (lib/reportday.dayResult); without it the

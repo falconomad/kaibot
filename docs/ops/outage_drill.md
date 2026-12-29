@@ -6,11 +6,14 @@ Paper only. Fail-safe layers: [failsafe.md](failsafe.md). Running the engine: [r
 
 ## What happens in each outage
 
+> The rows below are about **intraday** trades, which have a stop and a target at Alpaca. Today's rule holds shares for
+> days with no stop: nothing sells or stops them until the engine is back ([failsafe.md](failsafe.md)).
+
 | Scenario | While it lasts | On restart / recovery | Test |
 |---|---|---|---|
 | **a. Engine crashes** (SIGKILL, laptop sleeps) and starts again | Brackets are held at Alpaca (GTC stop + 2R target). Nothing new is opened. | `startup()` rebuilds positions from open `trade` rows (stop leg id and price included), reconciles with the broker (`account_clean`), and rebuilds today's state from the store: entries placed, realized P&L, loss streak/pause and a **daily stop already hit**. The first tick syncs orders and manages the position (trailing stop, 15:55 flatten). Takes about 1 minute (next tick at :07). | `test_a_*` |
 | **b. Engine dead for 10 min** | After 90 s without a heartbeat the watchdog cancels unfilled `kb-` entry orders and writes a `watchdog` halt. Broker-held stops and targets are left alone. If a stop fills meanwhile, the broker closes the position. | Same as (a). A cancelled entry is closed as `not_filled`, and a stop that filled while the engine was down is booked once. The watchdog logs `watchdog_recovered`. | `test_b_*` |
-| **c. Data or broker API down** | Every loop iteration raises. Heartbeats keep coming with `state: error`. No orders are sent and the stops stay at the broker. **3 failed iterations in a row (about 30 s) trip the `engine_errors` kill switch: no new entries until 5 ticks in a row have run clean (M9 1.7, #432; before that: for the rest of the session).** | Healthy on the first tick after the API is back (missed bars are backfilled). Exits are still managed, including the 15:55 flatten. Entries come back after 5 clean ticks in a row (about 5 minutes), at the next session, or after a restart. | `test_c_*` |
+| **c. Data or broker API down** | Every loop iteration raises. Heartbeats keep coming with `state: error`. No orders are sent; an intraday trade's stop stays at the broker. **3 failed iterations in a row (about 30 s) trip the `engine_errors` kill switch: no new entries until 5 ticks in a row have run clean (M9 1.7, #432; before that: for the rest of the session).** | Healthy on the first tick after the API is back (missed bars are backfilled). Exits are still managed, including the 15:55 flatten. Entries come back after 5 clean ticks in a row (about 5 minutes), at the next session, or after a restart. | `test_c_*` |
 | **d. Crash between the broker accepting an order and the engine writing its row** | The order (and maybe the fill) exists only at Alpaca. | The engine adopts it only if its `client_order_id` is exactly `kb-<run>-<signal>-1` for an **approved** signal of this run that has no trade row. It writes the missing order/trade rows, logs `order_adopted`, and manages the position from there. Any other unknown order or position still sets `account_clean: false` and blocks entries. Client ids are deterministic, so a re-submission would be refused by Alpaca (422), and the adapter returns the existing order. | `test_d_*` |
 | **e. Two engines at once** | See [Two engines](#two-engines). | `run_engine.sh` refuses to start a second engine on the same machine. On another machine the engine lease refuses it (`tests/test_engine_lease.py`). | `test_e_*` |
 
@@ -51,7 +54,17 @@ What it does:
 7. Polls `kaibot.heartbeat` every 5 s with a read-only PostgREST select, using `SUPABASE_URL` and `SUPABASE_SERVICE_KEY` from the `.env`. The key goes to curl on stdin and is never printed or put on a command line.
 8. Prints the downtime (T0→T1), the recovery time (T1→healthy), and **PASS** (recovery < 300 s) or **FAIL**. Exit codes: 0 pass, 1 fail, 2 refused.
 
-After the drill the engine keeps running in the background. Follow it with `tail -f logs/engine.log` (Docker: `docker logs -f kaibot-engine`) and stop it as usual.
+**With the always-on service** ([always_on.md](always_on.md), the Mac's normal setup) launchd starts the engine again
+about a minute after the drill kills it. The drill sees that the service runs and starts nothing itself: it skips steps 5
+and 6 and measures from the kill (T0) to the first new healthy heartbeat, and says who started the engine. `--graceful`
+is refused then, because launchd may leave the engine off after a clean stop. The follow-up below is
+`./scripts/service.sh logs` then.
+
+**It is a FAIL, never a PASS**, when the drill cannot say what it measured (R2-OPS-3): outside the session the heartbeat
+never went stale after the stop, something else started an engine first, or its own start was refused. Records from before
+this change that were made with the service running may hold a recovery time that is too short.
+
+After the drill (without the service) the engine keeps running in the background. Follow it with `tail -f logs/engine.log` (Docker: `docker logs -f kaibot-engine`) and stop it as usual.
 
 The first drill after deploying S40 needs the engine to have been restarted once on the new code. Older engines don't send `account_clean` outside the session, so the pre-check refuses.
 

@@ -4,7 +4,7 @@ import appCss from "./app.css?raw";
 import posCss from "./pages/positions.css?raw";
 const css = appCss + "\n" + posCss; // Portfolio's own rules load with its chunk
 import { Positions } from "./pages/Positions";
-import { planView } from "./lib/activityview";
+import { planView, rowHas, sheetOf } from "./lib/activityview";
 import { day } from "./lib/fmt";
 import { bookLine, lineText, parsePlan, parseSold, reasonText, readingsAsOf, rowTag, sectorText, sellWhen, soldQtyText } from "./lib/multiday";
 import { ctxFor, emptyOverview, paperRun, render, text } from "./pages/testkit";
@@ -24,7 +24,27 @@ const planRaw = { rules: [{ rule: "trend_momentum", decided_after_close_of: "202
 
 it("audit 8, round 13: before the sizing the decision names its sales; it never says that it sells nothing", () => {
   const [p] = parsePlan({ rules: [{ ...planRaw.rules[0], fills_at_close_of: "2026-12-30", orders: [] }] });
-  expect(planView(p).line).toBe("sell XOM · buys are sized on the morning of the send day · orders at the close of Wed 30 Dec");
+  expect(planView(p).line).toBe("sell XOM · may buy AAPL · orders at the close of Wed 30 Dec");
+});
+
+describe("R6-APP-1: a decision shows as soon as it is taken, whatever it holds", () => {
+  const NOTE = "sized at 09:00 ET on the fill session"; // kb_multiday_plan, before the send
+  const plan = (over: object) => parsePlan({ rules: [{ ...planRaw.rules[0], decided_at: "2026-12-30T03:00:00Z", decided_after_close_of: "2026-12-29", fills_at_close_of: "2026-12-30", sell: [], buy_candidates: [], orders: [], note: NOTE, ...over }] })[0];
+  const words = (p: ReturnType<typeof plan>) => sheetOf({ kind: "plan", p, ts: p.decidedAt! }).text.map((t) => t.t).join(" ");
+  it("sells none, may buy one: the row and the sheet name it, and a search finds it", () => {
+    const p = plan({ buy_candidates: ["NEE"] });
+    expect(planView(p).line).toBe("sell none · may buy NEE · orders at the close of Wed 30 Dec");
+    expect(rowHas({ kind: "plan", p, ts: "x" }, "NEE")).toBe(true);
+    expect(words(p)).toContain("May buy, best first, as far as places and cash allow: NEE."); expect(words(p)).toContain("just before the orders go out, 10 minutes before the close");
+    expect(p.note).toBeNull(); // the database's "09:00 ET" is not when the sizes are worked out
+  });
+  it("no name at all: nothing to sell or buy, and orders are neither promised nor ruled out", () => {
+    expect(planView(plan({})).line).toBe("nothing to sell or buy · sizes may be adjusted at the close of Wed 30 Dec");
+    expect(words(plan({}))).toContain("any orders go out at the close of Wed 30 Dec.");
+  });
+  it("sized, and nothing needed: said so", () => {
+    expect(planView(plan({ note: null })).line).toBe("no orders at the close of Wed 30 Dec"); expect(words(plan({ note: null }))).toBe("Trend momentum decided after the close of Tue 29 Dec; it needed no orders at the close of Wed 30 Dec.");
+  });
 });
 
 describe("the shapes", () => {

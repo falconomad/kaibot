@@ -17,7 +17,7 @@ export function RunSwitch({ run, runs, pickRun, overview }: { run: Run; runs: Ru
   const name = run.label ?? `Run ${run.id}`;
   return (
     <>
-      <Press onPress={() => setOpen(true)} accessibilityLabel={`Run: ${name}, ${wizard ? "Custom · new" : f.chip}. Change run`}
+      <Press onPress={() => setOpen(true)} accessibilityLabel={`Run: ${name}${wizard ? ", Custom · new" : f.chip && `, ${f.chip}`}. Change run`}
         style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], minHeight: t.size.tap, maxWidth: 190, flexShrink: 1, borderRadius: t.radius.pill, borderWidth: 1, borderColor: p.line, backgroundColor: p.tint, paddingLeft: t.space[2], paddingRight: t.space[1] }}>
         <T size="sm" weight="600" numberOfLines={1} style={{ flexShrink: 1 }}>{headerName(name).short}</T>
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[1], flexShrink: 0 }}><View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: p.hue }} /><Icon d="chevronDown" size={16} /></View>

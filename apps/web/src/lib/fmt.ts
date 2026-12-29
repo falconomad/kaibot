@@ -5,7 +5,7 @@ export const money = (v: number | null | undefined) => (v === null || v === unde
 export const moneySign = (v: number): -1 | 0 | 1 => (usd.format(Math.abs(v)) === "$0.00" ? 0 : v > 0 ? 1 : -1);
 export const signedMoney = (v: number | null | undefined) =>
   v === null || v === undefined ? "—" : ["−", "", "+"][moneySign(v) + 1] + usd.format(Math.abs(v));
-export const pct = (v: number, digits = 2) => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(digits) + "%";
+export const pct = (v: number, digits = 2) => { const a = Math.abs(v).toFixed(digits); return (+a ? v > 0 ? "+" : "−" : "") + a + "%"; };
 export const px = (v: number | null | undefined) => (v === null || v === undefined ? "—" : "$" + v.toFixed(2));
 export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "gain" : "loss");
 
@@ -15,6 +15,8 @@ export const tone = (v: number | null | undefined) => (!v ? "flat" : v > 0 ? "ga
 // - A clock time is the viewer's own time first, then New York's: "21:50 (15:50 ET)". A viewer whose clock is New
 //   York's sees "15:50 ET". Every time on screen says its zone.
 // - Shares are spelled out with the right singular: "1 share", "9 shares".
+/** The New York date of a moment, "2026-12-28". */
+export const etDay = (t: Date | number) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(t);
 const etTime = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const ET_ZONE = "America/New_York";
 const viewerZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"; } catch { return "UTC"; } };
@@ -71,6 +73,9 @@ export const day = (isoDate: string) => dateWord(isoDate);
 
 export const R = (pnl: number | null, risk: number | null) =>
   pnl === null || !risk ? "—" : (pnl >= 0 ? "+" : "−") + Math.abs(pnl / risk).toFixed(1) + "R";
-const own24 = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-/** The time of day here, always in 24 hours ("18:40"): one clock on every page (audit 8, W8-14). */
-export const atClock = (ms: number) => own24.format(ms);
+/** The time of day here, always in 24 hours ("18:40"): one clock on every page (audit 8, W8-14), also after
+ *  travelling with the page open (R26-APP-1). Of another day with its day: "Fri 1 Jan, 01:30" (R61-PHONE-2). */
+export const atClock = (ms: number) => {
+  const z = viewerZone(), at = gb(z, "clock").format(ms), of = gb(z, "day"), p = parts(new Date(ms), z);
+  return of.format(ms) === of.format(Date.now()) ? at : `${p.weekday} ${p.day} ${p.month}, ${at}`;
+};

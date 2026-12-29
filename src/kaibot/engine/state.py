@@ -69,6 +69,10 @@ class Trading:
 BLOCK_CODES = ("no_run", "paused", "run_not_running", "command_selling", "account_not_clean", "reconcile_difference",
                "halted", "lease_unverified", "clock_skew", "daily_stop", "config_refused", "data_check",
                "market_filter_off", "positions_unread")
+# R15-APP-3, R15-APP-4: holds of every buy that the daily path keeps itself (its gate, its plan), so they are no block
+# of the engine: `entry_reason`, `entry_block` and the state (`active`) do not know them. The heartbeat's `entry_block`
+# names them when no block above is in force (`LiveDaily.reported_hold`). A report only, in their order.
+REPORTED_HOLDS = ("account_restricted", "shorting_on", "rule_pause")
 
 
 # Step 4: the switch's sources of the entry blocks, in `Engine.entry_block`'s order (the first one held is the block).

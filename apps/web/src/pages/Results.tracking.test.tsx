@@ -5,7 +5,7 @@ import type { Overview } from "../lib/api";
 import { type SeriesPoint, parseBook } from "../lib/book";
 import { Results } from "./Results";
 import { AgainstTest, AgainstTestCard } from "../components/AgainstTest";
-import { DownloadBlock } from "../components/Download";
+import { DownloadBlock, DownloadCard } from "../components/Download";
 import { parseTracking } from "../lib/tracking";
 import { ctxFor, emptyOverview, paperRun, render, replayRun, text } from "./testkit";
 
@@ -86,5 +86,14 @@ describe("Download (#1290)", () => {
     const t = text(dl([{ key: ["statement", run.id, null],
       data: { ...STATEMENT, check: { reconciles: false, diff_usd: 20 }, breaks: [{ session: "2026-12-03", diff_usd: 20 }] } }]));
     expect(t).toContain("Does not add up to the ledger: $20.00 differs (the start value of 2026-12-03 is not the close before).");
+  });
+});
+
+describe("R1-WEBSITE-4: \"so far\" is only of a run that goes on", () => {
+  it.each([[run, true], [{ ...run, status: "ended", ended_on: "2026-12-04" }, false], [replayRun({ id: run.id }), false]])("%#", (r, says) => {
+    const x = r as typeof run, ctx = ctxFor(x, { overview: { ...overview, run: x } }), seeds = [{ ...base[0], data: series.slice(0, 3) }, base[1], { key: ["statement", run.id, null], data: STATEMENT }];
+    const page = text(render(<Results />, { ctx, seeds })), card = text(render(<DownloadCard run={x} series={series} />, { ctx, seeds }));
+    expect(page).toContain("1–3 Dec"); expect(card).toContain("December 2026");
+    expect([/so far/.test(page), /so far/.test(card)]).toEqual([says, says]);
   });
 });

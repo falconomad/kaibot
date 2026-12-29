@@ -11,21 +11,24 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { AppState } from "react-native";
 import { dropAccountKeys, watchUser } from "@kaibot/shared/accountkeys";
 import { NO_ACCOUNT, TOO_MANY, isNoAccount, isSignupRefused, takeAttempt } from "@kaibot/shared/attempts";
+import type { agreementMeta } from "@kaibot/shared/agreement";
 import { cleanEmailCode } from "@kaibot/shared/emailcode";
-import { aalOf, cleanCode, needsCode } from "@kaibot/shared/mfa";
+import { meOrCode } from "@kaibot/shared/meorcode";
+import { aalOf, needsCode, tryCode } from "@kaibot/shared/mfa";
 import { APP_LINK, type OpenLink } from "@kaibot/shared/openlink";
 import { codeError, noConnection, plainError, serverFailed } from "@kaibot/shared/errorwords";
-import { BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
+import { again, holding } from "@kaibot/shared/writes";
+import { type Ended, BAD_LINK, EMAIL_NEEDED, NO_FACTOR, REFUSED, emailCodeError, inviteData, inviteProblem, looksLikeEmail } from "@kaibot/shared/signinwords";
 import { type Snapshot, clearSnapshot, keepSnapshot, readSnapshot } from "@kaibot/shared/snapshot";
 import { makeApi } from "../../web/src/lib/apiCore";
-import { again, noReply } from "./patient";
+import { noReply } from "./patient";
 import { stopRealtime } from "./webapi";
 import { codeDone, codeSent } from "./signin/step";
 import { WEB_URL } from "./env";
 import { getClient, type NativeClient } from "./supabase";
 
 export type AuthState =
-  | { kind: "loading" } | { kind: "unconfigured" } | { kind: "signedOut" }
+  | { kind: "loading" } | { kind: "unconfigured" } | { kind: "signedOut"; /** the server ended the session that was here */ ended: Ended | null }
   | { kind: "needsSecondFactor"; session: Session }
   | { kind: "member"; name: string | null; canInvite: boolean }
   /** `failed`: the question had no answer; otherwise the answer was no */
@@ -40,7 +43,8 @@ interface AuthApi {
   snapshot: Snapshot | null;
   /** each answers what went wrong, in words, or null */
   sendCode(email: string): Promise<string | null>;
-  register(code: string, name: string, email: string): Promise<string | null>;
+  /** `agreement`: the texts that were on screen, by fingerprint, once terms are published (signin/SignUp.tsx) */
+  register(code: string, name: string, email: string, agreement?: ReturnType<typeof agreementMeta>): Promise<string | null>;
   verifyCode(email: string, code: string): Promise<string | null>;
   /** the e-mail's button, handed over by the website (app/open.tsx) */
   verifyLink(link: OpenLink): Promise<string | null>;
@@ -80,6 +84,8 @@ const background = (flush: () => void) => {
 export function AuthProvider({ children, client: given }: { children: ReactNode; client?: NativeClient | null }) {
   const client = given === undefined ? getClient() : given, qc = useQueryClient();
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  // why the sign-in form is here, when the server ended the session (lib/meorcode.ts); a new session ends that
+  const [ended, setEnded] = useState<Ended | null>(null);
   const api = useMemo(() => (client ? makeApi(client.rpc) : null), [client]);
 
   // What one account saw is never shown to the next: on sign-out, and when the account changes, every answer goes.
@@ -98,16 +104,24 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
       const s = data.session ?? (error && isAuthRetryableFetchError(error) ? await client.stored() : null);
       if (live) setSession(s);
     }, () => { if (live) setSession(null); });
-    const { data } = client.auth.onAuthStateChange((e, s) => { if (live && (s || e !== "INITIAL_SESSION")) setSession(s); });
+    const { data } = client.auth.onAuthStateChange((e, s) => { if (live && (s || e !== "INITIAL_SESSION")) { setSession(s); if (s) setEnded(null); } });
     return () => { live = false; data.subscription.unsubscribe(); };
   }, [client]);
 
   const code = !!session && needsCode(aalOf(session)), uid = session && !code ? session.user.id : null;
+  // R28-APP-2: the account's last app may have been removed elsewhere: the server's copy of the session says so. Once each time it is asked.
+  useEffect(() => {
+    if (code) client?.auth.mfa.listFactors().then(({ data }) => (data && !data.totp.length ? client.auth.refreshSession() : null)).catch(() => {});
+  }, [client, code]);
   const snap = useMemo(() => readSnapshot(uid), [uid]);
-  const owner = useQuery({ queryKey: ["owner", uid ?? undefined], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again,
+  // an answer from before the code is not the answer after it (lib/meorcode.ts)
+  const [asked, setAsked] = useState(code);
+  if (code && !asked) setAsked(true);
+  const owner = useQuery({ queryKey: ["owner", uid ?? undefined, asked], queryFn: () => api!.claimOwner(), enabled: !!uid && !!api, staleTime: Infinity, retry: again, ...(snap && holding),
     placeholderData: snap ? true : undefined,
     refetchInterval: deadSpot });
-  const me = useQuery({ queryKey: ["me", uid ?? undefined], queryFn: () => api!.meAtSignIn(), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
+  const me = useQuery({ queryKey: ["me", uid ?? undefined, asked], queryFn: () => meOrCode(api!.meAtSignIn, () => client!.auth.refreshSession(),
+    () => { setEnded(snap ? "two-factor" : "over"); return client!.auth.signOut({ scope: "local" }); }), enabled: !!uid && !!api && owner.data === false, staleTime: Infinity, retry: again, refetchInterval: deadSpot });
 
   // "not the owner" is only half an answer: who it is then can fail or wait in the same way
   const who = owner.data === false ? me : owner, { refetch, isPending, isError, error } = who, paused = who.fetchStatus === "paused";
@@ -115,13 +129,13 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
   const answer = useMemo<AuthState>(() => {
     if (!client) return { kind: "unconfigured" };
     if (session === undefined) return { kind: "loading" };
-    if (!session) return { kind: "signedOut" };
+    if (!session) return { kind: "signedOut", ended };
     if (code) return { kind: "needsSecondFactor", session };
     if (owner.data === true) return { kind: "signedIn", session };
     if (owner.data === false && me.data?.member) return { kind: "member", name: me.data.name, canInvite: me.data.can_invite === true };
     if (isError || (paused && isPending)) return { kind: "notOwner", failed: true, paused, error, retry };
     return isPending ? { kind: "loading" } : { kind: "notOwner", failed: false, paused: false, error: null, retry };
-  }, [client, session, code, owner.data, isPending, isError, error, paused, me.data, retry]);
+  }, [client, session, code, owner.data, isPending, isError, error, paused, me.data, retry, ended]);
 
   // The way in is one movement, not a card, a loading page and the dashboard (the web's Gate does the same): while that
   // question is open after a sign-in, the page it was asked from stays. At a start there is no such page.
@@ -140,14 +154,14 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!error) await codeSent(email);
     return !error ? null : isNoAccount(error) ? NO_ACCOUNT : words(error);
   }), [client]);
-  const register = useCallback((invite: string, name: string, email: string) => said(async () => {
+  const register = useCallback((invite: string, name: string, email: string, agreement?: ReturnType<typeof agreementMeta>) => said(async () => {
     if (!client || !api) return NOT_SET_UP;
     if (!looksLikeEmail(email)) return EMAIL_NEEDED;
     const turn = takeAttempt();
     if (!turn.ok) return TOO_MANY(turn.waitMs, "phone");
     const problem = inviteProblem(await api.inviteCheck(invite, email.trim()));
     if (problem) return problem;
-    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: inviteData(name, invite), ...linkTo() } });
+    const { error } = await client.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: true, data: { ...inviteData(name, invite), ...(agreement && { agreement }) }, ...linkTo() } });
     if (!error) await codeSent(email);
     return !error ? null : isSignupRefused(error) ? REFUSED : words(error);
   }), [client, api]);
@@ -170,9 +184,14 @@ export function AuthProvider({ children, client: given }: { children: ReactNode;
     if (!client) return NOT_SET_UP;
     const { data, error: none } = await client.auth.mfa.listFactors();
     if (none) return words(none);
-    const factor = data?.totp[0];
-    if (!factor) return NO_FACTOR;
-    const { error } = await client.auth.mfa.challengeAndVerify({ factorId: factor.id, code: cleanCode(typed) });
+    const ids = (data?.totp ?? []).map((f) => f.id);
+    if (!ids.length) { // R28-APP-2: removed since; the renewed session needs no code
+      const { data: { session: s }, error } = await client.auth.refreshSession();
+      if (!s || needsCode(aalOf(s))) return error && noConnection(error) ? words(error) : NO_FACTOR;
+      setSession(s);
+      return null;
+    }
+    const { error } = await tryCode(client.auth.mfa, ids, typed);
     if (error) return noReply(error) ? NO_REPLY : codeError(error, "phone");
     setSession((await client.auth.getSession()).data.session);
     return null;

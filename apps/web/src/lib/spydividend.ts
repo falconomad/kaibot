@@ -5,11 +5,11 @@
 // view a footnote says what that day's drop is.
 //
 // SPY goes ex-dividend on the third Friday of March, June, September and December (its trust's schedule); when that
-// Friday is a market holiday (Good Friday, Juneteenth) it is the trading day before.
+// Friday is a market holiday (Good Friday; Juneteenth, also when it is a Saturday) it is the trading day before.
 
 export const SPY_PRICE_ONLY = "SPY's price only: its dividends, paid four times a year, are not added to this line. The pot's own dividends are in the pot.";
 
-import { easter } from "./sessions";
+import { nyseHolidays } from "./sessions";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -18,9 +18,7 @@ export function spyExDividend(y: number, month: number): string {
   const first = new Date(Date.UTC(y, month - 1, 1));
   const firstFriday = 1 + ((5 - first.getUTCDay() + 7) % 7);
   const third = new Date(Date.UTC(y, month - 1, firstFriday + 14));
-  const goodFriday = new Date(easter(y).getTime() - 2 * 86_400_000);
-  const holiday = iso(third) === iso(goodFriday) || (month === 6 && third.getUTCDate() === 19 && y >= 2022);
-  return iso(holiday ? new Date(third.getTime() - 86_400_000) : third);
+  return iso(nyseHolidays(y).has(iso(third)) ? new Date(third.getTime() - 86_400_000) : third);
 }
 
 /** True when `session` ("YYYY-MM-DD") is SPY's ex-dividend day. */

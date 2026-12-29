@@ -14,6 +14,12 @@ const TESTS_A_DAY = 3;
 const CAN_RUN = "You can still run it on paper.";
 const LUCK = "One look at the past. It can be luck.";
 
+/** R2-QUANT-3: a test of chosen sectors drops each stock without a known sector (`profile_trials.py`), today's members too. */
+const NO_SECTOR = "Stocks whose sector is not known in the past data are left out of the test.";
+/** That line for these settings, or null: only with chosen sectors. `t`: a test that ran and left none out, or could not run, has none. */
+export const sectorNote = (eff: Settings, t?: ProfileTrial): string | null =>
+  eff.universe === "sectors" && t?.state !== "could_not_run" && t?.result?.stocks_without_a_sector_left_out !== 0 ? NO_SECTOR : null;
+
 /** The server knows the setting: older ones have no such test to switch. */
 export const hasTest = (caps: Capabilities) => caps.fields.some((f) => f.key === TEST_KEY);
 export const testOn = (caps: Capabilities, eff: Settings) => hasTest(caps) && eff[TEST_KEY] !== false;
@@ -48,7 +54,7 @@ export function testWords(t: ProfileTrial): { head: string; lines: string[] } {
   }
 }
 
-export function usePastTest(caps: Capabilities, id: number, version: number) {
+export function usePastTest(caps: Capabilities, id: number, version: number, eff: Settings) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: trialsKey(id), queryFn: () => profilesRpc.trials(id), enabled: hasTest(caps), retry: false,
     refetchInterval: (x) => (x.state.data?.some((t) => t.state === "waiting" || t.state === "running") ? 30_000 : false) });
@@ -58,7 +64,7 @@ export function usePastTest(caps: Capabilities, id: number, version: number) {
   const w = testWords(t);
   // the settings the test could not play, in the dashboard's words
   const left = (t.result?.not_simulated ?? []).map((k) => caps.fields.find((f) => f.key === k)).filter((f) => !!f).map((f) => label(f!));
-  return { state: t.state, ...w, left: left.length ? `Not part of the test: ${left.join(", ")}.` : null, canAsk: t.state === "not_tested", busy: now.isPending, ask: () => now.mutate(),
+  return { state: t.state, ...w, sectors: sectorNote(eff, t), left: left.length ? `Not part of the test: ${left.join(", ")}.` : null, canAsk: t.state === "not_tested", busy: now.isPending, ask: () => now.mutate(),
     error: now.isError ? said(now.error, writeFailed(now.error, couldNot("The test was not sent", now.error))) : null };
 }
 /** What the test's money did beside the same amount in the S&P 500: the test's own series, null without one (0120). */
