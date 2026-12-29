@@ -36,6 +36,7 @@ export function frameHtml(box: readonly number[]): string {
     + `<header class="top"><div class="brand-lockup"><span class="brand"><svg class="logo logo-word" viewBox="${box.join(" ")}"></svg></span>`
     + `<span class="pill">PAPER</span></div>`
     + `<nav class="topnav">${links}<div class="navmenu nav-more"><button type="button" class="navmenu-btn" tabindex="-1">More <span>▾</span></button></div></nav>`
+    + `<a class="navmenu-btn intel">Intel <span class="tag">Beta</span></a>`
     + `<div class="spacer"></div>`
     + `<span class="chip engine-chip"><span class="boot-dot"></span><b>Checking…</b></span>`
     + `<div class="navmenu account-menu end hide-sm"><button type="button" class="navmenu-btn" tabindex="-1">${icon(GEAR)}</button></div>`

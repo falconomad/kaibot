@@ -165,6 +165,10 @@ export function TopNav({ dot }: { dot: EngineDot }) {
   );
 }
 
+/** The way to kaibo-intel (Beta), in every header at every width (owner, 29 Dec 2026). A plain link: another app answers at
+ *  that path (vercel.json), not a page of this one. The menu button's look, so it needs almost no style of its own. */
+const IntelLink = () => <a className="navmenu-btn intel" href="/intel/">Intel <span className="tag">Beta</span></a>;
+
 /** The account menu (⚙, page_map_v5.md section 3; the owner's choice 3A): Settings, Help and Sign out, from 761 px. */
 export function AccountMenu() {
   const { pathname } = useLocation();
@@ -275,6 +279,7 @@ function PendingShell({ path, search, children }: { path: string; search: string
       <header className="top">
         <Lockup />
         <TopNav dot={null} />
+        <IntelLink />
         <div className="spacer" />
         {/* the run switcher's place: on a phone the status then stands under the bar from the start */}
         <span className="kb-runsw sk" aria-hidden="true" />
@@ -415,6 +420,7 @@ export function Shell({ snapshot = null, tabs, ready }: { snapshot?: Snapshot | 
             exp={run.kind === "paper" ? runExperiments(run, o?.heartbeat).find((e) => e.experiment) ?? null : null} md={md} />
         </div>
         <TopNav dot={red.length ? "breach" : dot} />
+        <IntelLink />
         <div className="spacer" />
         {/* F5 (#1915): the run switcher, every paper run with its profile chip; "Add a profile" at its foot */}
         {run.kind === "paper" && <RunSwitch run={run} runs={list} pickRun={pickRun} overview={o} />}

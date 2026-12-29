@@ -194,7 +194,8 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(logo(req));
     return;
   }
-  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/")) return;
+  // /intel is another app (vercel.json sends it on): this app's stored page must never answer for it
+  if (url.origin !== self.location.origin || url.pathname.startsWith("/api/") || /^\\/intel(\\/|$)/.test(url.pathname)) return;
   if (req.mode === "navigate") {
     // W6-12 (#1598): on a very slow link the stored page is used after NAV_WAIT_MS instead of a blank screen; the
     // network's answer is still used whenever it comes first, and when nothing is stored the page waits for it

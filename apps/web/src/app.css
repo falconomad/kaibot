@@ -884,6 +884,8 @@ p[data-ghost] > span, p[data-ghost]::before { grid-area: 1 / 1; } p[data-ghost]:
   header.top .ts-chip .trading-line > b, header.top .ts-chip .trading-reason, header.top .ts-chip .fresh, header.top .ts-chip .chip-host {
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+/* the link to kaibo-intel: up to 1,280 px its Beta tag stands under the word, so a run's name of 14 characters keeps its room */
+@media (max-width: 1280px) { .navmenu-btn.intel { flex: none; flex-direction: column; justify-content: center; gap: 0; padding: 0; line-height: 1.3; } }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }

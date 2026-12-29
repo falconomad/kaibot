@@ -272,7 +272,7 @@ describe("POST /api/check-ticker", () => {
 describe("vercel.json", () => {
   const cfg = VERCEL as { rewrites: { source: string }[]; functions: Record<string, { maxDuration: number }> };
   it("the SPA rewrite does not catch /api/*", () => {
-    const re = new RegExp(`^${cfg.rewrites[0].source}$`);
+    const re = new RegExp(`^${cfg.rewrites.at(-1)!.source}$`);
     expect(re.test("/strategy")).toBe(true);
     expect(re.test("/api/check-ticker")).toBe(false);
     expect(cfg.functions["api/check-ticker.ts"].maxDuration).toBeLessThanOrEqual(30);
