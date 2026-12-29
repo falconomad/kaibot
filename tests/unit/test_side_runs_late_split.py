@@ -70,7 +70,9 @@ def plain(tmp_path_factory):
     s = Store(tmp_path_factory.mktemp("plain") / "s")
     srv, i = Server(side_run(s.data, I0)), I0
     while True:
-        s.evening(srv, i)
+        with pytest.MonkeyPatch.context() as mp:  # `_any_time_of_day` comes after a module's fixture
+            mp.setattr(sr, "around_close", lambda now: False)
+            s.evening(srv, i)
         old = [p for p in srv.runs[1]["state"]["positions"] if date.fromisoformat(p["entry"]) < s.data.day(i)]
         i += 1
         if old:
