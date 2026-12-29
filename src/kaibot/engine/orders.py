@@ -831,10 +831,12 @@ class OrderManager:
             if e.status == 404:
                 o = None
             else:
-                if (r.state is St.PENDING_CANCEL or self._session_over(r)) and self._gone_from_open(r, e):
+                if r.state is St.PENDING_CANCEL and self._gone_from_open(r, e):
                     return  # #926: the open orders, the activities and the position confirmed it instead
                 self.errors.append((r.coid, f"poll: {e.status}: {_reason(e)}"))
-                return
+                o = self._flatten_by_client_id(r)
+                if o is None:
+                    return
         if o is None:
             self._miss(r)
             return
@@ -858,18 +860,22 @@ class OrderManager:
         self.cancel_asked.pop(r.coid, None)
         self._adopt(r, o)
 
-    def _session_over(self, r: OrderRecord) -> bool:
-        """Nightly soak 29 Dec (seed 956698356): an order the venue had taken for one session (never a resting stop or
-        a gtc order), and that session and the New York day of its intent are both over. It cannot trade any more, so
-        a failing single-order read need not hold what waits for its end: "Flatten and stop" sold 8 of 11 shares, the
-        engine died until the next morning, the venue had expired the rest, and with only `GET /v2/orders/{id}` down
-        the last 3 shares were not sold all session. `_gone_from_open` decides from the other reads, as it does for a
-        cancel. An order without a usable session is not judged over."""
-        if r.state not in (St.ACCEPTED, St.PARTIAL) or r.purpose == "stop" or r.tif == "gtc" or not r.order_id:
-            return False
-        now = self.now()
-        today = now.astimezone(_NY).date().isoformat()
-        return bool(r.created) and _day_over(r, now) and "" < str(r.session) < today
+    def _flatten_by_client_id(self, r: OrderRecord) -> dict | None:
+        """Nightly soak 29 Dec (seed 956698356): the venue's own view of a flatten's sale by its client id, asked when
+        the read by its order id failed. "Flatten and stop" sold 8 of 11 shares, the engine was down until the next
+        morning, the venue had expired the rest, and with only `GET /v2/orders/{id}` down the old sale stayed open: the
+        last 3 shares were not sold all session. The same order from the venue's other read, never a conclusion from
+        what is missing elsewhere (fills and positions can both be late). None (it waits, as before) when that read
+        fails too, finds nothing or names another order. Only a flatten's sale: other orders keep the unread-order
+        rules (`LiveDaily._check_unread`)."""
+        if r.purpose != "flatten" or not r.order_id:
+            return None
+        try:
+            o = self.broker.order_by_client_id(r.coid)
+        except BrokerError as x:
+            log.warning("%s: the read by its client id failed too (%s)", r.coid, x.status)
+            return None
+        return o if isinstance(o, dict) and str(o.get("id") or "") == r.order_id else None
 
     def _gone_from_open(self, r: OrderRecord, e: BrokerError) -> bool:
         """#926: the single-order read failed for an order whose cancel was asked. Before, the cancel waited for that
@@ -884,17 +890,14 @@ class OrderManager:
         - the venue's position against the ledger: a sale's shares the ledger still has but the venue no longer
           does may be a fill whose activity is late, so a sale's order is not called canceled then. The same for a
           buy when the venue holds more than the ledger.
-        Any of these reads failing (or an answer that cannot be used) keeps the order as it is, as before: never
-        confirmed on a guess. The same for an order whose session is over (`_session_over`): it ends as expired, not
-        canceled, and no cancel is asked for one still listed. True when the order was confirmed (its state is
-        terminal now)."""
+        Any of these reads failing (or an answer that cannot be used) keeps the order `pending_cancel`, as before:
+        never confirmed on a guess. True when the order was confirmed (its state is terminal now)."""
         ids, cids = {i for i in (r.order_id, *r.ids) if i}, {r.coid, *r.client_ids}
         try:
             for o in self.broker.open_orders():
                 for x in (o, *(o.get("legs") or [])):
                     if x.get("id") in ids or x.get("client_order_id") in cids:
-                        if r.state is St.PENDING_CANCEL:
-                            self._resend_listed(r, x)
+                        self._resend_listed(r, x)
                         return False  # still working (or its cancel is still under way)
             after = _ts(r.created) - FILL_LOOKBACK if r.created else None
             # soak 7 Dec (seed 797652350): an activity delivered twice (same id) is one fill, as `read_fills` books
@@ -929,7 +932,7 @@ class OrderManager:
                 off = have - float(want) - late  # soak 24 Dec (seed 74969467): a buy's fill can be late as well
                 if off < -1e-9 if r.side == "sell" else off > 1e-9:
                     log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "
-                                "end waits for the order's own view", r.coid, have, r.symbol, float(want) + late)
+                                "cancel waits for the order's own view", r.coid, have, r.symbol, float(want) + late)
                     return False
         except Exception as x:  # BrokerError, or an answer of the wrong shape: nothing is confirmed
             log.warning("%s: cancel not confirmed: the order read failed (%s) and so did the open orders, the "
@@ -937,8 +940,7 @@ class OrderManager:
             return False
         self.invalid.pop(f"order:{r.coid}", None)
         cum = float(max(filled, r.cum))  # #980: a float always (an int 0 was journalled when nothing filled)
-        ended = St.CANCELED if r.state is St.PENDING_CANCEL else St.EXPIRED
-        state = St.FILLED if cum >= r.qty - 1e-9 else ended
+        state = St.FILLED if cum >= r.qty - 1e-9 else St.CANCELED
         self.cancel_asked.pop(r.coid, None)
         self._state(r, state, venue=str(state), cum=cum,
                     reason=(f"{state}: not among the open orders, {cum:g} of {r.qty:g} filled by the activities (the "
