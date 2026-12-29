@@ -49,6 +49,8 @@ def rows_sql(rows: dict[str, list[dict]]) -> str:
     out = ["set local session_replication_role = replica;"]
     for t in TABLES:
         data = [{**r, **({"hash": "x"} if t == "event" else {})} for r in rows[t]]
+        if t == "event":  # another test of this worker may have left an event under one of these ids; the caller's transaction is rolled back
+            out.append(f"delete from kaibot.event where id in ({', '.join(str(r['id']) for r in data) or 'null'});")
         cols = ", ".join(sorted({c for r in data for c in r} - {"jseq"}))
         body = json.dumps(data).replace("'", "''")
         out.append(f"insert into kaibot.{t} ({cols}) overriding system value select {cols} from jsonb_populate_recordset(null::kaibot.{t}, '{body}'::jsonb);")
