@@ -422,6 +422,160 @@ def test_a_failed_start_is_rolled_back_and_alarmed(mac):
     assert (eng / "data/RELEASE").read_text().strip() == "rel-20261201-1"
 
 
+@pytest.mark.parametrize("how", ["down", "slow"])
+def test_a_github_failure_between_the_plan_and_the_pin_waits_for_the_next_run(mac, monkeypatch, how):
+    """The plan read GitHub; release.sh, seconds later, cannot (or takes too long): the release is not refused."""
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    kind, choice, pin = j.plan()
+    assert (kind, choice.tag) == ("pin", "rel-20261202-1")
+    with monkeypatch.context() as m:
+        if how == "down":
+            m.setenv("GITHUB_API_URL", "http://127.0.0.1:9")
+        else:
+            m.setattr(ar, "PIN_TIMEOUT_S", 0.05)
+        assert j.promote(choice, pin) == 0
+    assert (eng / "data/RELEASE").read_text().strip() == pin and not (mac["fake"] / "calls").exists()
+    assert not (eng / "data/auto_release/refused").exists() and mac["got"] == []
+    last = history(mac).splitlines()[-1]
+    assert "the next run tries again" in last and ("could not" if how == "down" else "timed out") in last
+    r = job(mac)  # GitHub answers again
+    assert r.returncode == 0 and (eng / "data/RELEASE").read_text().strip() == "rel-20261202-1", r.stdout + r.stderr
+
+
+def test_a_release_that_cannot_be_asked_about_alarms_once_and_never_refuses_it(mac, monkeypatch):
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    said = []
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    with monkeypatch.context() as m:
+        m.setenv("GITHUB_API_URL", "http://127.0.0.1:9")
+        assert [j.promote(choice, pin) for _ in range(4)] == [0] * 4
+    assert len(said) == 1 and "3 runs in a row" in said[0]
+    assert not (eng / "data/auto_release/refused").exists()
+    r = job(mac)
+    assert r.returncode == 0 and not (eng / "data/auto_release/not_asked").exists(), r.stdout + r.stderr
+
+
+def test_a_damaged_count_is_never_in_the_way(mac, monkeypatch):
+    eng, said = mac["eng"], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    f = eng / "data/auto_release/not_asked"
+    f.parent.mkdir(parents=True, exist_ok=True)
+
+    def cannot(self, tag, commit):
+        raise ar.CannotAsk("GitHub could not be read")
+
+    monkeypatch.setattr(ar.Job, "switch_to", cannot)
+    f.write_bytes(b"\xff")
+    assert j.promote(choice, pin) == 0 and said == [] and f.read_text() == f"{choice.tag} 1\n"
+    f.unlink()
+    f.mkdir()  # it can be neither read nor written: told at once
+    assert j.promote(choice, pin) == 0 and len(said) == 1
+    went = []
+    monkeypatch.setattr(ar.Job, "switch_to", lambda self, tag, commit: went.append(tag) or (tag == pin, "why", True))
+    assert j.promote(choice, pin) == 1 and went == [choice.tag, pin]  # an unhealthy start still rolls back
+    refused = f.with_name("refused")
+    refused.unlink()
+    refused.mkdir()  # the refusal cannot be written: rolled back all the same, and the alarm says so
+    assert j.promote(choice, pin) == 1 and went[2:] == [choice.tag, pin] and "could NOT be saved" in said[-1]
+
+
+def test_a_full_disk_stops_an_install_before_it_starts_but_never_a_roll_back(mac, monkeypatch):
+    eng, said, ran, full = mac["eng"], [], [], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+
+    def no_space(path, mode="r", *a, **k):
+        if full and ("a" in mode or "w" in mode):
+            raise OSError(28, "No space left on device", str(path))
+        return open(path, mode, *a, **k)
+
+    def fake(cmd, *a, **k):  # the real `switch_to`, over a pin and a restart that work
+        ran.append(cmd[1:])
+        full.append(1)  # the disk fills up during the first pin
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(ar, "open", no_space, raising=False)
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    monkeypatch.setattr(ar.Job, "wait_healthy", lambda self, tag, commit, offset: (tag == pin, "why"))
+    real = ar.run
+    monkeypatch.setattr(ar, "run", lambda cmd, *a, **k: fake(cmd) if cmd[0] == "bash" else real(cmd, *a, **k))
+    assert j.promote(choice, pin) == 1
+    pins = [c[1] for c in ran if c[0] == "scripts/release.sh"]
+    assert pins == [choice.tag, pin] and len(ran) == 4  # each a pin and a restart
+    assert len(said) == 1 and "rolled back" in said[0] and "could NOT be saved" in said[0]
+    ran.clear()
+    assert j.promote(choice, pin) == 1 and ran == []  # full from the start: nothing is touched, and it is told
+    assert len(said) == 2 and "nothing was changed" in said[1]
+
+
+@pytest.mark.parametrize("when", ["at the first pin", "at the first restart"])
+def test_a_history_that_cannot_be_written_never_leaves_a_release_unwatched(mac, monkeypatch, when):
+    """The real release.sh: it wrote the pin, then stopped at its history line, so a new release looked not pinned and
+    an old one was pinned back without a restart."""
+    eng, said, restarts = mac["eng"], [], []
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    real, history = ar.run, eng / ar.HISTORY
+
+    def lose():
+        if history.is_file():
+            history.unlink()
+            history.mkdir()  # stands in for a full disk
+
+    def run(cmd, *a, **k):
+        if cmd[1] == "scripts/service.sh":
+            restarts.append(ar.pinned(eng))
+            lose()
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+        if cmd[1:] == ["scripts/release.sh", choice.tag] and when == "at the first pin":
+            lose()
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(ar, "run", run)
+    monkeypatch.setattr(ar.Job, "alarm", lambda self, text: said.append(text))
+    monkeypatch.setattr(ar.Job, "wait_healthy", lambda self, tag, commit, offset: (tag == pin, "why"))
+    assert j.promote(choice, pin) == 1
+    assert restarts == [choice.tag, pin] and ar.pinned(eng) == pin
+    assert len(said) == 1 and said[0].endswith(f"rolled back to {pin}: healthy")
+
+
+def test_a_pin_that_cannot_be_written_keeps_the_old_one(mac, monkeypatch):
+    eng = mac["eng"]
+    for k, v in mac["env"].items():
+        monkeypatch.setenv(k, v)
+    j = ar.Job(eng, False, mac["env"]["KAIBOT_ENV_FILE"], mac["logs"],
+               datetime.fromisoformat(mac["env"]["KAIBOT_AUTO_RELEASE_NOW"]))
+    _, choice, pin = j.plan()
+    (eng / "data/RELEASE.tmp").mkdir()  # stands in for a full disk
+    p = ar.run(["bash", "scripts/release.sh", choice.tag], eng, 60)
+    assert p.returncode == 1 and f"Still pinned: {pin}" in p.stdout and ar.pinned(eng) == pin, p.stdout + p.stderr
+
+
+def test_a_timeout_after_some_output_is_still_text(tmp_path):
+    p = ar.run(["sh", "-c", "echo said; sleep 5"], tmp_path, 0.5)
+    assert p.returncode == 124 and p.stdout == "said\n"
+
+
 def test_a_healthy_promotion_updates_the_installed_job(mac):
     """QA-Ops (5 Dec 2026): the job replaces its own installed copy from the release it just saw start healthy, so
     the owner never re-runs install_auto_release.sh for a new job."""

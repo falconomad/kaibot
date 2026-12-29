@@ -4,6 +4,7 @@ way in and every read under one is logged."""
 from __future__ import annotations
 
 import ast
+import importlib
 import json
 import sys
 from datetime import UTC, date, datetime
@@ -184,6 +185,8 @@ EXEMPT = {
                              "and each read is logged (kaibot.replay.config_replay.research_window)",
     "bench_scan.py": "a speed benchmark of the scan; prints timings only",
     "experiments_summary.py": "reads reports that guarded runs already wrote",
+    "fetch_daily.py": "data collection; reads the store only to check its splits before the marker "
+                      "(R1-QUANT-3); no rule result",
     "fetch_earnings_dates.py": "data collection and its coverage report; no rule result",
     "fetch_minute_pit.py": "data collection (#794): reads only the store's keys; refuses an --end in the hold-out "
                            "itself and its coverage report gives no rule result",
@@ -379,6 +382,30 @@ def test_the_momentum_band_run_refuses_the_hold_out(tmp_path: Path, monkeypatch)
     assert str(e.value.code).startswith("hold-out: trend_momentum_band.py would read to 2025-02-28")
 
 
+def test_the_ensemble_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
+    """scripts/trend_momentum_ensemble.py never reads 2025 on."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    sys.path.insert(0, str(SCRIPTS))
+    import trend_momentum_ensemble
+
+    with pytest.raises(SystemExit) as e:
+        trend_momentum_ensemble.main(["--data", str(tmp_path), "--end", "2025-01-01"])
+    assert str(e.value.code).startswith("hold-out: trend_momentum_ensemble.py would read to 2025-01-01")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_the_momentum_overlay_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
+    """Engine audit A1 section 8: scripts/trend_momentum_overlay.py never reads 2025 on."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    sys.path.insert(0, str(SCRIPTS))
+    import trend_momentum_overlay
+
+    for rule in trend_momentum_overlay.RULES:
+        with pytest.raises(SystemExit) as e:
+            trend_momentum_overlay.main(["--rule", rule, "--data", str(tmp_path), "--end", "2025-02-28"])
+        assert str(e.value.code).startswith("hold-out: trend_momentum_overlay.py would read to 2025-02-28")
+
+
 def test_the_screen_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     """#462: scripts/screen_batch.py never reads 2025 on."""
     import yaml
@@ -415,6 +442,19 @@ def test_the_index_core_run_refuses_the_hold_out(tmp_path: Path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         index_core.main(["--data", str(tmp_path), "--end", "2025-06-30"])
     assert str(e.value.code).startswith("hold-out: index_core.py would read to 2025-06-30, inside the hold-out")
+    assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("name, more", [("low_beta_sleeve", []),
+                                        ("earnings_surprise_drift", ["--variant", "no_buy_before_report"])])
+def test_the_december_research_runs_refuse_the_hold_out(tmp_path: Path, monkeypatch, name, more):
+    """Audit candidates 6 and 8: neither December 2026 script ever reads 2025 on."""
+    monkeypatch.delenv(ho.ENV_OPENING, raising=False)
+    sys.path.insert(0, str(SCRIPTS))
+    mod = importlib.import_module(name)
+    with pytest.raises(SystemExit) as e:
+        mod.main(["--data", str(tmp_path), "--end", "2025-06-30", *more])
+    assert str(e.value.code).startswith(f"hold-out: {name}.py would read to 2025-06-30, inside the hold-out")
     assert list(tmp_path.iterdir()) == []
 
 

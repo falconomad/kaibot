@@ -18,6 +18,8 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 
+from kaibot.common.refused_actions import without_second_records
+
 CA_PATH = "/v1/corporate-actions"
 # #1538 (audit 6, E36-1): Alpaca filters `start` / `end` of GET /v1/corporate-actions on `process_date`, which for a
 # cash dividend is its pay date, weeks after the ex-date (docs.alpaca.markets/reference/corporateactions-1, checked
@@ -46,9 +48,10 @@ class ExDividend:
 
 def parse_cash_dividends(payload: dict) -> list[ExDividend]:
     """Alpaca's GET /v1/corporate-actions answer -> its cash dividends (unusable rows skipped). The fields are
-    read as the daily store's fetch reads them (rate per share, ex_date, payable_date, special)."""
+    read as the daily store's fetch reads them (rate per share, ex_date, payable_date, special).
+    R18-ENGINE-3: without the reviewed second records of one dividend (`without_second_records`)."""
     out = []
-    for r in ((payload or {}).get("corporate_actions") or {}).get("cash_dividends") or []:
+    for r in without_second_records(((payload or {}).get("corporate_actions") or {}).get("cash_dividends") or []):
         if not isinstance(r, dict) or not r.get("symbol"):
             continue
         try:
@@ -119,6 +122,19 @@ def overdue_accruals(entries: Iterable, as_of: date) -> list[dict]:
     """#1593 (E46-7): the open accruals still unpaid OVERDUE_PAY_DAYS after their pay date (OVERDUE_NO_PAY_DAYS
     after the ex-date without one), oldest first. They stay open: a late payment still matches them."""
     return sorted((b for b in open_accruals(entries).values() if _overdue(b, as_of)), key=lambda b: b["ex_date"])
+
+
+def venue_pays(broker) -> bool:
+    """R8-ENGINE-1: whether this venue pays cash dividends at all: its own property `pays_dividends`. Alpaca's paper
+    account pays none; a venue without the property pays (the rule of E46-7 as it was)."""
+    return getattr(broker, "pays_dividends", True) is not False
+
+
+def receivable_date(broker, today: date) -> date | None:
+    """`receivable`'s `as_of` at this venue. Where dividends are never paid (R8-ENGINE-1): None, so an unpaid one stays
+    in the expected cash for good. It is no difference anybody could explain or heal, and every unrelated one still
+    shows in full."""
+    return today if venue_pays(broker) else None
 
 
 def receivable(entries: Iterable, as_of: date | None = None, *, run_id=None) -> float:

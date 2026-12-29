@@ -63,8 +63,9 @@ session), at most one per symbol and session, applied to the account as Alpaca a
     ca_split                  a forward split (2, 3 or 1.5 for 1) or a reverse one (1 for 2, only of an even holding:
                               no cash in lieu; final tests audit, finding 6): the shares multiply, the cost per share
                               and every bar of the symbol divide (the feed is split-adjusted), a SPLIT activity is
-                              posted (sometimes two); a fraction is paid in cash on the SPLIT row or kept (audit v1
-                              #1, #2)
+                              posted (sometimes two; ratios a float cannot hold, INEXACT_SPLIT_RATIOS, only with
+                              `inexact_splits` set or by name); a fraction is paid in cash on the SPLIT row or kept
+                              (audit v1 #1, #2)
     ca_spinoff                a spin-off: whole new shares of `<symbol>W` (one per two, or one per one, parent shares)
                               with a tenth of the parent's cost basis, a SPIN activity, and bars of the new symbol
     ca_merger                 a cash merger at a premium (5 or 20% over the last close): the position is removed, the
@@ -135,6 +136,11 @@ NETWORK_MINUTES = (1, 3, 10)  # network_down: how long a spell lasts
 # audit 2, 5.20: corporate actions (the DST world draws them in its new weeks only, as AUDIT2_FAULTS)
 CA_FAULTS = ("ca_split", "ca_spinoff", "ca_merger")
 SPLIT_RATIOS = (2, 3, 1.5)  # audit v1 #1: 3-for-2 leaves fractions of a share
+# R17-ENGINE-1: ratios a float cannot hold (11 for 10, 1 for 10, 1 for 3, 6 for 5) and one the broker rounded. Never in
+# SPLIT_RATIOS: `Dice.pick` takes its place in the list, so a longer list would change what every seed draws. They are
+# drawn only when a test sets `FaultyBroker.inexact_splits`, from hash keys of their own ("ca_split_inexact"), or named
+# by a hand-written scenario (`Forced("ca_split", "<symbol>|<session>", 1.1)`)
+INEXACT_SPLIT_RATIOS = (1.1, 0.1, 1 / 3, 1.2, 1.3333)
 SPLIT_CASH_IN_LIEU, SPLIT_KEPT = "cash_in_lieu", "kept"
 SPLIT_FRACTION_MODES = (SPLIT_CASH_IN_LIEU, SPLIT_KEPT)  # what the venue does with a fraction (audit v1 #1)
 SPLIT_ROW_COUNTS = (1, 1, 1, 2)  # SPLIT rows posted for one split (audit v1 #2): mostly one, sometimes two
@@ -333,6 +339,7 @@ class FaultyBroker(BrokerBase):
         self.split_orders = SPLIT_ORDERS_DEFAULT  # #868: the resting orders at a split (SPLIT_ORDER_RULES)
         self.paper_split_unapplied: int | None = None  # #868 follow-up: sessions until support corrects (None: off)
         self.split_pending: dict[str, list] = {}  # symbol -> [ratio, split day, sessions left] (paper mode)
+        self.inexact_splits = False  # R17-ENGINE-1: a drawn split takes one of INEXACT_SPLIT_RATIOS instead
         self.reverse_splits = False  # final tests audit, finding 6: the draw includes 1-for-2 splits (the DST world's)
         # final tests audit, findings 5 and 6 (False: the draws as before, for a seed pinned to its old world)
         self.rate_limit_account = True  # a drawn 429 minute hits every kind of call (else one kind)
@@ -699,6 +706,9 @@ class FaultyBroker(BrokerBase):
                 if self.reverse_splits and self._forced("ca_split", s, day) is None and before >= 2 \
                         and float(before) % 2 == 0 and self.dice.u("ca_split_reverse", s, day) < REVERSE_SPLIT_SHARE:
                     r = REVERSE_SPLIT_RATIO  # (an even holding: whole shares, no cash in lieu)
+                if self.inexact_splits and self._forced("ca_split", s, day) is None:
+                    odd = self.dice.pick(INEXACT_SPLIT_RATIOS, "ca_split_inexact", s, day)
+                    r = odd if before * odd >= 1 else 1 / odd  # (never a reverse split that leaves no whole share)
                 cil = 0.0
                 # the paper venue keeps the old count until support corrects it. Only a split that leaves whole shares:
                 # what support's correction does with a fraction of a share (cash in lieu at which price, or kept) is

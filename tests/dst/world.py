@@ -338,6 +338,7 @@ SALE_NEUTRAL = ("sale_refused", "submit_refused", "calendar_down", "mark_bad")
 CANCEL_FAULTS = ("cancel_lost", "cancel_late")  # 12d (and the kept ones for 12a): a fault of one stock's order
 log = logging.getLogger("kaibot.dst")
 SAID = {  # the journal entries the trace shows, with the fields that tell the story
+    "md_sale_refused": ("session", "sales"),  # R7-QA-1
     "run": ("run_id", "amount"), "om_intent": ("coid", "side", "qty", "type"), "om_state": ("coid", "state", "reason"),
     "fill": ("coid", "activity", "side", "qty", "px"), "md_decision": ("session", "fill_session", "late", "note"),
     "md_send": ("session", "late_of", "targets"), "md_sent": ("session", "sent", "skipped"),
@@ -486,6 +487,9 @@ class Scenario:
     # drawn per seed until Alpaca answers owner step B5, and whether the corporate actions draw reverse splits too
     split_orders: str = SPLIT_ORDERS_DEFAULT
     reverse_splits: bool = False
+    # R17-ENGINE-1: a drawn split takes a ratio a float cannot hold (faulty.INEXACT_SPLIT_RATIOS), from hash keys of its
+    # own. Never set by `from_seed`: every recorded seed runs as it did (a test sets it with `replace`)
+    inexact_splits: bool = False
     # final tests audit, findings 5 and 6: account-wide 429 minutes and 1-3 execution partial fills (False: as before)
     audit_v1_venue: bool = True
     # audit 4, S-1: the run's level (its rule's exposure cap: 60% at balanced, 100% at aggressive, so the pot binds)
@@ -1313,6 +1317,13 @@ class FusedJournal(Journal):
         return seq
 
 
+def same_shares(mine: dict, theirs: dict) -> bool:
+    """The same stocks at the same counts. R17-ENGINE-1: a count of the stand-in venue or of this checker's own fold can
+    stand a float's rounding beside the whole number the ledger books (2.0000000000000004 after 1 for 10); 1e-9 of a
+    share is no difference. The LEDGER's own count is held to it exactly (`Checker.ledger_side`)."""
+    return mine.keys() == theirs.keys() and all(abs(q - theirs[s]) <= 1e-9 for s, q in mine.items())
+
+
 def share_defects(mine: dict, theirs: dict) -> set:
     """Audit 3 T-17 (#868): one defect per symbol whose ledger count is not the venue's (zero counts as absent)."""
     names = set(mine) | set(theirs)
@@ -1430,6 +1441,7 @@ class World:
         self.faulty.on_slow = self._slow
         self.broker.split_orders = scenario.split_orders  # final tests audit, finding 6
         self.broker.reverse_splits = scenario.reverse_splits
+        self.broker.inexact_splits = scenario.inexact_splits  # R17-ENGINE-1
         self.broker.rate_limit_account = self.broker.partial_executions = scenario.audit_v1_venue
         # audit 4, T-7 (#1215): cash dividends (none unless drawn or forced), paid on the week's own sessions
         self.faulty.dividend_p = scenario.dividend_p
@@ -2515,7 +2527,9 @@ class Checker:
                 held = self.fills_qty.get(str(b["symbol"]), 0.0)
                 if (b.get("run_id"), ref) not in self.div_refs:
                     self.div_refs.add((b.get("run_id"), ref))
-                    if held > 1e-9:
+                    if isinstance(b.get("by"), dict):  # #1307: an amount, whoever holds the stock now (`_dividend_by`);
+                        self.fills_cash += float(b["amount"])  # whether it is the right one, the venue's cash says (7)
+                    elif held > 1e-9:
                         self.fills_cash += held * float(b["per_share"]) if b.get("per_share") is not None \
                             else float(b["amount"])
             elif kind == "div_accrual":  # #1215: the engine's receivable, until the venue pays it
@@ -2979,6 +2993,9 @@ class Checker:
             if waits:
                 w.say(f"Flatten and stop waits for {sorted(pos)}, halted from the press to the close")
                 pos = {}
+            elif pos and self.disk_failed_through(flat, close):  # soak of 28 Dec 2026: no sale could be journalled
+                w.say(f"Flatten and stop waits for {sorted(pos)}: the journal's disk failed from press to close")
+                waits, pos = True, {}
             if pos or (eng.run is not None and not waits):
                 w.bad(f"invariant 14: the owner pressed Flatten and stop at {flat.astimezone(NY):%H:%M} on {day}, and "
                       f"at {now.astimezone(NY):%H:%M} " + ("the venue still holds " + str(pos) if pos else "")
@@ -2996,7 +3013,7 @@ class Checker:
         for s in getattr(w.faulty, "split_pending", {}) or {}:  # #868 follow-up: the venue's count waits for support
             mine.pop(s, None)
             theirs.pop(s, None)
-        if mine != theirs:
+        if not same_shares(mine, theirs):
             w.bad(f"invariant 7b: at {day}'s close plus 30 minutes the ledger's shares {mine} are not the venue's "
                   f"{theirs}", share_defects(mine, theirs))
         elif abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
@@ -3554,7 +3571,10 @@ class Checker:
                   f"{book.amount + self.fills_cash:.4f}")
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         want = {s: q for s, q in self.fills_qty.items() if abs(q) > 1e-9}
-        if mine != want:
+        for k, sl in book.sleeves.items():  # R17-ENGINE-1: the order policy refuses such a count ("whole shares only")
+            if sl.qty != round(sl.qty) and abs(sl.qty - round(sl.qty)) <= 1e-9:
+                w.bad(f"the ledger holds {sl.qty!r} shares of {k}: a float beside a whole number")
+        if not same_shares(mine, want):
             w.bad(f"the ledger's shares {mine} are not the fold of its journalled fills {want}")
         if book.cash < -0.005:
             w.bad(f"the ledger's cash is negative: {book.cash:.2f}")
@@ -3608,6 +3628,13 @@ class Checker:
         """Soak of 21 Dec 2026 (seeds 282837662, 760424639): the stocks one halt covers from `start` to `until`: no
         minute between them in which an order of the stock could trade."""
         return set(self._with_new_tickers({sym for sym, a, b in self.w.halts if a <= start and b >= until}))
+
+    def disk_failed_through(self, start: datetime, until: datetime) -> bool:
+        """Soak of 28 Dec 2026 (seed 913389801): did the journal's disk fail (`journal_fail`) in every minute from
+        `start` to `until`? No order goes out before its intent is journalled (write-ahead), so a "Flatten and stop"
+        pressed at `start` had no pass that could sell by the close, and sells at the next open. One failure must
+        cover the whole span: a minute with a working disk is a chance to sell, and is judged."""
+        return any(a <= start and b >= until for a, b in self.w.journal_fails)
 
     def stuck_at_end(self, names, buys=frozenset()) -> set[str]:
         """Soak of 21 Dec 2026 (seeds 114316854, 760624355, 282737818): the names the last session's send window could
@@ -3677,7 +3704,7 @@ class Checker:
         book = eng.ledger.book(self.rid)
         mine = {s: q for s, q in book.qty_by_symbol().items() if abs(q) > 1e-9}
         theirs = {s: float(p["qty"]) for s, p in sim.pos.items()}
-        if mine != theirs:
+        if not same_shares(mine, theirs):
             w.bad(f"at quiescence the ledger's shares {mine} are not the venue's {theirs}", share_defects(mine, theirs))
         if abs((book.cash - book.amount) - self.venue_cash_moved()) > 0.005:
             w.bad(f"at quiescence the ledger's cash moved {book.cash - book.amount:.4f}, the venue's "
@@ -3773,6 +3800,9 @@ class Checker:
             wanted = tuple(s for s in wanted if s in held) or wanted[:1]
         stuck = self.stuck_at_end({*held, *wanted}, set(wanted) - set(held)) if w.s.flatten is None else \
             self.halted_through(w.s.flatten, w.close_of(w.week.sessions[-1])) & set(held)
+        no_disk = w.s.flatten is not None and self.disk_failed_through(w.s.flatten, w.close_of(w.week.sessions[-1]))
+        if no_disk:
+            stuck = set(held)  # soak of 28 Dec 2026: the flatten had no pass that could send a sale
         if stuck:
             w.say(f"the end state of {sorted(stuck)} is not judged: the last window could not trade them")
             held, wanted = tuple(s for s in held if s not in stuck), tuple(s for s in wanted if s not in stuck)
@@ -3794,6 +3824,9 @@ class Checker:
             if left and left <= halted:
                 w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, halted from the press "
                       "through the last session's close")
+            elif left and no_disk:
+                w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}: the journal's disk failed "
+                      "from the press through the last session's close")
             elif left and left <= kept:
                 w.say(f"the run has not ended: Flatten and stop waits for {sorted(left)}, whose stop's cancels the "
                       "liveness mode lost through the last session")

@@ -85,6 +85,9 @@ class Engine(Flatten):
     def _rid(self):
         return self._rid_v
 
+    def _split_credit_due(self, symbols, have):
+        return set()  # engine/commands.py: no split owes shares here
+
     def _book(self, kind, body):
         self.booked.append((kind, body))
         self.journal.append(kind, body)

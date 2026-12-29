@@ -81,5 +81,5 @@ test("safety can be switched off, and no word says that it comes anyway; with ev
   expect(screen.queryByText(/still come/)).toBeNull();
   await fireEvent.press(screen.getByRole("button", { name: "Save" }));
   expect(mockSave).toHaveBeenCalledWith({ categories: [], quietFrom: null, quietUntil: null });
-  expect(await screen.findByText("Saved. Every kind is off, so nothing comes to this device.")).toBeTruthy();
+  expect(await screen.findByText("Saved. Every kind is off: only a rule with “Tell me when it trades” still sends its message.")).toBeTruthy();
 });

@@ -44,8 +44,10 @@ export function nextDecisionShort(detail: unknown, now = Date.now(), tz?: string
   if (!d || d < today) return null;
   if (d === today && min >= closeMin(d)) return "Once prices are in"; // W11-6: never a time that is past
   if (!sameWeek(d, today)) return dayText(d);
-  const at = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(etInstant(d, closeMin(d)));
-  return `${d === today ? "Today" : dayText(d).split(" ")[0]} after ${at}`;
+  const t = etInstant(d, closeMin(d)), at = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(t);
+  // R64-PHONE-1: the clock is the viewer's, so its day is too (in Asia the close is on the next morning)
+  const on = (ms: number | Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms), own = on(t);
+  return `${own === on(now) ? "Today" : dayText(own).split(" ")[0]} after ${at}`;
 }
 
 const OFTEN: Record<Rhythm, [string, string]> = { weekly: [", once a week", "Weekly decision"], two_weeks: [", once every two weeks", "Decision every two weeks"], monthly: [", once a month", "Monthly decision"], quarterly: [", once a quarter", "Quarterly decision"] };

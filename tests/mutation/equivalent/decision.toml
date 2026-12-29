@@ -340,12 +340,12 @@ diff = "c7d0b3881772"
 reason = "the default of `getattr(strategy, \"market_filter\", ...)` False -> None: it is only read for its truth"
 
 [[equivalent]]
-mutant = "kaibot.engine.daily.x_ended_buys__mutmut_59"
+mutant = "kaibot.engine.daily.x_ended_buys__mutmut_76"
 diff = "e0357643a89e"
 reason = "`str(r.reason or \"\")` -> `or \"XXXX\"`: neither starts with \"lost\", and `unproved` reads r.reason itself"
 
 [[equivalent]]
-mutant = "kaibot.engine.daily.x_ended_buys__mutmut_87"
+mutant = "kaibot.engine.daily.x_ended_buys__mutmut_105"
 diff = "4eab2283ef03"
 reason = "a fail-safe sale without a session: \"\" and \"XXXX\" both lie outside any window of two ISO dates (\"\" sorts before them, \"X\" after every digit)"
 

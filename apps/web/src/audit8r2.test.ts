@@ -65,7 +65,7 @@ describe("W9-2: a hold or late prices in force: amber, never 'all good'", () => 
   it("in every calm state: the send window, the market filter, after the close, off at night", () => {
     const late = { data_late: HELD }, wait = "the next decision waits for your check of the daily prices";
     expect(tradingLine(line(detail(DUE, {}, late), ny("2026-12-23", "15:52")))).toBe(`Heads up — orders are going out now; the daily prices wait for your check`);
-    expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — market filter off; ${wait}`);
+    expect(tradingLine(line(detail(MET, { entry_block: "market_filter_off" }, late), NOON))).toBe(`Heads up — the market was weak at the last check; ${wait}`);
     expect(tradingLine(line(detail(MET, { state: "market_closed" }, late), ny("2026-12-23", "17:00")))).toBe(`Heads up — ${wait}`);
     const night = line(detail(MET, { state: "stopped" }, late), ny("2026-12-23", "22:00"), RUN, 9000);
     expect(night.kind).toBe("heads_up");

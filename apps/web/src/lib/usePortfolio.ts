@@ -7,8 +7,9 @@ import { booksCleared } from "./accountread";
 import { type Overview, type Run, api } from "./api";
 import { heldBook, holdingView } from "./book";
 import { buyState, carriesFrom } from "./carry";
-import { exitKinds, unfilledFrom } from "./engineevents";
-import { engineDetail, experimentsOf, findExperiment, multiDayFrom } from "./experiment";
+import { exitKinds } from "./engineevents";
+import { unfilledFrom } from "./unfilled";
+import { engineDetail, findExperiment, multiDayFrom, runExperiments } from "./experiment";
 import { holdingsFreshness } from "./freshness";
 import { markOf, potLive } from "./marks";
 import { type Plan, type Sold, bookLine, parsePlan, parseSold, withExpired } from "./multiday";
@@ -32,7 +33,7 @@ export function usePortfolio(run: Run, overview: Overview | undefined, tab: "ope
   const ext = useExtended(run, b);
   const closed = useQuery({ queryKey: ["trades", run.id, page], queryFn: () => api.trades(run.id, TRADES_PAGE, page * TRADES_PAGE), placeholderData: keepPreviousData,
     enabled: tab === "closed" || run.kind === "replay" });
-  const exps = experimentsOf(overview?.heartbeat);
+  const exps = runExperiments(run, overview?.heartbeat);
   // #229 (PR #247): the next close's plan, the book's stop line, and the sold holdings. Absent until 0020 and the
   // engine code are live: then nothing new shows.
   const paper = run.kind === "paper";

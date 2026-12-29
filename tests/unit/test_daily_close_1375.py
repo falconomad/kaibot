@@ -11,6 +11,7 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from kaibot.ingest import daily_close as dc
@@ -56,6 +57,51 @@ def test_rows_match_the_rules_adjusted_close_and_average():
     assert all(r["close"] == r["raw_close"] for r in post)
     # no cash dividend in the close: SPY's adjusted close equals its raw close
     assert all(r["close"] == r["raw_close"] for r in by["SPY"])
+
+
+def _as(store: Path, old: str, new: str) -> None:
+    """The fixture stock `old` under the store key `new`: its bars, its reference and its corporate actions."""
+    for d in ("bars", "reference"):
+        p = store / d / f"symbol={old}.parquet"
+        if p.is_file():
+            shutil.copy(p, store / d / f"symbol={new}.parquet")
+    p = store / "corporate_actions.parquet"
+    a = pd.read_parquet(p)
+    pd.concat([a, a[a["key"] == old].assign(key=new)]).to_parquet(p)
+
+
+def test_a_member_stored_as_ticker_at_date_gets_its_chart_under_its_ticker(tmp_path):
+    """R2-QUANT-5: AJG (an index member) is in the store as AJG@2024-01-05; the ledger and the chart say AJG."""
+    store = tmp_path / "daily"
+    shutil.copytree(FIX, store)
+    want = [{**r, "symbol": "AJG"} for r in dc.build(FIX, ["P26"], through=THROUGH).rows if r["symbol"] == "P26"]
+    _as(store, "P26", "AJG@2024-01-05")
+    res = dc.build(store, ["AJG"], through=THROUGH)
+    assert res.written == ["AJG", "SPY"] and res.missing == []
+    assert [r for r in res.rows if r["symbol"] == "AJG"] == want
+    assert {r["symbol"] for r in res.rows} == {"AJG", "SPY"}  # never a store key in the database
+
+
+def test_another_companys_file_of_the_same_ticker_is_never_the_chart(tmp_path):
+    """A file named AJG that is not the member's key (an earlier user of the ticker) is never read."""
+    store = tmp_path / "daily"
+    shutil.copytree(FIX, store)
+    _as(store, "P22", "AJG")
+    res = dc.build(store, ["AJG"], through=THROUGH)
+    assert res.written == ["SPY"] and res.missing == ["AJG"]
+    _as(store, "P26", "AJG@2024-01-05")
+    raw = {r["session"]: r["raw_close"] for r in dc.build(FIX, ["P26"], through=THROUGH).rows if r["symbol"] == "P26"}
+    got = {r["session"]: r["raw_close"] for r in dc.build(store, ["AJG"], through=THROUGH).rows if r["symbol"] == "AJG"}
+    assert got == raw
+
+
+def test_a_renamed_company_is_found_by_the_ticker_it_has_now(tmp_path):
+    """META was FB: the key asked under the old ticker holds the company's bars, the ledger holds META."""
+    store = tmp_path / "daily"
+    shutil.copytree(FIX, store)
+    _as(store, "P26", "FB@2022-01-05")
+    res = dc.build(store, ["META", "FB"], through=THROUGH)
+    assert res.written == ["META", "SPY"] and res.missing == ["FB"]
 
 
 def test_nothing_after_the_marker_point_in_time(tmp_path):

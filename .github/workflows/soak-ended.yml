@@ -4,6 +4,9 @@
 # workflow looks twice a day at the newest ended soak of main (not `workflow_run`: this repository runs no command under
 # that trigger, tests/unit/test_ci_supply_chain.py):
 #   - green: nothing, and an open "did not finish" issue is closed;
+#   - another test of the run failed (the crash matrix, a dispatch's fresh seeds; no job of dst.yml reports those): an
+#     issue that names it (audit loop R1-OPERATIONS-1). Read from the jobs' failed steps: a test's step has a name of
+#     its own, so a failed checkout or install ("Run ...", "Set up ...") is still GitHub's error, below;
 #   - a seed or a drill failed: nothing here, dst.yml's soak-report has said it;
 #   - anything else (cancelled, GitHub's error, a time limit, a shard missing): one issue, or a comment on the open one.
 # Runs no repository code: it reads the run's jobs and its soak.json over the REST API.
@@ -44,11 +47,26 @@ jobs:
             [ -z "$open" ] || gh issue close "$open" --repo "$REPO" --comment "A later soak finished green on \`${SHA:0:8}\`: $URL"
             exit 0
           fi
-          gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion)"' > jobs.txt
-          if grep -qP '^soak-report\tsuccess$' jobs.txt; then echo "a finding: dst.yml has said it"; exit 0; fi
+          gh api --paginate "repos/$REPO/actions/runs/$RUN/jobs?per_page=100" --jq '.jobs[] | "\(.name)\t\(.conclusion)"
+            + ([.steps[]? | select(.conclusion == "failure") | .name | select(test("^(Run|Set up|Post|Complete) ") | not)]
+               | if length > 0 then "\t" + join(", ") else "" end)' > jobs.txt
+          failed=$(grep -P '^(?!soak-shards|nightly-soak|soak-report|fresh-seeds-total)[^\t]*\tfailure\t' jobs.txt || true)
+          if [ -n "$failed" ]; then
+            title="A nightly test of the engine failed (not the soak)"
+            open=$(gh issue list --repo "$REPO" --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          elif grep -qP '^soak-report\tsuccess$' jobs.txt; then echo "a finding: dst.yml has said it"; exit 0; fi
           if [ -n "$open" ] && gh issue view "$open" --repo "$REPO" --json body,comments --jq '.body, .comments[].body' | grep -qF "$URL"
           then echo "run $RUN is said already in #$open"; exit 0; fi
-          {
+          if [ -n "$failed" ]; then {
+            echo "A test that runs beside the nightly soak failed on main. If it is \`crash-matrix\`: the engine may not come"
+            echo "back right after a kill at one point (an order lost or sent twice, a wrong record)."
+            echo "Read the job's log first. Do not just start the run again: a green repeat does not explain this one."
+            echo "No release is made until a whole run has finished green."
+            echo
+            echo "- commit: \`$SHA\`"
+            echo "- run: $URL"
+            echo "- failed: $(awk -F'\t' '{ print $1 " (step: " $3 ")" }' <<<"$failed" | paste -sd ';' | sed 's/;/; /g')"
+          } > issue.md; else {
             echo "A nightly soak on main was broken off before it ended (**$CONCLUSION**). It found nothing and proves nothing:"
             echo "this is no failing seed. The release gate reads the newest soak, so it makes no release until another"
             echo "one has finished green."
@@ -58,6 +76,6 @@ jobs:
             echo "- its soak jobs: $(grep -E 'soak' jobs.txt | sed 's/\t/ /' | paste -sd ';' | sed 's/;/; /g' || true)"
             echo
             echo "Stopped on purpose, or GitHub's own error: start one again (Actions > dst > Run workflow, main)."
-          } > issue.md
+          } > issue.md; fi
           if [ -n "$open" ]; then gh issue comment "$open" --repo "$REPO" --body-file issue.md
           else gh issue create --repo "$REPO" --title "$title" --body-file issue.md --label bug --label team:qa-ops; fi

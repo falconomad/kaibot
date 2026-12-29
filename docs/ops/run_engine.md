@@ -38,8 +38,9 @@ cd ~/Projects/kaibot
   power is not 0. Fix: `sudo pmset -a sleep 0 disksleep 0 autorestart 1` (`docs/ops/always_on.md`).
 - After more than an hour without the engine (no clean stop: the Mac asleep, a power cut, a crash), the next start or
   the first loop pass after waking writes one `engine_gap` event with the gap's length (`src/kaibot/engine/gap.py`).
-- If the Mac sleeps or the engine stops: open trades keep their stop-loss and target at Alpaca. The 15:55 close-out
-  does not happen; the engine closes any position left from an earlier day at the first tick of the next open.
+- If the Mac sleeps or the engine stops: **Nothing sells or stops the held shares until the engine is back.** Today's
+  rule (`trend_momentum`) has no stop, so none rests at Alpaca ([failsafe.md](failsafe.md)). An intraday trade, from a
+  rule that is off today, has its stop-loss and target at Alpaca; one left over is closed at the next open.
   The dashboard shows "Engine offline" after 90 seconds without a heartbeat.
 
 ## Always on (no daily start by hand)
@@ -71,7 +72,7 @@ variable, for example `invalid settings (nothing was started): KAIBOT_MULTIDAY='
 `KAIBOT_PREOPEN` and `KAIBOT_FILING_FLAG` take `off`/`shadow`; empty means unset, except `KAIBOT_DATA_DIR` and
 `KAIBOT_ENGINE_NAME`, which are refused when set but empty. `KAIBOT_ROOM` (the stakeholder's switch) refuses a value with spaces around it
 (`" on"`): the room never read that as on. A bad behaviour switch stops the engine but not the watchdog, which
-logs it and keeps protecting the positions (it reads only `KAIBOT_DATA_DIR` and `KAIBOT_ENGINE_NAME`, strictly). Check your `.env` with `./scripts/run_engine.sh --check`
+logs it and goes on watching (it reads only `KAIBOT_DATA_DIR` and `KAIBOT_ENGINE_NAME`, strictly). Check your `.env` with `./scripts/run_engine.sh --check`
 before you deploy this release.
 
 The switches are read **once**, at start, into one typed object (`switches.start`, called by `Settings.from_env`
@@ -82,8 +83,9 @@ declared (a misspelt switch, such as `KAIBOT_MULTI_DAY`) is named in a warning a
 
 ## When a start is refused (exit codes)
 
-The engine exits with a code that says why it did not start. In every case below it sent nothing to the broker, and
-the broker-held stops, the watchdog and the dead-man keep protecting open positions.
+The engine exits with a code that says why it did not start. In every case below it sent nothing to the broker.
+The watchdog and the dead-man cancel open buys and raise the alarm. They do not sell the held shares, and today's rule
+has no stop at Alpaca: the shares move with the market until the engine runs.
 
 | Exit code | Why | What the always-on service does | Do this |
 |---|---|---|---|
@@ -120,6 +122,15 @@ An engine of an older release (no epoch) keeps its lease only until an engine of
 If the renewal cannot reach Supabase, the order is refused when it is a buy, and sent when it only reduces (a sale, a
 stop, a cancel, a protective stop's resize), as for any renewal failure below. Log line of a refused order: `order not sent (...): ...`.
 
+The machine can also sleep **inside** a call (engine audit A6). So the renewal is asked again where a request leaves
+(`broker/authority.py`): before every repeat of a write after a lost answer, a 5xx or a 429, before each cancel and
+the sale when a position is closed, and before a first write whose own renewal is older than 5 s. A write's 20 s limit
+counts the larger of the monotonic and the wall-clock time (up to 25 s spent on the question itself is not counted, so
+a sale is still repeated while Supabase hangs); a sent write that is not repeated is an order without an answer
+(`unknown`: looked up, never assumed unsent). A renewal's age counts from the request. An order of the daily send does
+not leave at or after its window's end (15:57 ET), and no order leaves more than 90 s after its call began: it was then
+not sent, and the next pass decides anew. Reads are retried as before.
+
 | Moment | What the engine does |
 |---|---|
 | Start-up, before it touches the broker | Takes the lease with one atomic database call. Free, expired or already its own: it starts. |
@@ -142,7 +153,7 @@ stop, a cancel, a protective stop's resize), as for any renewal failure below. L
 | `engine lease confirmed and journal verified: fully active (entries allowed)` (INFO) | A reducing-only engine reached Supabase: it holds the lease, its journal is the newest, and nothing blocks buys. | Nothing. |
 | `engine lease confirmed and journal verified, but entries stay OFF: config refused: config unreadable: …` (WARNING, keeps running) | The lease is confirmed but your settings still cannot be read: no buys (exits, stops and sales go on). They are asked again every minute; `owner config vN read again: the session's config refusal is lifted` means buys are allowed again. `… config vN rejected …` instead: the settings were read and are invalid; no buys until the next session. | Usually nothing. If it lasts, run `./scripts/run_engine.sh --check`. For `rejected`, fix the settings on the dashboard (they apply from the next session). |
 | `engine lease renewal failed (…): no new entries until it works again` (keeps running) | A renewal call failed. The heartbeat shows `lease: unverified`. **No new entries**; open positions are still managed (stops, 15:55 flatten). | Usually a Supabase or network blip: it clears itself on the next good renewal (`engine lease renewed again`). If it lasts, check the network. |
-| `The engine lease is no longer ours` then `engine stopped: lease lost` | This engine went quiet for more than 90 s (laptop slept, network dropped) and another engine took over, or someone released the lease by hand. This one stops and writes nothing more (the new engine's `engine_lease_takeover` event is the record). | Nothing to fix: the other engine is in charge. Open positions keep their broker-held stops and the other engine manages them. Decide which machine should run, and stop the other. |
+| `The engine lease is no longer ours` then `engine stopped: lease lost` | This engine went quiet for more than 90 s (laptop slept, network dropped) and another engine took over, or someone released the lease by hand. This one stops and writes nothing more (the new engine's `engine_lease_takeover` event is the record). | Nothing to fix: the other engine is in charge. The other engine manages the open positions. Decide which machine should run, and stop the other. |
 
 With `docker compose` (`restart: unless-stopped`) a refused engine exits and Docker starts it again, with a growing
 pause between tries. It keeps being refused while the other engine lives and takes over by itself within a few
@@ -212,7 +223,8 @@ moves with the engine, and `data/live/engine_holder_id` never does.
 Every outgoing call (Alpaca data, Alpaca paper trading, FRED, SEC, FINRA, GDELT) waits for its source's budget in
 `config/sources.yaml` (`kaibot.common.ratelimit`): sliding windows (`budget_per_s/_min/_hour`) plus an optional
 minimum gap. All clients of one source in a process share one budget; a 429 makes every caller of that source back
-off together, and 429/5xx are retried with backoff (1, 2, 4, 8, 16 s). Budgets are per process, so the engine and a
+off together, and 429/5xx are retried with backoff (1, 2, 4, 8, 16 s; a repeated order asks the
+lease first, see "Engine lease"). Budgets are per process, so the engine and a
 script such as `fetch_history.py` running at the same time each get the full budget: keep the sum under the
 provider limit (Alpaca: 150 + `--per-min` < 200/min). Nightly alt-data collection: see `alt_data.md`.
 

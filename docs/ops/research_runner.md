@@ -70,6 +70,12 @@ The runner works in a checkout of its **own**, `~/Projects/kaibot-runner` (a sec
    weekday (from 00:00 ET, about 06:00 Berlin). One queued after that day's run is played on the next weekday: up to a day
    later, on Monday when it was queued on a Friday or at the weekend. A Custom run never waits for its test. The pages
    say so.
+   The Gate C tracking job stops before its hold-out read, with the reason in its comment, when the newest run is not
+   the standard rule at one level (R2-QUANT-4): a Custom profile, the market filter off, or a level change during the
+   run. The replay cannot repeat such a run yet, and a page of it would read as "live trading is not tracking the test".
+   That is no fault (R3-OPS-4): the job ends well, its comment on #874 says "NOT COMPARED" and why, and the runner's
+   check stays green. A record that cannot be read, a journal that does not say what the run's profile is, a fired stop
+   rule and a store that stopped getting new days are still alarms.
    The Gate C tracking job also waits for the last session's daily prices (`after_prices`, #1972): it is deferred until
    the night's refresh has them, at the latest until 03:30 New York time. A page made without them says "not there
    yet"; only a session missing after that time is the "store has probably stopped" alarm.
@@ -207,7 +213,8 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   (`HOME PATH LANG LC_ALL TMPDIR TZ SSL_CERT_FILE`, plus `PYTHONPATH`). The runner's own environment, including any
   `GH_TOKEN`, is never passed on.
 - **Redaction.** Before anything is posted or saved to `out/`, the runner blanks API keys and tokens
-  (Anthropic, GitHub, AWS, Alpaca, Supabase, JWTs), `NAME_KEY=value`-style assignments, bearer tokens, emails,
+  (Anthropic, GitHub, AWS, Alpaca, Databento, Supabase, Vercel, Expo, age private keys, JWTs), Healthchecks ping
+  addresses, `NAME_KEY=value`-style assignments, bearer tokens, emails,
   URLs that carry credentials, private keys and long high-entropy strings. It also replaces the home directory
   with `~`. A rejection reason is posted inside a code block, so text from the queue cannot @-mention anyone. The full raw log stays on the Mac in
   `data/runner/logs/<id>.log`. Redaction works by pattern, so treat a posted comment as public.
@@ -234,12 +241,15 @@ functions), and any engine restart then ran unreviewed `main`. Now:
   comment on its issue naming the queued jobs that need it, and blocks them (step 5 above). To run it, queue it
   again under a new id.
 - **Only a commit whose checks passed (#837, audit 3 O-1).** Before its first job, a tick reads the GitHub check
-  runs of the commit it has checked out (`gh api repos/falconomad/kaibot/commits/<sha>/check-runs` with the
-  runner's own credentials, else an anonymous read: the repository is public). Every check must have ended
-  `success`, `skipped` or `neutral`, and the required `python` check must be among them.
-  - A red check: no job runs (`no job runs on <sha>: red check(s) on the commit: ...` in `runner.log`). This is no
-    runner alarm: main's red check is CI's own alarm. The jobs stay queued and run on the first tick after main is
-    green again.
+  runs of the commit it has checked out: those of its push to main (`actions/runs?event=push&head_sha=<sha>`, then
+  each run's checks; the same jobs as on the pull request), with the runner's own credentials, else an anonymous read:
+  the repository is public. Every check must have ended `success`, `skipped` or `neutral`, and the required `python`
+  check must be among them. **Nightly runs do not count (R3-OPS-1):** GitHub hangs every scheduled or dispatched run
+  (website, soak, fuzz, drills) on the same commit; a red one there is its own alarm and holds no job.
+  - A red check: no job runs (`no job runs on <sha>: red check(s) on the commit: ...` in `runner.log`). At first this
+    is no runner alarm: main's red check is CI's own alarm. The jobs stay queued and run on the first tick after main
+    is green again. **Held for more than a day** they are one: the fail ping "runner held for more than a day: no job
+    has started since ..." (since when is in `data/runner/held.json`), until a job may start again.
   - A check still running, or no `python` check yet (CI starts a few seconds after a merge): no job runs this tick;
     the next tick looks again.
   - Checks that cannot be read (GitHub down, a bad answer): no job runs, and the tick sends the runner's fail ping
@@ -298,6 +308,12 @@ the results stay on the local `runner/<id>` branch and in `data/runner/out/`, an
 | not there, but a token was used before (`runner_token_in_use` exists) | nothing: no push, no post; **never** the owner's login again | `runner.log` and `--status` ("MISSING after it was in use") |
 | there but bad (a link, a dangling link, another owner, readable by others, a classic or gh-login token) | nothing: refused, **never** a fall-back to the owner's login | `runner.log` ("the runner token is refused") and `--status` ("REFUSED") |
 
+**A token that is there but does not work is an alarm (R3-OPS-5).** The runner's check gets the fail ping "runner cannot
+send its results: ..." and stays red until the token works: a bad file at once, a token GitHub does not take (expired,
+taken back) after one hour. Jobs run on. Their comments are kept in `data/runner/out/` (listed in
+`data/runner/unsent.json`) and are sent by the first tick after the token works again. A results branch is not: it stays
+on the Mac as `runner/<id>`, and the comment says "not pushed".
+
 So the owner's login stops being used the moment a valid token is installed, and a mistake in the file can only
 stop the pushes, never widen them. To go back to the owner's login deliberately (not recommended), delete both the
 token file and `data/runner/runner_token_in_use`.
@@ -313,7 +329,8 @@ or a second "machine" GitHub account would limit it further; not done here.
 
 1. **Make the token.** github.com > Settings > Developer settings > Personal access tokens > **Fine-grained tokens**
    > Generate new token:
-   - Token name `kaibot-research-runner`; Expiration 90 days (put a reminder in your calendar to renew it);
+   - Token name `kaibot-research-runner`; Expiration 90 days (put a reminder in your calendar to renew it; the
+     runner's check goes red when it has expired);
    - Resource owner `falconomad`; Repository access **Only select repositories** > `falconomad/kaibot`;
    - Repository permissions: **Contents: Read and write** (push `runner/<id>`), **Pull requests: Read and write**
      (open the PR), **Issues: Read and write** (post the result comment). Metadata: Read is added by GitHub.

@@ -83,8 +83,12 @@ describe("the notes", () => {
   });
   it("W8-14: one clock, 24 hours, whatever the device's language", () => {
     const at = new Date(2026, 11, 22, 18, 40).getTime();
-    expect(atClock(at)).toBe("18:40");
-    expect(asOfLine(at, true)).toBe("as of 18:40 · updating");
+    vi.useFakeTimers({ now: at + 60_000, toFake: ["Date"] });
+    try {
+      expect(atClock(at)).toBe("18:40"); expect(asOfLine(at, true)).toBe("as of 18:40 · updating");
+      vi.setSystemTime(at + 3 * 86_400_000); // R61-PHONE-2: figures of another day name it
+      expect(atClock(at)).toBe("Tue 22 Dec, 18:40");
+    } finally { vi.useRealTimers(); }
   });
   it("W8-15: every row is counted", () => {
     const row = (tone: string, word: string) => ({ state: { tone, word } }) as CheckRow;

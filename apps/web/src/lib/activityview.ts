@@ -4,7 +4,7 @@ import { NAME } from "../brand/brand";
 import type { Halt, TapeItem } from "./api";
 import type { CaEvent } from "./corpactions";
 import { fmtR, haltText } from "./derive";
-import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./engineevents";
+import { type Unfilled, unfilledDetail, unfilledLine, unfilledNext, unfilledText } from "./unfilled";
 import { haltTone, holdsNothing } from "./experiment";
 import { causeText, exitText, ruleName } from "./explain";
 import { explainSignal } from "./explaintrade";
@@ -78,7 +78,7 @@ export function planView(p: Plan): View {
   // audit 8, round 13: before the send (10 minutes before the close of the send day) there are no orders yet, only names.
   // R6-APP-1: a list without names can still send orders, in a week that adjusts the sizes
   if (!p.orders.length) return { icon: "took", head: `Decided: ${ruleName(p.rule)}`, value: "", valueTone: "",
-    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : may.why && !p.sellSoon.length ? `nothing to sell · no buys: ${may.why} · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}`
+    line: p.sized ? `no orders${at.slice(9)}${left}` : p.stop && p.stop !== "paused" ? `${STOP_ROW[p.stop]} · no buys` : may.why && !p.sellSoon.length ? `${/ half /.test(may.why) ? "" : "nothing to sell · no buys: "}${may.why} · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}`
       : p.sellSoon.length || p.buySoon?.length || may.text.length ? `sell ${list(p.sellSoon)} · ${may.names.length ? p.stop ? "no buys while the run is paused" : `may buy ${list(may.names)}${may.room ? ` as far as ${may.room}` : ""}` : may.text.length ? `no buys${may.why ? `: ${may.why}` : " as it stands"}` : "buy none"}${at}`
       : `nothing to sell or buy · sizes may be adjusted${p.fillsAt ? ` at the close of ${day(p.fillsAt)}` : ""}` };
   return { icon: "took", head: `Decided: ${ruleName(p.rule)}`,
@@ -170,11 +170,11 @@ export interface SheetRow { k: string; v: string; num?: boolean; tone?: string }
 /** A row's sheet. `text` comes before the rows, `notes` after them. A halt's body is the app's own (HaltSheetBody). */
 export interface RowSheet { title: string; /** the rule whose experiment label stands on top */ rule: string | null; text: { t: string; muted?: boolean }[]; rows: SheetRow[];
   /** fills or planned orders: [bold, plain, muted] */ list: { title: string | null; items: [string, string, string][] } | null;
-  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Positions, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
+  notes: { t: string; code?: boolean }[]; /** "The result of the holding is under Portfolio, Closed." */ closed: boolean; tradeId: number | null; roomSignal: number | null }
 const blank = (title: string): RowSheet => ({ title, rule: null, text: [], rows: [], list: null, notes: [], closed: false, tradeId: null, roomSignal: null });
 /** "Thu 19 Nov 18:15 (12:15 ET)": a row shows the viewer's time only, its sheet both. */
 const when = (ts: string) => `${dateEt(ts)} ${clock(ts)}`;
-export const CLOSED_NOTE = ["The result of the holding is under ", "Positions", ", Closed."] as const;
+export const CLOSED_NOTE = ["The result of the holding is under ", "Portfolio", ", Closed."] as const;
 
 const fillLine = (it: Fill) => { const t = fillTime(it); return t.broker ? `Filled at the broker ${dateEt(t.ts)} ${secEt(t.ts)} ET (${secCet(t.ts)} CET)`
   : `Booked by ${NAME} ${dateEt(t.ts)} ${clock(t.ts)}. The broker's own fill time was not sent with this row; it can be a minute earlier.`; };

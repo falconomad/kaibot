@@ -129,7 +129,13 @@ APPLIED_0056 = [("20261130084337", "0056_tape_every_sale_broker_time"),
                 ("20261228034825", "0134_no_reminder_after_the_end_line"),
                 ("20261228034905", "0135_bought_and_sold_the_same_day"),
                 ("20261228044741", "0136_the_closed_list_keeps_its_sales"),
-                ("20261228070814", "0137_a_weak_market_is_said")]
+                ("20261228070814", "0137_a_weak_market_is_said"),
+                ("20261228080452", "0138_a_weak_market_may_still_change_sizes"),
+                ("20261228130220", "0139_a_held_trim_is_a_sale"),
+                ("20261228140124", "0140_two_sales_in_one_session"),
+                ("20261228211157", "0141_a_new_ticker_keeps_its_sector"),
+                ("20261228211300", "0142_a_held_plan_says_what_holds"),
+                ("20261228222221", "0143_a_late_plan_knows_its_day")]
 
 
 def test_every_production_row_has_a_number():
@@ -252,8 +258,8 @@ def test_main_reads_a_list_migrations_answer(tmp_path, capsys):
     f.write_text(json.dumps({"migrations": [{"version": v, "name": n} for v, n in PRODUCTION_0047]}))
     assert mod.main(["--json", str(f)]) == 1
     out = capsys.readouterr().out
-    # 34 as before, plus two each for 0060, 0065, 0067-0137 (applied in the record since 14-28 Dec 2026)
-    assert out.rstrip().splitlines()[-1].startswith("migration record: 180 differences")
+    # 34 as before, plus two each for 0060, 0065, 0067-0143 (applied in the record since 14-28 Dec 2026)
+    assert out.rstrip().splitlines()[-1].startswith("migration record: 192 differences")
     f.write_text(json.dumps([{"version": v, "name": n} for v, n in PRODUCTION_0047 + BACKFILL + APPLIED_0056]))
     assert mod.main(["--json", str(f)]) == 0
     assert "migration record: 0 differences" in capsys.readouterr().out

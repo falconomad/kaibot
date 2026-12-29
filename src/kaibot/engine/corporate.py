@@ -13,6 +13,7 @@ import math
 from collections.abc import Mapping
 from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
+from fractions import Fraction
 
 import numpy as np
 
@@ -20,16 +21,17 @@ from kaibot.broker import payloads
 from kaibot.broker.payloads import PayloadError
 from kaibot.broker.protocol import OrderRequest
 from kaibot.engine.core_common import _et, _posted_since, log
-from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals
+from kaibot.engine.dividends import match_payment, open_accruals, overdue_accruals, venue_pays
 from kaibot.engine.ledger import (
     CORPORATE_ACTIVITIES,
     CORPORATE_ACTIVITY_GROUPS,
     FEE_ACTIVITIES,
-    SPLIT_ROW_TYPES,
     Action,
     actions_from_activities,
     fees_from_activities,
     fill_trade_day,
+    share_row,
+    split_ex_date,
     split_key,
 )
 
@@ -40,7 +42,37 @@ def _trade_day(body: Mapping) -> str:
     return fill_trade_day(body)
 
 
+SHARE_MERGERS = ("stock_merger", "stock_and_cash_merger")  # R18-ENGINE-4: may be on record beside a cash merger
 NOT_BOOKED_KINDS = ("stock_and_cash_merger", "unit_split")  # #1593 E46-9: read from Alpaca's record, said, not booked
+
+
+ROUNDED_OF_MAX = 200  # R17-QA-2: the largest "for" a rounded ratio is read as (1 for 150 as 0.006667)
+
+
+def rounded_split_count(total: float, before: float, ratio: float, venue: float | None) -> int | None:
+    """R17-QA-2: Alpaca can round a split's ratio (1.142857 for 8 for 7, 1.666666, 0.33333): 14 shares give 15.999998.
+    The whole count that only this rounding keeps `total` off (`before` shares times `ratio`, and what was traded
+    since), else None: a real fraction, or nothing to tell by. Two things must hold: `ratio` is a small p for q, cut or
+    rounded at its own last decimal, and with p/q the count is that whole number. A ratio that is what it says (1.05,
+    1.0125, 1.00625: its decimals reduce to a small fraction) never counts as rounded, whatever the venue holds.
+    `venue`: its count after the split, which must be that number (it has the share the ratio lacks by a hair). None:
+    it shows nothing of the split (the old count, #1179, or no position); then from five decimals on only: four may be
+    the true ratio."""
+    n = round(total)
+    if n < 1 or abs(n - total) <= 1e-9:
+        return None
+    if venue is not None and (abs(venue - n) > 1e-9 or n < total):
+        return None
+    decimals = len(f"{ratio:.9f}".rstrip("0").partition(".")[2])
+    if not (5 if venue is None else 4) <= decimals <= 8:
+        return None
+    unit = 10 ** decimals
+    sent = round(ratio * unit)
+    if math.gcd(sent, unit) > 8:  # rounded digits share at most an 8 with the unit (0.888888); 1.0175 is 407/400
+        return None
+    true = Fraction(sent, unit).limit_denominator(min(math.isqrt(unit // 2), ROUNDED_OF_MAX))  # at most one is so near
+    exact = before * float(true) + (total - before * ratio)  # with the shares traded since the ex-date
+    return n if abs(true * unit - sent) <= 1 and abs(exact - n) <= 1e-9 else None
 
 
 class CorporateActions:
@@ -111,11 +143,13 @@ class CorporateActions:
         wait: dict[str, str] = {}
         if self.corporate_actions is None:
             wait.update({str(sym): str(why)[:120] for sym, _, why in unbooked})
-            if self.recent_actions is not None and any(r.get("activity_type") in SPLIT_ROW_TYPES for r in rows) \
+            if self.recent_actions is not None and any(share_row(r) for r in rows) \
                     and not getattr(self, "_ca_record_read", True):
                 wait.update({str(r.get("symbol")): "Alpaca's corporate-actions record unreadable" for r in rows
-                             if r.get("activity_type") in SPLIT_ROW_TYPES and r.get("symbol")})
+                             if share_row(r) and r.get("symbol")})
         for a in acts:
+            if self.corporate_actions is None and self._split_before_buys(b, a):
+                continue
             if self.corporate_actions is None and self._split_after_buy(b, a, today):
                 wait[a.symbol] = "shares bought on or after the ex-date: the split is not booked"
                 continue
@@ -154,16 +188,15 @@ class CorporateActions:
             return f"entries blocked: a split of {symbol} is not booked ({wait[1][symbol]})"
         return None
 
-    def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple[str, float]]] | None:
+    def _announced_splits(self, today: date, rows: list[dict]) -> dict[str, list[tuple]] | None:
         """Audit 3 (#822, #831): the announced ratios of the splits among `rows` (Alpaca's SPLIT activities), from
         its corporate-actions record (`recent_actions`, the same read the spin-offs and symbol changes are adopted
-        by): symbol -> [(ex date, new shares per old share)]. None without a record wired (the ratio is then
-        inferred, as before). A failed read is an empty record: no split is booked this time (the drift check holds
-        buys), and the next read books it."""
+        by): symbol -> [(ex date, new shares per old share[, the day the shares arrive, when later])]. None without
+        a record wired (the ratio is then inferred, as before). A failed read is an empty record: no split is booked
+        this time (the drift check holds buys), and the next read books it."""
         if self.recent_actions is None:
             return None
-        syms = sorted({str(r.get("symbol")) for r in rows if r.get("activity_type") in SPLIT_ROW_TYPES
-                       and r.get("symbol")})
+        syms = sorted({str(r.get("symbol")) for r in rows if share_row(r) and r.get("symbol")})
         if not syms:
             return {}
         try:
@@ -175,10 +208,11 @@ class CorporateActions:
                                                          "action": "no split booked; read again at the next check"},
                              self._rid())
             return {}
-        out: dict[str, list[tuple[str, float]]] = {}
+        out: dict[str, list[tuple]] = {}
         for x in links:
             if x.kind == "split" and x.ratio:
-                out.setdefault(x.symbol, []).append((x.on, float(x.ratio)))
+                paid = getattr(x, "paid", "")  # R17-QA-1: its split row is dated by when the shares arrived
+                out.setdefault(x.symbol, []).append((x.on, float(x.ratio), *((paid,) if paid else ())))
         return out
 
     def _run_trades(self, b, symbol: str) -> list[dict]:
@@ -198,6 +232,38 @@ class CorporateActions:
             sign = -1.0 if f["_kind"] == "fill" and f.get("side") != "buy" else 1.0
             held[str(f.get("strategy"))] = held.get(str(f.get("strategy")), 0.0) + sign * q
         return {k: v for k, v in held.items() if v > 1e-9}
+
+    def _all_bought(self, b, symbol: str, on: str) -> bool:
+        """R4-ENGINE-2/-3: the run's fills of `symbol` tell how many shares it held over the day `on`. False for a
+        holding taken over (`position`: no purchase date), for shares a corporate action of this run brought under
+        this ticker (a ticker change, a merger, a spin-off, a late split credit: no fill of `symbol` says since when
+        they were held) and after a split booked before `on` (the fills count shares of before it)."""
+        rid, trades = int(b.run_id), self._run_trades(b, symbol)
+        if not trades or any(f["_kind"] != "fill" for f in trades):
+            return False
+        for _, _, kind, e in self.journal.entries(kinds=("symbol_change", "stock_merger", "spinoff", "split_credit",
+                                                         "split")):
+            if int(e.get("run_id", -1)) != rid:
+                continue
+            if kind == "split":
+                ref = str(e.get("ref"))  # its own ex-date when announced; `ex_date` may be the day its row came
+                day = ref.split(":")[2] if ref.startswith("split:") else str(e.get("ex_date"))[:10]
+                if e.get("symbol") == symbol and day < on:
+                    return False
+            elif e.get("symbol" if kind == "split_credit" else "new_symbol") == symbol:
+                return False
+        return True
+
+    def _split_before_buys(self, b, a: Action) -> bool:
+        """R4-ENGINE-3: the split is older than every share the run holds (the account's rows of the last days also hold
+        those of an old run): nothing to book, nothing in doubt. Not for shares bought on the ex-date, a split without
+        its announced ex-date, a trade without a day or shares its fills do not tell of (`_all_bought`):
+        `_split_after_buy`."""
+        if a.kind != "split" or not a.ref.startswith("split:"):
+            return False
+        on, trades = a.ref.split(":")[2], self._run_trades(b, a.symbol)
+        return self._all_bought(b, a.symbol, on) and not self._held_over(b, a.symbol, on) and all(
+            _trade_day(f) and _trade_day(f) != on for f in trades)
 
     def _split_after_buy(self, b, a: Action, today: date) -> bool:
         """#1181 (point-in-time): a split applies only to shares held over its ex-date. When the run bought
@@ -408,10 +474,7 @@ class CorporateActions:
         # QA-Ops (#285): the drift halt is lifted only when the books really agree again (the account guard and the
         # reconciliation both clean), not merely because one symbol's count moved
         if self.kill == "drift" and self.account_clean and self._reconciled():
-            self._drift_seen = {}
-            self.kill = None
-            self.store.event("halt_cleared", {"kind": "drift", "day": str(self.day.day),
-                                              "why": "a late corporate action was adopted"}, self._rid())
+            self._lift_drift("a late corporate action was adopted")
 
     def _late_credits_flat(self, b) -> None:
         """Seed 2797244405: the run holds nothing now, but fills booked after the session's read (a buy filled
@@ -466,11 +529,50 @@ class CorporateActions:
         self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
                                                      "action": "nothing adopted; entries stay blocked"}, self._rid())
 
+    def _links(self, b, today: date, symbols: list[str]) -> list:
+        """Alpaca's record of these stocks' last days (`recent_actions`) and, R18-ENGINE-1, for a stock whose action
+        this run reported as not applied (`_unapplied_actions`: "ask Alpaca support"), that action also when it is
+        older (`RecentActions.reported`): support applies it when it gets to it. One booked already is not given
+        again."""
+        links = list(self.recent_actions(today, symbols) or ())
+        read = getattr(self.recent_actions, "reported", None)
+        told = {(e.get("symbol"), e.get("kind"), e.get("new_symbol"))
+                for *_, e in self.journal.entries(kinds=("ca_unapplied",))
+                if int(e.get("run_id", -1)) == int(b.run_id) and e.get("symbol") in symbols} if read else set()
+        if told:
+            have = {x.ref for x in links}
+            links += [x for x in read(today, sorted({s for s, *_ in told})) or ()
+                      if (x.symbol, x.kind, x.new_symbol) in told and x.ref not in have and x.ref not in b.booked]
+        return links
+
+    def _held_for_spin_off(self, b, x) -> float:
+        """R18-ENGINE-1: the parent's shares the run held over the ex-date of the spin-off `x`, which its shares are
+        for: they may come weeks later, with a part of the parent sold (or more bought) in between.
+
+        R18-ENGINE-4: also when the parent split on the same day (HON, 29 Jun 2026: 1 for 2, and 0.5 HONA per OLD share)
+        and the split is booked first: the fills are in shares of before it. When the run's fills do not tell
+        (`_all_bought`: a holding taken over), today's count before the splits of that day; without one, 0. 0 is no
+        count to match a share against."""
+        if not self._all_bought(b, x.symbol, x.on):
+            r = math.prod(float(e.get("ratio") or 0) for *_, e in self.journal.entries(kinds=("split",))
+                          if int(e.get("run_id", -1)) == int(b.run_id) and e.get("symbol") == x.symbol
+                          and split_ex_date(e) == x.on)
+            return b.qty_by_symbol().get(x.symbol, 0.0) / r if r > 0 and r != 1.0 else 0.0
+        return sum(self._held_over(b, x.symbol, x.on).values())
+
+    def _spin_off_held_over(self, b, x) -> dict:
+        """The spin-off's shares belong to the rules that held the parent over the ex-date, in proportion:
+        `held_over` of the `spinoff` entry, when the fills tell and the parent's holders now are others or hold other
+        counts (one rule sold, another bought afterwards). Empty: today's holders, as ever."""
+        held = self._held_over(b, x.symbol, x.on) if self._all_bought(b, x.symbol, x.on) else {}
+        return {"held_over": held} if held and held != {s.strategy: s.qty for s in b.holders(x.symbol)} else {}
+
     def _adopt_actions(self, b, today: date) -> tuple[str, str] | None:
         """#266: what Alpaca did before the open to a held multi-day position, adopted from the venue's positions and
         a sourced record (Alpaca's corporate actions of the last days), never guessed:
         - a spin-off: the new symbol is at the broker, not in the ledger, and the record names a held parent. Its
-          shares (checked against the record's ratio when it has one: whole shares, +-1) are booked to the parent's
+          shares (checked against the record's ratio when it has one: whole shares, +-1, for the parent's shares
+          held now or over the ex-date) are booked to the parent's
           holders at Alpaca's cost basis, which moves from the parent (`spinoff`); `origin` makes the daily path
           sell them at the next closing auction;
         - a symbol change: the old symbol is gone at the broker, the new one holds exactly the ledger's shares;
@@ -480,10 +582,18 @@ class CorporateActions:
           cash in lieu of a fraction (its MA cash row) as a sale of the fraction (`stock_merger`). The acquirer is
           then a holding like any other: the rule's next decision keeps or sells it, as decided (trend_momentum.md
           Amendment 6, item 3: no sale because of the announcement).
+        R18-ENGINE-4: when the record names a cash merger and one in shares for one stock, the one the venue shows
+        (`_paid_in_cash`).
+        R19-ENGINE-1: where the venue holds fewer shares than the books, the fills are read first (`daily.sync`): with
+        no order of the run open nothing else reads them, and a fail-safe's sale (all or a part) stayed unbooked. Not
+        for a stock whose own finished order still waits for its fill: `daily.sync` and the owner (#529) have rules
+        for that. R19-ENGINE-3: with the sales since the run holds the shares, for one that Alpaca listed late.
+        Both callers come here at most every `LATE_RETRY_MIN` minutes for a difference that stays.
         Anything else is left as it is (the account guard and the reconciliation keep entries blocked) and said.
         Returns None when everything was looked at, else (state, why) for a run about to end (`_adopt_before_end`):
-        "record_unread" (the venue's positions or the record could not be read) or "shares_due" (the record names a
-        share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet)."""
+        "record_unread" (the venue's positions or the record could not be read), "shares_due" (the record names a
+        share merger or a ticker change, the old shares are gone and the new ones are not at the venue yet) or
+        "cash_due" (`_cash_merger_waits`: Alpaca's payment is still due, or a sale the engine books by itself)."""
         self._record_unread = False
         unread = ("record_unread", "Alpaca's record of mergers, spin-offs and ticker changes could not be read")
         try:
@@ -495,6 +605,16 @@ class CorporateActions:
         intraday = {p.symbol for p in self.pos.values()}
         foreign = {s: p for s, p in bpos.items() if s not in mine and s not in intraday}
         gone = {s for s, q in mine.items() if q > 0 and s not in bpos}
+        short = {s for s, q in mine.items() if float((bpos.get(s) or {}).get("qty") or 0) + 1e-9 < q}
+        om = getattr(self.daily, "om", None)
+        own = {r.symbol for r in (list(om.settling.values()) if om is not None else ())}
+        if short - own:
+            if om is not None:
+                om.look = {s: self._held_from(b, s) for s in short - own}
+            self._daily_step("sync", lambda: self.daily.sync(force=True))
+            mine = b.qty_by_symbol()  # the sets only shrink: a fill later than `bpos` is no difference
+            foreign = {s: p for s, p in foreign.items() if s not in mine}
+            gone = {s for s in gone if mine.get(s, 0) > 0}
         if foreign:
             for s in self._adopt_split_credits(b, today, foreign):
                 foreign.pop(s, None)
@@ -504,30 +624,48 @@ class CorporateActions:
         if not foreign and not gone:
             return None  # a step above that could not read the record left its shares in `foreign`
         try:
-            links = self.recent_actions(today, sorted(mine))
+            links = self._links(b, today, sorted(mine))
         except Exception as e:
             self._say_record_unread(today, "corporate actions", e)
             return unread
+        due_cash: tuple[str, str] | None = None
+        unclear: set[str] = set()  # R18-ENGINE-4: two mergers on record, and the venue does not show which
         for x in [y for y in links if y.kind == "cash_merger" and y.symbol in gone]:
+            if x.symbol not in gone - unclear:
+                continue  # Alpaca's second record of a merger just looked at
+            other = next((y for y in links if y.symbol == x.symbol and y.kind in SHARE_MERGERS), None)
+            cash = True if other is None else self._paid_in_cash(b, x, other, today, bpos, mine)
+            if cash is None:
+                unclear.add(x.symbol)
+            if not cash:
+                continue
+            wait = self._cash_merger_waits(b, x, today)
+            if wait is not None:
+                unclear.add(x.symbol)
+                if wait[0]:  # R19-ENGINE-2: one the run's end does not wait for hides none that it does
+                    due_cash = due_cash or wait
+                continue
             self._book_cash_merger(b, x, today)
             gone.discard(x.symbol)
-        for x in [y for y in links if y.kind == "stock_merger" and y.symbol in gone]:
+        for x in [y for y in links if y.kind == "stock_merger" and y.symbol in gone - unclear]:
             if self._book_stock_merger(b, x, today, bpos, mine):
                 gone.discard(x.symbol)
                 foreign.pop(x.new_symbol, None)
         # #1593 (audit 6, E46-9): a stock-and-cash merger or a unit split the venue applied is not booked (no rule for
         # its cash or its second symbol): said, and the old sleeve waits for the owner. A held symbol gone from the
         # venue with no record at all is said too (it used to be silent: no link, no event)
-        for x in [y for y in links if y.kind in NOT_BOOKED_KINDS and y.symbol in gone]:
+        for x in [y for y in links if y.kind in NOT_BOOKED_KINDS and y.symbol in gone - unclear]:
             self._say_not_adopted(today, x.kind, x.symbol, x.new_symbol, x.ref,
                                   f"Alpaca applied a {x.kind.replace('_', ' ')} to {x.symbol}: the engine does not "
                                   "book this kind")
             gone.discard(x.symbol)
             foreign.pop(x.new_symbol, None)
         for sym in sorted(gone - {y.symbol for y in links}):
-            self._say_not_adopted(today, "unknown", sym, "", f"gone:{sym}",
-                                  f"{sym} is in the ledger and gone from the broker, and Alpaca's record of the last "
-                                  f"{getattr(self.recent_actions, 'LOOKBACK_DAYS', 10)} days names no action of it")
+            wait, why = (None, "") if sym in own else self._sale_unbooked_waits(b, sym)
+            why = (f"{sym} is in the ledger and gone from the broker, and Alpaca's record of the last "
+                   f"{getattr(self.recent_actions, 'LOOKBACK_DAYS', 10)} days names no action of it{why}")
+            self._say_not_adopted(today, "unknown", sym, "", f"gone:{sym}", why)
+            due_cash = due_cash or (wait and (wait, why))
         for x in links:
             p = foreign.get(x.new_symbol)
             why = None
@@ -538,13 +676,17 @@ class CorporateActions:
                 if x.ratio is None:  # QA-Ops (#275): no ratio, no count to match the venue's shares against
                     why = (f"the record gives no share ratio for {x.new_symbol}: the venue's {q:g} shares cannot "
                            "be checked")
-                elif abs(q - math.floor(mine[x.symbol] * x.ratio + 1e-9)) > 1:
+                elif self._all_bought(b, x.symbol, x.on) and not self._held_over(b, x.symbol, x.on):
+                    why = f"the run held no {x.symbol} over the ex-date {x.on}: the venue's {q:g} shares are not for it"
+                elif not any(n > 0 and abs(q - math.floor(n * x.ratio + 1e-9)) <= 1
+                             for n in (mine[x.symbol], self._held_for_spin_off(b, x))):
                     why = f"the venue credited {q:g} shares, the record's ratio gives {mine[x.symbol] * x.ratio:g}"
                 else:
                     basis = p.get("cost_basis")
                     cost = float(basis) if basis not in (None, "") else q * float(p.get("avg_entry_price") or 0)
                     self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": x.new_symbol,
-                                           "ex_date": x.on, "qty": q, "cost": round(cost, 6), "ref": x.ref})
+                                           "ex_date": x.on, "qty": q, "cost": round(cost, 6), "ref": x.ref,
+                                           **self._spin_off_held_over(b, x)})
                     self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": x.new_symbol, "qty": q,
                                                           "cost_basis": round(cost, 2), "ex_date": x.on,
                                                           "ref": x.ref, "action": "sold at the next closing auction"},
@@ -567,11 +709,12 @@ class CorporateActions:
         if self._record_unread:
             return unread
         due = sorted({f"{x.new_symbol} (for {x.symbol})" for x in links if x.symbol in gone
-                      and (x.kind == "symbol_change" or (x.kind == "stock_merger" and x.ratio is not None))
+                      and (x.kind == "symbol_change" or (x.kind == "stock_merger" and x.ratio is not None)
+                           or (x.kind in SHARE_MERGERS and x.symbol in unclear))  # beside a cash merger, neither shown
                       and float((bpos.get(x.new_symbol) or {}).get("qty") or 0) <= mine.get(x.new_symbol, 0.0) + 1e-9})
         if due:
             return "shares_due", f"Alpaca has not credited the new shares yet: {', '.join(due)}"
-        return None
+        return due_cash
 
     def _adopt_before_end(self) -> tuple[str, str] | None:
         """DST seed 611082: a "Flatten and stop" (or a new run) finds a sleeve the venue holds nothing of. The run used
@@ -630,11 +773,13 @@ class CorporateActions:
         shows, and the paper venue applies none (Alpaca support, 12 Dec, #868). Here, any such action on record for
         a held stock, from either source (Alpaca's record `recent_actions`, 10 days back; the daily store's action
         table `store_actions`, 60 days back), that the venue has not applied UNAPPLIED_AFTER_SESSIONS weekdays after
-        its date (the old symbol is still at the venue; for a spin-off, the new one is not):
+        its date, or after its process date when that is later (R18-ENGINE-1: the shares are not due before)
+        (the old symbol is still at the venue; for a spin-off, the new one is not):
         - one `corporate_action_not_adopted` event per action, ever (journalled `ca_unapplied` first), naming the
           support request to make;
         - no buy and no add of that stock while it lasts (`_ca_unapplied`, read by the daily path's corporate-action
           guard, `LiveDaily._ca_cut`). Sales are never touched; the next decision keeps or sells it as before.
+        R4-ENGINE-2: not a spin-off that is booked, nor one the run held no share over (`_spin_off_settled`).
         Rebuilt at every corporate-action read, so it ends once the venue applies the action. Never raises."""
         held = {s for s, q in b.qty_by_symbol().items() if q > 1e-9}
         out: dict[str, str] = {}
@@ -666,8 +811,11 @@ class CorporateActions:
                 continue  # splits: #1180/#1181
             if x.symbol not in bpos or (x.kind == "spin_off" and x.new_symbol in bpos):
                 continue  # applied (or being adopted)
+            if x.kind == "spin_off" and self._spin_off_settled(b, x):
+                continue
             try:
-                waited = int(np.busday_count(date.fromisoformat(x.on), today))
+                due = max(x.on, getattr(x, "paid", ""))
+                waited = int(np.busday_count(date.fromisoformat(due), today))
             except ValueError:
                 continue
             if waited < self.UNAPPLIED_AFTER_SESSIONS:
@@ -683,11 +831,25 @@ class CorporateActions:
             self.journal.append("ca_unapplied", body)
             self.store.event("corporate_action_not_adopted", {
                 "kind": x.kind, "symbol": x.symbol, "new_symbol": x.new_symbol, "on": x.on, "source": name,
-                "why": f"the venue has not applied the {what} of {x.on} after {waited} sessions",
+                "why": f"the venue has not applied the {what} of {x.on}{f', due {due},' if due != x.on else ''} after "
+                       f"{waited} sessions",
                 "action": f"no buys of {x.symbol} until it is applied; ask Alpaca support to apply the {what} of "
                           f"{x.symbol} to the paper account, and whether {x.symbol} stays sellable there"},
                 self._rid())
         self._ca_unapplied = out
+
+    def _spin_off_settled(self, b, x) -> bool:
+        """R4-ENGINE-2: this run waits for no shares of the spin-off `x`: it is booked (also from the other source, with
+        another ref), or the run bought the parent on or after its date. Only a spin-off: a merger or a symbol change
+        ends the old ticker, so an old ticker at the venue is open whenever it was bought. Shares
+        whose fills do not tell what was held over it (`_all_bought`): open."""
+        if x.ref and x.ref in b.booked:
+            return True
+        if any(int(e.get("run_id", -1)) == int(b.run_id) and (e.get("symbol"), e.get("new_symbol")) == (
+                x.symbol, x.new_symbol) and str(e.get("ex_date"))[:10] == str(x.on)[:10]
+               for *_, e in self.journal.entries(kinds=("spinoff",))):
+            return True
+        return self._all_bought(b, x.symbol, x.on) and not self._held_over(b, x.symbol, x.on)
 
     def _adopt_split_credits(self, b, today: date, foreign: Mapping[str, dict]) -> list[str]:
         """#1181 (seed 797469109 under #1179's `paper_split_unapplied`): the paper venue did not apply a split,
@@ -717,9 +879,9 @@ class CorporateActions:
             q = float(foreign[x.symbol].get("qty") or 0)
             held = self._held_over(b, x.symbol, str(x.on)[:10])
             had = sum(held.values())
-            new = math.floor(had * r + 1e-9) - had
             if not had:
                 continue
+            new = (rounded_split_count(had * r, had, r, had + q) or math.floor(had * r + 1e-9)) - had  # R17-QA-2
             if abs(q - new) > 1e-9:
                 why = (f"the venue holds {q:g} shares of {x.symbol}, which the run sold; the split of {r:g} on "
                        f"{str(x.on)[:10]} credits {new:g} new shares for the {had:g} held over its ex-date")
@@ -778,7 +940,7 @@ class CorporateActions:
         if not parents:
             return []
         try:
-            links = [x for x in self.recent_actions(today, parents)
+            links = [x for x in self._links(b, today, parents)
                      if x.kind == "spin_off" and x.symbol in parents and x.new_symbol in foreign]
         except Exception as e:
             self._say_record_unread(today, "spin-offs of sold parents", e)
@@ -849,7 +1011,7 @@ class CorporateActions:
             return False
         today = now.astimezone(_et()).date()
         try:
-            links = self.recent_actions(today, parents)
+            links = self._links(b, today, parents)
         except Exception as e:
             log.exception("corporate actions: Alpaca's record unreadable")
             self.store.event("corporate_actions_error", {"day": str(today), "error": str(e)[:200],
@@ -900,7 +1062,7 @@ class CorporateActions:
                     cost = pcost * qty * px / (qty * px + pq * ppx)
             self._book("spinoff", {"run_id": b.run_id, "symbol": x.symbol, "new_symbol": symbol, "ex_date": x.on,
                                    "qty": float(qty), "cost": round(cost, 6), "ref": x.ref,
-                                   **({} if holders else {"sleeves": held})})
+                                   **(self._spin_off_held_over(b, x) if holders else {"sleeves": held})})
             self.store.event("spin_off_adopted", {"parent": x.symbol, "symbol": symbol, "qty": float(qty),
                                                   "cost_basis": round(cost, 2), "ex_date": x.on, "ref": x.ref,
                                                   "action": "already sold by a fail-safe: the sale is booked to "
@@ -1004,6 +1166,166 @@ class CorporateActions:
                                                              "keeps or sells it"}, self._rid())
         return True
 
+    def _merger_cash_px(self, x, qty: float) -> float | None:
+        """The cash a share Alpaca paid for the merger `x`: its MA cash rows over the shares they removed (else over the
+        ledger's `qty`). None: it posted none that can be read. Raises when the rows cannot be read at all."""
+        paid, removed = self._merger_rows(x)
+        # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
+        # part booked late (an execution whose activity came after the merger) is priced the same, so the
+        # cash is paid once in all, not once per part
+        if paid > 0 and removed > 1e-9:
+            return paid / removed
+        if paid > 0 and qty > 0:
+            return paid / qty
+        return None
+
+    def _merger_rows(self, x) -> tuple[float, float]:
+        """The cash paid and the shares removed in Alpaca's MA rows of `x.symbol`, of the last 10 days or, when that is
+        longer ago, since the merger's date (round 18: one can be on record for 60 days), but no old row of before the
+        run held these shares: it is not for them. Raises when they cannot be read."""
+        since = self.now() - timedelta(days=10)
+        if len(x.on) == 10:  # a day early: a row has only a date
+            on = datetime.fromisoformat(x.on).replace(tzinfo=_et()) - timedelta(days=1)
+            if on < since:
+                since = min(since, max(on, self._held_from(self.ledger.book(self._rid()), x.symbol)))
+        rows = self.broker.activities(since, types=("MA",))
+        paid = removed = 0.0
+        for r in rows:
+            if r.get("symbol") != x.symbol:
+                continue
+            try:  # QA-Ops on #545: only a finite amount is Alpaca's cash (else the record's rate is used)
+                amt = payloads.number(r.get("net_amount"), "net_amount")
+            except PayloadError as e:
+                self._payload_refused(f"alpaca:{r.get('id')}", f"cash merger {x.symbol}: {e}")
+                paid = 0.0
+                break
+            paid += amt if amt > 0 else 0.0
+            try:  # the removal row names the shares removed (a negative quantity)
+                q = float(r.get("qty") or 0.0)
+            except (TypeError, ValueError):
+                q = 0.0
+            removed += -q if math.isfinite(q) and q < 0 else 0.0
+        return paid, removed
+
+    def _held_from(self, b, symbol: str) -> datetime:
+        """Since when the run can hold its shares of `symbol`: the first day of its holdings, else the run's start."""
+        since = self._run_started()
+        opened = [str(s.opened)[:10] for s in b.holders(symbol)]
+        if opened and all(len(d) == 10 for d in opened):
+            since = max(since, datetime.fromisoformat(min(opened)).replace(tzinfo=_et()))
+        return since
+
+    def _unbooked_sale(self, b, symbol: str) -> tuple[str, float | None] | None:
+        """A sale of `symbol` at the venue, since the run holds it, that the books do not have: the reason its shares
+        are gone. (what, None) when the engine books it by itself (its own order, or a fail-safe's; also while its
+        order cannot be read), else (what, the shares of all such sales), else None. Raises when the venue's fills
+        cannot be read."""
+        om = getattr(self.daily, "om", None)
+        orders = list(om.orders.values()) if om is not None else []
+        if any(r.symbol == symbol and r.side == "sell" and r.cum > max(r.booked, r.waived) + 1e-9 for r in orders):
+            return f"the run's own sale of {symbol}", None
+        done = {str(e.get("activity")) for *_, e in self.journal.entries(kinds=("fill", "om_fill", "om_covered"))}
+        booked = self._own() - set(self._md_exits)  # the engine's own orders outside the order manager
+        booked |= {i for i, c in om.by_id.items() if c in om.owner_booked} if om is not None else set()
+        other: dict[str, tuple[str, float]] = {}  # activity -> (what, shares)
+        for a in self.broker.activities(self._held_from(b, symbol), types=("FILL",)):  # not of shares held before these
+            oid = str(a.get("order_id"))
+            if a.get("symbol") != symbol or not str(a.get("side")).startswith("sell") or str(a.get("id")) in done \
+                    or oid in booked:
+                continue
+            own = oid in self._md_exits or (om is not None and oid in om.by_id) \
+                or oid in self.daily._watchdog_closes() or self.daily._failsafe_sale_id(oid, symbol) is not None \
+                or bool(self.daily._failsafe_stops.get(oid))
+            unread = not own and oid not in self.daily._failsafe_ids  # a failed read of the order: whose, not known yet
+            what = (f"a sale of {a.get('qty')} {symbol} at ${a.get('price')} (order {oid}"
+                    f"{', which could not be read' if unread else ''})")
+            if own or unread:
+                return what, None
+            other[str(a.get("id"))] = what, float(a.get("qty") or 0)
+        if not other:
+            return None
+        first, total = next(iter(other.values()))[0], sum(q for _, q in other.values())
+        return first if len(other) == 1 else f"sales of {total:g} {symbol} in all, the first {first}", total
+
+    def _sale_unbooked_waits(self, b, symbol: str) -> tuple[str | None, str]:
+        """R19-ENGINE-1: no action on record explains why `symbol` is gone from the venue, and the read of the fills
+        did not either. (the state in which the run's end waits, or None; what to add to the alarm)."""
+        try:
+            sale = self._unbooked_sale(b, symbol)
+        except Exception as e:
+            log.warning("%s is gone from the broker: its fills unreadable (%s)", symbol, type(e).__name__)
+            return "record_unread", ". The broker's sales could not be read: read again"
+        if sale is None:
+            return None, ""
+        if sale[1] is None:
+            return "cash_due", (f". The books do not have {sale[0]}: the engine books it by itself and could not yet: "
+                                "tried again")
+        return None, f". The books do not have {sale[0]}, and it is not the engine's or a fail-safe's: check who sold"
+
+    def _cash_merger_waits(self, b, x, today: date) -> tuple[str, str] | None:
+        """Round 18: the stock of the cash merger `x` is gone from the venue; must its cash wait? Not when Alpaca's MA
+        rows show that it removed the shares. A merger that Alpaca left undone can be on record for weeks while the
+        stock is sold at market (a fail-safe, or by hand): that sale explains the missing shares, and is never booked
+        at the merger's price. One this run reported as not applied waits for the MA rows, because the fill of such a
+        sale can come late. Any other is booked before its rows show, as ever. A sale the engine books by itself was
+        tried just before (`_adopt_actions`). None: book the merger. Else what `_adopt_actions` answers for a run
+        about to end ("": the run's end does not wait for it), said once a session; read again at the next check."""
+        end, sale, unread = "", None, False
+        paid = removed = 0.0
+        held = sum(s.qty for s in b.holders(x.symbol))
+        try:
+            paid, removed = self._merger_rows(x)
+        except Exception:
+            unread = True
+            log.exception("cash merger %s: Alpaca's MA rows unreadable", x.symbol)
+        try:
+            sale = self._unbooked_sale(b, x.symbol)
+        except Exception as e:
+            log.warning("cash merger %s: the broker's fills unreadable (%s)", x.symbol, type(e).__name__)
+            why, end = "the broker's sales could not be read, so the missing shares may have been sold", "record_unread"
+        else:
+            if sale is not None and removed + 1e-9 < held:
+                why = f"the books do not have {sale[0]}, which explains the missing shares"
+                if sale[1] is None:
+                    end, why = "cash_due", f"{why}. The engine books it by itself and could not yet: tried again"
+                elif sale[1] + 1e-9 < held:
+                    why = (f"the books do not have {sale[0]}, which explains at most {sale[1]:g} of the {held:g} "
+                           "missing shares")
+            elif sale is None and not paid > 0 and not removed > 0 and any(
+                    (e.get("run_id"), e.get("symbol"), e.get("kind")) == (b.run_id, x.symbol, x.kind)
+                    for *_, e in self.journal.entries(kinds=("ca_unapplied",))):
+                why, end = "the broker shows no payment for it yet (no MA row): booked when it does", "cash_due"
+                if unread:
+                    why, end = "the broker's payment rows (MA) could not be read: read again", "record_unread"
+            else:
+                return None
+        why = f"{x.symbol} is gone from the broker, but its cash merger at ${float(x.ratio):g} is not booked: {why}"
+        self._say_not_adopted(today, x.kind, x.symbol, "", x.ref, why)
+        return end, why
+
+    def _paid_in_cash(self, b, x, other, today: date, bpos: Mapping, mine: Mapping) -> bool | None:
+        """R18-ENGINE-4: Alpaca's record names a cash merger `x` AND one in shares (`other`) for one stock (PARA, 7 Aug
+        2025: $15 for who asked for cash, else one PSKY a share). Which one it was is read off the venue, never
+        guessed: True when it paid the record's cash (its MA rows, within 1%) and holds no new shares; False when
+        it holds new shares: the merger in shares is looked at instead. None when it shows neither yet, or both: said
+        once a session, nothing is booked and it is read again."""
+        new = float((bpos.get(other.new_symbol) or {}).get("qty") or 0) - float(mine.get(other.new_symbol, 0.0))
+        px = None
+        try:
+            px = self._merger_cash_px(x, float(mine.get(x.symbol, 0.0)))
+        except Exception:
+            log.exception("merger of %s: Alpaca's MA rows unreadable", x.symbol)
+        cash = px is not None and abs(px - float(x.ratio)) <= 0.01 * float(x.ratio)
+        if new > 1e-9 and not cash:
+            return False
+        if cash and not new > 1e-9:
+            return True
+        self._say_not_adopted(today, x.kind, x.symbol, other.new_symbol, x.ref,
+                              f"Alpaca's record names two mergers of {x.symbol}, for ${float(x.ratio):g} in cash "
+                              f"and for shares of {other.new_symbol}, and the broker shows "
+                              f"{'both' if cash else 'neither'}: nothing is booked")
+        return None
+
     def _book_cash_merger(self, b, x, today: date) -> None:
         """#266: Alpaca removed a held position and paid cash for it under a sourced cash-merger record: every
         sleeve of the stock is closed at the cash price (a `fill` sale with no fee, reason `cash_merger`), so the
@@ -1012,30 +1334,7 @@ class CorporateActions:
         qty = sum(s.qty for s in b.holders(x.symbol))
         px = float(x.ratio)
         try:
-            rows = self.broker.activities(self.now() - timedelta(days=10), types=("MA",))
-            paid = removed = 0.0
-            for r in rows:
-                if r.get("symbol") != x.symbol:
-                    continue
-                try:  # QA-Ops on #545: only a finite amount is Alpaca's cash (else the record's rate is used)
-                    amt = payloads.number(r.get("net_amount"), "net_amount")
-                except PayloadError as e:
-                    self._payload_refused(f"alpaca:{r.get('id')}", f"cash merger {x.symbol}: {e}")
-                    paid = 0.0
-                    break
-                paid += amt if amt > 0 else 0.0
-                try:  # the removal row names the shares removed (a negative quantity)
-                    q = float(r.get("qty") or 0.0)
-                except (TypeError, ValueError):
-                    q = 0.0
-                removed += -q if math.isfinite(q) and q < 0 else 0.0
-            # triage 4 (seed 2797266896): Alpaca's cash is for every share it removed, not for the ledger's: a
-            # part booked late (an execution whose activity came after the merger) is priced the same, so the
-            # cash is paid once in all, not once per part
-            if paid > 0 and removed > 1e-9:
-                px = paid / removed
-            elif paid > 0 and qty > 0:
-                px = paid / qty
+            px = self._merger_cash_px(x, qty) or px
         except Exception:
             log.exception("cash merger %s: Alpaca's MA rows unreadable (the record's rate is used)", x.symbol)
         for s in list(b.holders(x.symbol)):
@@ -1064,6 +1363,8 @@ class CorporateActions:
         ledger's #1307 form); an untouched book exactly as before (per share)."""
         held = sorted({sym for (_, sym), sl in b.sleeves.items() if sl.qty > 0})
         known = {e[3]["ref"] for e in self.journal.entries(kinds=("div_accrual",))}  # ever accrued (review B3)
+        booked = {(e.get("run_id"), e.get("symbol"), e.get("ex_date"), e.get("per_share"))
+                  for *_, e in self.journal.entries(kinds=("div_accrual",))}
         for x in self.ex_dividends(today, held) or ():
             if x.ref in known or not b.holders(x.symbol):
                 continue
@@ -1076,10 +1377,17 @@ class CorporateActions:
                 continue
             amount = x.per_share * tq
             by = {k: q / tq for k, q in at_open.items()}  # #1307: the accrual's split, for the payment's difference
+            note, what = None, (b.run_id, x.symbol, x.ex_date, x.per_share)
+            if what in booked:  # R18-ENGINE-3: real (F, 18 Feb 2025) or one listed twice (TDG): never dropped
+                note = (f"Alpaca lists two dividends of ${x.per_share:g} a share for this stock and ex-date, and both "
+                        "are booked. Two can be right (a regular and a special one); if the company paid only one, "
+                        "this one is too much")
+                log.warning("dividend %s: %s", x.ref, note)
+            booked.add(what)
             if at_open == now:
-                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref))
+                self._book_action(b, Action(x.symbol, x.ex_date, "dividend", per_share=x.per_share, ref=x.ref), note)
             else:
-                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref)
+                self._book_dividend_by(b, x.symbol, x.ex_date, round(amount, 6), by, x.ref, note)
             self.journal.append("div_accrual", {"ref": x.ref, "symbol": x.symbol, "ex_date": x.ex_date,
                                                 "pay_date": x.pay_date, "per_share": x.per_share,
                                                 "amount": round(amount, 6), "run_id": b.run_id, "by": by})
@@ -1112,7 +1420,8 @@ class CorporateActions:
                 out[k] = out.get(k, 0.0) - q * v / tw if tw > 0 else out.get(k, 0.0)
         return {k: q for k, q in out.items() if q > 1e-9}
 
-    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str) -> None:
+    def _book_dividend_by(self, b, symbol: str, ex_date: str, amount: float, by: Mapping, ref: str,
+                          note: str | None = None) -> None:
         """#1395: an ex-date dividend booked as an amount in the split `by` (the ledger's `dividend` with `by`), with
         the day's adjustment and the `dividend_booked` event of `_book_action`."""
         if ref in b.booked:
@@ -1124,7 +1433,7 @@ class CorporateActions:
             self.day.adjust += b.dividends_total - div0
         if b.dividends_total != div0:
             self.store.event("dividend_booked", {"symbol": symbol, "ex_date": ex_date, "ref": ref, "ratio": None,
-                                                 "cash": round(b.dividends_total - div0, 4), "note": None},
+                                                 "cash": round(b.dividends_total - div0, 4), "note": note},
                              self._rid())
 
     ACTIVITY_DAYS = 10  # the activities read's window (`_corporate_activities`)
@@ -1145,7 +1454,7 @@ class CorporateActions:
         try:
             rows = self._match_dividend_payments(self._corporate_activities(today))
             self._say_overdue_dividends(today)
-            acts = actions_from_activities([r for r in rows if r.get("activity_type") not in SPLIT_ROW_TYPES],
+            acts = actions_from_activities([r for r in rows if not share_row(r)],
                                            {}, {})
         except Exception as e:
             log.exception("dividend activities unavailable (flat book)")
@@ -1192,13 +1501,24 @@ class CorporateActions:
         """#1593 (audit 6, E46-7): an accrual still unpaid long after its pay date (`dividends.overdue_accruals`)
         is said once, ever (journalled `div_overdue` first): a `dividend_difference` event, paid 0. From then on it
         no longer counts as receivable (`receivable(..., as_of)`), so the reconciliation shows the missing cash; the
-        owner's acceptance of that difference is its write-off. A late payment still matches the accrual."""
+        owner's acceptance of that difference is its write-off. A late payment still matches the accrual.
+
+        R8-ENGINE-1: at a venue that never pays dividends (`dividends.venue_pays`) nothing is missing: the accrual
+        stays in the expected cash and is said once as information (`dividend_unpaid`)."""
+        pays = venue_pays(self.broker)
         entries = self.journal.entries(kinds=("div_accrual", "div_paid", "div_overdue"))
         said = {e[3].get("ref") for e in entries if e[2] == "div_overdue"}
         for acc in overdue_accruals([e for e in entries if e[2] != "div_overdue"], today):
             if acc["ref"] in said:
                 continue
             self.journal.append("div_overdue", {"ref": acc["ref"], "run_id": acc.get("run_id"), "day": str(today)})
+            if not pays:
+                self.store.event("dividend_unpaid", {
+                    "ref": acc["ref"], "symbol": acc.get("symbol"), "ex_date": acc.get("ex_date"),
+                    "accrued": round(float(acc.get("amount") or 0), 2), "pay_date": acc.get("pay_date"),
+                    "note": "the paper account does not pay dividends: this one stays in the run's value and is not "
+                            "in the broker's cash. Nothing to do"}, self._rid())
+                continue
             self.store.event("dividend_difference", {
                 "ref": acc["ref"], "symbol": acc.get("symbol"), "accrued": round(float(acc.get("amount") or 0), 2),
                 "paid": 0.0, "booked": 0.0, "overdue": True, "ex_date": acc.get("ex_date"),
@@ -1217,7 +1537,7 @@ class CorporateActions:
         seen: set[str] = set()  # #1394: a DIV row the read lists twice (one id) is matched or passed on once
         for r in rows:
             aid = f"alpaca:{r.get('id')}"
-            if r.get("activity_type") != "DIV":
+            if r.get("activity_type") != "DIV" or share_row(r):
                 out.append(r)
                 continue
             if aid in paid or aid in seen:
@@ -1296,17 +1616,31 @@ class CorporateActions:
         if not holders or all(abs(x - round(x)) <= 1e-9 for x in exact):
             return a
         total = sum(exact)
-        frac = total - math.floor(total + 1e-9)
         venue = (bpos.get(a.symbol) or {}).get("qty")
-        kept = venue is not None and abs(float(venue) - round(float(venue))) > 1e-9
-        px = None
+        now, after = sum(s.qty for s in holders), sum(b.split_exact(s, on, 0.0) for s in holders)
+        blind = venue is None or abs(float(venue)) <= 1e-9 or abs(float(venue) - now) <= 1e-6
         cil = 0.0
         for row in rows:
-            if row.get("symbol") == a.symbol and row.get("activity_type") in (*SPLIT_ROW_TYPES, "CIL"):
+            if row.get("symbol") == a.symbol and (share_row(row) or row.get("activity_type") == "CIL"):
                 try:
                     cil += max(float(row.get("net_amount") or 0.0), 0.0)
                 except (TypeError, ValueError):
                     continue
+        n = None
+        # R17-QA-2: not when Alpaca paid for the fraction (it was a real one), nor when a sleeve sold more than the
+        # split left it (`total` counts it as none, the sum over all of them as less than none)
+        if not cil > 0 and abs(total - ((now - after) * r + after)) <= 1e-9:
+            n = rounded_split_count(total, now - after, r, None if blind else float(venue))
+        if n is not None:  # the ratio that gives the true count; the journal keeps it, under the same key
+            r = (n - after) / (now - after)
+            a = replace(a, ratio=r)
+            exact = [max(b.split_exact(s, on, r), 0.0) for s in holders]
+            if all(abs(x - round(x)) <= 1e-9 for x in exact):
+                return a
+            total = float(n)
+        frac = total - math.floor(total + 1e-9)
+        kept = venue is not None and abs(float(venue) - round(float(venue))) > 1e-9
+        px = None
         if not cil > 0 and frac > 1e-9 and (venue is None or abs(float(venue)) <= 1e-9):
             # triage 4 (seed 2797267813): the venue no longer holds the stock (a fail-safe sold it before this
             # late booking) and Alpaca paid no cash in lieu: its flat count says nothing about the fraction. The
@@ -1420,7 +1754,7 @@ class CorporateActions:
         self._frac_at = (d.day, now)
         self._sell_split_fractions(b, d.day, bpos)
 
-    def _book_action(self, b, a: Action) -> None:
+    def _book_action(self, b, a: Action, note: str | None = None) -> None:
         if not b.holders(a.symbol):
             return
         if a.kind == "split" and ((a.ref and a.ref in b.booked) or (a.row_ref and a.row_ref in b.booked)):
@@ -1448,4 +1782,4 @@ class CorporateActions:
             self.store.event(f"{a.kind}_booked", {"symbol": a.symbol, "ex_date": a.ex_date, "ref": a.ref,
                                                   "ratio": a.ratio, "cash": round(b.dividends_total - div0, 4),
                                                   "note": "protective orders are re-created by the order manager"
-                                                  if a.kind == "split" else None}, self._rid())
+                                                  if a.kind == "split" else note}, self._rid())

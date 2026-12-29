@@ -2,7 +2,7 @@
 // words come from lib/portfolioview.ts, which the web's page draws too.
 import { View } from "react-native";
 import type { Book } from "@kaibot/shared/book";
-import type { Unfilled } from "@kaibot/shared/engineevents";
+import type { Unfilled } from "@kaibot/shared/unfilled";
 import { type Experiment, experimentTag, findExperiment } from "@kaibot/shared/experiment";
 import { ruleName } from "@kaibot/shared/explain";
 import { day, pct, signedMoney } from "@kaibot/shared/fmt";

@@ -247,13 +247,25 @@ def candidate_scores(c: np.ndarray, ok: np.ndarray, rows: np.ndarray, signal: st
     return out
 
 
-def forward_excess(c: np.ndarray, spy: np.ndarray, rows: np.ndarray, horizon: int) -> np.ndarray:
-    """The next `horizon` sessions' return of each stock minus SPY's, from decision row k (NaN past the data)."""
+def forward_excess(c: np.ndarray, spy: np.ndarray, rows: np.ndarray, horizon: int,
+                   terminal: Mapping[int, tuple[int, float]] | None = None) -> np.ndarray:
+    """The next `horizon` sessions' return of each stock minus SPY's, from decision row k (NaN past the data).
+
+    A stock whose bars stop inside the horizon stays in (engine audit A1-D4: leaving it out made a signal that likes
+    failing companies look kinder than it is). `terminal` (`DailyData.terminal`: column -> (last bar, return), what
+    the engine books): it is closed at its last price x (1 + return) and the rest of the horizon earns nothing. A
+    stock with no price on the horizon's last session and no terminal entry (a halt, a hole) counts at its last
+    price inside the horizon. A stock with no price at the decision has no return."""
     n = c.shape[0]
     out = np.full((len(rows), c.shape[1]), np.nan)
     with np.errstate(invalid="ignore", divide="ignore"):
         for i, k in enumerate(rows):
             e = int(k) + horizon
-            if e < n:
-                out[i] = (c[e] / c[k] - 1) - (spy[e] / spy[k] - 1)
+            if e >= n:
+                continue
+            end = pd.DataFrame(c[int(k):e + 1]).ffill().to_numpy()[-1].copy()
+            for j, (last, ret) in (terminal or {}).items():
+                if int(k) <= last < e:
+                    end[j] = c[last, j] * (1.0 + ret)
+            out[i] = np.where(np.isfinite(c[k]), end / c[k] - 1, np.nan) - (spy[e] / spy[k] - 1)
     return out

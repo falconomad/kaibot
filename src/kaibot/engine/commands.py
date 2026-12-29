@@ -20,6 +20,7 @@ from kaibot.engine.core_common import (
     RUN_AMOUNT_MIN_USD,
     FlattenIncomplete,
     _brief,
+    _clock_ts,
     _et,
     log,
 )
@@ -63,10 +64,23 @@ EXPECTED_RUN = "expected_run"
 # (0111) a new_run names the run it replaces, or NO_RUN: started from a page that showed no main run
 RUN_COMMANDS = ("pause", "resume", "flatten_and_stop", "set_level", "new_run")
 NO_RUN = "none"
+# R1-DATABASE-1: a level change saved while a new run of its profile waits is for that run: it carries that command's
+# `idempotency_key`. It ends with a new run that was not made, and never changes the run that goes on instead.
+AFTER_NEW_RUN = "after_new_run"
+NOT_STARTED = "it was for a new run that was not started: nothing was done"
 # soak of 24 Dec 2026 (seed 16091833): an error on the way (a disk that fails for one write) never closes "Flatten and
 # stop": it stays pending and is carried out again on every pass (its sales are asked for once: `_nothing_to_sell`). Any
 # other command that fails is closed and said; the owner sends it again, and it must never hold a flatten.
 NEVER_GIVEN_UP = ("flatten_and_stop",)
+# Owner's audit of Dec 2026: a command that waited longer than this before the engine first saw it (the Mac was off) is
+# refused, not carried out days later on a book its owner no longer has in mind. 24 hours: a command sent in the evening
+# still works for a Mac started the next day at that hour; anything older is asked again with one press. Counted only
+# until the engine first sees it: a new run that waits over a weekend for the open is not refused for that wait.
+COMMAND_MAX_AGE = timedelta(hours=24)
+TOO_OLD = "too_old"
+# The commands that add risk or change the run. Never refused for their age: `pause` (it only stops buying) and
+# `flatten_and_stop` (what an old one should do is the owner's decision; it is carried out, as before).
+AGING_COMMANDS = ("new_run", "resume", "set_level", ACCEPT_COMMAND)
 
 
 def run_id_of(v) -> int | None:
@@ -80,6 +94,15 @@ def run_id_of(v) -> int | None:
 SPLIT_CREDIT_WAIT_DAYS = 10  # seed 2797242447: how long a booked split's new shares are expected at the paper venue
 
 
+def sent_at(v) -> datetime | None:
+    """When a command row was written (`command.ts`, the database's clock); None when that is missing or unreadable."""
+    try:
+        t = v if isinstance(v, datetime) else datetime.fromisoformat(str(v))
+    except ValueError:
+        return None
+    return t if t.tzinfo else None
+
+
 class Commands:
     # ================= commands =================
     def apply_commands(self) -> None:
@@ -89,10 +112,19 @@ class Commands:
         self._journal_intact()
         seen: set[str] = set()
         held = False  # audit 6, E26-1: an older flatten command still waits in this pass
+        unproved: list[dict] = []  # look too old, but the broker's clock could not confirm it in this pass
+        # these, the level changes that cannot be decided in this pass, and what waits behind either (NO-1, audit loop)
+        waits: list[dict] = []
+        self._venue_now = None  # the broker's clock, read once in this pass (`_too_old`)
+        self._new_run_last = None  # was the last new run closed in this pass made? (`_new_run_missing`)
         for c in self.store.pending_commands():
             self._journal_intact()
             seen.add(str(c.get("id")))
             kind, pl = c["kind"], c.get("payload") or {}
+            refused = self._refusals_unsaved().get(str(c.get("id")))
+            if refused is not None:  # refused before, Supabase did not take it: only the mark is tried again
+                self._reject_command(c, *refused)
+                continue
             try:
                 why = self._command_refusal(kind, pl)
             except Exception as e:  # QA-Ops (#513): a row the check itself cannot read is refused, never applied,
@@ -109,6 +141,39 @@ class Commands:
             if wrong is not None:
                 self._reject_command(c, wrong[1], wrong[0])
                 continue
+            if kind == "set_level" and self._new_run_missing(pl):
+                self._reject_command(c, NOT_STARTED)
+                continue
+            old = self._too_old(c, kind)
+            if old:
+                self._reject_command(c, "it waited more than 24 hours for the engine: nothing was done, send it again "
+                                        "if you still want it", TOO_OLD)
+                continue
+            if old is None:  # neither carried out nor refused: asked again on the next pass
+                if kind != ACCEPT_COMMAND:  # about the account, not the run: it keeps nothing waiting
+                    unproved.append(c)
+                    waits.append(c)
+                continue
+            if waits and kind in ("pause", "flatten_and_stop"):
+                # these never wait for a doubt about an older command, and it must not undo them later
+                for o in list(waits):
+                    if o["kind"] in ("resume", "new_run"):
+                        later = f"a later {kind.replace('_', ' ')} came: nothing was done"
+                        if any(o is u for u in unproved):
+                            self._reject_command(o, "it waited more than 24 hours by this machine's clock, and "
+                                                    + later, TOO_OLD)
+                        else:
+                            self._reject_command(o, f"it waited behind an older command, and {later}")
+                    elif o["kind"] == "set_level" and self._new_run_missing(o.get("payload") or {}):
+                        self._reject_command(o, NOT_STARTED)
+                    else:
+                        continue
+                    waits.remove(o)
+            elif waits and kind != ACCEPT_COMMAND and not (kind == "new_run" and all(
+                    AFTER_NEW_RUN in (w := o.get("payload") or {}) and w[AFTER_NEW_RUN] == c.get("idempotency_key")
+                    for o in waits)):  # the owner's order is kept (never behind a level change that waits for this one)
+                waits.append(c)
+                continue
             rid = self._rid()  # the run it is carried out on (a flatten ends it)
             applied = False
             if held and kind != ACCEPT_COMMAND:
@@ -120,12 +185,21 @@ class Commands:
                 if kind == "new_run":
                     self._cmd_wait(str(c.get("id")), kind, "new run pending: an earlier flatten waits")
                 continue
+            if kind == "set_level" and AFTER_NEW_RUN in pl:
+                missing = self._new_run_missing(pl, read=True)
+                if missing is None:  # neither: asked again on the next pass, and no later command overtakes it
+                    waits.append(c)
+                    continue
+                if missing:
+                    self._reject_command(c, NOT_STARTED)
+                    continue
             try:
                 if kind == "new_run":
                     # close the old run's positions first (multi-day sleeves too, S80); the command waits until
                     # flat, by the checks of "Flatten and stop" (audit 6, E26-1), and behind an older flatten
                     # command that still waits (else that command, applied later, would stop the new run)
                     if self._done_before_restart(c, kind):  # E26-6: the run was made, the mark was not (asked
+                        self._new_run_closed(c, True)
                         continue  # first: the new run's own book is never sold for its own command)
                     if not self._flat_for_command(c, kind):
                         held = True
@@ -154,6 +228,7 @@ class Commands:
                             self._cmd_note[str(c["id"])] = note
                             log.warning("command set_level (id %s) stays pending: %s: %s", c["id"], note,
                                         str(e)[:160])
+                        waits.append(c)
                         continue
                     if self._done_before_restart(c, kind, nxt):  # E26-6: the segment was written, not the mark
                         continue
@@ -180,6 +255,8 @@ class Commands:
                     self.store.mark_applied(c["id"])
                 applied = True
                 self._cmd_done(str(c["id"]))
+                if kind == "new_run":
+                    self._new_run_closed(c, True)
                 self.store.event(f"command_{kind}", pl, self._rid())
             except Exception as e:  # a bad command must never stop the engine (a damaged journal does)
                 self._journal_intact(cause=e)
@@ -189,6 +266,8 @@ class Commands:
                     self._cmd_again(str(c.get("id")), kind, e)
                     continue
                 self._cmd_done(str(c.get("id")))
+                if kind == "new_run":  # made all the same, when only its mark or its event failed
+                    self._new_run_closed(c, self._rid() is not None and self._rid() != rid)
                 self.store.mark_applied(c["id"], {**pl, "error": str(e)[:200]})
                 self._command_failed(c, e)
         self.sell_waiting_flattens(seen)
@@ -309,6 +388,7 @@ class Commands:
     def _cmd_done(self, cid: str) -> None:
         self._cmd_note.pop(cid, None)
         self._cmd_unsaved.discard(cid)
+        self.__dict__.get("_cmd_in_time", set()).discard(cid)
         self._cmd_aged.pop(cid, None)
         self._cmd_kind.pop(cid, None)
         self.__dict__.get("_cmd_record", {}).pop(cid, None)
@@ -655,6 +735,43 @@ class Commands:
             return run_refusal(pl.get("amount_usd"), pl.get("level"), self.policies) or profile_refusal(pl)
         return None
 
+    def _too_old(self, c: dict, kind: str) -> bool | None:
+        """Did this command wait longer than COMMAND_MAX_AGE before the engine first saw it? None: it looks so, but
+        cannot be confirmed now (the command stays pending).
+
+        The row's time is the database's and this machine's clock may be wrong, so a command is too old only when the
+        broker's clock says so too: a fast clock here never refuses a fresh command. The broker is asked only for one
+        that looks too old. Never too old: a row without a readable time, a command seen in time by this process, one
+        that is waiting (`command_waiting`, kept over a restart) or was begun (`command_started`)."""
+        cid = str(c.get("id"))
+        in_time = self.__dict__.setdefault("_cmd_in_time", set())
+        if kind not in AGING_COMMANDS or cid in in_time or cid in self._cmd_waiting:
+            return False
+        sent = sent_at(c.get("ts"))
+        if sent is None or self.now() - sent <= COMMAND_MAX_AGE:
+            in_time.add(cid)
+            return False
+        if self._cmd_began(c):
+            return False
+        if self._venue_now is None:  # once a pass, a failure included: many old commands never add up time-outs
+            self._venue_now = (None,)
+            try:
+                self._venue_now = (_clock_ts(self.broker.clock().get("timestamp")),)
+            except Exception as e:
+                self._journal_intact(cause=e)
+                log.warning("command %s: the broker's clock could not be read (%s)", kind, str(e)[:160])
+        venue, = self._venue_now
+        if venue is None:
+            note = "it looks more than 24 hours old, and the broker's clock cannot confirm it: tried again"
+            if self._cmd_note.get(cid) != note:  # once per change, not every 10 s
+                self._cmd_note[cid] = note
+                log.warning("command %s (id %s) stays pending: %s", kind, cid, note)
+            return None
+        if venue - sent <= COMMAND_MAX_AGE:
+            in_time.add(cid)
+            return False
+        return True
+
     def _wrong_run(self, kind, pl: Mapping) -> tuple[str, str] | None:
         """#1984: (code, words) when this command names a run (`expected_run`) that is not the current one, else None.
         Without the key: never (a page from before 0110). For resume and the level change a null or unreadable id is
@@ -706,21 +823,75 @@ class Commands:
             return None
         return bool(rows) and rows[0].get("status") in ("ended", "stopped")
 
+    def _new_run_closed(self, c: Mapping, made: bool) -> None:
+        """R1-DATABASE-1: a `new_run` command was closed now, with its run made or not. Kept for the process by the
+        command's key: the row in Supabase may not say so yet."""
+        self._new_run_last = made
+        self.__dict__.setdefault("_new_runs_made", {})[str(c.get("idempotency_key"))] = made
+
+    def _new_run_missing(self, pl: Mapping, read: bool = False) -> bool | None:
+        """R1-DATABASE-1: was this level change for a new run that was not made (refused, failed, or unknown)?
+
+        With AFTER_NEW_RUN: that command, as closed by this process, else (`read`) by its row. None: not known yet
+        (the row cannot be read, or does not show the end this engine gave it before a restart): it stays pending.
+        Without it (a database before that key) and with no EXPECTED_RUN: the last new run closed in this pass
+        decides, as kb_profile_save names no run exactly when the change is for a waiting new run."""
+        if AFTER_NEW_RUN not in pl:
+            return EXPECTED_RUN not in pl and self._new_run_last is False
+        key = pl[AFTER_NEW_RUN]
+        made = self.__dict__.get("_new_runs_made", {}).get(str(key))
+        if made is not None or not read:
+            return made is False
+        if not isinstance(key, str) or not key:
+            return True
+        try:
+            rows = self.store.select("command", {"idempotency_key": f"eq.{key}", "kind": "eq.new_run"})
+        except Exception as e:
+            self._journal_intact(cause=e)
+            log.warning("command set_level stays pending: its new run could not be read (%s)", str(e)[:160])
+            return None
+        if not rows:
+            return True
+        if rows[0].get("applied_at") is None:
+            return None
+        end = rows[0].get("payload")
+        return not isinstance(end, Mapping) or "refused" in end or "error" in end
+
+    def _refusals_unsaved(self) -> dict[str, tuple[str, str]]:
+        """id -> (why, code) of the refused commands whose mark could not be written. Such a row is still pending; what
+        refused it may look different on the next pass, and by then a later command (a pause) was carried out: a refused
+        command is never applied. From the journal once a process, so that a restart keeps it."""
+        if "_cmd_refused" not in self.__dict__:
+            self._cmd_refused = {str(b.get("id")): (str(b.get("why")), str(b.get("code"))) for _s, _t, _k, b
+                                 in self.journal.entries(kinds=("command_refused",))}
+        return self._cmd_refused
+
     def _reject_command(self, c: dict, why: str, code: str = "other") -> None:
         """A refused command: marked applied with the reason (it is never looked at again) and one
         `command_rejected` event. The event's type never carries the row's own kind. `code` (#1984): the reason's
         name for the page (`kb_command_result`); a block a waiting command had put on buys ends with it."""
         kind, pl = c.get("kind"), c.get("payload")
         log.error("command %r (id %s) rejected: %s", kind, c.get("id"), why)
+        if kind == "new_run":
+            self._new_run_closed(c, False)
         try:
             run = {} if code == "other" else {"current_run": self._rid()}
-            self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
-                                              "refused": code, **run})
+            try:
+                self.store.mark_applied(c["id"], {**(pl if isinstance(pl, Mapping) else {}), "error": why[:200],
+                                                  "refused": code, **run})
+            except Exception:
+                unsaved, cid = self._refusals_unsaved(), str(c.get("id"))
+                if cid not in unsaved:
+                    unsaved[cid] = (why, code)  # first: a disk that fails now does not lift it
+                    self.journal.append("command_refused", {"id": cid, "kind": str(kind)[:40], "why": why[:200],
+                                                            "code": code, "ts": self.now().isoformat()})
+                raise
             self._cmd_done(str(c.get("id")))
             self.store.event("command_rejected", {
                 "command_id": c.get("id"), "kind": str(kind)[:40], "reason": why, "payload": _brief(pl),
-                **({"code": code, EXPECTED_RUN: _brief(pl.get(EXPECTED_RUN)) if run_id_of(pl.get(EXPECTED_RUN)) is None
-                    else run_id_of(pl.get(EXPECTED_RUN)), **run} if run else {})}, self._rid())
+                **({"code": code, **run} if run else {}),
+                **({EXPECTED_RUN: _brief(pl[EXPECTED_RUN]) if run_id_of(pl[EXPECTED_RUN]) is None
+                    else run_id_of(pl[EXPECTED_RUN])} if run and EXPECTED_RUN in pl else {})}, self._rid())
         except Exception:  # a bad command must never stop the engine
             log.exception("command %r: the rejection could not be recorded", kind)
 

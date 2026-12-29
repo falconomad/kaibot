@@ -126,7 +126,7 @@ def test_nothing_else_changes_orders_the_close_and_the_book_line(tmp_path, monke
 
     def run(tmp, off):
         if off:
-            monkeypatch.setattr(core.Engine, "_md_minute", lambda self: None)
+            monkeypatch.setattr(core.Engine, "_md_minute", lambda self, now=None: None)
         a = Account(tmp)
         a.day1()
         a.ticks(a.open2, 0, 390)

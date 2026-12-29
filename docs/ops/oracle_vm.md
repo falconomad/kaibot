@@ -2,7 +2,9 @@
 
 Decision (10 Nov 2026): the engine runs on Oracle's Always Free tier (€0). Trade-off: Oracle may reclaim
 Always Free instances it considers idle, so the watchdog, broker-held stops and the Supabase `pg_cron`
-dead-man flatten (tech design v2 §3) must be in place before paper trading starts.
+dead-man flatten (tech design v2 §3) must be in place before paper trading starts. **What is true today:** the rule
+that trades has no stop at the broker, and the dead-man sells only intraday shares, so a reclaimed VM leaves the held
+shares to the market until an engine runs again ([failsafe.md](failsafe.md)).
 
 ## 1. Create the account (you)
 - Sign up at https://signup.cloud.oracle.com. Oracle asks for a card to verify identity; Always Free resources

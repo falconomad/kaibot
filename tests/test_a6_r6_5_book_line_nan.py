@@ -32,7 +32,7 @@ def test_r6_5_a_nan_reading_does_not_clear_a_journalled_breach(tmp_path, monkeyp
     assert len(_kinds(a.eng, "md_book_breach")) == 1
     nan = (math.nan, [])
     monkeypatch.setattr(a.eng, "_book_pnl_checked", lambda at_mark=(): nan)
-    monkeypatch.setattr(a.eng, "_book_pnl", lambda live=True: math.nan)
+    monkeypatch.setattr(a.eng, "_book_pnl", lambda live=True, now=None: math.nan)
     a.ticks(a.open1, 41, 42)
     assert not _kinds(a.eng, "md_book_breach_clear")  # before: cleared, the fall started over
     assert any("not a number" in e["why"] for e in _events(a, "multi_day_book_unchecked"))

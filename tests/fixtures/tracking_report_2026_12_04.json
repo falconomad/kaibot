@@ -1,0 +1,152 @@
+{
+ "rule": "trend_momentum",
+ "run": {
+  "id": 1283812969414991,
+  "label": "Paper \u00b7 Hunter \u00b7 $95,000",
+  "level": "aggressive",
+  "amount_usd": 95000.0,
+  "started_on": "2026-11-16",
+  "status": "running"
+ },
+ "as_of": "2026-12-04",
+ "breaks": [
+  "2026-12-01"
+ ],
+ "segments": [
+  {
+   "first": "2026-11-16",
+   "last": "2026-11-30",
+   "universe": "the 288 plain keys (before #817)",
+   "tracking": {
+    "sessions": 10,
+    "missing_in_replay": [],
+    "daily_bp": [
+     0.0,
+     0.0,
+     1.07,
+     121.89,
+     43.01,
+     -61.7,
+     -148.84,
+     -5.11,
+     -27.81,
+     16.67
+    ],
+    "dates": [
+     "2026-11-16",
+     "2026-11-17",
+     "2026-11-18",
+     "2026-11-19",
+     "2026-11-20",
+     "2026-11-23",
+     "2026-11-24",
+     "2026-11-25",
+     "2026-11-27",
+     "2026-11-30"
+    ],
+    "rolling_bp": [
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null,
+     null
+    ],
+    "mean_abs_bp": 42.61037260574337,
+    "cumulative_bp": -60.8053376294272,
+    "longest_breach": 0,
+    "stop_rule_2_fired": false,
+    "judged": false,
+    "live_return": 0.0020201052631583227,
+    "replay_return": 0.007817728325414164
+   }
+  },
+  {
+   "first": "2026-12-01",
+   "last": "2026-12-04",
+   "universe": "every point-in-time member",
+   "tracking": {
+    "sessions": 3,
+    "missing_in_replay": [],
+    "daily_bp": [
+     44.85,
+     81.44,
+     -86.08
+    ],
+    "dates": [
+     "2026-12-01",
+     "2026-12-03",
+     "2026-12-04"
+    ],
+    "rolling_bp": [
+     null,
+     null,
+     null
+    ],
+    "mean_abs_bp": 70.79139369984789,
+    "cumulative_bp": 40.212164697355945,
+    "longest_breach": 0,
+    "stop_rule_2_fired": false,
+    "judged": false,
+    "live_return": 0.006155880263354341,
+    "replay_return": 0.002077509243415987
+   }
+  }
+ ],
+ "targets": [
+  {
+   "session": "2026-11-17",
+   "same": false,
+   "names_live": 46,
+   "names_replay": 48,
+   "only_live": [],
+   "only_replay": [
+    "MAR",
+    "TSLA"
+   ]
+  },
+  {
+   "session": "2026-11-24",
+   "same": false,
+   "names_live": 6,
+   "names_replay": 25,
+   "only_live": [],
+   "only_replay": [
+    "A",
+    "BDX",
+    "CME",
+    "COP",
+    "CVX",
+    "DHR",
+    "DIS",
+    "GILD",
+    "HCA",
+    "IQV",
+    "ISRG",
+    "KDP",
+    "KR",
+    "MA",
+    "MCK",
+    "MDT",
+    "REGN",
+    "ULTA",
+    "V"
+   ]
+  },
+  {
+   "session": "2026-12-01",
+   "same": false,
+   "names_live": 47,
+   "names_replay": 48,
+   "only_live": [],
+   "only_replay": [
+    "DG"
+   ]
+  }
+ ],
+ "notes": []
+}

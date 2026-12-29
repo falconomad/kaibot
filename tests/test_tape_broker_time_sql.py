@@ -81,9 +81,9 @@ def test_0056_is_additive_and_keeps_the_grants():
 
 
 def test_the_page_lists_every_event_type_0056_serves():
-    """The six event types are the ones Activity turns into rows (lib/engineevents.ts, lib/corpactions.ts)."""
+    """The six event types are the ones Activity turns into rows (lib/engineevents.ts, unfilled.ts, corpactions.ts)."""
     types = re.findall(r"'(\w+)'", M56.read_text().split("and e.type in (")[1].split(")")[0])
-    web = (WEB / "lib" / "corpactions.ts").read_text() + (WEB / "lib" / "engineevents.ts").read_text()
+    web = "".join((WEB / "lib" / f"{f}.ts").read_text() for f in ("corpactions", "engineevents", "unfilled"))
     assert len(types) == 6
     for t in types:
         assert f'"{t}"' in web, t

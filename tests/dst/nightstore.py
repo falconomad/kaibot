@@ -361,10 +361,10 @@ class Nights:
 
     def entry_checks(self):
         from kaibot.common import switches
-        from kaibot.ingest.entry_checks import DailyEntryChecks
+        from kaibot.engine.bar_doubts import BuyChecks  # as engine/__main__.daily_entry_checks
 
-        return DailyEntryChecks(self.store, frozenset(switches.value("KAIBOT_DAILY_CHECKS_BLOCK", {})),
-                                changes=self.files.changes, universe_file=self.files.universe)
+        return BuyChecks(self.store, frozenset(switches.value("KAIBOT_DAILY_CHECKS_BLOCK", {})),
+                         changes=self.files.changes, universe_file=self.files.universe)
 
     def guard(self):
         from kaibot.engine.corp_guard import CorporateActionGuard

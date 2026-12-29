@@ -6,7 +6,7 @@
 #   ./scripts/install_service.sh --only collect-alt     (re)install com.kaibot.collect-alt alone, and only when its
 #                    plist is missing, differs or is not loaded; the engine and the daily job are not touched. The
 #                    daily job runs it every night, so the watch arrives with a release and nobody installs it by hand
-# com.kaibot.engine  starts at login and every weekday at 15:00 (Mac time); the engine itself waits for the
+# com.kaibot.engine  starts at login and every weekday at 13:00 (Mac time); the engine itself waits for the
 #                    broker's session. Restarted about a minute after a crash. Keeps the Mac awake (caffeinate).
 # com.kaibot.daily   03:15 Tuesday-Saturday: rotate logs, back up local files, refresh the daily bar store; again
 #                    at 07:45 (a catch-up: only the refresh, which skips what it has). Mac time (Europe/Berlin):

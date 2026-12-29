@@ -4,9 +4,11 @@ sends goes through it, whatever created it; it never decides what to trade, only
 One record per logical order, keyed by its client order id (deterministic: `client_order_id`). Its state is a
 pure fold over the local journal (engine/journal.py), so a restart rebuilds it exactly:
 
-    om_intent  {coid, strategy, symbol, side, qty, type, tif, limit, stop, purpose, session, meta}  BEFORE the call
+    om_intent  {coid, strategy, symbol, side, qty, type, tif, limit, stop, purpose, session, meta, run_id}  BEFORE
+               the call
     om_terms   {coid, qty?, stop?, limit?}                       the new terms of a replace the venue accepted
     om_state   {coid, state, order_id?, venue?, cum?, avg?, reason?, ids?, client_id?}              every transition
+               (the first one after a submit also: sent, answered; measurements, not folded)
     om_fill    {coid, activity, strategy, symbol, side, qty, px, fees, ts}  a fill read from the account activities
                (or the ledger's own `fill` entry with the same fields plus run_id, when the manager books the ledger)
 
@@ -62,7 +64,7 @@ import contextlib
 import logging
 import math
 import re
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
@@ -200,6 +202,8 @@ class OrderRecord:
     expires_at: str | None = None
     client_ids: list[str] = field(default_factory=list)  # the client ids replaces gave it, oldest first (#197)
     waived: float = 0.0  # #529: filled shares the owner accepted without a booking (no longer "unbooked")
+    run_id: int | None = None  # the run that sent it, whole (the client id cuts it); None: journalled before this
+    refused: str | None = None  # R7-ORDER-1: the venue's last refusal of an order whose first call had no answer
 
     @property
     def open(self) -> bool:
@@ -234,12 +238,13 @@ class Fill:
     run_id: int | None = None  # audit 6, E16-6: the run whose order this is (`run_of`), the ledger's book for it
 
 
+RUN_TAG_MAX = 12
 _RUN_TAG = re.compile(r"kb([A-Za-z0-9_.]*)-")
 
 
 def run_tag(run) -> str:
     """The run's part of its client order ids (`client_order_id`: at most 12 characters of the run id)."""
-    return re.sub(r"[^A-Za-z0-9_.]", "", str(run))[:12]
+    return re.sub(r"[^A-Za-z0-9_.]", "", str(run))[:RUN_TAG_MAX]
 
 
 def run_of(coid: str | None) -> str | None:
@@ -281,6 +286,9 @@ class OrderManager:
         self.settling: dict[str, OrderRecord] = {}
         self.owner_booked: set[str] = set()  # #529: coids whose missing fill the owner booked from the order's view
         self.last_fill: datetime | None = None
+        # R19-ENGINE-3: for the next read of the fills only: a stock whose sale the books may have missed -> since when
+        # the run holds it (`_missed_sales`)
+        self.look: Mapping[str, datetime] = {}
         # #491: coid -> this process's last cancel request and how many it made (not folded)
         self.cancel_asked: dict[str, tuple[datetime, int]] = {}
         self.errors: list[tuple[str, str]] = []  # (coid, what failed) of the last calls, for the caller's events
@@ -291,6 +299,9 @@ class OrderManager:
         # every sleeve it books, the sleeves journalled so far). A kill between two sleeves' entries leaves the rest
         # here, and `finish_failsafe_sales` books it (folded)
         self.failsafe_sales: dict[str, tuple[dict, list[tuple[str, float]], set[str]]] = {}
+        # audit A2, E2 (a measurement, not folded): coid -> when the call to the venue began and ended, written with
+        # the order's next state
+        self._timed: dict[str, dict] = {}
         for _, _t, kind, body in journal.entries(kinds=OM_KINDS):
             self._fold(kind, body)
 
@@ -319,7 +330,7 @@ class OrderManager:
                 self.live.pop(r.coid, None)
             else:  # #535: a lost order adopted while the venue still works it is managed again
                 self.live[r.coid] = r
-            for k in ("venue", "reason", "expires_at", "last_miss"):
+            for k in ("venue", "reason", "expires_at", "last_miss", "refused"):
                 if k in b:
                     setattr(r, k, b[k])
             if r.state is St.REJECTED and str(r.reason or "").startswith("lost"):
@@ -399,7 +410,22 @@ class OrderManager:
         self._fold(kind, body)
 
     def _state(self, r: OrderRecord, state: St, **kw) -> None:
-        self._append("om_state", {"coid": r.coid, "state": str(state), **kw})
+        self._append("om_state", {"coid": r.coid, "state": str(state), **kw, **self._timed.pop(r.coid, {})})
+
+    def _stamp(self) -> str | None:
+        """The clock for a measurement: never raises (an order may just have reached the venue)."""
+        try:
+            return self.now().isoformat()
+        except Exception:
+            return None
+
+    def _call(self, r: OrderRecord, req: OrderRequest) -> dict:
+        """One submit to the venue, timed (`sent`, `answered` of the next `om_state`; audit A2, E2)."""
+        sent = self._stamp()
+        try:
+            return order_path.submit(self.broker, req, gate=self.gate)
+        finally:
+            self._timed[r.coid] = {"sent": sent, "answered": self._stamp()}
 
     # ---------------------------------------------------------------- reads
     def get(self, coid: str) -> OrderRecord | None:
@@ -517,10 +543,11 @@ class OrderManager:
             "coid": coid, "strategy": strategy, "symbol": req.symbol, "side": req.side, "qty": req.qty,
             "type": req.type, "tif": req.time_in_force, "limit": req.limit_price, "stop": req.stop_price,
             "order_class": req.order_class, "take_profit": req.take_profit, "stop_loss": req.stop_loss,
-            "purpose": purpose, "session": session, "meta": dict(meta or {}), "created": self.now().isoformat()})
+            "purpose": purpose, "session": session, "meta": dict(meta or {}), "created": self.now().isoformat(),
+            "run_id": self._own_run(coid)})
         r = self.orders[coid]
         try:
-            o = order_path.submit(self.broker, req, gate=self.gate)
+            o = self._call(r, req)
         except BrokerError as e:
             kind = refusal(e)
             if kind in ("refused", "final"):
@@ -534,7 +561,7 @@ class OrderManager:
             elif kind == "not_taken":  # audit 4, E-4: 401 (or the front end's 403): the venue made no order
                 self._state(r, St.REJECTED, reason=f"{e.status}: {NOT_TAKEN_AUTH}: {_reason(e)}")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:  # anything else: the order may be at the venue
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -564,13 +591,17 @@ class OrderManager:
         if terms:
             self._append("om_terms", {"coid": r.coid, **terms})
         try:
-            o = order_path.submit(self.broker, r.request(), gate=self.gate)
+            o = self._call(r, r.request())
         except BrokerError as e:
             kind = refusal(e)
-            if kind in ("refused", "final"):
+            if kind == "final":
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-                if kind == "final":
-                    self.refusals[r.coid] = str(r.reason)
+                self.refusals[r.coid] = str(r.reason)
+            elif kind == "refused":  # R6-ORDER-1, R7-ORDER-1: the venue's 403 (the first call may be what holds the
+                # cash or the shares), the fence's or the gate's (nothing left this process): none says anything of
+                # the first call. Still lost: never a new client id beside it, and it blocks no other order. The
+                # venue's own words are kept (`refused`: the evening's alarm, live_daily._refused_sales)
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}", refused=_said_no(e))
             elif kind == "not_taken" and isinstance(e, NotSent):  # #1561: nothing left this process
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_SENT} on the resend")
             elif kind == "not_taken" and e.status == 429:  # the rate limit took nothing: the venue's word that it
@@ -579,7 +610,7 @@ class OrderManager:
             elif kind == "not_taken":  # audit 4, E-4: nor did a 401; it stays in the lost chain (its own id again)
                 self._state(r, St.REJECTED, reason=f"lost: {e.status}: {NOT_TAKEN_AUTH} on the resend")
             else:  # no answer, 5xx, or "client order id must be unique" without the order read back
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -611,13 +642,16 @@ class OrderManager:
             return r
         self._state(r, St.INTENT, reason="resent: the intent of a process that died, never answered")
         try:
-            o = order_path.submit(self.broker, r.request(), gate=self.gate)
+            o = self._call(r, r.request())
         except BrokerError as e:
-            if refusal(e) in ("refused", "final"):  # audit 4, E-4: the request itself is refused (as it was then)
+            if refusal(e) == "final":  # audit 4, E-4: the request itself is refused (as it was then)
                 self._state(r, St.REJECTED, reason=f"{e.status}: {_reason(e)}")
-            else:  # no answer, 5xx, a 429 or a 401 (they say nothing of the dead process's own call), or "client
+            elif isinstance(e, order_path.NotAllowed):  # R7-ORDER-1: the gate stopped the repeat, not the first call:
+                self._state(r, St.REJECTED, reason=f"lost: {e.status}: {_reason(e)}")  # its own id again, later
+            else:  # no answer, 5xx, a 429, a 401 or a 403 (R6-ORDER-1: the first order may hold the cash or the
+                # shares; the lease's fence: they say nothing of the dead process's own call), or "client
                 # order id must be unique" without the order read back
-                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}")
+                self._state(r, St.UNKNOWN, reason=f"{e.status}: {_reason(e)}", refused=_said_no(e))
             return r
         except Exception as e:  # anything else: the order may be at the venue
             self._state(r, St.UNKNOWN, reason=f"{type(e).__name__}: {str(e)[:160]}")
@@ -640,7 +674,7 @@ class OrderManager:
             "type": o.get("type") or "stop", "tif": o.get("time_in_force") or "gtc",
             "limit": _num(o.get("limit_price")), "stop": _num(o.get("stop_price")), "purpose": purpose,
             "session": session, "meta": {**(meta or {}), "adopted": True},
-            "created": o.get("created_at") or self.now().isoformat()})
+            "created": o.get("created_at") or self.now().isoformat(), "run_id": self._own_run(coid)})
         r = self.orders[coid]
         self._adopt(r, o)
         return r
@@ -737,9 +771,13 @@ class OrderManager:
 
     def watching(self) -> bool:
         """#535: an order called lost is still under watch (LOST_WATCH): its fills must still be read."""
+        return bool(self._watched())
+
+    def _watched(self) -> list[OrderRecord]:
+        """#535: the orders called lost that are still under watch."""
         now = self.now()
-        return any((r := self.orders.get(c)) is not None and r.created and now - _ts(r.created) <= LOST_WATCH
-                   for c in self.lost)
+        return [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.created
+                and now - _ts(r.created) <= LOST_WATCH]
 
     def lost_today(self, symbol: str, strategy: str, side: str, now: datetime) -> OrderRecord | None:
         """Soak of 30 Nov 2026 (run 46401219740, seed 797035261): the sleeve's order on `side` called lost whose New
@@ -766,9 +804,7 @@ class OrderManager:
         oid = str(a.get("order_id") or "")
         if not oid or not self.lost or oid in self.named:
             return None
-        now = self.now()
-        watched = [r for c in sorted(self.lost) if (r := self.orders.get(c)) is not None and r.symbol == a.get("symbol")
-                   and r.side == a.get("side") and r.created and now - _ts(r.created) <= LOST_WATCH]
+        watched = [r for r in self._watched() if r.symbol == a.get("symbol") and r.side == a.get("side")]
         if not watched:
             return None
         try:
@@ -798,7 +834,9 @@ class OrderManager:
                 if r.state is St.PENDING_CANCEL and self._gone_from_open(r, e):
                     return  # #926: the open orders, the activities and the position confirmed it instead
                 self.errors.append((r.coid, f"poll: {e.status}: {_reason(e)}"))
-                return
+                o = self._flatten_by_client_id(r)
+                if o is None:
+                    return
         if o is None:
             self._miss(r)
             return
@@ -821,6 +859,23 @@ class OrderManager:
             return
         self.cancel_asked.pop(r.coid, None)
         self._adopt(r, o)
+
+    def _flatten_by_client_id(self, r: OrderRecord) -> dict | None:
+        """Nightly soak 29 Dec (seed 956698356): the venue's own view of a flatten's sale by its client id, asked when
+        the read by its order id failed. "Flatten and stop" sold 8 of 11 shares, the engine was down until the next
+        morning, the venue had expired the rest, and with only `GET /v2/orders/{id}` down the old sale stayed open: the
+        last 3 shares were not sold all session. The same order from the venue's other read, never a conclusion from
+        what is missing elsewhere (fills and positions can both be late). None (it waits, as before) when that read
+        fails too, finds nothing or names another order. Only a flatten's sale: other orders keep the unread-order
+        rules (`LiveDaily._check_unread`)."""
+        if r.purpose != "flatten" or not r.order_id:
+            return None
+        try:
+            o = self.broker.order_by_client_id(r.coid)
+        except BrokerError as x:
+            log.warning("%s: the read by its client id failed too (%s)", r.coid, x.status)
+            return None
+        return o if isinstance(o, dict) and str(o.get("id") or "") == r.order_id else None
 
     def _gone_from_open(self, r: OrderRecord, e: BrokerError) -> bool:
         """#926: the single-order read failed for an order whose cancel was asked. Before, the cancel waited for that
@@ -872,8 +927,8 @@ class OrderManager:
                                        "position qty")
                 late = sum((x.cum - x.booked) * (1 if x.side == "buy" else -1) for x in self.orders.values()
                            if x.symbol == r.symbol and x is not r and x.cum > x.booked + 1e-9)
-                # this order's own fills the ledger has not booked yet
-                late += max(filled - r.booked, 0.0) * (1 if r.side == "buy" else -1)
+                # this order's own fills the ledger has not booked yet, by the activities or by its last view (`cum`)
+                late += max(max(filled, r.cum) - r.booked, 0.0) * (1 if r.side == "buy" else -1)
                 off = have - float(want) - late  # soak 24 Dec (seed 74969467): a buy's fill can be late as well
                 if off < -1e-9 if r.side == "sell" else off > 1e-9:
                     log.warning("%s: not among the open orders, but the venue holds %g %s and the ledger %g: its "
@@ -927,7 +982,7 @@ class OrderManager:
                 self.errors.append((r.coid, f"not lost: {why}"[:200]))
             else:  # soak 30 Nov (seed 797035261): after a submit without an answer the call was made: say so
                 self._state(r, St.REJECTED, reason=LOST_UNANSWERED if r.state is St.UNKNOWN else LOST, misses=misses,
-                            last_miss=now.isoformat())
+                            last_miss=now.isoformat(), refused=r.refused)
         else:
             self._state(r, r.state, misses=misses, last_miss=now.isoformat())
 
@@ -1009,26 +1064,83 @@ class OrderManager:
                 self._poll(r)
         return fills
 
+    def _own_run(self, coid: str) -> int | None:
+        """This manager's run for the order's `om_intent`; None when the client id names another run."""
+        return self.run_id if run_of(coid) in (None, run_tag(self.run_id)) else None
+
     def fill_run(self, r: OrderRecord) -> int | None:
-        """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run a fill of `r` is booked to: the run its client id names
-        (an order an ended run sent is that run's, also when its activity comes after a new run began; the run is
-        found by its `run` entry in the journal), else this manager's run. None for a manager without a run
-        (research: `om_fill`)."""
+        """Audit 6, E16-6 (#1590) / E26-1 (#1533): the run a fill of `r` is booked to: the run that sent the order,
+        also when its activity comes after a new run began. It is the run its `om_intent` names. An order journalled
+        before that says it only in its client id, which keeps 12 of a live run id's 16 digits, so runs of one
+        journal share them: then it is the run whose `run` entry stood last before the order's. Else this manager's
+        run. None for a manager without a run (research: `om_fill`)."""
         if self.run_id is None:
             return None
+        if r.run_id is not None:
+            return r.run_id
         tag = run_of(r.coid)
-        if tag is None or tag == run_tag(self.run_id):
+        if tag is None or (tag == run_tag(self.run_id) and len(tag) < RUN_TAG_MAX):  # not cut: the run itself
             return self.run_id
+        found, sent = [], False
         try:
-            runs = [b.get("run_id") for _, _, _, b in self.journal.entries(kinds=("run",))]
+            for _, _, kind, b in self.journal.entries(kinds=("run", "om_intent")):
+                if kind == "om_intent":
+                    sent = sent or b.get("coid") == r.coid
+                elif b.get("run_id") is not None and run_tag(b["run_id"]) == tag and not (sent and found):
+                    found.append(b["run_id"])
         except Exception:  # a journal that cannot list its runs: as before, this manager's run
             return self.run_id
-        found = [x for x in runs if x is not None and run_tag(x) == tag]
         if found:
             return found[-1]
-        return int(tag) if tag.isdigit() and len(tag) < 12 else self.run_id  # an id not cut: the run itself
+        return int(tag) if tag.isdigit() and len(tag) < RUN_TAG_MAX else self.run_id  # an id not cut: the run itself
+
+    def _missed_sales(self, look: Mapping[str, datetime], before: datetime) -> list[dict]:
+        """R19-ENGINE-3: the sales `read_fills` no longer asks for, because Alpaca listed them later than FILL_LOOKBACK
+        after a newer fill was booked. Only sales of the stocks in `look` since the run holds them, on orders this
+        manager does not know (its own late fills have `settling`): no other old fill comes back. A read of its own, so
+        one that fails (years of fills are refused as truncated) costs the usual read nothing."""
+        if not look or min(look.values()) >= before:
+            return []
+        try:
+            rows = self.broker.activities(min(look.values()), types=("FILL",))
+        except BrokerError as e:
+            self.errors.append(("", f"activities since {min(look.values())}: {e.status}: {_reason(e)}"))
+            return []
+        return [a for a in (rows if isinstance(rows, list) else ()) if isinstance(a, dict)
+                and str(a.get("side")).startswith("sell") and a.get("symbol") in look
+                and str(a.get("order_id")) not in self.by_id
+                and (t := _ts_or_none(a.get("transaction_time"))) is not None and look[a["symbol"]] <= t < before]
+
+    def _late_lost(self, before: datetime) -> list[dict]:
+        """Soak of 28 Dec 2026 (seed 913289748): the fills of an order called lost that `read_fills` no longer asks
+        for, because the venue listed them after a newer fill was booked (a day late, there): they were never read and
+        the shares stayed unbooked. Only while the order is under watch, and only fills `_claim` proves to be of a
+        watched order (its client order id): no other old fill comes back. A read of its own, as `_missed_sales` has:
+        the usual read, and what it does with every other fill, stays as it is, also when this one fails."""
+        lost = self._watched()
+        if not lost or (after := min(_ts(r.created) for r in lost) - FILL_LOOKBACK) >= before:
+            return []
+        try:
+            rows = self.broker.activities(after, types=("FILL",))
+        except BrokerError as e:  # tried again at the next read; not in `errors`: the usual read was answered
+            log.warning("fills of orders called lost, since %s: %s: %s", after, e.status, _reason(e))
+            return []
+        want, out = {(r.symbol, r.side) for r in lost}, []
+        for a in rows if isinstance(rows, list) else ():
+            if not isinstance(a, dict) or (a.get("symbol"), a.get("side")) not in want \
+                    or str(a.get("id")) in self.seen or str(a.get("id")) in self.foreign \
+                    or (t := _ts_or_none(a.get("transaction_time"))) is None or t >= before:
+                continue
+            try:
+                payloads.fill(a)
+            except PayloadError:
+                continue  # as the usual read, which never sees it
+            if str(a.get("order_id")) in self.by_id or self._claim(a) is not None:
+                out.append(a)
+        return out
 
     def read_fills(self) -> list[Fill]:
+        look, self.look = self.look, {}
         after = self._fills_from() if self.last_fill is None else self.last_fill - FILL_LOOKBACK
         # QA-Ops on #545: a refused fill (kept in `foreign`) may carry a time that cannot be read: it is left out of
         # the window instead of raising on every read (which froze the booking of every later fill)
@@ -1048,6 +1160,10 @@ class OrderManager:
         if not isinstance(rows, list):  # #545: an answer that is not a list of activities: nothing is read
             self.errors.append(("", f"activities: not a list ({type(rows).__name__})"))
             return []
+        if look and after is not None:
+            rows = self._missed_sales(look, after) + rows
+        if after is not None:
+            rows = self._late_lost(after) + rows
         for a in rows:
             if not isinstance(a, dict):  # #545: cannot even be named: counted, nothing booked
                 self._refused(f"activity:{len(self.invalid)}", f"an activity is not an object: {a!r}"[:200],
@@ -1281,6 +1397,16 @@ def refusal(e: BrokerError) -> str:
     if e.status in FINAL_REFUSALS:
         return "final"
     return "unknown"
+
+
+def _said_no(e: BrokerError) -> str | None:
+    """R7-ORDER-1: the venue's own refusal (status and words) in the error of an order that may be there from an
+    earlier call, else None: no answer, a rate limit, a refused sign-in, the lease's fence, the trading gate."""
+    e = e.repeat or e
+    if refusal(e) not in ("refused", "final") or isinstance(e, order_path.NotAllowed) \
+            or str(e.body or "").startswith("fenced:"):
+        return None
+    return f"{e.status}: {_reason(e)}"
 
 
 def _reason(e: BrokerError) -> str:

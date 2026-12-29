@@ -78,6 +78,18 @@ GONE = {  # (migration, function): (code lines of the newest earlier body that i
     ("0136", "kaibot.notify_order_text"): (2, "a fill that names no run"),
     # the line is back behind the sentence for a weak market (R50-WEB-1)
     ("0137", "kaibot.limit_words"): (1, "a week without buys because the market is weak"),
+    # the line is back with the day's plan asked too (R52-PHONE-1)
+    ("0139", "kaibot.notify_handle"): (2, "a held trim is a sale; the rule's own pause leaves the sizes"),
+    ("0139", "kaibot.notify_order_text"): (2, "the sale of a part of a holding (R52-PHONE-2)"),
+    ("0139", "kaibot.plan_limits"): (1, "all places taken, said in the evening (R54-WEB-2)"),
+    ("0139", "kaibot.notify_places"): (1, "a Custom rule may hold more than the levels' 30 stocks"),
+    ("0139", "public.kb_multiday_plan"): (1, "the evening's sales by the rule's own lines"),
+    ("0140", "public.kb_book_closed"): (1, "the price of the last part, from its fills (R57-WEB-2)"),
+    ("0141", "public.kb_book"): (3, "the decision, also asked under the name before (R63-WEB-1)"),
+    ("0141", "kaibot.notify_order_text"): (1, "the cost of a new share on a split's day"),
+    ("0142", "kaibot.notify_due"): (3, "the summary of 'Sell everything' waits for all of it (R67-WEB-1)"),
+    ("0142", "kaibot.plan_limits"): (1, "a late decision has no plan of its own yet (R71-PHONE-1)"),
+    ("0143", "kaibot.plan_known"): (2, "the week of the sizes stays (R72-WEB-1); cash aside counts (R73-WEB-1)"),
 }
 
 

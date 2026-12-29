@@ -1,8 +1,7 @@
 // notify-send: the one sender of kaibo's push notifications (migration 0074, docs/ops/notifications.md).
 //
-// It takes no input. Each call (pg_cron's poke through pg_net when something is due; with NOTIFY_SEND_SECRET set, only
-// a call carrying that secret, A6-12) only drains the
-// queue the database has already written: it claims the due deliveries with the service key (kb_notify_claim),
+// It takes no input. Each call (pg_cron's poke through pg_net when something is due; only a call carrying
+// NOTIFY_SEND_SECRET, A6-12) only drains the queue the database has already written: it claims the due deliveries with the service key (kb_notify_claim),
 // sends each one, and reports back (kb_notify_report). So a stray call can only send what was due anyway.
 //   - webpush: standard Web Push with VAPID (./webpush.ts, WebCrypto only) to the installed web app (iPhone with
 //     iOS 16.4 or later from the Home Screen, Android, desktop browsers);
@@ -113,8 +112,8 @@ async function drain(): Promise<{ sent: number; failed: number }> {
 
 // A6-12 (#1587): only the database's poke may run the sender. kaibot.notify_poke (migration 0095) sends the Vault
 // secret `kaibot_notify_send_secret` as the header below; once the same value is this function's secret
-// NOTIFY_SEND_SECRET, a call without it is refused before anything is read or written. Not set: open, as before (so
-// the function and the database can be updated in either order; docs/ops/notifications.md).
+// NOTIFY_SEND_SECRET, a call without it is refused before anything is read or written. Not set: every call is refused, so
+// set both secrets before this version is deployed, or no push goes out (docs/ops/notifications.md).
 const SECRET_HEADER = "x-kaibot-notify-secret";
 
 export function sameSecret(a: string, b: string): boolean {
@@ -125,12 +124,14 @@ export function sameSecret(a: string, b: string): boolean {
 }
 
 export function callerAllowed(req: Request, secret: string): boolean {
-  if (!secret) return true;
+  if (!secret) return false;
   return sameSecret(req.headers.get(SECRET_HEADER) ?? "", secret);
 }
 
 Deno.serve(async (req: Request) => {
-  if (!callerAllowed(req, (Deno.env.get("NOTIFY_SEND_SECRET") ?? "").trim())) {
+  const secret = (Deno.env.get("NOTIFY_SEND_SECRET") ?? "").trim();
+  if (!secret) console.error("notify-send: NOTIFY_SEND_SECRET is not set: every call is refused, no push goes out");
+  if (!callerAllowed(req, secret)) {
     return new Response(JSON.stringify({ error: "not authorised" }), { status: 401, headers: { "Content-Type": "application/json" } });
   }
   if (!URL_ || !KEY) return new Response(JSON.stringify({ error: "not configured" }), { status: 500 });

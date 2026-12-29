@@ -381,3 +381,24 @@ The simulation of section 9 was run with the strict default spread (1/(T-1)); it
 - **Pending:** `trend_momentum_band` (docs/prereg/trend_momentum_band.md, #460, PR #556) joins the same family
   when it is merged. The family then lists six rules, and the config says so. This note will not be edited for it:
   the next addition is recorded by the next note, in the same way.
+
+## 17. Amendment note (24 Dec 2026): a thirteenth family, `low_beta`
+
+- **Written by:** backend-quant, with the pre-registration `docs/prereg/low_beta_sleeve.md`, before its first run.
+  **Status:** a note, as section 16; no mark, level or window changes. Section 6 allows a new pre-registration to add
+  a family in the same pull request.
+- **Why a new family:** buying the stocks with the lowest beta is its own published idea. It is no form of momentum,
+  reversal or any other family of section 6.
+
+| Family | Rules | Kind | Added by |
+|---|---|---|---|
+| `low_beta` | low_beta_sleeve | selection | docs/prereg/low_beta_sleeve.md |
+
+| Families counted in the correction |
+|---|
+| 13 |
+
+- **Effect, stricter only:** Holm divides by thirteen instead of twelve. With no other family passing, a one-rule family
+  now needs p at or below 0.10 / 13 = 0.0077. Verdicts already given are not reopened.
+- **`earnings_drift`:** `earnings_surprise_drift` now names a control S3 can score, the stocks that reported in the last
+  five sessions (its Amendment 1; the owner's choice, decision 24 section 7). It was marked `universe` until then.

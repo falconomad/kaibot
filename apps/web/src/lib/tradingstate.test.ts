@@ -103,7 +103,7 @@ describe("the engine's own entry block", () => {
   });
   it("which state each block is: Selling only, except the market filter and an engine without a run", () => {
     const of = (code: string) => { const x = s(run(), ov(beat({ state: "trading", ...blocked(code, undefined, code === "market_filter_off" ? "active" : "reducing_only") }))); return [x.kind, x.tone, x.needsYou, x.reason]; };
-    expect(of("market_filter_off")).toEqual(["holding", "calm", false, "market filter off"]);
+    expect(of("market_filter_off")).toEqual(["holding", "calm", false, "the market was weak at the last check"]);
     expect(of("no_run")).toEqual(["holding", "calm", false, "no run to trade"]);
     expect(of("run_not_running")).toEqual(["holding", "calm", false, "the run is not running"]);
     expect(of("paused")).toEqual(["selling_only", "calm", false, "the run is paused"]);
@@ -120,8 +120,8 @@ describe("the engine's own entry block", () => {
   });
   it("the market filter: Holding, and the tooltip says that the rule buys nothing new", () => {
     const x = s(run(), ov(beat({ state: "trading", ...book(), ...blocked("market_filter_off", "market filter off: trend_momentum (read at the close before 2026-11-24): carried buys on hold", "active") })));
-    expect(tradingLine(x)).toBe("Holding — market filter off");
-    expect(stateDetail(x)).toBe("The market is weak (most often: SPY is below its 200-day average), so the rule buys nothing new, and buys left over from the last plan wait. Sales still go out.");
+    expect(tradingLine(x)).toBe("Holding — the market was weak at the last check");
+    expect(stateDetail(x)).toBe("The market was weak at the last check (most often: SPY was below its 200-day average), so for now the rule buys nothing new, and buys left over from the last plan wait. It is checked again before the rule buys again. Sales still go out.");
   });
   it("an unknown reason: a code this page has no words for, or 'reducing only' with no code at all", () => {
     for (const d of [blocked("solar_flare", "solar_flare: x_ray_class M5"), { trading_state: "reducing_only", entry_block: null, entry_block_why: null }]) {
@@ -191,7 +191,7 @@ describe("Holding", () => {
   });
   it("managing with a rule note saying the market filter is off", () => {
     const md = { rules: { trend_momentum: { note: "carried buys dropped: market filter off" } } };
-    expect(tradingLine(s(run(), ov(beat({ state: "managing", multi_day: md }))))).toBe("Holding — market filter off");
+    expect(tradingLine(s(run(), ov(beat({ state: "managing", multi_day: md }))))).toBe("Holding — the market was weak at the last check");
   });
   it("market closed, starting, error, idle, unknown state", () => {
     expect(s(run(), ov(beat({ state: "market_closed" }))).reason).toBe("market closed");

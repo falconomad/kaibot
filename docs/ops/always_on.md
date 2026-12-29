@@ -99,7 +99,7 @@ Logs, in `~/Library/Logs/kaibot/`: `engine.log`, `watchdog.log` (both modes: in 
 | see what is going on | `./scripts/service.sh status` / `./scripts/service.sh logs` |
 | test keys, connections and the Mac's sleep setting | `./scripts/run_engine.sh --check` (read-only: at any time, also beside the running engine) |
 | run newer code | `./scripts/release.sh --latest` (when you pin), then `./scripts/service.sh restart`, outside 09:30-16:00 New York. Never `git pull` in this folder |
-| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released, broker-held stops stay). It starts again next weekday at 13:00 or at the next login. |
+| stop for today | `./scripts/service.sh stop` (clean stop, as Ctrl-C: lease released). Nothing sells or stops the held shares while it is off: today's rule has no stop at Alpaca. It starts again next weekday at 13:00 or at the next login. |
 | stop until I say so | `./scripts/service.sh hold` (survives reboots), later `./scripts/service.sh unhold` |
 | start now | `./scripts/service.sh start` |
 | go back to starting by hand | `./scripts/uninstall_service.sh`, then `./scripts/run_engine.sh` as before |
@@ -178,7 +178,9 @@ release with a fail ping if the new one does not start healthy: [auto_release.md
 ```
 
 Or a named tag: `./scripts/release.sh rel-20261126-1`. `release.sh` refuses a tag that is lightweight (not
-annotated or signed) or whose commit is not on `main` (`origin/main`), at the pin and again at every start.
+annotated or signed) or whose commit is not on `main` (`origin/main`), at the pin and again at every start. At the pin
+GitHub must also confirm that the release workflow made it ([auto_release.md](auto_release.md)); a tag pinned here
+before on the same commit goes through without GitHub, any other only with `--force`.
 
 - The pin is stored in `data/RELEASE` (not in git); `data/release_history.log` lists every promotion.
 - At every start (never at a `--check`, #832) `run_engine.sh` checks out the pinned tag and records it: `Release: rel-20261126-1@abc1234` in the
@@ -281,8 +283,8 @@ Healthchecks.io and add their URLs to the `.env` (one line each; nothing else ch
 
 | `.env` line | Check | Schedule | Pinged |
 |---|---|---|---|
-| `HEALTHCHECKS_DAILY_URL=https://hc-ping.com/…` | `kaibot daily job` | Simple, period **1 day**, grace **3 hours** | success only when the nightly job had no failure **and** the backup wrote and read back its encrypted off-box copy; `/fail` for anything else, a backup that is not set up included. Nothing else pings it, so it stays red until the next good night; a night the job does not run turns it red by itself. The engine's check then gets a `/log` line only |
-| `HEALTHCHECKS_RELEASE_URL=https://hc-ping.com/…` | `kaibot auto-release` | Simple, period **1 day**, grace **6 hours** (it pings only when it acts or fails) | every auto-release ping, its `/fail` for a refused or rolled-back promotion and "ALSO FAILED" included |
+| `HEALTHCHECKS_DAILY_URL=https://hc-ping.com/…` | `kaibot daily job` | **Cron** (not Simple), expression **`45 7 * * 2-6`**, time zone **Europe/Berlin** (the Mac's own), grace **3 hours**: the job runs Tuesday to Saturday at 03:15 and 07:45, and the 07:45 run always answers. With "period 1 day" the check went red every Sunday about 10:50 and was still red on Tuesday, so a failure that morning told nobody (R3-OPS-3). A check made that way: open it on Healthchecks.io, Change Schedule, Cron | success only when the nightly job had no failure **and** the backup wrote and read back its encrypted off-box copy; `/fail` for anything else, a backup that is not set up included. Nothing else pings it, so it stays red until the next good night; a night the job does not run turns it red by itself at 10:45. The engine's check then gets a `/log` line only |
+| `HEALTHCHECKS_RELEASE_URL=https://hc-ping.com/…` | `kaibot auto-release` | Simple, period **1 day**, grace **6 hours** | success after a healthy promotion and about once a day (every 20 hours at most) while nothing is wrong: the engine runs steadily on its release, or the owner put it on hold or switched auto-release off. `/fail` for a refused or rolled-back promotion, "ALSO FAILED" included. After a `/fail` the check stays red for at least 20 hours; the success that ends it names a release that is still refused, so a later `/fail` rings again (R3-OPS-2: without a success it rang only once) |
 
 Without these lines both jobs ping the engine's check as before. A failed backup now runs again at the 07:45 catch-up
 the same day. After an off-box copy has been written once, "not set up" (iCloud Drive signed out, the key gone) is a
@@ -329,8 +331,8 @@ weekday, outside 09:30-16:00 ET.
 1. Dashboard: **Pause** (no new entries) or **Flatten and stop**.
 2. `./scripts/service.sh hold`: the engine stops cleanly and is not started again.
 3. Alpaca paper dashboard: cancel all orders and close all positions by hand.
-Broker-held stops protect open positions whenever the engine is off; the watchdog and the 15:56 ET database
-dead-man cover a dead engine during the session (`docs/ops/failsafe.md`).
+Today's rule has no stop, so nothing sells its shares while the engine is off; the watchdog and the database's dead-man
+cancel open buys and raise the alarm when the engine dies during a session (`docs/ops/failsafe.md`).
 
 ## Recovery
 

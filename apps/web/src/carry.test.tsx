@@ -40,11 +40,13 @@ describe("the carry-over events", () => {
 describe("each reason in plain words", () => {
   it("market filter off: the market check, and it tries again until the next decision", () => {
     expect(skipText("market filter off")).toEqual({ again: true,
-      text: "the market check is off: the rule doesn't buy while the market trend is down; it will try again next session until the rule's next decision" });
+      text: "the market is weak: the rule doesn't buy while the market trend is down; it will try again next session until the rule's next decision" });
   });
   it("a buy that is not sent again says so", () => {
     expect(skipText("order canceled")).toEqual({ again: false, text: "its order was canceled; it is not bought before the rule's next decision" });
     expect(skipText("sold since the decision").again).toBe(false);
+    // R67-WEB-2: what a late send leaves out stays due
+    expect(skipText("sold since the decision", true)).toEqual({ again: true, text: "it was sold since the decision; it will try again next session until the rule's next decision" });
     expect(skipText("not buyable: universe").text).toMatch(/^it is not in the list of stocks the rule may buy today/);
     expect(skipText("no cash room at the last close (the cash reserve is kept)").text).toContain("not enough cash");
   });

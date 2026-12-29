@@ -6,9 +6,9 @@ import { type Overview, type Run, api } from "./api";
 import { heldBook } from "./book";
 import { carriesFrom } from "./carry";
 import { caEvents } from "./corpactions";
-import { unfilledFrom } from "./engineevents";
+import { unfilledFrom } from "./unfilled";
 import { closeAt } from "./extended";
-import { experimentTag, experimentsFrom, findExperiment } from "./experiment";
+import { experimentTag, findExperiment, runExperiments } from "./experiment";
 import { ruleName } from "./explain";
 import { parsePlan, parseSold, withExpired } from "./multiday";
 import { nextAction } from "./nextaction";
@@ -74,7 +74,7 @@ export function useActivity(o: { run: Run; overview: Overview | undefined; filte
     const nf = gone.filter((u) => (u.session ?? sessionOf(u.ts)) === d), part = nf.filter((u) => u.filled > 0).length;
     daySummaries.set(d, summaryText(daySummary(os, plans, nf.length - part, part)));
   }
-  const exps = experimentsFrom(overview?.heartbeat.find((h) => h.process === "engine")?.detail ?? null);
+  const exps = runExperiments(run, overview?.heartbeat);
   // S7-13 (#1679): an empty Activity says when the first orders go out (lib/nextaction.ts)
   const emptyNext = paper && overview && !all.length ? nextAction({ run, detail: overview.heartbeat.find((h) => h.process === "engine")?.detail,
     engine: o.engine(health.data?.events) as never, held: book.data?.positions.length ?? 0, pending: overview.pending_commands, events: (health.data?.events ?? []).filter((e) => e.run_id === null || e.run_id === run.id) }) : null;

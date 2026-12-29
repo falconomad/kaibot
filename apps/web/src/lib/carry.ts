@@ -59,13 +59,14 @@ export function carriesFrom(events: Ev[] | undefined, runId: number): Carry[] {
 const NEXT = "the rule's next decision"; // no day: each rule has its own
 
 /** A skip reason (engine/daily.py carry_targets, engine/live_daily.py _carry, _carry_room) in plain words, and whether
- *  the next session tries again (`again`) or the buy waits for the next decision. */
-export function skipText(reason: string): { text: string; again: boolean } {
+ *  the next session tries again (`again`) or the buy waits for the next decision. `late`: left out of a late send, which
+ *  the engine keeps due whatever the reason (R67-WEB-2; Amendment 20 item 3). */
+export function skipText(reason: string, late = false): { text: string; again: boolean } {
   const until = `it will try again next session until ${NEXT}`;
   const never = `it is not bought before ${NEXT}`;
   const r = reason.trim();
   const fixed: Record<string, [string, boolean]> = {
-    "market filter off": ["the market check is off: the rule doesn't buy while the market trend is down", true],
+    "market filter off": ["the market is weak: the rule doesn't buy while the market trend is down", true],
     "daily prices failed the check": ["its daily prices failed the data check", true],
     "split today": ["it splits today, so the planned share count no longer fits", false],
     "split since the decision": ["it split since the decision, so the planned share count no longer fits", false],
@@ -83,7 +84,7 @@ export function skipText(reason: string): { text: string; again: boolean } {
     "the book's equity or cash cannot be read": [`${NAME} could not read the pot's value or cash`, true],
   };
   const f = fixed[r];
-  if (f) return { text: `${f[0]}; ${f[1] ? until : never}`, again: f[1] };
+  if (f) return { text: `${f[0]}; ${f[1] || late ? until : never}`, again: f[1] || late };
   if (/^order (canceled|rejected)$/.test(r)) {
     return { text: `its order was ${r.endsWith("rejected") ? "refused by the broker" : "canceled"}; ${never}`, again: false };
   }

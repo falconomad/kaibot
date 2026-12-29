@@ -32,7 +32,8 @@ and as time passes: day orders (and day legs) expire at the session's close, GTC
 90 days after creation at 16:15 ET.
 
 Fill model (issue #1249, audit 4 R-10; research only, default off): `fill_model=FillModel(...)` gives an order worked
-at a print (`opg`, `cls` or near-close) a fill share drawn per order: in full with `p_full`, in part with `p_part`
+at a print (`opg`, `cls` or near-close) or a plain market order in the session (engine audit E1: the judged 15:50
+fill) a fill share drawn once per order and session: in full with `p_full`, in part with `p_part`
 (a uniform share, whole shares; the rest expires at the close as an unfilled day order of the paper venue does) and
 otherwise not at all. `slip_bp` moves every modelled market, stop and print price against the order on top of the
 cost model; a limit still fills at its limit. The draw is a hash of the seed and the order (symbol, session, client
@@ -218,9 +219,10 @@ class FillModel:
     every order fills in full at the cost model's price, exactly as without a model. Any other value is a parameter
     change of the run that uses it: it needs its pre-registration amendment and logs a trial.
 
-    `p_full`: chance an order worked at a print fills in full; `p_part`: chance it fills in part (a uniform share of
-    its quantity); otherwise it does not fill and expires at the close. `slip_bp`: basis points every modelled market,
-    stop and print price moves against the order on top of the cost model. `seed`: the run's seed for the draws."""
+    `p_full`: chance a market order (at a print or in the session) fills in full; `p_part`: chance it fills in
+    part (a uniform share of its quantity); otherwise it does not fill and expires at the close. `slip_bp`: basis points
+    every modelled market, stop and print price moves against the order on top of the cost model. `seed`: the run's
+    seed for the draws."""
 
     p_full: float = 1.0
     p_part: float = 0.0
@@ -913,9 +915,7 @@ class SimBroker(BrokerBase):
                         return
                     left = part
                 elif plan is None and self.fill_model is not None:  # #1249: the research fill model's draw
-                    key = fill_key(o["symbol"], str(t.astimezone(NY).date()), o.get("client_order_id") or o["id"],
-                                   side)
-                    q = _part_qty(left, self.fill_model.share(key))
+                    q = _part_qty(left, self.fill_model.share(self._draw_key(o, t)))
                     if q <= 0:
                         return  # nothing fills: the order expires at the close
                     if q < left - 1e-9:
@@ -937,8 +937,16 @@ class SimBroker(BrokerBase):
             qty = left
             if plan is not None:  # scripted partial fills: one part per bar, the rest never
                 qty = min(plan.parts.pop(0), left) if plan.parts else 0.0
+            elif self.fill_model is not None:  # E1: the same draw as at a print, and the same cut to the cash
+                qty, cut = self._market_share(o, left, bar, t)
+                if qty <= 0:
+                    if cut:
+                        self._end(o, "canceled")
+                    return  # nothing (more) fills: the order expires at the close
             if qty > 0:
                 self._fill(o, o, qty, self._market(side, bar.o, qty, o["symbol"], bar, t), t)
+                if plan is None and self.fill_model is not None and cut and o["status"] == "partially_filled":
+                    self._end(o, "canceled")
         elif o["type"] == "limit":
             limit = float(o["limit_price"])
             if ((bar.l <= limit - THROUGH) if side == "buy" else (bar.h >= limit + THROUGH)) \
@@ -960,6 +968,25 @@ class SimBroker(BrokerBase):
             for leg in parent.get("legs") or [] if parent is not None else []:
                 if leg["status"] in ("new", "held"):
                     leg["status"] = "canceled"  # a detached replaced leg filled: its sibling goes (one-cancels-other)
+
+    @staticmethod
+    def _draw_key(o: dict, t: datetime) -> str:
+        return fill_key(o["symbol"], str(t.astimezone(NY).date()), o.get("client_order_id") or o["id"], o["side"])
+
+    def _market_share(self, o: dict, left: float, bar: Bar, t: datetime) -> tuple[float, bool]:
+        """E1: what the fill model lets a plain market order trade on this bar, and whether the cash cut it. One draw
+        an order and session, of the whole order: a part that has filled is never topped up on a later bar. With
+        `cash_at="fill"` a buy is cut to the whole shares its cash pays for, as at a print: a sale that did not fill
+        has paid nothing."""
+        qty = float(o["qty"])
+        q = min(_part_qty(qty, self.fill_model.share(self._draw_key(o, t))) - (qty - left), left)
+        if q <= 0 or o["side"] != "buy" or self.cash is None or self.cash_at != "fill":
+            return max(q, 0.0), False
+        px = self._market("buy", bar.o, q, o["symbol"], bar, t)
+        if px * q <= self.cash:
+            return q, False
+        fits = float(math.floor(max(self.cash, 0.0) / px))
+        return (fits if fits >= 1 else 0.0), True
 
     def _work_legs(self, o: dict, bar: Bar, t: datetime) -> None:
         legs = o.get("legs") or []

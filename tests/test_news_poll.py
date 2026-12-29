@@ -7,6 +7,7 @@ with the room off and the reviews not yet run nothing ever fetched news (19 Nov 
 import threading
 from datetime import UTC, date, datetime, timedelta
 
+import pytest
 from fakes import Clock, FakeStore
 
 from kaibot.engine.m3glue import LockedDesk, make_preopen_evidence
@@ -401,6 +402,33 @@ def test_supabase_down_costs_one_failed_call_backs_off_and_loses_nothing():
     assert src.calls[-1][1] == clock.t - timedelta(hours=72)
     assert len(items(st)) == 40 and p.status()["state"] == "ok" and p.status()["retry_at"] is None
     assert [k for k, _ in p.take_events()] == ["news_feed_ok"]
+
+
+@pytest.mark.parametrize("code", [401, 402, 403, 408, 429])
+def test_a_supabase_that_turns_a_call_away_loses_no_story(code):
+    """R6-ENGINE small remark: a rate limit or a refused sign-in says nothing of the row. Counted as "row refused", the
+    story was not asked for again after the 10-minute overlap."""
+    from kaibot.engine.store import StoreError
+
+    clock = Clock(T0)
+    busy = [True]
+
+    class Busy(FakeStore):
+        def insert(self, table, row, returning=True):
+            if table == "news_item" and busy and "number 3 " in row.get("headline", ""):
+                busy.pop()
+                raise StoreError(f'POST news_item -> {code}: {{"message":"no"}}')
+            return super().insert(table, row, returning)
+
+    st = Busy()
+    p = NP.NewsPoller(NewsDesk(st, clock=clock), FakeNews(many(12)), lambda: NP.Scope({"ACME"}, set(), set()),
+                      clock=clock)
+    p.poll_once()
+    assert p.status()["state"] == "failing"
+    for _ in range(4):
+        clock.t += timedelta(minutes=5)
+        p.poll_once()
+    assert len(items(st)) == 12 and len({r["headline"] for r in items(st)}) == 12 and p.status()["state"] == "ok"
 
 
 def test_a_refused_row_does_not_trip_the_breaker():

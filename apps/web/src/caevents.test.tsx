@@ -31,6 +31,10 @@ describe("the words", () => {
     expect(caEvent(ev("session_start", {}))).toBeNull();
     expect(caEvent(ev("spin_off_adopted", { parent: "HON" }))).toBeNull();
     expect(caEvent(ev("symbol_change_adopted", { symbol: "OLD" }))).toBeNull();
+    // R62-PHONE-1: a merger for shares comes under the same event
+    const merged = caEvent(ev("symbol_change_adopted", { kind: "stock_merger", symbol: "OLD", new_symbol: "NEW", qty: 13, ratio: 1.988, cash_in_lieu: 19.924 }));
+    expect(merged?.head).toBe("Merged: OLD became 13 shares of NEW");
+    expect(merged?.detail).toBe("NEW took over OLD and gave 1.988 of its shares for each one. What was paid for OLD stays with the new shares; $19.92 came in cash for a part of a share.");
     expect(caEvent(ev("spin_off_adopted", { parent: "HON", symbol: "NEWCO" }))!.head).toBe("Added NEWCO from the HON spin-off: sells at tonight's close");
   });
 });

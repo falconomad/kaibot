@@ -141,7 +141,7 @@ export function digest(since: number, events: Ev[] | undefined, tape: TapeItem[]
     const newest = passed.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     out.push({ key: "passed", text: `Passed on ${n(passed.length, "setup")} (${list(passed.map((s) => s.symbol))})`, to: q("decisions", newest.ts), tone: "calm", ts: newest.ts });
   }
-  const carries = ev.filter((e) => e.type === "multi_day_carry");
+  const carries = ev.filter((e) => e.type === "multi_day_carry" && !e.payload?.late_of); // R67-PHONE-1: a late send is no second try
   if (carries.length) {
     const last = carries.reduce((a, b) => (t(b.ts) > t(a.ts) ? b : a));
     const c = last.payload?.carried, k = Array.isArray(c) ? c.length : 0;
