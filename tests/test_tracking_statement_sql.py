@@ -19,7 +19,7 @@ from kaibot.evaluation import tracking, tracking_load
 ROOT = Path(__file__).resolve().parents[1]
 M78 = ROOT / "migrations" / "0078_tracking_and_statement.sql"
 M79 = ROOT / "migrations" / "0079_tracking_report_2026_12_04.sql"
-REPORT = ROOT / "docs" / "research" / "results" / "tracking" / "trend_momentum.json"
+REPORT = ROOT / "tests" / "fixtures" / "tracking_report_2026_12_04.json"  # the report 0079 loaded; the runner writes newer ones
 needs_pg = pytest.mark.skipif(not PG, reason="set KAIBOT_TEST_PG to a scratch Postgres with migrations 0078-0079 applied")
 
 # kaibot.ledger_day of run 1283812969414991 to 4 Dec 2026 (read from Supabase on 14 Dec 2026): what 0079 was built from
