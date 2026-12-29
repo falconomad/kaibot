@@ -4,7 +4,7 @@
 import { openPage } from "@/openPage";
 import { usePathname } from "expo-router";
 import { useState } from "react";
-import { View, useWindowDimensions } from "react-native";
+import { Linking, View, useWindowDimensions } from "react-native";
 import { NAME } from "@kaibot/shared/brand";
 import { engineDetail, experimentTag, runExperiments } from "@kaibot/shared/experiment";
 import { marketSession, nextDecision, noDecision } from "@kaibot/shared/nextdecision";
@@ -26,6 +26,7 @@ import { Logo } from "./Logo";
 import { Press } from "./Press";
 import { Sheet } from "./Sheet";
 import { useOnline } from "../net";
+import { WEB_URL } from "../env";
 import { NoteStrip, OfflineNote } from "./States";
 import { T } from "./Text";
 import { face, useEdges } from "./platform";
@@ -38,6 +39,7 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
         <View style={{ flexDirection: "row", alignItems: "center", gap: t.space[2], paddingHorizontal: t.space[4], paddingTop: t.space[1] }}>
           <Press accessibilityLabel={`${NAME} home`} accessibilityRole="link" onPress={() => openPage("/")} style={{ minHeight: t.size.tap, justifyContent: "center" }}><Logo /></Press>
           <Paper f={f} />
+          {run && <Intel />}
           <View style={{ flex: 1 }} />
           {f?.ctx.run.kind === "paper" && <RunSwitch run={f.ctx.run} runs={f.ctx.runs} pickRun={f.ctx.pickRun} overview={f.ctx.overview} />}
         </View>
@@ -50,6 +52,18 @@ export function AppHeader({ run = true, odd = oddities() }: { /** what this phon
       {f && f.online && f.dbDown && <NoteStrip tone="warn" title={`${f.answered ? DB_ERROR : DB_DOWN}:`} action={<Button kind="link" label="Try again" onPress={f.ctx.retryOverview} />}>{`the figures below may be behind. ${DB_DOWN_WHY} ${holdingsLine(f.facts.stops, NAME)}`}</NoteStrip>}
       {f && f.facts.red.length === 0 && f.facts.risk.severity === "warn" && path !== "/" && path !== "/safety" && <NoteStrip tone="warn" title="Heads up:">{f.facts.risk.items.join(" · ")}</NoteStrip>}
     </View>
+  );
+}
+/** The way to kaibo-intel (Beta), as in the web's header: the whole of it at the website's /intel, in the browser.
+ *  The tag stands under the word, so the run's name keeps its room. */
+function Intel() {
+  const t = useTheme();
+  return (
+    <Press accessibilityRole="link" accessibilityLabel="Intel Beta. Opens in the browser" onPress={() => { Linking.openURL(WEB_URL ? `${WEB_URL}/intel/` : "https://kaibo-intel.vercel.app").catch(() => undefined); }}
+      style={{ alignItems: "center", justifyContent: "center", minHeight: t.size.tap, minWidth: t.size.tap, flexShrink: 0 }}>
+      <T size="sm" weight="500" tone="text2" maxFontSizeMultiplier={1.1}>Intel</T>
+      <View style={{ backgroundColor: t.c.surface2, borderRadius: t.radius.pill, paddingHorizontal: 6, minHeight: 18, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} tone="text2" style={{ fontSize: 12, lineHeight: 15, fontFamily: face("700") }}>Beta</T></View>
+    </Press>
   );
 }
 /** PAPER; while a rule runs as an experiment it opens the experiment's sheet. */

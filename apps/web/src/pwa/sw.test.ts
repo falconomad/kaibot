@@ -175,6 +175,8 @@ describe("the service worker", () => {
       ["https://cdn.tickerlogos.com/apple.com", { method: "POST" }],
       ["https://financialmodelingprep.com/image-stock/AAPL.png", {}],
       ["https://static2.finnhub.io/file/publicdatany/finnhubimage/stock_logo/AAPL.png", {}],
+      ["/intel", { mode: "navigate" }],
+      ["/intel/", { mode: "navigate" }],
       ["/api/marks", {}],
       ["/api/summary?symbol=AAPL", {}],
       ["/api/check-ticker", { method: "POST" }],
@@ -185,7 +187,7 @@ describe("the service worker", () => {
       ["/manifest.webmanifest?v=k2", {}],
       ["/icons/icon-192.png", {}],
       ["/favicon.ico?v=k1", {}],
-    ] as [string, { method?: string }][]) expect(await w.get(url, o), url).toBeNull();
+    ] as [string, { method?: string; mode?: string }][]) expect(await w.get(url, o), url).toBeNull();
     expect(w.asked.length).toBe(before); // the worker made no request of its own for them
     expect([...w.stores.get(NAME)!.keys()]).toEqual(FILES); // and stored nothing new
   });

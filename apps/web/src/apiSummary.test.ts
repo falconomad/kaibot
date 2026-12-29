@@ -221,7 +221,7 @@ describe("facts", () => {
 describe("deployment", () => {
   it("the SPA rewrite leaves /api/* to the functions", async () => {
     const v = (await import("../vercel.json")).default as { rewrites: { source: string }[]; functions: Record<string, unknown> };
-    const re = new RegExp(`^${v.rewrites[0].source.replace("/(", "/(")}$`);
+    const re = new RegExp(`^${v.rewrites.at(-1)!.source.replace("/(", "/(")}$`);
     expect(re.test("/api/summary")).toBe(false);
     expect(re.test("/positions/7")).toBe(true);
     expect(v.functions["api/summary.ts"]).toBeTruthy();
