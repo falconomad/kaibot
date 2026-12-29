@@ -834,7 +834,9 @@ class OrderManager:
                 if r.state is St.PENDING_CANCEL and self._gone_from_open(r, e):
                     return  # #926: the open orders, the activities and the position confirmed it instead
                 self.errors.append((r.coid, f"poll: {e.status}: {_reason(e)}"))
-                return
+                o = self._flatten_by_client_id(r)
+                if o is None:
+                    return
         if o is None:
             self._miss(r)
             return
@@ -857,6 +859,23 @@ class OrderManager:
             return
         self.cancel_asked.pop(r.coid, None)
         self._adopt(r, o)
+
+    def _flatten_by_client_id(self, r: OrderRecord) -> dict | None:
+        """Nightly soak 29 Dec (seed 956698356): the venue's own view of a flatten's sale by its client id, asked when
+        the read by its order id failed. "Flatten and stop" sold 8 of 11 shares, the engine was down until the next
+        morning, the venue had expired the rest, and with only `GET /v2/orders/{id}` down the old sale stayed open: the
+        last 3 shares were not sold all session. The same order from the venue's other read, never a conclusion from
+        what is missing elsewhere (fills and positions can both be late). None (it waits, as before) when that read
+        fails too, finds nothing or names another order. Only a flatten's sale: other orders keep the unread-order
+        rules (`LiveDaily._check_unread`)."""
+        if r.purpose != "flatten" or not r.order_id:
+            return None
+        try:
+            o = self.broker.order_by_client_id(r.coid)
+        except BrokerError as x:
+            log.warning("%s: the read by its client id failed too (%s)", r.coid, x.status)
+            return None
+        return o if isinstance(o, dict) and str(o.get("id") or "") == r.order_id else None
 
     def _gone_from_open(self, r: OrderRecord, e: BrokerError) -> bool:
         """#926: the single-order read failed for an order whose cancel was asked. Before, the cancel waited for that
