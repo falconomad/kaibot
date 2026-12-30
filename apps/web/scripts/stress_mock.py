@@ -18,9 +18,11 @@ import mock_data
 
 SYMS = ["NVDA", "AVGO", "LLY", "COST", "GOOGL", "BRK.B", "META", "MSFT", "AAPL", "AMZN", "JPM", "V", "MA", "UNH", "HD",
         "PG", "XOM", "ORCL", "ABBV", "CRM", "NFLX", "AMD", "ADBE", "TMO", "LIN", "WMT", "PLTRWW", "SUPERLONG"]
-# Live prices as a multiple of the close mark, for the three biggest holdings (Home's rows): a six-digit value and gain
-# with a three-digit change today, a deep loss, and a stock that has not moved. The rest move by a percent or two.
-LIVE = {"PLTRWW": 9.7, "WMT": 0.31, "CRM": 1.0, "SUPERLONG": 12.345, "BRK.B": 0.5}
+# Live prices as a multiple of the close mark, for the three biggest holdings (Home's rows): the largest gain and the deepest
+# loss of one day that the page still takes as a price (R7-APP-4: lib/book splitLike reads below 0.55, above 1.8 and near
+# 2/3 as a split not booked yet, and then shows no live price at all), and a stock that has not moved. The rest move by a
+# percent or two.
+LIVE = {"PLTRWW": 1.79, "WMT": 0.57, "CRM": 1.0, "SUPERLONG": 1.77, "BRK.B": 0.58}
 
 
 class StressMock(mock_data.Mock):
