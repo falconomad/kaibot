@@ -218,14 +218,17 @@ Every stored value a later answer changes is a row of `data/daily/revisions.csv`
 multi-day decision, one Healthchecks `/fail` ping, until a person has looked at `revisions.csv` and runs
 `./scripts/fetch_daily.sh --confirm-revisions`. Nothing confirms a hold by itself.
 
-- **Counts:** every open, high, low or close, whatever the size; any value of a bar older than the 10 newest stored
-  sessions; a volume that changes by more than 20 % or a vwap by more than 0.1 %; a value that cannot be compared.
+- **Counts,** on a bar of the last 630 days: every open, high, low or close, whatever the size; any value of a bar older
+  than the 10 newest stored sessions; a volume that changes by more than 20 % or a vwap by more than 0.1 %; a value that cannot be compared.
 - **A download that stops early** (an HTTP error, the engine's 45-minute limit) leaves its count in
   `data/daily/check/revisions_pending.json`; the next run judges it with its own (#2029). Over the limit already: the
   hold opens at the stop (exit 4). A finished run and a confirmation empty the count.
 - **Routine, does not count:** a smaller change of volume or vwap on one of the 10 newest stored sessions. Alpaca
   settles these every night (15 to 22 Dec 2026: about 500 values a night, volume by up to 12.4 %, vwap by up to 0.022 %).
   `revisions.json` has `values` (all), `routine`, `counted` and `counted_keys`.
+- **A bar more than 630 days old does not count** (owner, 31 Dec 2026): the live path reads 600 days, so no decision can
+  change. Recorded, in `routine`, no hold. It can change a later test on past prices. The case: 30 Dec 2026, 2,730 values of
+  9 Oct 2019, 25 Oct 2021 and 26 Jan 2022 stopped the weekly decision.
 - **The tickers of the owner's own lists do not count** (audit 8, D9-1): the live path never reads them. Their changes are
   rows of `revisions.csv` and a line in the log, no more; a count of theirs an older release left is under `hand_picked`.
 

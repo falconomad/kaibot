@@ -200,3 +200,37 @@ def test_a_hold_of_before_stays_open(store):
     assert rc == da.HOLD_EXIT and rep["verdict"] == "OK" and da.active_hold(root) == doc
     assert "506 stored value(s) of past bars in 407 key(s)" in da.hold_line(doc) and "routine" not in da.hold_line(doc)
     assert da.confirm_hold(root, NOW) is not None and run(1)[0] == 0
+
+
+def test_a_bar_the_live_path_no_longer_reads_never_holds(tmp_path):
+    """30 Dec 2026: 2,730 changes of three days of 2019, 2021 and 2022 held the store, and the weekly decision
+    waited for a person. A rewritten bar inside the live window still holds, whatever its field."""
+    import pyarrow as pa
+
+    from kaibot.engine.daily_view import StoreLoader
+
+    # the live view of a session up to a month before the fetch starts after every bar left out here
+    assert db.UNREAD_AFTER_DAYS >= StoreLoader.LOOKBACK_DAYS + 30
+    edge = NOW.astimezone(db.ET).date() - timedelta(days=db.UNREAD_AFTER_DAYS)
+    days = [edge - timedelta(days=1), edge, *DAYS[-12:]]
+    stored = pa.table({"date": days})
+    rows = [{"key": "A", "date": d.isoformat(), "field": f, "old": 10.0, "new": 20.0, "seen_at": NOW.isoformat()}
+            for d in days[:2] for f in db.REVISION_FIELDS]
+    n = len(db.REVISION_FIELDS)
+    assert db.routine_count(stored, rows[:n]) == n
+    assert db.routine_count(stored, rows[n:]) == 0
+    rep = db.write_revisions_report(tmp_path, NOW, {"A": 2730}, {"A": 2730})
+    assert rep["verdict"] == "OK" and rep["values"] == 2730 and da.hold_on_alarm(tmp_path, rep, NOW) is None
+
+
+@pytest.mark.parametrize("age, holds", [(45, False), (15, True)])
+def test_a_download_with_old_days_rewritten_goes_on_by_itself(store, monkeypatch, age, holds):
+    """The same through the whole download, with a short live window: every stock's bar of one day rewritten, a price
+    among its values. Too old for the live path: marked complete, recorded. Inside the window: held."""
+    root, api, run = store
+    monkeypatch.setattr(db, "UNREAD_AFTER_DAYS", 40)
+    api.scale(SYMS, back(NIGHTS[1], age), l=0.9, v=5.0)
+    rc, rep = run(1)
+    assert rep["values"] >= 2 * len(SYMS) and len(db.read_revisions(root)) == rep["values"]
+    assert (da.active_hold(root) is not None) is holds and rc == (da.HOLD_EXIT if holds else 0)
+    assert rep["counted"] == (rep["values"] if holds else 0)

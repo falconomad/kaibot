@@ -140,7 +140,7 @@ def hold_line(hold: Mapping) -> str:
         return f"the revision hold file {HOLD} cannot be read: the store is held until it is confirmed"
     keys = hold.get("keys") or []
     more = (hold.get("key_count") or len(keys)) - len(keys[:10])
-    routine = f", besides {hold['routine']} routine volume change(s)" if hold.get("routine") else ""
+    routine = f", besides {hold['routine']} routine change(s)" if hold.get("routine") else ""
     return (f"Alpaca revised {hold.get('values')} stored value(s) of past bars in {hold.get('key_count', len(keys))} "
             f"key(s) ({', '.join(keys[:10])}{f' +{more}' if more > 0 else ''}) on {hold.get('at')}{routine}: the "
             "store is HELD (no fetch-complete marker, no multi-day decision). Check revisions.csv, then "

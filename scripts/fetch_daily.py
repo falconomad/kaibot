@@ -535,7 +535,8 @@ def judge_revisions(root: Path, now: datetime, finished: bool, unread: set[str] 
         print(("WARNING: " if rep["verdict"] == "ALARM" else "")
               + f"Alpaca revised {rep['values']} stored value(s) of past bars in {len(rep['keys'])} key(s) "
               f"({', '.join(rep['keys'][:10])}): each is recorded in {db.revisions_path(root)} (#1236). "
-              f"{rep['routine']} are the routine settling of recent volumes, {rep['counted']} count for the alarm"
+              f"{rep['routine']} are routine (recent volumes settling, or bars older than the live rules read), "
+              f"{rep['counted']} count for the alarm"
               + (f" ({', '.join(rep['counted_keys'][:10])})" if rep["counted_keys"] else ""), flush=True)
     held = data_alarms.hold_on_alarm(root, rep, now) is not None
     if held:  # #1526 (D6-5): a mass revision holds the store

@@ -74,6 +74,11 @@ REVISION_ALARM = 20  # #1236: more changed values in one run than this is a WARN
 # not count for the alarm (`routine_revision`)
 SETTLING_SESSIONS = 10  # only the newest stored sessions may still be settling
 SETTLING_TOL = {"v": 0.20, "vw": 0.001}  # and only by this share of the stored value; a price never settles
+# 31 Dec 2026 (owner: "kaibo is a bot, it should automatically work"): a bar the live path no longer reads cannot change
+# a decision, so its change is recorded and holds nothing (30 Dec 2026: 2,730 values of three days of 2019, 2021 and
+# 2022 stopped the weekly decision for a person's check). The live path reads 600 days before the session it decides on
+# (engine/daily_view.StoreLoader.LOOKBACK_DAYS; a test pins the margin), counted here from the day of the fetch
+UNREAD_AFTER_DAYS = 630
 REVISION_COLUMNS = ["key", "date", "field", "old", "new", "seen_at"]
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
@@ -911,13 +916,19 @@ def routine_revision(change: Mapping, since: str | None) -> bool:
     return math.isfinite(a) and math.isfinite(b) and a > 0 and b > 0 and abs(b / a - 1) <= tol + 1e-9
 
 
+def unread_revision(change: Mapping) -> bool:
+    """Is this changed value on a bar too old for the live path (UNREAD_AFTER_DAYS before it was seen)?"""
+    seen = datetime.fromisoformat(change["seen_at"]).astimezone(ET).date()
+    return date.fromisoformat(change["date"]) < seen - timedelta(days=UNREAD_AFTER_DAYS)
+
+
 def routine_count(stored: pa.Table, changes: Sequence[Mapping]) -> int:
-    """#2024: how many of `changes` to the `stored` bars are routine."""
+    """#2024: how many of `changes` to the `stored` bars are routine, or on a bar the live path no longer reads."""
     if not changes:
         return 0
     newest = sorted(stored.column("date").to_pylist())[-SETTLING_SESSIONS:]
     since = newest[0].isoformat() if newest else None
-    return sum(routine_revision(c, since) for c in changes)
+    return sum(routine_revision(c, since) or unread_revision(c) for c in changes)
 
 
 def append_revisions(root: Path, rows: Sequence[Mapping]) -> int:
@@ -978,8 +989,9 @@ def write_revisions_report(root: Path, now: datetime, by_key: Mapping[str, int],
                            routine: Mapping[str, int] | None = None, unread: Iterable[str] = ()) -> dict:
     """#1236: the run's revisions in one small file; verdict ALARM above REVISION_ALARM changed values that count.
     `values` and `keys` are all of them; `routine` (#2024, key -> how many of its values) are the vendor's settling of
-    recent volumes and do not count. Without it every value counts. D9-1: `unread`, keys the live path never reads
-    (custom lists), are left out of all of it and named under `hand_picked`."""
+    recent volumes or on bars too old for the live path (`unread_revision`), and do not count. Without it every value
+    counts. D9-1: `unread`, keys the live path never reads (custom lists), are left out of all of it and named under
+    `hand_picked`."""
     unread = set(unread)
     hand = {k: v for k, v in by_key.items() if k in unread and v}
     by_key = {k: v for k, v in by_key.items() if k not in unread}
