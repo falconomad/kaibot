@@ -731,9 +731,9 @@ def honest_texts(browser, dist: pathlib.Path, now: dt.datetime, session: str, fa
         nx = m["next"]
         # the whole sentence for a screen reader and, on the screen, one whole line that still says that buys are on hold (W11-3)
         short = m["nextShort"]
-        if not short or not short["whole"] or short["lines"] != 1 or not re.fullmatch(r"Next: orders today, \d\d:\d\d( ET)?; buys on hold", short["text"]):
+        if not short or not short["whole"] or short["lines"] != 1 or not re.fullmatch(r"Next: any orders today, \d\d:\d\d( ET)?; buys on hold", short["text"]):
             bad.append(f"the 'Next' line's short words: {short}")
-        if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", m["nextFull"]):
+        if not nx or nx["hidden"] or not nx["inside"] or not re.fullmatch(r"Next: any orders go out today at 15:50 ET( \(\d\d:\d\d your time\))?; buys on hold, daily prices failed a check", m["nextFull"]):
             bad.append(f"the 'Next' line: {nx}")
         # W-4: next to the comparison (the chart's legend), without opening Details, on one line
         # (#1331, web4: the dotted line is now the same amount in SPY, so the line no longer says SPY is fully invested)
