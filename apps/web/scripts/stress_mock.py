@@ -18,11 +18,12 @@ import mock_data
 
 SYMS = ["NVDA", "AVGO", "LLY", "COST", "GOOGL", "BRK.B", "META", "MSFT", "AAPL", "AMZN", "JPM", "V", "MA", "UNH", "HD",
         "PG", "XOM", "ORCL", "ABBV", "CRM", "NFLX", "AMD", "ADBE", "TMO", "LIN", "WMT", "PLTRWW", "SUPERLONG"]
-# Live prices as a multiple of the close mark, for the three biggest holdings (Home's rows): the largest gain and the deepest
-# loss of one day that the page still takes as a price (R7-APP-4: lib/book splitLike reads below 0.55, above 1.8 and near
-# 2/3 as a split not booked yet, and then shows no live price at all), and a stock that has not moved. The rest move by a
-# percent or two.
+# Live prices as a multiple of the close mark, for the three biggest holdings (Home's rows): a six-digit value and gain
+# (ten times the shares, LIVE_QTY), the deepest loss of one day that the page still takes as a price, and a stock that
+# has not moved. The page reads below 0.55, above 1.8 and near 2/3 as a split not booked yet (R7-APP-4, lib/book
+# splitLike) and then shows no live price at all. The rest move by a percent or two.
 LIVE = {"PLTRWW": 1.79, "WMT": 0.57, "CRM": 1.0, "SUPERLONG": 1.77, "BRK.B": 0.58}
+LIVE_QTY = {"PLTRWW": 10}
 
 
 class StressMock(mock_data.Mock):
@@ -37,6 +38,7 @@ class StressMock(mock_data.Mock):
         for i, s in enumerate(SYMS):
             cost = 40 + i * 37.31
             qty = 0 if s == "ORCL" else 1 + (i * 7) % 23              # ORCL: sold to 0 shares by the last fill
+            qty *= LIVE_QTY.get(s, 1) if live else 1
             mark = round(cost * (1 + ((i % 7) - 3) / 41), 2)
             self.book_rows.append({
                 "rule": "trend_momentum", "symbol": s, "qty": qty, "avg_cost": round(cost, 2), "last": mark, "last_ts": mock_data.iso(self.now),

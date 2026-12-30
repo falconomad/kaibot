@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import check from "../scripts/mobile_check.py?raw";
 import mock from "../scripts/stress_mock.py?raw";
+import { splitLike } from "./lib/book";
 import { marketHours } from "./lib/engineclock";
 import { isToday, showNote } from "./lib/engineevents";
 
@@ -55,8 +56,13 @@ describe("the mobile check does not depend on when it runs", () => {
     expect(mock).toMatch(/def marks\(self\) -> dict \| None:/);
     expect(mock).toMatch(/"available": True, "as_of": mock_data\.iso\(self\.now - dt\.timedelta\(seconds=4\)\), "positions": rows/);
     for (const field of ['"symbol"', '"qty"', '"price"', '"prev_close"']) expect(mock).toContain(field);
-    // prices far from the close for the biggest holdings: six-digit values and gains, three-digit changes today
-    expect(mock).toMatch(/LIVE = \{"PLTRWW": 9\.7, "WMT": 0\.31, "CRM": 1\.0/);
+    // prices far from the close for the biggest holdings: a six-digit value and gain, a deep loss. None may look like a
+    // split (R7-APP-4), or the page shows no live price at all and the run measures nothing (#2160)
+    const live = JSON.parse(/\nLIVE = (\{.*\})/.exec(mock)![1]) as Record<string, number>;
+    expect(Object.keys(live)).toEqual(expect.arrayContaining(["PLTRWW", "WMT", "CRM"]));
+    expect(live.PLTRWW).toBeGreaterThan(1.7); expect(live.WMT).toBeLessThan(0.6);
+    for (const [s, x] of Object.entries(live)) expect(splitLike(x, 1), s).toBe(false);
+    expect(mock).toContain('LIVE_QTY = {"PLTRWW": 10}');
     // the check serves it, runs with the market open at all three phone widths, and is part of --stress
     expect(check).toMatch(/if p == "\/api\/marks" and marks and marks\(\):/);
     expect(check).toMatch(/def stress_live\(/);
