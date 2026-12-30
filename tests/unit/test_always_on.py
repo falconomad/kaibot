@@ -1252,6 +1252,29 @@ def test_a_stop_while_the_engine_and_its_helpers_start_is_not_lost(checks, line)
     assert all(gone(int(w.split()[1])) for w in worker_starts(tmp))
 
 
+@pytest.mark.parametrize("name", ["checks", "stream"])
+def test_a_helper_whose_loop_ended_without_it_is_ended_too(tmp_path, name):
+    """30 Dec 2026 (red check on 4f14b709): a stop that reached the loop between the helper's start and `W_PID=$!`
+    ended the loop alone, in time, so the group KILL was skipped and the helper ran on without a pid file."""
+    src = (ROOT / "scripts/service_run.sh").read_text()
+    end = src[src.index(f"{name}_end() {{"):]
+    end = end[:end.index("\n}") + 2]
+    pid = tmp_path / "helper"
+    subprocess.run(["bash", "-c", f"""{end}
+MODE=python; CHECKS_PID='{tmp_path}/c.pid'; STREAM_PID='{tmp_path}/s.pid'
+set -m
+( trap 'exit 0' TERM; sleep 60 & echo $! > '{pid}'; while :; do sleep 0.1; done ) >/dev/null 2>&1 &
+loop=$!
+set +m
+until [ -s '{pid}' ]; do sleep 0.05; done
+{name}_end "$loop"
+"""], check=True, timeout=40)
+    deadline = time.monotonic() + 5
+    while not gone(int(pid.read_text())) and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert gone(int(pid.read_text()))
+
+
 def test_a_worker_left_by_a_killed_service_run_is_stopped_first(checks):
     r, env, tmp = checks
     (r / "data/live").mkdir(parents=True)
