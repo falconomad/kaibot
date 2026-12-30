@@ -605,7 +605,9 @@ jobs:
   # 15 minutes of its merge: MERGE ONLY once #2168 runs on the Mac and its nightly
   # check has cleared the five wrong split marks (AKAM, AMT, BRK.B, NFLX, XLU), not before 28 Dec 2026, 21:30 UTC, and
   # between 21:30 and 08:00 UTC, so that it ends before the next open.
-  - id: engine-trend-momentum-nofilter-1910-2026-12-22
+  # 29 Dec 2026, the first try (...-1910-2026-12-22): every replay ended, then a refused file in data/trials/ stopped it
+  # after one row (trend_momentum base). That row stays and counts; this run logs all of them. Merge before 04:00 UTC.
+  - id: engine-trend-momentum-nofilter-1910-2026-12-30
     script: kaibot.engine.research
     args: ["--strategy", "trend_momentum", "--level", "balanced", "--universe", "pit", "--end", "2024-12-31",
            "--costs", "v1"]

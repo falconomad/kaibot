@@ -447,9 +447,12 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
                             trials_registry.ACTIVE_SHARPE: active_sharpe_of(r.book, strategy.rule, spy_ret),
                             "max_drawdown_pct": st["max_drawdown_pct"]}},
                 default=str)))
-            pd.DataFrame({"date": [str(x["date"]) for x in r.book.daily], "ret": daily_returns(r.book)}).to_csv(
-                Path(trials).parent / "trials" / f"{tag}_{lab.replace('|', '_').replace('~', '-')}.csv",
-                index=False) if (Path(trials).parent / "trials").is_dir() else None
+        # The series go after every row: on 29 Dec 2026 the runner could not write into the shared folder (its owner's),
+        # so a finished run stopped after its first row, without its other rows and its report.
+        unsaved = _save_series(Path(trials).parent / "trials", tag, runs)
+        if unsaved:
+            rep["warnings"] = [*rep["warnings"], unsaved]
+            print(f"WARNING: {unsaved}")
     if out_dir is not None:
         out_dir = Path(out_dir)
         (out_dir / tag).mkdir(parents=True, exist_ok=True)
@@ -460,6 +463,21 @@ def report(version: str, market, info: dict, *, universe: str, level: str = "bal
         (out_dir / f"{tag}.json").write_text(json.dumps(rep, indent=1, default=str))
         rep["file"] = str(out_dir / f"{tag}.json")
     return rep
+
+
+def _save_series(folder: Path, tag: str, runs: dict) -> str | None:
+    """Each run's daily returns into data/trials/ (for scripts/trial_report.py), when that folder is there. One this
+    user may not write in is said, not raised: the rows are logged and the report keeps its own daily files."""
+    if not folder.is_dir():
+        return None
+    for lab, (r, _, _) in runs.items():
+        try:
+            pd.DataFrame({"date": [str(x["date"]) for x in r.book.daily], "ret": daily_returns(r.book)}).to_csv(
+                folder / f"{tag}_{lab.replace('|', '_').replace('~', '-')}.csv", index=False)
+        except OSError as e:
+            return (f"daily returns not saved in {folder.parent.name}/{folder.name} ({type(e).__name__}): "
+                    "scripts/trial_report.py will not have this run's series")
+    return None
 
 
 def summary(rep: dict) -> str:
