@@ -232,8 +232,10 @@ checks_reap() {  # a worker left by a killed service run: stop it, so two worker
 }
 
 checks_end() {  # $1 = the loop's pid: give it 15 s to stop the worker, then end its process group
-  kill -TERM "$1" 2>/dev/null || return 0
-  for _ in $(seq 15); do kill -0 "$1" 2>/dev/null || return 0; sleep 1; done
+  # 30 Dec 2026: the group's KILL always comes, also when the loop ended by itself in time: a stop that reached it
+  # between the helper's start and its `$!` left the helper running, with no pid file to find it by.
+  kill -TERM "$1" 2>/dev/null
+  for _ in $(seq 15); do kill -0 "$1" 2>/dev/null || break; sleep 1; done
   kill -KILL -- "-$1" 2>/dev/null; kill -KILL "$1" 2>/dev/null
   [ "$MODE" = docker ] && docker rm -f "$CHECKS_BOX" >/dev/null 2>&1
   rm -f "$CHECKS_PID"; return 0
@@ -348,8 +350,9 @@ stream_reap() {  # a relay left by a killed service run: stop it, so two never h
 }
 
 stream_end() {  # $1 = the loop's pid: give it 15 s to stop the relay, then end its process group
-  kill -TERM "$1" 2>/dev/null || return 0
-  for _ in $(seq 15); do kill -0 "$1" 2>/dev/null || return 0; sleep 1; done
+  # the group's KILL always comes: see checks_end
+  kill -TERM "$1" 2>/dev/null
+  for _ in $(seq 15); do kill -0 "$1" 2>/dev/null || break; sleep 1; done
   kill -KILL -- "-$1" 2>/dev/null; kill -KILL "$1" 2>/dev/null
   [ "$MODE" = docker ] && docker rm -f "$STREAM_BOX" >/dev/null 2>&1
   rm -f "$STREAM_PID"; return 0
