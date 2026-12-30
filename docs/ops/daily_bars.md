@@ -226,9 +226,11 @@ multi-day decision, one Healthchecks `/fail` ping, until a person has looked at 
 - **Routine, does not count:** a smaller change of volume or vwap on one of the 10 newest stored sessions. Alpaca
   settles these every night (15 to 22 Dec 2026: about 500 values a night, volume by up to 12.4 %, vwap by up to 0.022 %).
   `revisions.json` has `values` (all), `routine`, `counted` and `counted_keys`.
-- **A bar more than 630 days old does not count** (owner, 31 Dec 2026): the live path reads 600 days, so no decision can
-  change. Recorded, in `routine`, no hold. It can change a later test on past prices. The case: 30 Dec 2026, 2,730 values of
-  9 Oct 2019, 25 Oct 2021 and 26 Jan 2022 stopped the weekly decision.
+- **A bar more than 630 days old does not count** (owner, 31 Dec 2026): the live path reads 600 days. Two exceptions still
+  count: a close, and a volume that Alpaca's adjusted series did not follow (raw / adjusted of that day moved by more than
+  0.1 %), because the split check reads the whole file. Left out means: recorded, in `routine`, no hold. It can change a
+  later test on past prices. The case: 30 Dec 2026, 2,730 values of 9 Oct 2019, 25 Oct 2021 and 26 Jan 2022 stopped the
+  weekly decision.
 - **The tickers of the owner's own lists do not count** (audit 8, D9-1): the live path never reads them. Their changes are
   rows of `revisions.csv` and a line in the log, no more; a count of theirs an older release left is under `hand_picked`.
 

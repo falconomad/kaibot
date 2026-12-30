@@ -77,8 +77,11 @@ SETTLING_TOL = {"v": 0.20, "vw": 0.001}  # and only by this share of the stored 
 # 31 Dec 2026 (owner: "kaibo is a bot, it should automatically work"): a bar the live path no longer reads cannot change
 # a decision, so its change is recorded and holds nothing (30 Dec 2026: 2,730 values of three days of 2019, 2021 and
 # 2022 stopped the weekly decision for a person's check). The live path reads 600 days before the session it decides on
-# (engine/daily_view.StoreLoader.LOOKBACK_DAYS; a test pins the margin), counted here from the day of the fetch
+# (engine/daily_view.StoreLoader.LOOKBACK_DAYS; a test pins the margin), counted here from the day of the fetch.
+# Two values of such a bar still reach today's numbers: its close (the highest close of a stock held that long, the
+# split check) and its volume (the split check reads the whole file). See `unread_revision`
 UNREAD_AFTER_DAYS = 630
+UNREAD_VOLUME_TOL = 0.001  # an old volume is left out when raw / adjusted volume of its day stays the same within this
 REVISION_COLUMNS = ["key", "date", "field", "old", "new", "seen_at"]
 FILE_HEADER = ["symbol", "asof_date"]  # the --symbols-file contract with story S83 (#123): do not change
 
@@ -729,7 +732,10 @@ def fetch_key(api, req: Request, root: Path, start: date, now: datetime, *, refe
         changes = bar_revisions(stored, table, req.key, now, after=lim)
         have = set(days)
         gone = [d for d in stored.column("date").to_pylist() if d not in have and (lim is None or d > lim)]
-        revised, routine = append_revisions(root, changes), routine_count(stored, changes)
+        rp = ref_path(root, req.key)
+        agrees = (volume_moved_together(stored, table, pq.read_table(rp) if rp.exists() else None, ref_rows)
+                  if changes else ())
+        revised, routine = append_revisions(root, changes), routine_count(stored, changes, agrees)
         if pending:
             add_pending(root, req.key, revised, routine)
     meta = {"schema": SCHEMA_VERSION, "key": req.key, "symbol": req.symbol,
@@ -916,19 +922,41 @@ def routine_revision(change: Mapping, since: str | None) -> bool:
     return math.isfinite(a) and math.isfinite(b) and a > 0 and b > 0 and abs(b / a - 1) <= tol + 1e-9
 
 
-def unread_revision(change: Mapping) -> bool:
-    """Is this changed value on a bar too old for the live path (UNREAD_AFTER_DAYS before it was seen)?"""
+def unread_revision(change: Mapping, volume_agrees: Iterable[str] = ()) -> bool:
+    """Can this changed value of a bar older than UNREAD_AFTER_DAYS (from the day it was seen) reach no decision?
+    A close always can. A volume can through the split check (`daily_check.check_adjustment`), unless Alpaca's adjusted
+    series moved with it on that day (`volume_agrees`, ISO dates, from `volume_moved_together`)."""
     seen = datetime.fromisoformat(change["seen_at"]).astimezone(ET).date()
-    return date.fromisoformat(change["date"]) < seen - timedelta(days=UNREAD_AFTER_DAYS)
+    if date.fromisoformat(change["date"]) >= seen - timedelta(days=UNREAD_AFTER_DAYS) or change["field"] == "c":
+        return False
+    return change["field"] != "v" or change["date"] in set(volume_agrees)
 
 
-def routine_count(stored: pa.Table, changes: Sequence[Mapping]) -> int:
-    """#2024: how many of `changes` to the `stored` bars are routine, or on a bar the live path no longer reads."""
+def volume_moved_together(raw_old: pa.Table, raw_new: pa.Table, ref_old: pa.Table | None,
+                          ref_new: pa.Table | None) -> set[str]:
+    """The days (ISO) whose raw / adjusted volume is the same before and after this download, within UNREAD_VOLUME_TOL:
+    for the split check nothing changed there. A missing series, day or volume, or another split basis: not in it."""
+    if ref_old is None or ref_new is None:
+        return set()
+    a, b, x, y = (dict(zip(t.column("date").to_pylist(), t.column("v").to_pylist(), strict=True))
+                  for t in (raw_old, raw_new, ref_old, ref_new))
+    out = set()
+    for d in a.keys() & b.keys() & x.keys() & y.keys():
+        v = [float(m[d]) if m[d] is not None else math.nan for m in (a, b, x, y)]
+        if all(math.isfinite(k) and k > 0 for k in v) and abs((v[1] / v[3]) / (v[0] / v[2]) - 1) <= UNREAD_VOLUME_TOL:
+            out.add(d.isoformat())
+    return out
+
+
+def routine_count(stored: pa.Table, changes: Sequence[Mapping], volume_agrees: Iterable[str] = ()) -> int:
+    """#2024: how many of `changes` to the `stored` bars are routine, or too old to reach a decision
+    (`unread_revision`)."""
     if not changes:
         return 0
     newest = sorted(stored.column("date").to_pylist())[-SETTLING_SESSIONS:]
     since = newest[0].isoformat() if newest else None
-    return sum(routine_revision(c, since) or unread_revision(c) for c in changes)
+    agrees = set(volume_agrees)
+    return sum(routine_revision(c, since) or unread_revision(c, agrees) for c in changes)
 
 
 def append_revisions(root: Path, rows: Sequence[Mapping]) -> int:
