@@ -267,13 +267,26 @@ def multi_day(a: argparse.Namespace) -> int:
             runs = gate_v3.control_runs_for(gate_v3.GateV3.load(ROOT), strat.rule)
         else:
             runs = a.control_runs
-        out_dir, trials = a.data / "reports", a.data / "trials.jsonl"
+        out_dir, trials = reports_dir(a.data), a.data / "trials.jsonl"
     rep = dr.report(a.strategy, market, info, universe=a.universe, level=a.level, control_runs=runs,
                     grid=a.grid, out_dir=out_dir, trials=trials, prereg=pre, cost_model=a.costs)
     if a.out:
         a.out.write_text(json.dumps(rep, indent=1, sort_keys=True, default=str) + "\n")
     print(dr.summary(rep))
     return 0
+
+
+def reports_dir(data: Path) -> Path:
+    """data/reports, or data/runner/reports when this user may not write there (the runner's own macOS user, before
+    `install_runner.sh --fix-perms`). Asked before the run: on 29 Dec 2026 a refused file ended a run after its work."""
+    for d in (data / "reports", data / "runner" / "reports"):
+        try:
+            d.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryFile(dir=d):
+                return d
+        except OSError as e:
+            print(f"WARNING: no file can be written in {d.parent.name}/{d.name} ({type(e).__name__})")
+    raise SystemExit("no folder for the report can be written: nothing was run")
 
 
 if __name__ == "__main__":
