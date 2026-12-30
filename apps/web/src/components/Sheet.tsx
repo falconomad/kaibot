@@ -114,6 +114,17 @@ export function Sheet({ open, onClose, title, children, side = false, nav, hold 
     b.addEventListener("touchcancel", te);
     return () => { b.removeEventListener("touchstart", ts); b.removeEventListener("touchmove", tm); b.removeEventListener("touchend", te); b.removeEventListener("touchcancel", te); };
   }, [shown, leaving]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 30 Dec 2026: a text with nothing to focus in it takes the focus itself, so that the keyboard can scroll it (axe
+  // scrollable-region-focusable). Followed, as an answer can come after the sheet opens.
+  useEffect(() => {
+    const b = body.current;
+    if (!shown || !b) return;
+    const look = () => { if (!b.querySelector(FOCUSABLE)) b.tabIndex = 0; else if (document.activeElement !== b) b.removeAttribute("tabindex"); };
+    look();
+    const m = new MutationObserver(look);
+    m.observe(b, { childList: true, subtree: true });
+    return () => m.disconnect();
+  }, [shown]);
   // D7-15: while open, the sheet sits in the visible part of the screen, above an iPhone's keyboard (lib/viewport.ts).
   useEffect(() => (shown && root.current ? keyboardViewport(root.current) : undefined), [shown]);
 
