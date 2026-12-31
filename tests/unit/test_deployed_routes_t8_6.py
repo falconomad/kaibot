@@ -59,5 +59,6 @@ def test_it_runs_for_a_finished_deployment_of_main_only():
     assert "success Deployment has completed" in wait["run"] and "steps.vercel.outputs.ready == 'true'" in ask["if"]
     assert WF["jobs"]["report"]["needs"] == "ask"
     rewrites = json.loads((ROOT / "apps/web/vercel.json").read_text())["rewrites"]
-    assert rewrites == [{"source": "/intel/(.*)", "destination": "https://kaibo-intel.vercel.app/$1"},  # another app
+    assert rewrites == [{"source": "/intel/", "destination": "/api/intel"},
+                        {"source": "/intel/(.*)", "destination": "https://kaibo-intel.vercel.app/$1"},  # another app
                         {"source": "/((?!api/).*)", "destination": "/index.html"}]  # a missing /api route is a 404
