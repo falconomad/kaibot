@@ -124,6 +124,9 @@ The e-mail's link starts a new page load in the browser, so it has the start's o
     screen, so whatever grows in it pushes its top up; with `hold` it is as tall from the start as it can be. The price chart
     keeps its own room, part for part, before its answer, with it and when there are no closes; the summary card is drawn in
     grey line for line. On a card that is `--surface-2` itself a grey bar is `--rule`, or it is not seen (owner, 26 Dec 2026).
+12. **The page behind a sheet** (owner, 31 Dec 2026): it does not scroll while the sheet is on the screen, and it keeps the room of
+    the scrollbar that goes away (`lockScroll` in `components/Sheet.tsx`), so opening and closing never moves it sideways.
+    `check:shift` opens and closes one beside a scrollbar that takes room.
 
 Safety's two controls and the red halt bar never wait. On a device's very first visit during a halt the bar and the reason
 therefore still come in above them; later visits keep their place. `npm run check:shift` (every night) opens every page with

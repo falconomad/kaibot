@@ -14,7 +14,7 @@
 //   ("half") from the start, so an answer never pushes its top up or lets it drop (components/stocksummary.css).
 // - `side` (#1333 g): from 1,100 px (#1371: one breakpoint set) a full-height panel at the right edge with no grabber and a light scrim, so the
 //   page beside it (the Positions table) stays in view. Phones and tablets keep the sheet. The side panel is not dragged.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { reducedMotion } from "../lib/a11y";
 import { keyboardViewport } from "../lib/viewport";
@@ -40,6 +40,23 @@ export function sheetRelease({ dy, v, h }: { dy: number; v: number; h: number })
 /** Sheets open at once share one inert page: the last to close lets it go. */
 let openSheets = 0;
 const pageRoot = () => (typeof document === "undefined" ? null : document.getElementById("root"));
+
+/** The page behind does not scroll while a sheet is on the screen, and it does not move either (owner, 31 Dec 2026): where the
+ *  browser's scrollbar takes room (a Mac with a mouse, Windows), hiding it makes the page wider, so that room is kept as padding.
+ *  Measured, not assumed: 0 on phones. Sheets open at once share one lock, and the last to leave lifts it. */
+let locks = 0;
+let before = { overflow: "", paddingRight: "" };
+export function lockScroll(): () => void {
+  const { style } = document.body;
+  if (!locks++) {
+    before = { overflow: style.overflow, paddingRight: style.paddingRight };
+    const page = document.documentElement, w = page.clientWidth;
+    style.overflow = "hidden";
+    const bar = page.clientWidth - w;
+    if (bar > 0) style.paddingRight = `${bar}px`;
+  }
+  return () => { if (!--locks) Object.assign(style, before); };
+}
 
 interface Drag { y0: number; dy: number; y: number; t: number; v: number; h: number; on: boolean }
 
@@ -79,11 +96,11 @@ export function Sheet({ open, onClose, title, children, side = false, nav, hold 
     openedAt.current = performance.now();
     const el = panel.current;
     (el?.querySelector<HTMLElement>("[data-autofocus]") ?? el)?.focus();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
     holdPage();
-    return () => { document.body.style.overflow = overflow; releasePage(); };
+    return releasePage;
   }, [shown, leaving]);
+  // until the sheet is gone, not only until it starts to leave: a scrollbar that comes back earlier pushes the leaving sheet aside
+  useLayoutEffect(() => (shown ? lockScroll() : undefined), [shown]);
 
   // A drag from the body (touch only): the body scrolls as usual; only a downward pull while it is at its top moves the
   // sheet. Native listeners, because React's touchmove is passive and cannot stop the page from scrolling.

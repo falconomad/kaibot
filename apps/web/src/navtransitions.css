@@ -40,9 +40,10 @@
 :root[data-door=step]::view-transition-old(kb-door) { animation-duration: var(--d-move); }
 :root[data-door=step]::view-transition-new(kb-door) { animation-duration: var(--d-move); }
 
-/* Sign out was tapped: the page steps back at once, and a line says why if it takes longer (lib/leaving.ts) */
+/* Sign out was tapped: the page steps back at once, and a line says why if it takes longer (lib/leaving.ts).
+   Not `.leaving`: that is a sheet on its way out (app.css), which this hid at once instead of letting it slide away (31 Dec 2026) */
 .shell { transition: opacity var(--d-base) var(--ease); }
 :root[data-leaving] .shell { opacity: .5; }
-.leaving { position: fixed; z-index: var(--z-toast); inset: auto 0 calc(var(--sp-8) * 3 + env(safe-area-inset-bottom)); display: flex; justify-content: center; padding: 0 var(--sp-4); pointer-events: none; }
-.leaving > span { padding: var(--sp-3) var(--sp-5); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--surface); animation: kb-fade var(--d-base) var(--ease) var(--d-slow) both; }
-:root:not([data-leaving]) .leaving:not([data-failed]) { display: none; }
+.leaving-line { position: fixed; z-index: var(--z-toast); inset: auto 0 calc(var(--sp-8) * 3 + env(safe-area-inset-bottom)); display: flex; justify-content: center; padding: 0 var(--sp-4); pointer-events: none; }
+.leaving-line > span { padding: var(--sp-3) var(--sp-5); border: 1px solid var(--rule); border-radius: var(--r-pill); background: var(--surface); animation: kb-fade var(--d-base) var(--ease) var(--d-slow) both; }
+:root:not([data-leaving]) .leaving-line:not([data-failed]) { display: none; }

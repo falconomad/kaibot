@@ -6,8 +6,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { doing, mount, press, reducedMotionOn, unmount } from "./a11y/dom";
-import { Sheet, sheetRelease, CLOSE_SHARE, CLOSE_SPEED } from "./components/Sheet";
+import { lockScroll, Sheet, sheetRelease, CLOSE_SHARE, CLOSE_SPEED } from "./components/Sheet";
 import css from "./app.css?raw";
+import late from "./navtransitions.css?raw";
 import tokens from "./v4tokens.css?raw";
 
 let clock = 0;
@@ -44,6 +45,38 @@ async function drag(path: [number, number][], opts: { lift?: number } = {}) {
   const last = path.at(-1)?.[1] ?? 100;
   await doing(() => ev("pointerup", last));
 }
+
+describe("the page behind stays where it is (31 Dec 2026)", () => {
+  const { style } = document.body, page = document.documentElement;
+  /** a browser whose scrollbar takes `bar` px of a 1,440 px window until the page is locked */
+  const width = (bar: number) => Object.defineProperty(page, "clientWidth", { configurable: true, get: () => (style.overflow === "hidden" ? 1440 : 1440 - bar) });
+  afterEach(() => { delete (page as { clientWidth?: number }).clientWidth; });
+
+  it("the scrollbar's room is kept while it is hidden, and given back", () => {
+    width(15);
+    const free = lockScroll();
+    expect([style.overflow, style.paddingRight]).toEqual(["hidden", "15px"]);
+    free();
+    expect([style.overflow, style.paddingRight]).toEqual(["", ""]);
+  });
+  it("a scrollbar that takes no room (phones) leaves the page as it is", () => {
+    width(0);
+    const free = lockScroll();
+    expect([style.overflow, style.paddingRight]).toEqual(["hidden", ""]);
+    free();
+  });
+  it("two sheets share one lock, whichever goes first", () => {
+    width(15);
+    const a = lockScroll(), b = lockScroll();
+    a();
+    expect([style.overflow, style.paddingRight]).toEqual(["hidden", "15px"]);
+    b();
+    expect([style.overflow, style.paddingRight]).toEqual(["", ""]);
+  });
+  it("the sign-out line's styles, which load later, never name a leaving sheet's class", () => {
+    expect(late.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(/\.leaving(?![\w-])/);
+  });
+});
 
 describe("release rule", () => {
   it("closes past a quarter of the height, or on a downward flick over 0.5 px/ms; otherwise springs back", () => {
