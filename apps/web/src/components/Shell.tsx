@@ -166,8 +166,9 @@ export function TopNav({ dot }: { dot: EngineDot }) {
 }
 
 /** The way to kaibo-intel (Beta), in every header at every width (owner, 29 Dec 2026). A plain link: another app answers at
- *  that path (vercel.json), not a page of this one. The menu button's look, so it needs almost no style of its own. */
-const IntelLink = () => <a className="navmenu-btn intel" href="/intel/">Intel <span className="tag">Beta</span></a>;
+ *  that path (vercel.json), not a page of this one. It opens in a new tab (owner, 31 Dec 2026).
+ *  The menu button's look, so it needs almost no style of its own. */
+const IntelLink = () => <a className="navmenu-btn intel" href="/intel/" target="_blank" rel="noopener">Intel <span className="tag">Beta</span><span className="sr-only"> (opens in a new tab)</span></a>;
 
 /** The account menu (⚙, page_map_v5.md section 3; the owner's choice 3A): Settings, Help and Sign out, from 761 px. */
 export function AccountMenu() {

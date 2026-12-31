@@ -9,6 +9,6 @@ import tokens from "./v4tokens.css?raw";
 describe("text sizes (17 Nov 2026)", () => {
   it("text is one step larger: captions 13 px, small 15 px, body 17 px", () => {
     expect(tokens).toContain("--t-md: 17px; --t-sm: 15px; --t-cap: 13px;");
-    expect(css).not.toMatch(/font-size: 1[01]px/);
+    expect(css.replace(".intel .tag { font-size: 10px;", "")).not.toMatch(/font-size: 1[01]px/); // Intel's Beta tag: owner, 31 Dec 2026
   });
 });

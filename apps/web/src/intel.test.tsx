@@ -12,15 +12,15 @@ vi.mock("./lib/api", () => import("./pages/testkit-api"));
 vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => {} });
 
 const run = paperRun();
-const link = `<a class="navmenu-btn intel" href="/intel/">Intel <span class="tag">Beta</span></a>`;
+const link = `<a class="navmenu-btn intel" href="/intel/" target="_blank" rel="noopener">Intel <span class="tag">Beta</span><span class="sr-only"> (opens in a new tab)</span></a>`;
 
 describe("the link to kaibo-intel", () => {
-  it("stands in the header once, before and after the runs are read, as a plain link with its Beta tag", () => {
+  it("stands in the header once, before and after the runs are read, as a plain link to a new tab with its Beta tag", () => {
     const loaded = render(<Shell />, { path: "/", route: "*", seeds: [{ key: ["runs"], data: [run] },
       { key: ["overview", run.id], data: { run, daily: [], pending_commands: [], ledger: null, today: null, segments: [], halts_today: [], heartbeat: [] } }] });
     const waiting = render(<Shell />, { path: "/", route: "*" });
     for (const html of [loaded, waiting]) expect(html.slice(0, html.indexOf("</header>")).split(link)).toHaveLength(2);
-    expect(frameHtml(mark("word", "dark").box)).toContain(link.replace(' href="/intel/"', ""));
+    expect(frameHtml(mark("word", "dark").box)).toContain('<a class="navmenu-btn intel">Intel <span class="tag">Beta</span></a>');
   });
 });
 
