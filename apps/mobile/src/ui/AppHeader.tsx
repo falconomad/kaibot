@@ -62,7 +62,7 @@ function Intel() {
     <Press accessibilityRole="link" accessibilityLabel="Intel Beta. Opens in the browser" onPress={() => { Linking.openURL(WEB_URL ? `${WEB_URL}/intel/` : "https://kaibo-intel.vercel.app").catch(() => undefined); }}
       style={{ alignItems: "center", justifyContent: "center", minHeight: t.size.tap, minWidth: t.size.tap, flexShrink: 0 }}>
       <T size="sm" weight="500" tone="text2" maxFontSizeMultiplier={1.1}>Intel</T>
-      <View style={{ backgroundColor: t.c.surface2, borderRadius: t.radius.pill, paddingHorizontal: 6, minHeight: 18, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} tone="text2" style={{ fontSize: 12, lineHeight: 15, fontFamily: face("700") }}>Beta</T></View>
+      <View style={{ backgroundColor: t.c.surface2, borderRadius: t.radius.pill, paddingHorizontal: 5, minHeight: 14, justifyContent: "center" }}><T maxFontSizeMultiplier={1.1} tone="text2" style={{ fontSize: 10, lineHeight: 12, fontFamily: face("700") }}>Beta</T></View>
     </Press>
   );
 }

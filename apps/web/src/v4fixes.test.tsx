@@ -15,8 +15,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("./lib/api", () => import("./pages/testkit-api"));
 
 describe("v4 PR 1 fixes", () => {
-  it("no text under 12 px in the stylesheet (audit #10)", () => {
-    const sizes = [...css.matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
+  it("no text under 12 px in the stylesheet (audit #10), but for Intel's Beta tag (owner, 31 Dec 2026)", () => {
+    const sizes = [...css.replace(".intel .tag { font-size: 10px;", "").matchAll(/font-size:\s*(\d+(?:\.\d+)?)px/g)].map((m) => Number(m[1]));
     expect(sizes.filter((s) => s < 12)).toEqual([]);
   });
   it("cards contain their absolutely positioned text, so the page never widens (audit #1)", () =>

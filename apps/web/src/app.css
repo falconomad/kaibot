@@ -187,6 +187,7 @@ table.list tr.click:active td { background: var(--surface-2); transition-duratio
 table.list tr.click:active td:first-child { border-radius: var(--r-row) 0 0 var(--r-row); } table.list tr.click:active td:last-child { border-radius: 0 var(--r-row) var(--r-row) 0; }
 table.list td.r, table.list th.r { text-align: right; }
 .tag { font-size: var(--t-cap); font-weight: 700; letter-spacing: .02em; padding: var(--sp-hair) var(--sp-2); border-radius: var(--r-pill); white-space: nowrap; background: var(--surface-2); color: var(--slate); }
+.intel .tag { font-size: 10px; padding: 0 var(--sp-1); } /* token-exempt: the owner wants this one tag smaller than the scale's smallest */
 .tag.allow { color: var(--gain); background: var(--gain-tint); } .tag.veto { color: var(--loss); background: var(--loss-tint); }
 .tag.downgrade { color: var(--warn-text); background: var(--warn-tint); }
 /* Company tiles (stakeholder, 17 Nov 2026): an iOS-style continuous-corner squircle (a superellipse, n = 5), the same for
@@ -373,7 +374,7 @@ input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--sea); }
 
 /* S41 go / no-go */
 .tag.gate-pass { color: var(--gain); background: var(--gain-tint); } .tag.gate-fail { color: var(--loss); background: var(--loss-tint); }
-.tag.gate-warn { color: var(--warn-text); background: var(--warn-tint); } .tag.gate-muted { color: var(--slate); background: var(--surface-2); }
+.tag.gate-warn { color: var(--warn-text); background: var(--warn-tint); } /* gate-muted keeps the .tag colours */
 /* Shared states (components/States.tsx) */
 .state { display: flex; flex-direction: column; gap: var(--sp-2); font-size: var(--t-sm); line-height: 1.5; }
 /* S7-13 (#1679): an empty state's mark and its "what happens next" line */
@@ -885,7 +886,7 @@ p[data-ghost] > span, p[data-ghost]::before { grid-area: 1 / 1; } p[data-ghost]:
     position: absolute; left: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
 /* the link to kaibo-intel: up to 1,280 px its Beta tag stands under the word, so a run's name of 14 characters keeps its room */
-@media (max-width: 1280px) { .navmenu-btn.intel { flex: none; flex-direction: column; justify-content: center; gap: 0; padding: 0; line-height: 1.3; } }
+@media (max-width: 1280px) { .navmenu-btn.intel { flex: none; flex-direction: column; justify-content: center; padding: 0; line-height: 1.3; } }
 .navmenu.account-menu { display: block; flex: none; }
 .account-menu .navmenu-btn { justify-content: center; width: 44px; padding: 0; }
 @media (max-width: 760px) { .navmenu.account-menu { display: none; } }
