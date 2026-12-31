@@ -8,6 +8,7 @@ import json
 import random
 from datetime import date, timedelta
 
+import pyarrow as pa
 import pytest
 from daily_helpers import load_script
 from test_revisions_1236 import DAYS, NOW, K, Vendor, args
@@ -26,10 +27,11 @@ class Bars(Vendor):
     def __init__(self):
         super().__init__()
         self.change: dict[tuple[str, date], dict] = {}
+        self.adjusted_follows = True  # False: Alpaca's adjusted series keeps its old values
 
     def get(self, path, params=None):
         out = super().get(path, params)
-        if "bars" in out:
+        if "bars" in out and (self.adjusted_follows or params["adjustment"] == "raw"):
             sym = path.split("/")[3]
             for b in out["bars"]:
                 for f, x in self.change.get((sym, date.fromisoformat(b["t"][:10])), {}).items():
@@ -200,3 +202,64 @@ def test_a_hold_of_before_stays_open(store):
     assert rc == da.HOLD_EXIT and rep["verdict"] == "OK" and da.active_hold(root) == doc
     assert "506 stored value(s) of past bars in 407 key(s)" in da.hold_line(doc) and "routine" not in da.hold_line(doc)
     assert da.confirm_hold(root, NOW) is not None and run(1)[0] == 0
+
+
+def test_a_bar_the_live_path_no_longer_reads_never_holds(tmp_path):
+    """30 Dec 2026: 2,730 changes of three days of 2019, 2021 and 2022 held the store, and the weekly decision
+    waited for a person. A rewritten bar inside the live window still holds, whatever its field, and so do the two
+    values of an old bar that reach today's numbers: its close, and a volume the adjusted series did not follow."""
+    from kaibot.engine.daily_view import StoreLoader
+
+    # the live view of a session up to a month before the fetch starts after every bar left out here
+    assert db.UNREAD_AFTER_DAYS >= StoreLoader.LOOKBACK_DAYS + 30
+    edge = NOW.astimezone(db.ET).date() - timedelta(days=db.UNREAD_AFTER_DAYS)
+    old, inside = edge - timedelta(days=1), edge
+    stored = pa.table({"date": [old, inside, *DAYS[-12:]]})
+
+    def rows(d):
+        return [{"key": "A", "date": d.isoformat(), "field": f, "old": 10.0, "new": 20.0, "seen_at": NOW.isoformat()}
+                for f in db.REVISION_FIELDS]
+
+    n, both = len(db.REVISION_FIELDS), {old.isoformat(), inside.isoformat()}
+    assert db.routine_count(stored, rows(old), both) == n - 1  # all but the close
+    assert db.routine_count(stored, rows(old)) == n - 2  # the volume too, when nothing vouches for it
+    assert db.routine_count(stored, rows(inside), both) == 0
+    rep = db.write_revisions_report(tmp_path, NOW, {"A": 2730}, {"A": 2730})
+    assert rep["verdict"] == "OK" and rep["values"] == 2730 and da.hold_on_alarm(tmp_path, rep, NOW) is None
+
+
+@pytest.mark.parametrize("raw, ref, together", [
+    (1.05, 1.05, True), (1.05, 1.0, False), (1.05, 1.0505, True), (1.05, 1.052, False),
+    (1.0, 1.05, False),  # only the adjusted series moved
+    (0.0, 0.0, False), (float("nan"), 1.0, False), (1.05, float("nan"), False)])
+def test_an_old_volume_is_left_out_only_when_both_series_moved_together(raw, ref, together):
+    d = DAYS[0]
+
+    def t(v):
+        return pa.table({"date": [d], "v": [v]})
+
+    # the adjusted series is on another basis (a later 4-for-1 split): only its change counts
+    got = db.volume_moved_together(t(1e6), t(1e6 * raw), t(4e6), t(4e6 * ref))
+    assert got == ({d.isoformat()} if together else set())
+    assert db.volume_moved_together(t(1e6), t(1.05e6), None, t(4e6)) == set()
+    assert db.volume_moved_together(t(1e6), t(1.05e6), t(4e6), None) == set()
+    assert db.volume_moved_together(t(1e6), t(1.05e6), pa.table({"date": [DAYS[1]], "v": [4e6]}), t(4.2e6)) == set()
+
+
+@pytest.mark.parametrize("age, fields, follows, holds", [
+    (45, {"l": 0.9, "v": 5.0}, True, False),  # the night of 30 Dec
+    (45, {"l": 0.9, "h": 1.1, "o": 1.01, "vw": 1.01}, False, False),
+    (45, {"v": 1.05}, False, True),  # the split check would call every stock's old day another basis
+    (45, {"c": 1.001}, True, True),
+    (15, {"l": 0.9, "v": 5.0}, True, True)])
+def test_a_download_with_old_days_rewritten_goes_on_by_itself(store, monkeypatch, age, fields, follows, holds):
+    """The same through the whole download, with a short live window: every stock's bar of one day rewritten."""
+    root, api, run = store
+    monkeypatch.setattr(db, "UNREAD_AFTER_DAYS", 40)
+    assert run(0, no_reference=False)[0] == 0  # the adjusted series, as stored on the live Mac
+    api.adjusted_follows = follows
+    api.scale(SYMS, back(NIGHTS[1], age), **fields)
+    rc, rep = run(1, no_reference=False)
+    assert rep["values"] == len(fields) * len(SYMS) == len(db.read_revisions(root))
+    assert (da.active_hold(root) is not None) is holds and rc == (da.HOLD_EXIT if holds else 0)
+    assert rep["counted"] == (rep["values"] if holds else 0)
