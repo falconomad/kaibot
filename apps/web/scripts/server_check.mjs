@@ -66,6 +66,7 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.pathname.startsWith("/api/logo-search")) return answer({ results: [{ symbol: "AAPL", exchange: "NASDAQ", website: "https://www.apple.com" }] });
   if (/tickerlogos|financialmodelingprep|static\d\.finnhub/.test(url.host)) return new Response(png(128), { headers: { "content-type": "image/png" } });
   if (url.host.endsWith("push.apple.com")) return new Response(null, { status: 201 });
+  if (url.host === "kaibo-intel.vercel.app") return new Response("<html><head></head></html>", { headers: { "content-type": "text/html" } });
   return answer({});
 };
 const quiet = { error: console.error, warn: console.warn };
@@ -83,6 +84,7 @@ export const ROUTES = {
   "check-ticker": [["POST", "", post({}), 401], ["POST", "", post({ symbol: "AAPL" }, owner), 200]],
   "csp-report": [["GET", "", {}, 405], ["POST", "", post({ "csp-report": { "effective-directive": "img-src", "blocked-uri": "https://x.example/a" } }), 204]],
   extended: [["GET", "", {}, 401], ["GET", "", { headers: owner }, 200]],
+  intel: [["GET", "", {}, 200]],
   "logo-domain": [["GET", "", {}, 400], ["GET", "?symbol=AAPL", {}, 200]],
   logo: [["GET", "", {}, 400], ["GET", "?t=apple.com", {}, 200], ["GET", "?t=apple.com&tile=1", {}, 200]],
   marks: [["GET", "", {}, 401], ["GET", "", { headers: owner }, 200]],
