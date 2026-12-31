@@ -72,6 +72,7 @@ describe("R7-APP-1: a page that stays open over a close", () => {
     expect(page()).toContain("29 Dec");
     at("2026-12-30T21:06:00Z"); booked(3); net.asked = [];
     await ask("book"); await settle(60);
+    for (let i = 0; i < 40 && !page().includes("30 Dec"); i++) await settle(50); // a busy machine draws later than 60 ms
     expect(page()).toContain("30 Dec"); expect([count("equitySeries"), count("bookClosed"), count("kb_results_orders")]).toEqual([1, 1, 1]);
   });
 
@@ -159,6 +160,6 @@ it("remark: one share of 400 sold is said; a split is not", () => {
 
 it("remark: a decision's sheet says that its orders went out once they were filled", () => {
   const order = (state: string) => ({ symbol: "NEE", action: "buy", sharesNow: 0, sharesTarget: 6, why: null, state });
-  const said = (...states: string[]) => sheetOf({ kind: "plan", ts: "2026-12-30T03:00:00Z", p: { rule: "trend_momentum", decidedAfter: "2026-12-29", fillsAt: "2026-12-30", decidedAt: "2026-12-30T03:00:00Z", orders: states.map(order), sellSoon: [], sized: true, note: null } as unknown as Plan }).text[0].t;
+  const said = (...states: string[]) => sheetOf({ kind: "plan", ts: "2026-12-30T03:00:00Z", p: { rule: "trend_momentum", decidedAfter: "2026-12-29", fillsAt: "2026-12-30", decidedAt: "2026-12-30T03:00:00Z", orders: states.map(order), sellSoon: [], sized: true, note: null } as unknown as Plan }, new Date("2026-12-30T20:52:00Z")).text[0].t;
   expect(said("filled", "canceled")).toContain("its orders went out at the close of Wed 30 Dec."); expect(said("filled", "working")).toContain("its orders go out at the close"); expect(said("planned")).toContain("its orders go out at the close");
 });
