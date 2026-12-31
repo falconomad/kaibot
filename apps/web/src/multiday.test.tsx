@@ -30,7 +30,7 @@ it("audit 8, round 13: before the sizing the decision names its sales; it never 
 describe("R6-APP-1: a decision shows as soon as it is taken, whatever it holds", () => {
   const NOTE = "sized at 09:00 ET on the fill session"; // kb_multiday_plan, before the send
   const plan = (over: object) => parsePlan({ rules: [{ ...planRaw.rules[0], decided_at: "2026-12-30T03:00:00Z", decided_after_close_of: "2026-12-29", fills_at_close_of: "2026-12-30", sell: [], buy_candidates: [], orders: [], note: NOTE, ...over }] })[0];
-  const words = (p: ReturnType<typeof plan>) => sheetOf({ kind: "plan", p, ts: p.decidedAt! }).text.map((t) => t.t).join(" ");
+  const words = (p: ReturnType<typeof plan>) => sheetOf({ kind: "plan", p, ts: p.decidedAt! }, new Date("2026-12-30T20:30:00Z")).text.map((t) => t.t).join(" ");
   it("sells none, may buy one: the row and the sheet name it, and a search finds it", () => {
     const p = plan({ buy_candidates: ["NEE"] });
     expect(planView(p).line).toBe("sell none · may buy NEE · orders at the close of Wed 30 Dec");
