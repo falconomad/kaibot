@@ -10,8 +10,8 @@ import { supa } from "./api";
 import { SIGNING_OUT, SIGN_OUT_FAILED } from "./leaving";
 import { signOutHere } from "./signout";
 
-const root = document.documentElement.dataset, line = () => document.querySelector(".leaving")?.textContent;
-beforeEach(() => { delete root.leaving; document.querySelector(".leaving")?.remove(); });
+const root = document.documentElement.dataset, line = () => document.querySelector(".leaving-line")?.textContent;
+beforeEach(() => { delete root.leaving; document.querySelector(".leaving-line")?.remove(); });
 
 describe("signOutHere", () => {
   it("turns off this device's notifications first, then signs out", async () => {

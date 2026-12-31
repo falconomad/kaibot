@@ -51,6 +51,28 @@ PAGES = ["/", "/positions", "/positions#sheet", "/positions?show=closed", "/posi
 
 #: what the page area looks like, for --film: a new picture each time it changes
 LOOK = "() => [...document.querySelectorAll('header.top *, main *')].map((e) => { const r = e.getBoundingClientRect(); return `${Math.round(r.y)},${Math.round(r.height)}`; }).join() + document.body.innerText.length"
+#: a sheet opens and closes over a page with a scrollbar that takes room (a Mac with a mouse, Windows): each frame, how far the page and
+#: the sheet itself stand from where they were, sideways. The browser's own entries leave out what moves right after a click.
+BESIDE = """async () => {
+  const bar = innerWidth - document.documentElement.clientWidth, out = [], page = [...document.querySelectorAll('header.top *, main *')].filter((e) => e.getClientRects().length && !e.closest('.brand')); // the logo hops on its own
+  if (!bar) return ['no scrollbar that takes room: this check saw nothing'];
+  const xs = () => page.map((e) => e.getBoundingClientRect().x), was = xs();
+  let far = 0, side = 0, sheet = null, gone = false, run = true;
+  const frame = () => { xs().forEach((x, i) => { far = Math.max(far, Math.abs(x - was[i])); });
+    const s = document.querySelector('.sheet'); if (s && !s.getClientRects().length) gone = true; else if (s) { const x = s.getBoundingClientRect().x; sheet ??= x; side = Math.max(side, Math.abs(x - sheet)); }
+    if (run) requestAnimationFrame(frame); };
+  requestAnimationFrame(frame);
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  document.querySelector('button.kb-runsw').click(); await wait(900);
+  if (!document.querySelector('.sheet')) out.push('the sheet did not open');
+  if (getComputedStyle(document.body).overflowY !== 'hidden') out.push('the page behind still scrolls');
+  document.querySelector('.sheet-x')?.click(); await wait(600); run = false;
+  if (document.querySelector('.sheet')) out.push('the sheet did not close');
+  if (innerWidth - document.documentElement.clientWidth !== bar) out.push('the scrollbar did not come back');
+  if (gone) out.push('the sheet was hidden at once instead of sliding away');
+  if (far >= 1) out.push(`the page moved ${far.toFixed(1)} px sideways`);
+  if (side >= 1) out.push(`the sheet moved ${side.toFixed(1)} px sideways`);
+  return out; }"""
 WATCH = """window.__moves = [];
 new PerformanceObserver((l) => { for (const e of l.getEntries()) { if (e.hadRecentInput) continue;
   const name = (n) => { if (!n) return '?'; const x = n.nodeType === 1 ? n : n.parentElement; if (!x) return '?';
@@ -131,7 +153,7 @@ def lateness(order: int):
     return late
 
 
-async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, first: set[str], kept: str | None, film: str | None = None) -> tuple[list[dict], str]:
+async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, first: set[str], kept: str | None, film: str | None = None, still: list[str] | None = None) -> tuple[list[dict], str]:
     phone = w <= 760
     ctx = await browser.new_context(viewport={"width": w, "height": h}, is_mobile=phone, has_touch=phone, color_scheme="dark", service_workers="block")
     await ctx.clock.set_fixed_time(mock.now)
@@ -213,6 +235,8 @@ async def open_page(browser, dist, mock, path: str, w: int, h: int, order: int, 
                 await page.locator(".sheet-nav .sheet-step:not([disabled])").last.click()
             await page.locator(".sheet .ss").wait_for()
             await settled()
+    if still is not None:
+        still += await page.evaluate(BESIDE)
     moves = await page.evaluate("() => window.__moves")
     await page.evaluate("() => window.dispatchEvent(new Event('pagehide'))")  # the figures kept for the next visit
     store = await page.evaluate("() => JSON.stringify(Object.fromEntries(Object.entries(localStorage)))")
@@ -261,7 +285,14 @@ async def main(a) -> int:
                     for m in moves:
                         print(f"        {m['t']:>5} ms {m['v']:.3f} " + " | ".join(f"{s['n']} y{s['y']} dy{s['dy']:+} dx{s['dx']:+}" for s in sorted(m["s"], key=lambda s: -abs(s["dy"]))[:3]))
         await browser.close()
-    print(f"FAIL: {len(fails)} load(s) moved" if fails else "PASS: nothing moved while loading")
+        if not a.only or "/results" in pages:
+            browser = await pw.chromium.launch(ignore_default_args=["--hide-scrollbars"])
+            still: list[str] = []
+            await open_page(browser, dist, MOCKS["calm"][0]("running", MOCKS["calm"][1]), "/results", 1440, 700, 0, first, None, still=still)
+            print(f"{'FAIL' if still else 'ok  '} a sheet opens and closes beside the scrollbar" + "".join(f"; {x}" for x in still))
+            fails += still
+            await browser.close()
+    print(f"FAIL: {len(fails)} finding(s)" if fails else "PASS: nothing moved while loading, or when a sheet opened")
     return 1 if fails else 0
 
 

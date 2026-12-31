@@ -10,7 +10,7 @@ export const FAILED_MS = 6000;
 let line: HTMLElement | null = null, timer: ReturnType<typeof setTimeout> | undefined;
 function say(words: string, failed = false) {
   clearTimeout(timer);
-  if (!line?.isConnected) { line = document.createElement("div"); line.className = "leaving"; line.setAttribute("role", "status"); document.body.append(line); }
+  if (!line?.isConnected) { line = document.createElement("div"); line.className = "leaving-line"; line.setAttribute("role", "status"); document.body.append(line); }
   const text = document.createElement("span");
   text.textContent = words;
   line.toggleAttribute("data-failed", failed);
